@@ -165,8 +165,8 @@
   let ttmInvestmentIncome = $state(0);
 
   onMount(async () => {
-    const loadCashflow = async () => {
-      const cfRes = await apiGet<{ cash_flows?: CashFlowRow[] }>("/api/cash_flow");
+    const loadCashflow = async (background = false) => {
+      const cfRes = await apiGet<{ cash_flows?: CashFlowRow[] }>("/api/cash_flow", { background });
       cashFlows = (cfRes.cash_flows || []).map((c) => ({
         ...c,
         income: Math.abs(c.income || 0),
@@ -177,7 +177,7 @@
       }));
     };
 
-    const loadExpenses = async () => {
+    const loadExpenses = async (background = false) => {
       const expRes = await apiGet<{
         month_wise?: {
           incomes?: Record<string, Posting[]>;
@@ -186,7 +186,7 @@
           taxes?: Record<string, Posting[]>;
           liabilities?: Record<string, Posting[]>;
         };
-      }>("/api/expense");
+      }>("/api/expense", { background });
       monthWiseExpenses = expRes.month_wise?.expenses || {};
       monthWiseIncomes = expRes.month_wise?.incomes || {};
       monthWiseInvestments = expRes.month_wise?.investments || {};
@@ -202,9 +202,10 @@
       }
     };
 
-    const loadStatement = async () => {
+    const loadStatement = async (background = false) => {
       const stmtRes = await apiGet<{ yearly?: Record<string, IncomeStatement> }>(
-        "/api/income_statement"
+        "/api/income_statement",
+        { background }
       ).catch(() => ({ yearly: {} }));
       yearlyStatements = stmtRes.yearly || {};
       const stmtYears = Object.keys(yearlyStatements).sort().reverse();
@@ -213,23 +214,26 @@
       }
     };
 
-    const loadBudget = async () => {
+    const loadBudget = async (background = false) => {
       const budgetRes = await apiGet<{
         budgetsByMonth?: Record<string, BudgetMonth>;
         availableForBudgeting?: number;
-      }>("/api/budget").catch(() => ({ budgetsByMonth: {}, availableForBudgeting: 0 }));
+      }>("/api/budget", { background }).catch(() => ({
+        budgetsByMonth: {},
+        availableForBudgeting: 0
+      }));
       budgetsByMonth = budgetRes.budgetsByMonth || {};
       availableForBudgeting = budgetRes.availableForBudgeting || 0;
     };
 
-    const loadRecurring = async () => {
-      const recRes = await apiGet<{ transaction_sequences?: RecurringItem[] }>(
-        "/api/recurring"
-      ).catch(() => ({ transaction_sequences: [] }));
+    const loadRecurring = async (background = false) => {
+      const recRes = await apiGet<{ transaction_sequences?: RecurringItem[] }>("/api/recurring", {
+        background
+      }).catch(() => ({ transaction_sequences: [] }));
       recurringItems = recRes.transaction_sequences || [];
     };
 
-    const loadIncome = async () => {
+    const loadIncome = async (background = false) => {
       const [incRes, invIncRes] = await Promise.all([
         apiGet<{
           yearly_cards?: Array<{
@@ -242,12 +246,14 @@
           }>;
           income_timeline?: Array<{ date: string; postings?: Posting[] }>;
           tax_timeline?: Array<{ date: string; postings?: Posting[] }>;
-        }>("/api/income").catch(() => ({
+        }>("/api/income", { background }).catch(() => ({
           yearly_cards: [],
           income_timeline: [],
           tax_timeline: []
         })),
-        apiGet<{ ttm_total?: number }>("/api/income/investment").catch(() => ({ ttm_total: 0 }))
+        apiGet<{ ttm_total?: number }>("/api/income/investment", { background }).catch(() => ({
+          ttm_total: 0
+        }))
       ]);
       yearlyIncomeCards = incRes.yearly_cards || [];
       incomeTimeline = incRes.income_timeline || [];
@@ -255,7 +261,7 @@
       ttmInvestmentIncome = invIncRes.ttm_total || 0;
     };
 
-    const loaders: Record<StudioTab, () => Promise<void>> = {
+    const loaders: Record<StudioTab, (background?: boolean) => Promise<void>> = {
       cashflow: loadCashflow,
       expenses: loadExpenses,
       statement: loadStatement,
@@ -271,7 +277,7 @@
 
     const initialTab = activeTab;
     try {
-      await loaders[initialTab]();
+      await loaders[initialTab](false);
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load cash flow data";
     } finally {
@@ -288,7 +294,7 @@
       "income"
     ];
     void Promise.allSettled(
-      backgroundTabs.filter((t) => t !== initialTab).map((t) => loaders[t]())
+      backgroundTabs.filter((t) => t !== initialTab).map((t) => loaders[t](true))
     );
   });
 

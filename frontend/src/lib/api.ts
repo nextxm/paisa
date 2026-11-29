@@ -226,8 +226,11 @@ export async function logout(): Promise<void> {
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  beginDataLoad();
+export async function apiGet<T>(path: string, options?: { background?: boolean }): Promise<T> {
+  const background = options?.background === true;
+  if (!background) {
+    beginDataLoad();
+  }
   try {
     const res = await fetch(path, {
       headers: { Accept: "application/json", ...authHeaders() }
@@ -245,12 +248,19 @@ export async function apiGet<T>(path: string): Promise<T> {
     }
     return (await res.json()) as T;
   } finally {
-    endDataLoad();
+    if (!background) {
+      endDataLoad();
+    }
   }
 }
 
-export async function getFullConfig(): Promise<Record<string, unknown>> {
-  beginDataLoad();
+export async function getFullConfig(options?: {
+  background?: boolean;
+}): Promise<Record<string, unknown>> {
+  const background = options?.background === true;
+  if (!background) {
+    beginDataLoad();
+  }
   try {
     const res = await fetch("/api/config", {
       headers: { Accept: "application/json", ...authHeaders() }
@@ -261,7 +271,9 @@ export async function getFullConfig(): Promise<Record<string, unknown>> {
     const data = (await res.json()) as { config?: Record<string, unknown> };
     return data.config || (data as Record<string, unknown>);
   } finally {
-    endDataLoad();
+    if (!background) {
+      endDataLoad();
+    }
   }
 }
 

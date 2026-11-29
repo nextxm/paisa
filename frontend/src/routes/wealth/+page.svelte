@@ -261,10 +261,12 @@
   }
 
   onMount(async () => {
-    const loadOverview = async () => {
+    const loadOverview = async (background = false) => {
       const [nwRes, currRes] = await Promise.all([
-        apiGet<{ xirr?: number; networthTimeline?: NetworthPoint[] }>("/api/networth"),
-        apiGet<{ currencies?: string[] }>("/api/price/currencies").catch(() => ({
+        apiGet<{ xirr?: number; networthTimeline?: NetworthPoint[] }>("/api/networth", {
+          background
+        }),
+        apiGet<{ currencies?: string[] }>("/api/price/currencies", { background }).catch(() => ({
           currencies: [] as string[]
         }))
       ]);
@@ -273,14 +275,14 @@
       availableCurrencies = currRes.currencies || [];
     };
 
-    const loadAssets = async () => {
+    const loadAssets = async (background = false) => {
       const [balRes, ccRes] = await Promise.all([
-        apiGet<{ asset_breakdowns?: Record<string, AssetBreakdown> }>("/api/assets/balance").catch(
-          () => ({ asset_breakdowns: {} as Record<string, AssetBreakdown> })
-        ),
-        apiGet<{ creditCards?: CreditCardSummary[] }>("/api/credit_cards").catch(() => ({
-          creditCards: [] as CreditCardSummary[]
-        }))
+        apiGet<{ asset_breakdowns?: Record<string, AssetBreakdown> }>("/api/assets/balance", {
+          background
+        }).catch(() => ({ asset_breakdowns: {} as Record<string, AssetBreakdown> })),
+        apiGet<{ creditCards?: CreditCardSummary[] }>("/api/credit_cards", { background }).catch(
+          () => ({ creditCards: [] as CreditCardSummary[] })
+        )
       ]);
       assetBreakdowns = Object.values(balRes.asset_breakdowns || {}).sort(
         (a, b) => (b.marketAmount || 0) - (a.marketAmount || 0)
@@ -288,14 +290,14 @@
       creditCards = ccRes.creditCards || [];
     };
 
-    const loadInvestments = async () => {
+    const loadInvestments = async (background = false) => {
       const [gainRes, invRes] = await Promise.all([
-        apiGet<{ gain_breakdown?: GainRow[] }>("/api/gain").catch(() => ({
+        apiGet<{ gain_breakdown?: GainRow[] }>("/api/gain", { background }).catch(() => ({
           gain_breakdown: [] as GainRow[]
         })),
-        apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>(
-          "/api/investment"
-        ).catch(() => ({
+        apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>("/api/investment", {
+          background
+        }).catch(() => ({
           assets: [] as Posting[],
           yearly_cards: [] as typeof investmentYearly
         }))
@@ -307,7 +309,7 @@
       investmentYearly = invRes.yearly_cards || [];
     };
 
-    const loadAllocation = async () => {
+    const loadAllocation = async (background = false) => {
       const [allocRes, fxExpRes] = await Promise.all([
         apiGet<{
           aggregates?: Record<string, AllocationAggregate>;
@@ -316,7 +318,7 @@
             aggregates?: Record<string, AllocationAggregate>;
           }>;
           allocation_targets?: AllocationTargetSummary[];
-        }>("/api/allocation").catch(() => ({
+        }>("/api/allocation", { background }).catch(() => ({
           aggregates: {} as Record<string, AllocationAggregate>,
           aggregates_timeline: [] as Array<{
             date?: string;
@@ -324,9 +326,9 @@
           }>,
           allocation_targets: [] as AllocationTargetSummary[]
         })),
-        apiGet<{ currency_exposure?: CurrencyExposureItem[] }>("/api/currency-exposure").catch(
-          () => ({ currency_exposure: [] as CurrencyExposureItem[] })
-        )
+        apiGet<{ currency_exposure?: CurrencyExposureItem[] }>("/api/currency-exposure", {
+          background
+        }).catch(() => ({ currency_exposure: [] as CurrencyExposureItem[] }))
       ]);
       allocationItems = Object.values(allocRes.aggregates || {})
         .filter((a) => (a.market_amount || 0) > 0)
@@ -347,14 +349,14 @@
         : [];
     };
 
-    const loadPortfolio = async () => {
+    const loadPortfolio = async (background = false) => {
       const portRes = await apiGet<{
         commodities?: string[];
         name_and_security_type?: PortfolioAggregate[];
         security_type?: PortfolioAggregate[];
         rating?: PortfolioAggregate[];
         industry?: PortfolioAggregate[];
-      }>("/api/portfolio_allocation").catch(() => ({
+      }>("/api/portfolio_allocation", { background }).catch(() => ({
         commodities: [] as string[],
         name_and_security_type: [] as PortfolioAggregate[],
         security_type: [] as PortfolioAggregate[],
@@ -369,13 +371,13 @@
       portfolioIndustry = portRes.industry || [];
     };
 
-    const loadIncome = async () => {
+    const loadIncome = async (background = false) => {
       const incRes = await apiGet<{
         ttm_total?: number;
         holdings?: InvestmentIncomeHolding[];
         timeline?: InvestmentIncomeTimelinePoint[];
         income_by_type?: Record<string, InvestmentIncomeHolding[]>;
-      }>("/api/income/investment").catch(() => ({
+      }>("/api/income/investment", { background }).catch(() => ({
         ttm_total: 0,
         holdings: [] as InvestmentIncomeHolding[],
         timeline: [] as InvestmentIncomeTimelinePoint[],
@@ -390,19 +392,20 @@
       distributionTTM = (byType.Distribution || []).reduce((s, h) => s + (h.ttm_income || 0), 0);
     };
 
-    const loadLiabilities = async () => {
+    const loadLiabilities = async (background = false) => {
       const [liabRes, intRes, repRes] = await Promise.all([
         apiGet<{ liability_breakdowns?: LiabilityRow[] | Record<string, LiabilityRow> }>(
-          "/api/liabilities/balance"
+          "/api/liabilities/balance",
+          { background }
         ).catch(() => ({ liability_breakdowns: [] as LiabilityRow[] })),
         apiGet<{
           interest_timeline_breakdown?: Record<string, InterestAccount> | InterestAccount[];
-        }>("/api/liabilities/interest").catch(() => ({
+        }>("/api/liabilities/interest", { background }).catch(() => ({
           interest_timeline_breakdown: [] as InterestAccount[]
         })),
-        apiGet<{ repayments?: RepaymentRow[] }>("/api/liabilities/repayment").catch(() => ({
-          repayments: [] as RepaymentRow[]
-        }))
+        apiGet<{ repayments?: RepaymentRow[] }>("/api/liabilities/repayment", {
+          background
+        }).catch(() => ({ repayments: [] as RepaymentRow[] }))
       ]);
       liabilities = Array.isArray(liabRes.liability_breakdowns)
         ? liabRes.liability_breakdowns
@@ -413,7 +416,7 @@
       repayments = repRes.repayments || [];
     };
 
-    const loaders: Record<WealthTab, () => Promise<void>> = {
+    const loaders: Record<WealthTab, (background?: boolean) => Promise<void>> = {
       overview: loadOverview,
       assets: loadAssets,
       investments: loadInvestments,
@@ -425,7 +428,7 @@
 
     const initialTab = activeTab;
     try {
-      await loaders[initialTab]();
+      await loaders[initialTab](false);
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load wealth data";
     } finally {
@@ -442,7 +445,7 @@
       "income",
       "liabilities"
     ];
-    void Promise.allSettled(allTabs.filter((t) => t !== initialTab).map((t) => loaders[t]()));
+    void Promise.allSettled(allTabs.filter((t) => t !== initialTab).map((t) => loaders[t](true)));
   });
 
   const latestPoint = $derived(timeline.length > 0 ? timeline[timeline.length - 1] : null);

@@ -136,31 +136,37 @@
   let simLoading = $state(false);
 
   onMount(async () => {
-    const loadProjection = async () => {
-      const projRes = await apiGet<BaseProjectionResponse>("/api/networth/projection");
+    const loadProjection = async (background = false) => {
+      const projRes = await apiGet<BaseProjectionResponse>("/api/networth/projection", {
+        background
+      });
       base = projRes;
       monthlyContribution = Math.round(projRes.monthly_contribution || 0);
       expectedCagr = projRes.expected_cagr || 10;
       swr = projRes.swr || 4;
     };
 
-    const loadDna = async () => {
-      const dnaRes = await apiGet<{ profile: FinancialProfile }>("/api/projection/dna").catch(
-        () => ({ profile: null })
-      );
+    const loadDna = async (background = false) => {
+      const dnaRes = await apiGet<{ profile: FinancialProfile }>("/api/projection/dna", {
+        background
+      }).catch(() => ({ profile: null }));
       dna = dnaRes.profile;
       if (dna?.return_volatility) {
         volatility = Math.min(40, Math.max(5, Math.round(dna.return_volatility * 10) / 10));
       }
     };
 
-    const loadGoals = async () => {
+    const loadGoals = async (background = false) => {
       const [goalsRes, projGoalsRes, cfg] = await Promise.all([
-        apiGet<{ goals?: GoalSummary[] }>("/api/goals").catch(() => ({ goals: [] })),
-        apiGet<{ goals?: typeof projectedGoals }>("/api/projection/goals").catch(() => ({
+        apiGet<{ goals?: GoalSummary[] }>("/api/goals", { background }).catch(() => ({
           goals: []
         })),
-        getFullConfig().catch(() => null)
+        apiGet<{ goals?: typeof projectedGoals }>("/api/projection/goals", { background }).catch(
+          () => ({
+            goals: []
+          })
+        ),
+        getFullConfig({ background }).catch(() => null)
       ]);
       goals = goalsRes.goals || [];
       projectedGoals = projGoalsRes.goals || [];
@@ -174,9 +180,9 @@
     const initialTab = activeTab;
     try {
       if (initialTab === "goals") {
-        await loadGoals();
+        await loadGoals(false);
       } else {
-        await loadProjection();
+        await loadProjection(false);
       }
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load planning data";
@@ -185,11 +191,11 @@
     }
 
     // Prefetch remaining planning data in the background after initial render.
-    const backgroundLoads: Array<Promise<void>> = [loadDna()];
+    const backgroundLoads: Array<Promise<void>> = [loadDna(true)];
     if (initialTab === "goals") {
-      backgroundLoads.push(loadProjection());
+      backgroundLoads.push(loadProjection(true));
     } else {
-      backgroundLoads.push(loadGoals());
+      backgroundLoads.push(loadGoals(true));
     }
     void Promise.allSettled(backgroundLoads);
   });
