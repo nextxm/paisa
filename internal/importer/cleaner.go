@@ -22,8 +22,9 @@ func isNoiseToken(w string) bool {
 	upper := strings.ToUpper(w)
 	switch upper {
 	case "UPI", "NEFT", "IMPS", "RTGS", "POS", "ATM", "ACH", "BIL", "MMT", "BBPS", "ECOM", "VPS", "IPS", "PCD", "PHP",
-		"DR", "CR", "IN", "IND", "PVT", "LTD", "LIMITE", "BANK", "S", "NA", "DELE", "ATTN", "SELF", "CMS",
-		"BKID", "JIOP", "PYTM", "YESB", "SBIN", "HDFC", "ICIC", "UTIB", "BARB", "CNRB", "PUNB", "UBIN", "KKBK":
+		"DR", "CR", "IN", "IND", "PVT", "LTD", "LIMITED", "LIMITE", "BANK", "S", "NA", "DELE", "PAYTMUSER", "PTY", "ATTN", "SELF", "CMS",
+		"AXIS", "YES", "HDFC", "ICICI", "SBI", "KOTAK", "STATE", "OF",
+		"BKID", "JIOP", "PYTM", "YESB", "SBIN", "ICIC", "UTIB", "BARB", "CNRB", "PUNB", "UBIN", "KKBK":
 		return true
 	}
 	// Pure digits of any length (dates, amounts, RRN, card numbers, times)
@@ -102,7 +103,18 @@ func CleanPayee(raw string) string {
 		return bestCandidate
 	}
 
-	// Fallback to basic clean if no pure words were found
+	// If no meaningful merchant name was found (e.g. UPI/XX8833@okbizax/NA/AXIS BANK/PTM.../DELE-PaytmUser),
+	// fall back to the VPA handle (e.g. XX8833@okbizax).
+	vpaTokens := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '/' || r == '|' || r == ' ' || r == '\t'
+	})
+	for _, tok := range vpaTokens {
+		if strings.Contains(tok, "@") && !strings.EqualFold(tok, "NA") {
+			return tok
+		}
+	}
+
+	// Fallback to basic clean if no pure words or VPA were found
 	cleaned := txPrefixRe.ReplaceAllString(raw, "")
 	cleaned = strings.TrimSpace(multiSpaceRe.ReplaceAllString(cleaned, " "))
 	if len(cleaned) > 36 {

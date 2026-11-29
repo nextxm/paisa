@@ -55,6 +55,14 @@ func TestCleanPayee_RemovesBankNoiseAndIDs(t *testing.T) {
 			input:    "UPI/MANGALBAI SHIV/BKID/666407498372/UPI",
 			expected: "MANGALBAI SHIV",
 		},
+		{
+			input:    "UPI/XX8833@okbizax/NA/AXIS BANK/PTM86938e4ff60f439c950d2deff8a4cfa2/DELE-PaytmUser",
+			expected: "XX8833@okbizax",
+		},
+		{
+			input:    "UPI/XX1s1i@pty/NA/YES BANK PTY/PTM7d99cd0b3024446cb278c15106b14aff/DELE-PaytmUser",
+			expected: "XX1s1i@pty",
+		},
 	}
 
 	for _, tc := range cases {

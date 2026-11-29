@@ -188,17 +188,56 @@ export function toCSVContent(data: string[][]): string {
     .join("\n");
 }
 
+const NOISE_PAYEE_WORDS = new Set([
+  "upi",
+  "neft",
+  "imps",
+  "rtgs",
+  "pos",
+  "atm",
+  "ach",
+  "ecs",
+  "bil",
+  "mmt",
+  "bbps",
+  "cms",
+  "na",
+  "dele",
+  "paytmuser",
+  "pty",
+  "bank",
+  "axis",
+  "yes",
+  "hdfc",
+  "icici",
+  "sbi",
+  "kotak",
+  "limite",
+  "limited",
+  "ltd",
+  "pvt",
+  "self",
+  "attn"
+]);
+
 export function cleanPayee(raw?: string): string {
   if (!raw) return "";
+  const vpaMatch = raw.match(/\b[^\s/]+@[^\s/]+\b/);
   let s = raw.trim();
   s = s.replace(/^(UPI|IMPS|NEFT|RTGS|POS|ATM|ACH|ECS|BIL|MMT|CMS)[/\-\s]+/i, "");
-  // Drop long alphanumeric bank/UPI reference hashes and 6+ digit IDs
-  s = s.replace(/\b[A-Z0-9]{12,}\b/g, "");
+  // Drop long alphanumeric bank/UPI reference hashes (case-insensitive) and 6+ digit IDs
+  s = s.replace(/\b(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{10,}\b/gi, "");
   s = s.replace(/\S+@\S+/g, "");
   s = s.replace(/\b\d{6,}\b/g, "");
-  s = s.replace(/[/|]+/g, " ");
-  s = s.replace(/\s+/g, " ").trim();
-  return s;
+  s = s.replace(/[/|\-_]+/g, " ");
+  const words = s
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length > 0 && !NOISE_PAYEE_WORDS.has(w.toLowerCase()));
+  if (words.length > 0) {
+    return words.join(" ").slice(0, 36).trim();
+  }
+  return vpaMatch ? vpaMatch[0] : "";
 }
 
 export function extractShortNote(payee?: string, memo?: string): string {

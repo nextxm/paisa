@@ -55,6 +55,11 @@ describe("import_helpers", () => {
   test("cleanPayee and extractShortNote normalize bank narration", () => {
     expect(cleanPayee("UPI/Swiggy 123456789")).toBe("Swiggy");
     expect(cleanPayee("IMPS-Rent Transfer   987654")).toBe("Rent Transfer");
+    expect(
+      cleanPayee(
+        "UPI/XX8833@okbizax/NA/AXIS BANK/PTM86938e4ff60f439c950d2deff8a4cfa2/DELE-PaytmUser"
+      )
+    ).toBe("XX8833@okbizax");
     expect(cleanPayee("")).toBe("");
     expect(extractShortNote("NEFT/Acme Corp 123456", "Fallback")).toBe("Acme Corp");
     expect(extractShortNote("", "POS/Grocery 555666")).toBe("Grocery");
