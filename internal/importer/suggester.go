@@ -138,7 +138,7 @@ func SuggestOffsetAccount(
 
 		// Check partial token match against history keys
 		for histPayee, stats := range historyMap {
-			if len(histPayee) >= 3 && (strings.Contains(normPayee, histPayee) || strings.Contains(histPayee, normPayee)) {
+			if len(histPayee) >= 5 && (strings.Contains(normPayee, histPayee) || strings.Contains(histPayee, normPayee)) {
 				bestAcc := pickBestAccount(stats.AccountCounts, tx.IsDebit)
 				if bestAcc != "" {
 					return bestAcc, "historical"
@@ -231,13 +231,13 @@ func pickBestAccount(counts map[string]int, isDebit bool) string {
 
 	for acc, count := range counts {
 		if isDebit {
-			// Debits should favor Expenses, Liabilities, Assets (exclude Equity/Income unless only option)
-			if strings.HasPrefix(acc, "Equity:") || strings.HasPrefix(acc, "Income:") {
+			// Debits should favor Expenses/Liabilities (skip Income/Equity and avoid matching source Assets when Expenses exist)
+			if strings.HasPrefix(acc, "Equity:") || strings.HasPrefix(acc, "Income:") || strings.HasPrefix(acc, "Assets:") {
 				continue
 			}
 		} else {
-			// Credits should favor Income, Assets, Liabilities (exclude Expenses/Equity unless only option)
-			if strings.HasPrefix(acc, "Equity:") || strings.HasPrefix(acc, "Expenses:") {
+			// Credits should favor Income (skip Expenses/Equity and avoid matching source Assets when Income exists)
+			if strings.HasPrefix(acc, "Equity:") || strings.HasPrefix(acc, "Expenses:") || strings.HasPrefix(acc, "Assets:") {
 				continue
 			}
 		}
@@ -245,6 +245,22 @@ func pickBestAccount(counts map[string]int, isDebit bool) string {
 		if count > maxCount {
 			maxCount = count
 			best = acc
+		}
+	}
+
+	// Second pass: allow Assets/Liabilities if no Expenses/Income matched
+	if best == "" {
+		for acc, count := range counts {
+			if isDebit && (strings.HasPrefix(acc, "Equity:") || strings.HasPrefix(acc, "Income:")) {
+				continue
+			}
+			if !isDebit && (strings.HasPrefix(acc, "Equity:") || strings.HasPrefix(acc, "Expenses:")) {
+				continue
+			}
+			if count > maxCount {
+				maxCount = count
+				best = acc
+			}
 		}
 	}
 
@@ -317,8 +333,8 @@ func ResolveBestMatchingAccount(target string, existingAccounts []string, isDebi
 		}
 	}
 
-	// 4. Return target as-is if no closer match found
-	return target
+	// 4. Do not invent an account when existingAccounts are provided and none match
+	return ""
 }
 
 // Ensure accounting import is referenced

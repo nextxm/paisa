@@ -225,7 +225,7 @@ func TestSuggestOffsetAccount(t *testing.T) {
 		Commodity: "INR",
 	}).Error)
 
-	chart := []string{"Expenses:Food:OnlineDelivery", "Expenses:Utilities", "Expenses:Shopping", "Income:Salary"}
+	chart := []string{"Expenses:Food:OnlineDelivery", "Expenses:Transport", "Expenses:Utilities", "Expenses:Shopping", "Income:Salary"}
 
 	// 1. Historical payee match test
 	res, err := Ingest(db, IngestionRequest{
@@ -258,6 +258,17 @@ func TestSuggestOffsetAccount(t *testing.T) {
 	accSal, confSal := SuggestOffsetAccount(salaryTx, chart, nil)
 	assert.Equal(t, "Income:Salary", accSal)
 	assert.Equal(t, "heuristic", confSal)
+
+	// 4. Unknown or unmatched category must return empty (not invent or pick first account)
+	unknownTx := import_rule.CandidateTransaction{
+		Date:    "2026-10-12",
+		Payee:   "NETFLIX SUBSCRIPTION",
+		Amount:  649.00,
+		IsDebit: true,
+	}
+	accUnmatched, confUnmatched := SuggestOffsetAccount(unknownTx, []string{"Assets:Checking:SBI", "Expenses:Food"}, nil)
+	assert.Equal(t, "", accUnmatched)
+	assert.Equal(t, "", confUnmatched)
 }
 
 func TestIngestKotakStatement_SampleCSV(t *testing.T) {

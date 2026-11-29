@@ -484,27 +484,30 @@
 
       stagedTransactions = (data.transactions || []).map((tx) => {
         if (!tx.selected_account && !tx.suggested_account && !tx.is_duplicate) {
-          const query = [tx.payee, tx.memo].filter(Boolean).join(" ");
-          const matches = findMatch(query, accountTfIdf);
-          if (matches.length > 0) {
-            const preferred = tx.is_debit
-              ? matches.find(([acc, s]) => s > 0.02 && acc.startsWith("Expenses:")) ||
-                matches.find(
-                  ([acc, s]) =>
-                    s > 0.03 && (acc.startsWith("Liabilities:") || acc.startsWith("Assets:"))
-                )
-              : matches.find(([acc, s]) => s > 0.02 && acc.startsWith("Income:")) ||
-                matches.find(
-                  ([acc, s]) =>
-                    s > 0.03 && (acc.startsWith("Assets:") || acc.startsWith("Liabilities:"))
-                );
-            if (preferred) {
-              return {
-                ...tx,
-                suggested_account: preferred[0],
-                selected_account: "",
-                confidence: "ai_suggested"
-              };
+          const query = extractShortNote(tx.payee, tx.memo);
+          // Skip TF-IDF guessing if no meaningful payee remains (e.g. masked VPA only)
+          if (query && !query.includes("@")) {
+            const matches = findMatch(query, accountTfIdf);
+            if (matches.length > 0) {
+              const preferred = tx.is_debit
+                ? matches.find(([acc, s]) => s >= 0.15 && acc.startsWith("Expenses:")) ||
+                  matches.find(
+                    ([acc, s]) =>
+                      s >= 0.2 && (acc.startsWith("Liabilities:") || acc.startsWith("Assets:"))
+                  )
+                : matches.find(([acc, s]) => s >= 0.15 && acc.startsWith("Income:")) ||
+                  matches.find(
+                    ([acc, s]) =>
+                      s >= 0.2 && (acc.startsWith("Assets:") || acc.startsWith("Liabilities:"))
+                  );
+              if (preferred) {
+                return {
+                  ...tx,
+                  suggested_account: preferred[0],
+                  selected_account: "",
+                  confidence: "ai_suggested"
+                };
+              }
             }
           }
         }

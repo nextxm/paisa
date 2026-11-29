@@ -2,6 +2,7 @@
 
 ### Unreleased — Future changes
 
+- **Strict existing-account category prediction** — Raised the frontend TF-IDF suggestion threshold (`>= 0.15`/`0.20`) on cleaned payee names, prevented `ResolveBestMatchingAccount` and `pickBestAccount` in `internal/importer/suggester.go` from inventing non-existent accounts or matching <5-char partial payees, and left unpredictable category accounts empty while still allowing manual override.
 - **UPI VPA fallback & bank hash stripping in payee cleaner** — Updated `CleanPayee` (`internal/importer/cleaner.go`) and `cleanPayee` (`frontend/src/lib/import_helpers.ts`) to strip lowercase/mixed-case bank reference hashes (`PTM...`), `PTY`, `DELE-PaytmUser`, and bank-name noise, and fall back to the UPI VPA handle (e.g. `XX8833@okbizax`) when no merchant name is present.
 - **Rule indication in Smart Ingestion table** — Moved the matched rule badge (`matched_rule_name`) into the dedicated `Rule` column alongside suggestion-source badges (`historical`, `taxonomy`, `heuristic`, `tf-idf`), and updated `quickSaveRule` in `LedgerImportPanel.svelte` to immediately stamp `matched_rule_name` on the saved row and matching rows.
 - **Dedicated Duplicate column & ICICI payee cleanup** — Added a dedicated `Duplicate` column (`Full Dup` / `Possible` / `New` + `Compare`) to the Smart Ingestion staging table in `LedgerImportPanel.svelte`, and improved slash-delimited UPI/NEFT/CMS payee cleaning in `internal/importer/cleaner.go` and `frontend/src/lib/import_helpers.ts`.
