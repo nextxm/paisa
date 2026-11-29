@@ -14,6 +14,7 @@ function resolveBuildInfo() {
     process.env.BRANCH_NAME ||
     process.env.GIT_BRANCH ||
     "";
+  const envCommit = (process.env.GIT_COMMIT || process.env.GITHUB_SHA || "").trim().slice(0, 7);
   let commitHash = "";
   let branch = "";
   let tag = "";
@@ -66,8 +67,14 @@ function resolveBuildInfo() {
     } catch {}
   }
 
+  if (!commitHash && envCommit) {
+    commitHash = envCommit;
+  }
   if ((!branch || branch === "HEAD") && envBranch) {
     branch = envBranch;
+  }
+  if (appVersion === "dev" && commitHash) {
+    appVersion = commitHash;
   }
 
   return {
