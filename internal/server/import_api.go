@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -8,12 +9,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/importer"
 	"github.com/ananthakumaran/paisa/internal/ledger"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
+	"github.com/ananthakumaran/paisa/internal/model/metadata"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -109,7 +112,18 @@ type CommitCandidateTransaction struct {
 	FlagForReview   *bool    `json:"flag_for_review,omitempty"`
 }
 
-// HandleCommitImport writes the approved staged transactions to the journal file.
+const lastImportBatchMetadataKey = "last_import_batch"
+
+// ImportBatchRecord tracks the byte range of the most recent import commit for safe undo.
+type ImportBatchRecord struct {
+	TargetFile     string `json:"target_file"`
+	ByteOffset     int64  `json:"byte_offset"`
+	ByteLength     int64  `json:"byte_length"`
+	CommittedCount int    `json:"committed_count"`
+	CreatedAt      string `json:"created_at"`
+}
+
+// HandleCommitImport validates and writes the approved staged transactions to the journal file.
 func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req CommitImportRequest
@@ -144,11 +158,25 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 			contentToAppend = formatTransactionsForCommit(db, req, defaultCommodity)
 		}
 
-		// Write to journal file
+		// Ensure destination directory exists
 		if err := os.MkdirAll(filepath.Dir(targetFile), 0750); err != nil {
 			log.Warn("Failed to create destination directory: ", err)
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create directory")
 			return
+		}
+
+		mainJournal := config.GetJournalPath()
+
+		// Validate candidate content in a temporary file BEFORE writing to targetFile
+		blockingErrors := validateBeforeCommit(targetFile, mainJournal, contentToAppend)
+		if len(blockingErrors) > 0 {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, blockingErrors[0].Message)
+			return
+		}
+
+		var byteOffset int64
+		if info, statErr := os.Stat(targetFile); statErr == nil {
+			byteOffset = info.Size()
 		}
 
 		f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
@@ -167,8 +195,25 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		committedCount := len(req.Transactions)
+		if committedCount == 0 && trimmedRaw != "" {
+			committedCount = 1
+		}
+
+		if db != nil {
+			record := ImportBatchRecord{
+				TargetFile:     targetFile,
+				ByteOffset:     byteOffset,
+				ByteLength:     int64(len(contentToAppend)),
+				CommittedCount: committedCount,
+				CreatedAt:      time.Now().UTC().Format(time.RFC3339),
+			}
+			if rawRecord, mErr := json.Marshal(record); mErr == nil {
+				_ = metadata.Set(db, lastImportBatchMetadataKey, string(rawRecord))
+			}
+		}
+
 		// Validate ledger journal (validate targetFile directly if separate from main journal)
-		mainJournal := config.GetJournalPath()
 		validatePath := mainJournal
 		if targetFile != "" && targetFile != validatePath {
 			validatePath = targetFile
@@ -190,18 +235,122 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 			}
 		}
 
-		committedCount := len(req.Transactions)
-		if committedCount == 0 && trimmedRaw != "" {
-			committedCount = 1
-		}
-
 		c.JSON(http.StatusOK, gin.H{
 			"success":             true,
 			"committed_count":     committedCount,
 			"target_file":         targetFile,
 			"included_in_journal": includedInJournal,
 			"include_directive":   includeDirective,
+			"can_undo":            true,
 			"errors":              errors,
+		})
+	}
+}
+
+func validateBeforeCommit(targetFile, mainJournal, contentToAppend string) []ledger.LedgerFileError {
+	existing, err := os.ReadFile(targetFile)
+	if err != nil && !os.IsNotExist(err) {
+		return nil
+	}
+
+	ext := filepath.Ext(targetFile)
+	if ext == "" {
+		ext = ".ledger"
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(targetFile), ".paisa-validate-*"+ext)
+	if err != nil {
+		return nil
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+
+	if _, err := tmp.Write(existing); err != nil {
+		_ = tmp.Close()
+		return nil
+	}
+	if _, err := tmp.WriteString(contentToAppend); err != nil {
+		_ = tmp.Close()
+		return nil
+	}
+	_ = tmp.Close()
+
+	errs, _, _ := ledger.Cli().ValidateFile(tmpPath)
+	if len(errs) == 0 {
+		return nil
+	}
+
+	// If validating a separate include file (e.g. import.beancount) standalone,
+	// Beancount reports "Invalid reference to unknown account" for accounts opened in main.ledger.
+	isSeparateInclude := targetFile != "" && mainJournal != "" && filepath.Clean(targetFile) != filepath.Clean(mainJournal)
+	if isSeparateInclude && config.GetConfig().LedgerCli == "beancount" {
+		var blocking []ledger.LedgerFileError
+		for _, e := range errs {
+			if strings.Contains(e.Message, "Invalid reference to unknown account") {
+				continue
+			}
+			blocking = append(blocking, e)
+		}
+		return blocking
+	}
+
+	return errs
+}
+
+// HandleGetLastImport returns metadata for the most recent import commit (if undoable).
+func HandleGetLastImport(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		raw, err := metadata.Get(db, lastImportBatchMetadataKey)
+		if err != nil || strings.TrimSpace(raw) == "" {
+			c.JSON(http.StatusOK, gin.H{"last_import": nil})
+			return
+		}
+		var record ImportBatchRecord
+		if err := json.Unmarshal([]byte(raw), &record); err != nil || record.TargetFile == "" || record.ByteLength <= 0 {
+			c.JSON(http.StatusOK, gin.H{"last_import": nil})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"last_import": record})
+	}
+}
+
+// HandleUndoLastImport reverts the most recent import commit by truncating the appended bytes.
+func HandleUndoLastImport(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		raw, err := metadata.Get(db, lastImportBatchMetadataKey)
+		if err != nil || strings.TrimSpace(raw) == "" {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "no recent import to undo")
+			return
+		}
+
+		var record ImportBatchRecord
+		if err := json.Unmarshal([]byte(raw), &record); err != nil || record.TargetFile == "" || record.ByteLength <= 0 {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "no valid recent import to undo")
+			return
+		}
+
+		info, err := os.Stat(record.TargetFile)
+		if err != nil {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "target journal file no longer exists")
+			return
+		}
+
+		expectedSize := record.ByteOffset + record.ByteLength
+		if info.Size() != expectedSize {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "cannot undo: target file was modified after the last import")
+			return
+		}
+
+		if err := os.Truncate(record.TargetFile, record.ByteOffset); err != nil {
+			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to revert target file")
+			return
+		}
+		invalidateJournalDirtyCache()
+		_ = metadata.Set(db, lastImportBatchMetadataKey, "")
+
+		c.JSON(http.StatusOK, gin.H{
+			"success":        true,
+			"reverted_count": record.CommittedCount,
+			"target_file":    record.TargetFile,
 		})
 	}
 }

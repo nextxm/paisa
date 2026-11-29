@@ -2,6 +2,7 @@
 
 ### Unreleased — Future changes
 
+- **Import safety & data integrity (Phase 1)** — Added intra-batch duplicate detection (`in_batch` badge in `LedgerImportPanel.svelte`), pre-commit validation (`validateBeforeCommit` in `internal/server/import_api.go`) so invalid entries are not written to disk, and 1-click undo for the last import (`GET /api/import/last`, `POST /api/import/undo`, and **Undo Last Import** button).
 - **Smart Ingestion bug fixes (review flag, consolidated dedup, journal include check)** — Fixed `resolveTxFlag` and `generateLedgerText` so batch `flag_for_review` (`!`) is not overridden by per-row `false`, updated `findBestDuplicateMatch` in `internal/importer/importer.go` to detect duplicates inside consolidated 1-entry-per-date transactions, and added `ledger.IsFileIncluded` with a UI warning when the commit target file (e.g. `import.beancount`) is not yet included in the main journal.
 - **Confidence score badge in Smart Ingestion** — Added `confidence_score` to `StagedTransaction` (`internal/importer/importer.go` and `frontend/src/lib/import_helpers.ts`) and rendered color-coded confidence percentages (`100%` for rules, `85%` historical, `70%` taxonomy, `55%` heuristic, and TF-IDF %) in the `Rule` column of `LedgerImportPanel.svelte`.
 - **Clickable matched-rule badge & edit in Rule Studio** — Displayed `rule: <name>` (or `rule`) in the Smart Ingestion `Rule` column and updated `openRuleStudio` in `LedgerImportPanel.svelte` so clicking the rule badge or Rule Studio icon on a rule-matched row opens that matched rule for editing.

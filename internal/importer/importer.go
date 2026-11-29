@@ -98,6 +98,7 @@ type IngestionResult struct {
 	AutoCategorized      int                 `json:"auto_categorized"`
 	PossibleDuplicates   int                 `json:"possible_duplicates"`
 	ExactDuplicates      int                 `json:"exact_duplicates"`
+	InBatchDuplicates    int                 `json:"in_batch_duplicates"`
 	Transactions         []StagedTransaction `json:"transactions"`
 	DetectedMapping      *ColumnMapping      `json:"detected_mapping,omitempty"`
 	SuggestedBaseAccount string              `json:"suggested_base_account,omitempty"`
@@ -195,6 +196,7 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	autoCatCount := 0
 	duplicateCount := 0
 	exactDuplicateCount := 0
+	inBatchDuplicateCount := 0
 
 	for i, c := range candidates {
 		curr := strings.TrimSpace(c.Currency)
@@ -268,6 +270,41 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 			}
 		}
 
+		// 3. Intra-batch duplicate detection (duplicate row within the same statement upload)
+		if item.DuplicateStatus != "exact" {
+			for j := range staged {
+				prev := staged[j]
+				if prev.Date != item.Date || prev.IsDebit != item.IsDebit || math.Abs(prev.Amount-item.Amount) >= 0.01 {
+					continue
+				}
+				exactDesc, _ := descriptionsMatch(item.Payee, item.Memo, prev.Payee, prev.Memo)
+				if !exactDesc {
+					continue
+				}
+				prevCat := prev.SelectedAccount
+				if prevCat == "" {
+					prevCat = prev.SuggestedAccount
+				}
+				if !item.IsDuplicate {
+					duplicateCount++
+				}
+				inBatchDuplicateCount++
+				item.IsDuplicate = true
+				item.DuplicateStatus = "in_batch"
+				item.DuplicateScore = 95
+				item.DuplicateReason = fmt.Sprintf("duplicate of row #%d in this statement", j+1)
+				item.DuplicateMatch = &DuplicateMatchInfo{
+					TransactionID: fmt.Sprintf("row:%d", j+1),
+					Date:          prev.Date,
+					Account:       effectiveBaseAccount,
+					Amount:        prev.Amount,
+					Description:   prev.Payee,
+					Category:      prevCat,
+				}
+				break
+			}
+		}
+
 		staged = append(staged, item)
 	}
 
@@ -276,6 +313,7 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 		AutoCategorized:      autoCatCount,
 		PossibleDuplicates:   duplicateCount,
 		ExactDuplicates:      exactDuplicateCount,
+		InBatchDuplicates:    inBatchDuplicateCount,
 		Transactions:         staged,
 		DetectedMapping:      detectedMapping,
 		SuggestedBaseAccount: suggestedBaseAccount,

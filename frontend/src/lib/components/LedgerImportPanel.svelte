@@ -64,6 +64,12 @@
   let parseError = $state<string | null>(null);
   let statusMessage = $state<string | null>(null);
   let includeWarning = $state<string | null>(null);
+  let lastImportBatch = $state<{
+    target_file: string;
+    committed_count: number;
+    created_at: string;
+  } | null>(null);
+  let undoingImport = $state(false);
 
   // ---- Smart Ingestion State ----
   let availableAccounts = $state<string[]>(runtime.accounts || []);
@@ -235,7 +241,7 @@
   });
 
   onMount(async () => {
-    const [, tfIdfRes, tplRes, presetRes, filesRes] = await Promise.all([
+    const [, tfIdfRes, tplRes, presetRes, filesRes, lastImportRes] = await Promise.all([
       !runtime.loaded || runtime.accounts.length === 0 ? loadRuntimeConfig() : Promise.resolve(),
       apiGet<AccountTfIdfData>("/api/account/tf_idf", { background: true }).catch(() => null),
       apiGet<{ templates?: ImportTemplate[] }>("/api/templates", { background: true }).catch(
@@ -246,8 +252,12 @@
       ),
       apiGet<{ files?: Array<{ file_name?: string; name?: string }> }>("/api/editor/files", {
         background: true
-      }).catch(() => ({ files: [] }))
+      }).catch(() => ({ files: [] })),
+      apiGet<{ last_import?: typeof lastImportBatch }>("/api/import/last", {
+        background: true
+      }).catch(() => ({ last_import: null }))
     ]);
+    lastImportBatch = lastImportRes.last_import ?? null;
     accountTfIdf = tfIdfRes;
     templates = tplRes.templates || [];
     presets = presetRes.presets || [];
@@ -752,13 +762,23 @@
         target_file?: string;
         included_in_journal?: boolean;
         include_directive?: string;
+        can_undo?: boolean;
+        error?: { message?: string };
       };
       if (res.ok && data.success) {
         statusMessage = `Appended ${data.committed_count ?? selected.length} transactions to ${data.target_file || resolvedTarget}.`;
+        parseError = null;
         if (data.included_in_journal === false && data.include_directive) {
           includeWarning = `Note: "${resolvedTarget}" is not included in your main journal yet. Add \`${data.include_directive}\` to your main journal so Paisa syncs and deduplicates these entries.`;
         } else {
           includeWarning = null;
+        }
+        if (data.can_undo) {
+          lastImportBatch = {
+            target_file: data.target_file || resolvedTarget,
+            committed_count: data.committed_count ?? selected.length,
+            created_at: new Date().toISOString()
+          };
         }
         stagedTransactions = stagedTransactions.filter((_, i) => !includedStaged[i]);
         includedStaged = stagedTransactions.map(() => true);
@@ -766,10 +786,38 @@
         reviewLedgerOpen = false;
         void triggerSync({ journal: true });
       } else {
-        parseError = "Failed to commit transactions.";
+        parseError = data.error?.message || "Failed to commit transactions.";
       }
     } finally {
       smartCommitting = false;
+    }
+  }
+
+  async function undoLastImport() {
+    if (!lastImportBatch || undoingImport) return;
+    undoingImport = true;
+    parseError = null;
+    try {
+      const res = await fetch("/api/import/undo", {
+        method: "POST",
+        headers: authHeaders()
+      });
+      const data = (await res.json()) as {
+        success?: boolean;
+        reverted_count?: number;
+        target_file?: string;
+        error?: { message?: string };
+      };
+      if (res.ok && data.success) {
+        statusMessage = `Reverted last import (${data.reverted_count ?? 0} entries removed from ${data.target_file}).`;
+        lastImportBatch = null;
+        includeWarning = null;
+        void triggerSync({ journal: true });
+      } else {
+        parseError = data.error?.message || "Failed to undo last import.";
+      }
+    } finally {
+      undoingImport = false;
     }
   }
 
@@ -1161,6 +1209,18 @@
               >
                 {smartCommitting ? "Committing…" : `Quick Commit (${selectedStagedCount})`}
               </button>
+              {#if lastImportBatch}
+                <button
+                  type="button"
+                  disabled={undoingImport}
+                  onclick={undoLastImport}
+                  class="w-full px-3 py-1.5 rounded-lg border border-[var(--loss)]/40 text-[var(--loss)] hover:bg-[var(--loss)]/10 disabled:opacity-40 cursor-pointer"
+                >
+                  {undoingImport
+                    ? "Reverting…"
+                    : `Undo Last Import (${lastImportBatch.committed_count})`}
+                </button>
+              {/if}
             </div>
           {/if}
         </div>
@@ -1270,7 +1330,11 @@
                                 : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
                               title={tx.duplicate_reason || "Possible duplicate"}
                             >
-                              {tx.duplicate_status === "exact" ? "Full Dup" : "Possible"}
+                              {tx.duplicate_status === "exact"
+                                ? "Full Dup"
+                                : tx.duplicate_status === "in_batch"
+                                  ? "In-Batch"
+                                  : "Possible"}
                             </span>
                             {#if tx.duplicate_match}
                               <button

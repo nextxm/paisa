@@ -632,3 +632,27 @@ func TestIngest_DeduplicatesConsolidatedEntry(t *testing.T) {
 	assert.Equal(t, "Assets:Checking:SBI", res.Transactions[0].DuplicateMatch.Account)
 	assert.Equal(t, "Expenses:Food:Dining", res.Transactions[0].DuplicateMatch.Category)
 }
+
+func TestIngest_InBatchDuplicateDetection(t *testing.T) {
+	db := openTestDB(t)
+
+	csvContent := "Date,Description,Debit,Credit\n" +
+		"2026-10-15,SWIGGY,250.00,\n" +
+		"2026-10-15,SWIGGY,250.00,\n" +
+		"2026-10-15,ZEPTO,150.00,\n"
+
+	res, err := Ingest(db, IngestionRequest{
+		Format:      FormatCSV,
+		BaseAccount: "Assets:Checking:SBI",
+		Content:     csvContent,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 3, res.TotalParsed)
+	assert.Equal(t, 1, res.InBatchDuplicates)
+	assert.False(t, res.Transactions[0].IsDuplicate)
+	assert.True(t, res.Transactions[1].IsDuplicate)
+	assert.Equal(t, "in_batch", res.Transactions[1].DuplicateStatus)
+	require.NotNil(t, res.Transactions[1].DuplicateMatch)
+	assert.Equal(t, "row:1", res.Transactions[1].DuplicateMatch.TransactionID)
+	assert.False(t, res.Transactions[2].IsDuplicate)
+}

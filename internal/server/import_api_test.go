@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -22,6 +23,8 @@ func buildImportTestRouter(db *gorm.DB) *gin.Engine {
 	r := gin.New()
 	r.POST("/api/import/statement", HandleParseStatement(db))
 	r.POST("/api/import/commit", HandleCommitImport(db))
+	r.GET("/api/import/last", HandleGetLastImport(db))
+	r.POST("/api/import/undo", HandleUndoLastImport(db))
 	r.GET("/api/rules", HandleGetRules(db))
 	r.POST("/api/rules", HandleSaveRule(db))
 	r.DELETE("/api/rules/:id", HandleDeleteRule(db))
@@ -294,4 +297,59 @@ func TestResolveCommitTargetFile(t *testing.T) {
 
 	_, err = resolveCommitTargetFile("../outside.beancount")
 	require.Error(t, err)
+}
+
+func TestHandleCommitImport_UndoLastImport(t *testing.T) {
+	db := openTestDB(t)
+	router := buildImportTestRouter(db)
+
+	tmpDir := t.TempDir()
+	orig := config.GetConfig()
+	journalPath := filepath.ToSlash(filepath.Join(tmpDir, "main.ledger"))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "main.ledger"), []byte(""), 0644))
+	require.NoError(t, config.LoadConfig([]byte("journal_path: "+journalPath+"\ndb_path: paisa.db\nledger_cli: ledger\n"), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig(fmt.Appendf(nil, "journal_path: %s\ndb_path: %s\nledger_cli: %s\n", orig.JournalPath, orig.DBPath, orig.LedgerCli), "")
+	})
+
+	payload := `{
+		"base_account": "Assets:Checking:SBI",
+		"commodity": "INR",
+		"target_file": "import.beancount",
+		"flag_for_review": true,
+		"transactions": [{
+			"date": "2026-10-15",
+			"payee": "SWIGGY",
+			"amount": 250.0,
+			"currency": "INR",
+			"is_debit": true,
+			"selected_account": "Expenses:Food:Dining"
+		}]
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/api/import/commit", bytes.NewBufferString(payload))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	targetPath := filepath.Join(tmpDir, "import.beancount")
+	written, err := os.ReadFile(targetPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(written), `2026-10-15 ! "SWIGGY"`)
+
+	// Check /api/import/last
+	recLast := httptest.NewRecorder()
+	router.ServeHTTP(recLast, httptest.NewRequest(http.MethodGet, "/api/import/last", nil))
+	require.Equal(t, http.StatusOK, recLast.Code)
+	assert.Contains(t, recLast.Body.String(), `"committed_count":1`)
+
+	// Undo last import
+	recUndo := httptest.NewRecorder()
+	router.ServeHTTP(recUndo, httptest.NewRequest(http.MethodPost, "/api/import/undo", nil))
+	require.Equal(t, http.StatusOK, recUndo.Code)
+	assert.Contains(t, recUndo.Body.String(), `"reverted_count":1`)
+
+	reverted, err := os.ReadFile(targetPath)
+	require.NoError(t, err)
+	assert.Equal(t, "", string(reverted))
 }
