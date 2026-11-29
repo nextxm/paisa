@@ -22,7 +22,7 @@ func isNoiseToken(w string) bool {
 	upper := strings.ToUpper(w)
 	switch upper {
 	case "UPI", "NEFT", "IMPS", "RTGS", "POS", "ATM", "ACH", "BIL", "MMT", "BBPS", "ECOM", "VPS", "IPS", "PCD", "PHP",
-		"DR", "CR", "IN", "IND", "PVT", "LTD", "BANK", "S",
+		"DR", "CR", "IN", "IND", "PVT", "LTD", "LIMITE", "BANK", "S", "NA", "DELE", "ATTN", "SELF", "CMS",
 		"BKID", "JIOP", "PYTM", "YESB", "SBIN", "HDFC", "ICIC", "UTIB", "BARB", "CNRB", "PUNB", "UBIN", "KKBK":
 		return true
 	}

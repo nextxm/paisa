@@ -1184,6 +1184,7 @@
                       />
                     </th>
                     <th class="py-2 px-3">Date</th>
+                    <th class="py-2 px-3">Duplicate</th>
                     <th class="py-2 px-3">Payee / Memo</th>
                     <th class="py-2 px-3">Category Account</th>
                     <th class="py-2 px-3 text-right">Amount</th>
@@ -1202,10 +1203,9 @@
                         <input type="checkbox" bind:checked={includedStaged[idx]} />
                       </td>
                       <td class="py-2 px-3 text-[var(--muted)] whitespace-nowrap">{tx.date}</td>
-                      <td class="py-2 px-3 min-w-[200px]">
-                        <div class="font-medium flex items-center gap-1.5">
-                          <span>{tx.payee}</span>
-                          {#if tx.is_duplicate}
+                      <td class="py-2 px-3 whitespace-nowrap">
+                        {#if tx.is_duplicate}
+                          <div class="flex items-center gap-1.5">
                             <span
                               class="px-1.5 py-0.5 rounded text-[10px] font-semibold {tx.duplicate_status ===
                               'exact'
@@ -1213,9 +1213,7 @@
                                 : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
                               title={tx.duplicate_reason || "Possible duplicate"}
                             >
-                              {tx.duplicate_status === "exact"
-                                ? "full duplicate"
-                                : "possible duplicate"}
+                              {tx.duplicate_status === "exact" ? "Full Dup" : "Possible"}
                             </span>
                             {#if tx.duplicate_match}
                               <button
@@ -1225,21 +1223,37 @@
                                     comparingDuplicateIndex === idx ? null : idx)}
                                 class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] text-[10px] cursor-pointer"
                               >
-                                {comparingDuplicateIndex === idx ? "Hide match" : "Compare"}
+                                {comparingDuplicateIndex === idx ? "Hide" : "Compare"}
                               </button>
                             {/if}
-                          {/if}
+                          </div>
+                        {:else}
+                          <span
+                            class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] text-[var(--muted)] text-[10px]"
+                          >
+                            New
+                          </span>
+                        {/if}
+                      </td>
+                      <td class="py-2 px-3 min-w-[200px] max-w-[280px]">
+                        <div class="font-medium flex items-center gap-1.5">
+                          <span class="truncate" title={tx.payee}>
+                            {extractShortNote(tx.payee, tx.memo) || tx.payee || "—"}
+                          </span>
                           {#if tx.matched_rule_name}
                             <span
-                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px]"
+                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] shrink-0"
                             >
                               {tx.matched_rule_name}
                             </span>
                           {/if}
                         </div>
-                        {#if tx.memo}
-                          <div class="text-[11px] text-[var(--muted)] truncate max-w-xs">
-                            {tx.memo}
+                        {#if tx.memo || tx.payee}
+                          <div
+                            class="text-[11px] text-[var(--muted)] truncate"
+                            title={tx.memo || tx.payee}
+                          >
+                            {tx.memo || tx.payee}
                           </div>
                         {/if}
                       </td>
@@ -1300,7 +1314,7 @@
                     {#if tx.is_duplicate && tx.duplicate_match && comparingDuplicateIndex === idx}
                       {@const match = tx.duplicate_match}
                       <tr class="bg-[var(--surface-elevated)]/50">
-                        <td colspan="6" class="px-4 py-3">
+                        <td colspan="7" class="px-4 py-3">
                           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
                             <div
                               class="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 space-y-1"

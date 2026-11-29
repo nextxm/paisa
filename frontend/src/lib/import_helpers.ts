@@ -191,8 +191,12 @@ export function toCSVContent(data: string[][]): string {
 export function cleanPayee(raw?: string): string {
   if (!raw) return "";
   let s = raw.trim();
-  s = s.replace(/^(UPI|IMPS|NEFT|RTGS|POS|ATM|ACH|ECS)[/\-\s]+/i, "");
-  s = s.replace(/\s+\d{6,}\b/g, "");
+  s = s.replace(/^(UPI|IMPS|NEFT|RTGS|POS|ATM|ACH|ECS|BIL|MMT|CMS)[/\-\s]+/i, "");
+  // Drop long alphanumeric bank/UPI reference hashes and 6+ digit IDs
+  s = s.replace(/\b[A-Z0-9]{12,}\b/g, "");
+  s = s.replace(/\S+@\S+/g, "");
+  s = s.replace(/\b\d{6,}\b/g, "");
+  s = s.replace(/[/|]+/g, " ");
   s = s.replace(/\s+/g, " ").trim();
   return s;
 }
