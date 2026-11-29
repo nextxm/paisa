@@ -9,6 +9,12 @@
   } from "$lib/components/ProjectionChart.svelte";
   import PlanningSubtools from "$lib/components/PlanningSubtools.svelte";
   import { apiGet, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
+  import {
+    buildGoalOutflowsByMonth,
+    buildProjectionSeries,
+    buildProjectionTableRows,
+    type LifeGoalConfig
+  } from "$lib/projection_helpers";
 
   type PlanningTab = "projection" | "goals" | "whatif" | "drawdown" | "tax";
   type ProjectionMode = "simple" | "montecarlo";
@@ -63,15 +69,6 @@
     current: number;
     target: number;
     targetDate: string;
-  }
-
-  interface LifeGoalConfig {
-    name: string;
-    target_date: string;
-    target_amount: number;
-    monthly_allocation?: number;
-    inflation_rate?: number | null;
-    funded_by?: string[];
   }
 
   let activeTab = $state<PlanningTab>("projection");
@@ -217,7 +214,16 @@
   }
 
   function exportProjectionCsv() {
-    const headers = ["Year", "Starting", "Contribution", "Return", "Ending", "FIRE"];
+    const headers = [
+      "Year",
+      "Starting",
+      "Contribution",
+      "Return",
+      "Goal Expenses",
+      "Ending",
+      "Yearly Expenses",
+      "FIRE"
+    ];
     const lines = [
       headers.join(","),
       ...tableRows.map((r) =>
@@ -226,7 +232,9 @@
           r.start.toFixed(2),
           r.contribution.toFixed(2),
           r.returnAmount.toFixed(2),
+          r.goalExpenses.toFixed(2),
           r.end.toFixed(2),
+          r.expenses.toFixed(2),
           r.isFire ? "YES" : "NO"
         ].join(",")
       )
@@ -288,17 +296,19 @@
     }
   }
 
+  const goalOutflowsByMonth = $derived(
+    buildGoalOutflowsByMonth(lifeGoals, years, inflationRate, adjustForInflation)
+  );
+
   function buildSeries(cagrPct: number): ProjectionPoint[] {
     if (!base) return [];
-    const monthlyRate = Math.pow(1 + cagrPct / 100, 1 / 12) - 1;
-    let curr = base.current_networth;
-    const pts: ProjectionPoint[] = [];
-    const now = dayjs();
-    for (let m = 1; m <= years * 12; m++) {
-      curr = curr * (1 + monthlyRate) + monthlyContribution;
-      pts.push({ date: now.add(m, "month").format("YYYY-MM-DD"), balance: curr });
-    }
-    return pts;
+    return buildProjectionSeries({
+      currentNetworth: base.current_networth,
+      monthlyContribution,
+      cagrPct,
+      years,
+      outflowsByMonth: goalOutflowsByMonth
+    });
   }
 
   const effectiveExpected = $derived(adjustForInflation ? toReal(expectedCagr) : expectedCagr);
@@ -341,32 +351,17 @@
         : activeScenario === "conservative"
           ? effectiveConservative
           : effectiveOptimistic;
-    const monthlyRate = Math.pow(1 + cagrPct / 100, 1 / 12) - 1;
-    let curr = base.current_networth;
-    const rows = [];
-    for (let y = 1; y <= years; y++) {
-      const start = curr;
-      let ret = 0;
-      for (let m = 0; m < 12; m++) {
-        const mr = curr * monthlyRate;
-        ret += mr;
-        curr += mr + monthlyContribution;
-      }
-      const exp = adjustForInflation
-        ? base.annual_expenses
-        : base.annual_expenses * Math.pow(1 + inflationRate / 100, y - 1);
-      const rowTarget = swr > 0 ? exp / (swr / 100) : 0;
-      rows.push({
-        year: y,
-        start,
-        contribution: monthlyContribution * 12,
-        returnAmount: ret,
-        end: curr,
-        expenses: exp,
-        isFire: rowTarget > 0 && curr >= rowTarget
-      });
-    }
-    return rows;
+    return buildProjectionTableRows({
+      currentNetworth: base.current_networth,
+      annualExpenses: base.annual_expenses,
+      monthlyContribution,
+      cagrPct,
+      years,
+      swr,
+      inflationRate,
+      adjustForInflation,
+      outflowsByMonth: goalOutflowsByMonth
+    });
   });
 
   async function runMonteCarlo() {
@@ -814,7 +809,15 @@
         <div
           class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3"
         >
-          <h3 class="text-sm font-semibold">Year-by-Year Projection</h3>
+          <div>
+            <h3 class="text-sm font-semibold">Year-by-Year Projection</h3>
+            {#if lifeGoals.length > 0}
+              <p class="text-[11px] text-[var(--muted)] mt-0.5">
+                Includes {lifeGoals.length} life goal{lifeGoals.length === 1 ? "" : "s"} · Ending = Starting
+                + Contribution + Return − Goal Expenses
+              </p>
+            {/if}
+          </div>
           <div class="flex flex-wrap items-center gap-2">
             <div
               class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-xs"
@@ -860,7 +863,9 @@
                 <th class="py-2.5 px-4 text-right font-medium">Starting</th>
                 <th class="py-2.5 px-4 text-right font-medium">Contribution</th>
                 <th class="py-2.5 px-4 text-right font-medium">Return</th>
+                <th class="py-2.5 px-4 text-right font-medium">Goal Expenses</th>
                 <th class="py-2.5 px-4 text-right font-medium">Ending</th>
+                <th class="py-2.5 px-4 text-right font-medium">Yearly Expenses</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
@@ -885,7 +890,34 @@
                   >
                     {formatMoney(r.returnAmount)}
                   </td>
-                  <td class="py-2 px-4 text-right font-semibold">{formatMoney(r.end)}</td>
+                  <td
+                    class="py-2 px-4 text-right {r.goalExpenses > 0
+                      ? 'text-[var(--loss)]'
+                      : 'text-[var(--muted)]'}"
+                    title={r.goalNames.length > 0 ? r.goalNames.join(", ") : undefined}
+                  >
+                    {#if r.goalExpenses > 0}
+                      -{formatMoney(r.goalExpenses)}
+                      {#if r.goalNames.length > 0}
+                        <span
+                          class="block text-[10px] text-[var(--muted)] truncate max-w-[140px] ml-auto"
+                        >
+                          {r.goalNames.join(", ")}
+                        </span>
+                      {/if}
+                    {:else}
+                      {formatMoney(0)}
+                    {/if}
+                  </td>
+                  <td
+                    class="py-2 px-4 text-right font-semibold {r.end < 0
+                      ? 'text-[var(--loss)]'
+                      : ''}"
+                  >
+                    {formatMoney(r.end)}
+                  </td>
+                  <td class="py-2 px-4 text-right text-[var(--muted)]">{formatMoney(r.expenses)}</td
+                  >
                 </tr>
               {/each}
             </tbody>
