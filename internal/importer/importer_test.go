@@ -582,6 +582,7 @@ func TestIngest_ICICIBankDetailedStatement(t *testing.T) {
 	assert.Equal(t, "2026-10-21", res.Transactions[2].Date)
 	assert.Equal(t, 949.0, res.Transactions[2].Amount)
 	assert.False(t, res.Transactions[2].IsDebit)
+	assert.Contains(t, res.Transactions[2].Payee, "CREDIT CARD WITHDR")
 }
 
 func TestIngest_DeduplicatesConsolidatedEntry(t *testing.T) {
@@ -692,4 +693,36 @@ func TestIngest_ClosingBalanceAndCrossAccountTransfer(t *testing.T) {
 	assert.True(t, res.Transactions[0].IsDuplicate)
 	assert.Equal(t, "transfer", res.Transactions[0].DuplicateStatus)
 	assert.Equal(t, "Liabilities:CreditCard:ICICI", res.Transactions[0].SuggestedAccount)
+}
+
+func TestIngest_AmbiguousDateEuropeanNumberAndInvestments(t *testing.T) {
+	db := openTestDB(t)
+
+	// 1. Ambiguous dates + European numbers
+	euCSV := "Date;Description;Amount\n01/02/2026;Cafe;1.234,56\n03/04/2026;Bakery;45,50\n"
+	resEU, err := Ingest(db, IngestionRequest{
+		Format:    FormatCSV,
+		Delimiter: ";",
+		Content:   euCSV,
+	})
+	require.NoError(t, err)
+	assert.True(t, resEU.DateFormatAmbiguous)
+	require.Equal(t, 2, resEU.TotalParsed)
+	assert.InDelta(t, 1234.56, resEU.Transactions[0].Amount, 0.001)
+	assert.InDelta(t, 45.50, resEU.Transactions[1].Amount, 0.001)
+
+	// 2. Investment trade statement (units + price + symbol + action)
+	invCSV := "Date,Symbol,Action,Units,Price\n2026-10-15,NIFTY,Buy,10.5,245.50\n"
+	resInv, err := Ingest(db, IngestionRequest{
+		Format:  FormatCSV,
+		Content: invCSV,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, resInv.TotalParsed)
+	assert.Equal(t, "NIFTY", resInv.Transactions[0].Commodity)
+	assert.Equal(t, "buy", resInv.Transactions[0].Action)
+	assert.InDelta(t, 10.5, resInv.Transactions[0].Units, 0.0001)
+	assert.InDelta(t, 245.50, resInv.Transactions[0].Price, 0.001)
+	assert.InDelta(t, 2577.75, resInv.Transactions[0].Amount, 0.001)
+	assert.True(t, resInv.Transactions[0].IsDebit)
 }

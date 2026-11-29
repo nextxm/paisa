@@ -116,6 +116,10 @@ type CommitCandidateTransaction struct {
 	Amount          float64  `json:"amount" binding:"required"`
 	Currency        string   `json:"currency"`
 	IsDebit         bool     `json:"is_debit"`
+	Units           float64  `json:"units,omitempty"`
+	Price           float64  `json:"price,omitempty"`
+	Commodity       string   `json:"commodity,omitempty"`
+	Action          string   `json:"action,omitempty"`
 	SelectedAccount string   `json:"selected_account" binding:"required"`
 	Tags            []string `json:"tags"`
 	FlagForReview   *bool    `json:"flag_for_review,omitempty"`
@@ -596,6 +600,31 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 			sb.WriteString(strings.Join(tx.Tags, " "))
 		}
 		sb.WriteString("\n")
+	}
+
+	if tx.Units > 0 && strings.TrimSpace(tx.Commodity) != "" {
+		comm := strings.TrimSpace(tx.Commodity)
+		unitPrice := tx.Price
+		if unitPrice <= 0 && tx.Units > 0 {
+			unitPrice = tx.Amount / tx.Units
+		}
+		isSell := strings.EqualFold(tx.Action, "sell") || !tx.IsDebit
+		if isSell {
+			if dialect == "beancount" {
+				sb.WriteString(fmt.Sprintf("  %-40s  -%.4f %s {} @ %.2f %s\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+			} else {
+				sb.WriteString(fmt.Sprintf("  %-40s  -%.4f %s @ %.2f %s\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+			}
+			sb.WriteString(fmt.Sprintf("  %-40s   %s %s\n\n", baseAcc, amtStr, commodity))
+		} else {
+			if dialect == "beancount" {
+				sb.WriteString(fmt.Sprintf("  %-40s   %.4f %s {%.2f %s}\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+			} else {
+				sb.WriteString(fmt.Sprintf("  %-40s   %.4f %s @ %.2f %s\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+			}
+			sb.WriteString(fmt.Sprintf("  %-40s  -%s %s\n\n", baseAcc, amtStr, commodity))
+		}
+		return
 	}
 
 	if tx.IsDebit {

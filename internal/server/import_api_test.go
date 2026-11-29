@@ -406,3 +406,36 @@ func TestHandlePendingAndApproveImports(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(updated), `2026-10-15 * "SWIGGY"`)
 }
+
+func TestFormatTransactionsForCommit_InvestmentLot(t *testing.T) {
+	db := openTestDB(t)
+	orig := config.GetConfig()
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\nledger_cli: beancount\n"), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig(fmt.Appendf(nil, "journal_path: %s\ndb_path: %s\nledger_cli: %s\n", orig.JournalPath, orig.DBPath, orig.LedgerCli), "")
+	})
+
+	req := CommitImportRequest{
+		BaseAccount:   "Assets:Checking:Zerodha",
+		FlagForReview: true,
+		Transactions: []CommitCandidateTransaction{
+			{
+				Date:            "2026-10-15",
+				Payee:           "Buy NIFTY",
+				Amount:          2577.75,
+				Currency:        "INR",
+				IsDebit:         true,
+				Units:           10.5,
+				Price:           245.50,
+				Commodity:       "NIFTY",
+				Action:          "buy",
+				SelectedAccount: "Assets:Equity:NIFTY",
+			},
+		},
+	}
+
+	out := formatTransactionsForCommit(db, req, "INR")
+	assert.Contains(t, out, `2026-10-15 ! "Buy NIFTY"`)
+	assert.Contains(t, out, "10.5000 NIFTY {245.50 INR}")
+	assert.Contains(t, out, "-2577.75 INR")
+}

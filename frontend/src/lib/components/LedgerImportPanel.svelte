@@ -103,6 +103,8 @@
   let targetFile = $state("import.beancount");
   let smartPresetName = $state("");
   let smartDateFormat = $state("");
+  let smartNumberFormat = $state("");
+  let dateFormatAmbiguous = $state(false);
   let comparingDuplicateIndex = $state<number | null>(null);
   let savePresetName = $state("");
   let savePresetWithMapping = $state(false);
@@ -455,6 +457,7 @@
         }
       }
       smartDateFormat = preset.date_format || "";
+      smartNumberFormat = preset.column_mappings?.number_format || "";
       const presetAcc =
         preset.default_accounts?.account ||
         preset.default_accounts?.asset ||
@@ -487,6 +490,7 @@
           content: contentToIngest,
           delimiter: detectedFormat === "csv" ? delimiter : ",",
           date_format: smartDateFormat || undefined,
+          number_format: smartNumberFormat || undefined,
           preset_name: smartPresetName || undefined,
           base_account: baseAccount,
           column_mapping: columnMapping ?? undefined
@@ -503,6 +507,7 @@
         suggested_base_account?: string;
         closing_balance?: typeof closingBalance;
         last_imported_date?: string;
+        date_format_ambiguous?: boolean;
         detected_mapping?: ColumnMapping;
         transactions?: StagedTransaction[];
       };
@@ -517,6 +522,7 @@
 
       closingBalance = data.closing_balance ?? null;
       lastImportedDate = data.last_imported_date || "";
+      dateFormatAmbiguous = Boolean(data.date_format_ambiguous);
       if (!baseAccount && data.suggested_base_account) {
         baseAccount = data.suggested_base_account;
       }
@@ -590,6 +596,7 @@
       if (columnMapping.amount >= 0) colMap.amount = columnName(columnMapping.amount);
       if (columnMapping.dr_cr >= 0) colMap.dr_cr = columnName(columnMapping.dr_cr);
       if (columnMapping.currency >= 0) colMap.currency = columnName(columnMapping.currency);
+      if (smartNumberFormat) colMap.number_format = smartNumberFormat;
 
       const presetRes = await fetch("/api/import/presets", {
         method: "POST",
@@ -1107,6 +1114,27 @@
     </div>
   {/if}
 
+  {#if dateFormatAmbiguous}
+    <div
+      class="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-2 text-xs text-[var(--warning)] flex items-center justify-between gap-2"
+    >
+      <span>
+        Dates in this statement are ambiguous (all day/month numbers are ≤ 12). Verify DD/MM vs
+        MM/DD in Map Columns.
+      </span>
+      <button
+        type="button"
+        onclick={() => {
+          syncMapperDraft(columnMapping);
+          showColumnMapper = true;
+        }}
+        class="px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] cursor-pointer shrink-0"
+      >
+        Set Date Format
+      </button>
+    </div>
+  {/if}
+
   {#if importMode === "smart"}
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <!-- Left Controls -->
@@ -1521,7 +1549,16 @@
                           ? 'text-[var(--loss)]'
                           : 'text-[var(--gain)]'}"
                       >
-                        {tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}
+                        <div>{tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}</div>
+                        {#if tx.units && tx.units > 0 && tx.commodity}
+                          <div class="text-[10px] font-normal text-[var(--muted)]">
+                            {tx.units.toFixed(4)}
+                            {tx.commodity}
+                            {#if tx.price && tx.price > 0}
+                              @ {tx.price.toFixed(2)}
+                            {/if}
+                          </div>
+                        {/if}
                       </td>
                       <td class="py-2 px-3 text-right whitespace-nowrap">
                         <div class="inline-flex items-center justify-end gap-1.5">
@@ -2109,7 +2146,7 @@
           {/if}
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border)]">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--border)]">
           <div>
             <label class="block text-[var(--muted)] mb-1" for="cm-date-fmt">Date Format</label>
             <select
@@ -2125,6 +2162,18 @@
               <option value="DD-MM-YY">DD-MM-YY</option>
               <option value="D MMM YYYY">D MMM YYYY</option>
               <option value="DD-MMM-YYYY">DD-MMM-YYYY</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[var(--muted)] mb-1" for="cm-num-fmt">Number Format</label>
+            <select
+              id="cm-num-fmt"
+              bind:value={smartNumberFormat}
+              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+            >
+              <option value="">Auto / 1,234.56</option>
+              <option value="1,234.56">1,234.56 (US/IN)</option>
+              <option value="1.234,56">1.234,56 (EU)</option>
             </select>
           </div>
           <div class="space-y-1.5">

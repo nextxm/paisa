@@ -160,6 +160,28 @@ describe("import_helpers", () => {
       true
     );
     expect(withExplicitFalseRow).toContain('2026-02-02 ! "Salary"');
+
+    const invText = generateLedgerText(
+      [
+        {
+          date: "2026-10-15",
+          payee: "Buy NIFTY",
+          amount: 2577.75,
+          is_debit: true,
+          units: 10.5,
+          price: 245.5,
+          commodity: "NIFTY",
+          action: "buy",
+          selected_account: "Assets:Equity:NIFTY"
+        }
+      ],
+      "Assets:Checking:Zerodha",
+      "INR",
+      false,
+      true
+    );
+    expect(invText).toContain('2026-10-15 ! "Buy NIFTY"');
+    expect(invText).toContain("10.5000 NIFTY {245.50 INR}");
   });
 
   test("rankStatementAccounts and guessStatementAccount pick matching bank vs credit card", () => {

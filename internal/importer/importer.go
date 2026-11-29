@@ -40,6 +40,10 @@ type StagedTransaction struct {
 	Amount           float64  `json:"amount"` // Absolute amount
 	Currency         string   `json:"currency"`
 	IsDebit          bool     `json:"is_debit"`
+	Units            float64  `json:"units,omitempty"`
+	Price            float64  `json:"price,omitempty"`
+	Commodity        string   `json:"commodity,omitempty"`
+	Action           string   `json:"action,omitempty"` // "buy", "sell", "dividend"
 	SelectedAccount  string   `json:"selected_account"`
 	SuggestedAccount string   `json:"suggested_account,omitempty"`
 	Confidence       string   `json:"confidence,omitempty"` // "rule", "historical", "taxonomy", "heuristic"
@@ -87,6 +91,7 @@ type IngestionRequest struct {
 	Content       string          `json:"content"`
 	Delimiter     string          `json:"delimiter,omitempty"`
 	DateFormat    string          `json:"date_format,omitempty"`
+	NumberFormat  string          `json:"number_format,omitempty"` // "" (auto), "1,234.56", "1.234,56"
 	PresetName    string          `json:"preset_name,omitempty"`
 	BaseAccount   string          `json:"base_account,omitempty"` // e.g., Assets:Checking:Chase
 	SourceAccount string          `json:"source_account,omitempty"`
@@ -113,6 +118,7 @@ type IngestionResult struct {
 	AppliedPreset        string              `json:"applied_preset,omitempty"`
 	ClosingBalance       *ClosingBalanceInfo `json:"closing_balance,omitempty"`
 	LastImportedDate     string              `json:"last_imported_date,omitempty"`
+	DateFormatAmbiguous  bool                `json:"date_format_ambiguous,omitempty"`
 }
 
 // Ingest parses input and enriches every transaction with rules and duplicate checks.
@@ -120,11 +126,13 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	var candidates []import_rule.CandidateTransaction
 	var detectedMapping *ColumnMapping
 	var closingBalance *ClosingBalanceInfo
+	var dateAmbiguous bool
 	var suggestedBaseAccount string
 	appliedPreset := ""
 
 	effectiveDelimiter := req.Delimiter
 	effectiveDateFormat := req.DateFormat
+	effectiveNumberFormat := req.NumberFormat
 	effectiveMapping := req.ColumnMapping
 	effectiveBaseAccount := strings.TrimSpace(req.BaseAccount)
 	if effectiveBaseAccount == "" {
@@ -139,6 +147,9 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 			}
 			if effectiveDateFormat == "" && preset.DateFormat != "" {
 				effectiveDateFormat = preset.DateFormat
+			}
+			if effectiveNumberFormat == "" && preset.ColumnMappings["number_format"] != "" {
+				effectiveNumberFormat = preset.ColumnMappings["number_format"]
 			}
 			if effectiveMapping == nil && len(preset.ColumnMappings) > 0 {
 				if m := columnMappingFromPreset(preset.ColumnMappings); m != nil {
@@ -171,14 +182,15 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 			})
 		}
 
-	case string(FormatCSV), string(FormatExcel), string(FormatPDF), "":
-		parsed, mapping, cb, err := parseCSVRows(req.Content, effectiveDelimiter, effectiveDateFormat, effectiveMapping)
+	case string(FormatCSV), string(FormatExcel), string(FormatPDF), string(FormatCAS), "":
+		parsed, mapping, cb, ambiguous, err := parseCSVRows(req.Content, effectiveDelimiter, effectiveDateFormat, effectiveNumberFormat, effectiveMapping)
 		if err != nil {
 			return nil, err
 		}
 		candidates = parsed
 		detectedMapping = mapping
 		closingBalance = cb
+		dateAmbiguous = ambiguous
 
 	default:
 		return nil, fmt.Errorf("unsupported format %q", req.Format)
@@ -217,14 +229,18 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 		}
 
 		item := StagedTransaction{
-			Index:    i,
-			Date:     c.Date,
-			Payee:    c.Payee,
-			Memo:     c.Memo,
-			Amount:   c.Amount,
-			Currency: curr,
-			IsDebit:  c.IsDebit,
-			Tags:     []string{},
+			Index:     i,
+			Date:      c.Date,
+			Payee:     c.Payee,
+			Memo:      c.Memo,
+			Amount:    c.Amount,
+			Currency:  curr,
+			IsDebit:   c.IsDebit,
+			Units:     c.Units,
+			Price:     c.Price,
+			Commodity: c.Commodity,
+			Action:    c.Action,
+			Tags:      []string{},
 		}
 
 		// 1. Evaluate Rule Match
@@ -347,10 +363,11 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 		AppliedPreset:        appliedPreset,
 		ClosingBalance:       closingBalance,
 		LastImportedDate:     lastImportedDate,
+		DateFormatAmbiguous:  dateAmbiguous,
 	}, nil
 }
 
-func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping) ([]import_rule.CandidateTransaction, *ColumnMapping, *ClosingBalanceInfo, error) {
+func parseCSVRows(content, delimiter, dateFormat, numberFormat string, override *ColumnMapping) ([]import_rule.CandidateTransaction, *ColumnMapping, *ClosingBalanceInfo, bool, error) {
 	reader := csv.NewReader(strings.NewReader(content))
 	reader.FieldsPerRecord = -1
 	if delimiter != "" {
@@ -362,10 +379,10 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 
 	records, err := reader.ReadAll()
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to parse CSV: %w", err)
+		return nil, nil, nil, false, fmt.Errorf("failed to parse CSV: %w", err)
 	}
 	if len(records) < 2 {
-		return nil, nil, nil, fmt.Errorf("statement must have at least a header and one data row")
+		return nil, nil, nil, false, fmt.Errorf("statement must have at least a header and one data row")
 	}
 
 	var headerIdx, dateIdx, descIdx, debitIdx, creditIdx, amountIdx, drCrIdx, currIdx, fallbackDateIdx int
@@ -373,10 +390,10 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 
 	if override != nil {
 		if override.HeaderRow < 0 || override.HeaderRow >= len(records) {
-			return nil, nil, nil, fmt.Errorf("invalid header row index %d", override.HeaderRow)
+			return nil, nil, nil, false, fmt.Errorf("invalid header row index %d", override.HeaderRow)
 		}
 		if override.Date < 0 || (override.Debit < 0 && override.Credit < 0 && override.Amount < 0) {
-			return nil, nil, nil, fmt.Errorf("column mapping must specify a Date column and at least one Amount/Debit/Credit column")
+			return nil, nil, nil, false, fmt.Errorf("column mapping must specify a Date column and at least one Amount/Debit/Credit column")
 		}
 		headerIdx = override.HeaderRow
 		dateIdx = override.Date
@@ -399,12 +416,26 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		}
 	} else {
 		headerIdx, dateIdx, descIdx, debitIdx, creditIdx, amountIdx, drCrIdx, currIdx, fallbackDateIdx, stmtCurrency = detectHeaderRow(records)
-		if headerIdx < 0 || dateIdx < 0 || (debitIdx < 0 && creditIdx < 0 && amountIdx < 0) {
-			return nil, nil, nil, fmt.Errorf("could not detect valid transaction table header in statement")
+		unitsCol := -1
+		if headerIdx >= 0 {
+			unitsCol = findColumnIndex(records[headerIdx], []string{"units", "quantity", "qty", "shares"})
+		}
+		if headerIdx < 0 || dateIdx < 0 || (debitIdx < 0 && creditIdx < 0 && amountIdx < 0 && unitsCol < 0) {
+			return nil, nil, nil, false, fmt.Errorf("could not detect valid transaction table header in statement")
 		}
 	}
 
+	inferredDateFmt, dateAmbiguous := detectDateOrderAndAmbiguity(records, headerIdx, dateIdx, dateFormat)
+	effectiveDateFmt := dateFormat
+	if effectiveDateFmt == "" {
+		effectiveDateFmt = inferredDateFmt
+	}
+
 	balanceIdx := findColumnIndex(records[headerIdx], []string{"closing balance", "running balance", "balance(inr)", "balance", "bal"})
+	unitsIdx := findColumnIndex(records[headerIdx], []string{"units", "quantity", "qty", "shares"})
+	priceIdx := findColumnIndex(records[headerIdx], []string{"nav", "unit price", "price", "rate"})
+	symbolIdx := findColumnIndex(records[headerIdx], []string{"symbol", "ticker", "scheme", "scrip", "isin"})
+	actionIdx := findColumnIndex(records[headerIdx], []string{"trade type", "order type", "action", "buy/sell", "side"})
 
 	detected := &ColumnMapping{
 		HeaderRow:   headerIdx,
@@ -438,13 +469,19 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		if dateIdx >= 0 && dateIdx < len(row) {
 			dateRaw = strings.TrimSpace(row[dateIdx])
 		}
-		dateStr, ok := normalizeDateStringWithFormat(dateRaw, dateFormat)
+		dateStr, ok := normalizeDateStringWithFormat(dateRaw, effectiveDateFmt)
 		if !ok && fallbackDateIdx >= 0 && fallbackDateIdx < len(row) {
 			dateRaw = strings.TrimSpace(row[fallbackDateIdx])
-			dateStr, ok = normalizeDateStringWithFormat(dateRaw, dateFormat)
+			dateStr, ok = normalizeDateStringWithFormat(dateRaw, effectiveDateFmt)
 		}
 		if !ok || dateStr == "" {
-			// Skip rows that don't have a valid date in date column (e.g., summary rows, disclaimers)
+			// Stitch wrapped multi-line continuation descriptions (no date, no amount, non-empty description)
+			if dateRaw == "" && len(candidates) > 0 && isContinuationRow(row, descIdx, debitIdx, creditIdx, amountIdx) {
+				cont := strings.TrimSpace(row[descIdx])
+				last := &candidates[len(candidates)-1]
+				last.Payee = strings.TrimSpace(last.Payee + " " + cont)
+				last.Memo = strings.TrimSpace(last.Memo + " " + cont)
+			}
 			continue
 		}
 
@@ -462,7 +499,7 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		}
 
 		if debitIdx >= 0 && debitIdx < len(row) && strings.TrimSpace(row[debitIdx]) != "" {
-			val, _, isCr, parsedCurr := parseAmountFloat(row[debitIdx])
+			val, _, isCr, parsedCurr := parseAmountFloatWithFormat(row[debitIdx], numberFormat)
 			if val > 0 {
 				amt = val
 				isDebit = !isCr // Default true for debit column unless explicitly marked Cr
@@ -473,7 +510,7 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		}
 
 		if amt == 0 && creditIdx >= 0 && creditIdx < len(row) && strings.TrimSpace(row[creditIdx]) != "" {
-			val, isDr, _, parsedCurr := parseAmountFloat(row[creditIdx])
+			val, isDr, _, parsedCurr := parseAmountFloatWithFormat(row[creditIdx], numberFormat)
 			if val > 0 {
 				amt = val
 				isDebit = isDr // Default false for credit column unless explicitly marked Dr
@@ -484,7 +521,7 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		}
 
 		if amt == 0 && amountIdx >= 0 && amountIdx < len(row) && strings.TrimSpace(row[amountIdx]) != "" {
-			val, d, isCr, parsedCurr := parseAmountFloat(row[amountIdx])
+			val, d, isCr, parsedCurr := parseAmountFloatWithFormat(row[amountIdx], numberFormat)
 			if val > 0 {
 				amt = val
 				if rowCurr == "" && parsedCurr != "" {
@@ -520,6 +557,51 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 			rowCurr = stmtCurrency
 		}
 
+		var units, price float64
+		var commodity, action string
+		if unitsIdx >= 0 && unitsIdx < len(row) && strings.TrimSpace(row[unitsIdx]) != "" {
+			uVal, _, _, _ := parseAmountFloatWithFormat(row[unitsIdx], numberFormat)
+			units = uVal
+		}
+		if priceIdx >= 0 && priceIdx < len(row) && strings.TrimSpace(row[priceIdx]) != "" {
+			pVal, _, _, pCurr := parseAmountFloatWithFormat(row[priceIdx], numberFormat)
+			price = pVal
+			if rowCurr == "" && pCurr != "" {
+				rowCurr = pCurr
+			}
+		}
+		if symbolIdx >= 0 && symbolIdx < len(row) {
+			commodity = strings.TrimSpace(row[symbolIdx])
+		}
+		if actionIdx >= 0 && actionIdx < len(row) {
+			act := strings.ToLower(strings.TrimSpace(row[actionIdx]))
+			switch {
+			case strings.Contains(act, "buy") || strings.Contains(act, "purchase") || strings.Contains(act, "sip"):
+				action = "buy"
+				isDebit = true
+			case strings.Contains(act, "sell") || strings.Contains(act, "redemp"):
+				action = "sell"
+				isDebit = false
+			case strings.Contains(act, "div"):
+				action = "dividend"
+				isDebit = false
+			}
+		}
+		if amt == 0 && units > 0 && price > 0 {
+			amt = math.Round(units*price*100) / 100
+			if action == "" {
+				action = "buy"
+				isDebit = true
+			}
+		}
+		if desc == "" && commodity != "" {
+			if action != "" {
+				desc = strings.ToUpper(action[:1]) + action[1:] + " " + commodity
+			} else {
+				desc = commodity
+			}
+		}
+
 		if amt > 0 {
 			if firstRowDate == "" {
 				firstRowDate = dateStr
@@ -527,7 +609,7 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 			lastRowDate = dateStr
 			if balanceIdx >= 0 && balanceIdx < len(row) && strings.TrimSpace(row[balanceIdx]) != "" {
 				balRaw := strings.TrimSpace(row[balanceIdx])
-				balVal, balIsDr, _, balCurr := parseAmountFloat(balRaw)
+				balVal, balIsDr, _, balCurr := parseAmountFloatWithFormat(balRaw, numberFormat)
 				if balCurr == "" {
 					balCurr = rowCurr
 				}
@@ -546,12 +628,16 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 			}
 
 			candidates = append(candidates, import_rule.CandidateTransaction{
-				Date:     dateStr,
-				Payee:    desc,
-				Memo:     desc,
-				Amount:   amt,
-				Currency: rowCurr,
-				IsDebit:  isDebit,
+				Date:      dateStr,
+				Payee:     desc,
+				Memo:      desc,
+				Amount:    amt,
+				Currency:  rowCurr,
+				IsDebit:   isDebit,
+				Units:     units,
+				Price:     price,
+				Commodity: commodity,
+				Action:    action,
 			})
 		}
 	}
@@ -571,7 +657,7 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		}
 	}
 
-	return candidates, detected, closingBal, nil
+	return candidates, detected, closingBal, dateAmbiguous, nil
 }
 
 var headerCurrencyRe = regexp.MustCompile(`(?i)\(([A-Z]{3})\)|\b(INR|USD|EUR|GBP|CAD|AUD|SGD|JPY|CHF|AED)\b`)
@@ -637,8 +723,13 @@ func detectHeaderRow(records [][]string) (headerIdx, dateIdx, descIdx, debitIdx,
 			score += 2
 		}
 
-		// Must have date and at least one amount column
-		if dIdx >= 0 && (drIdx >= 0 || crIdx >= 0 || aIdx >= 0) && score > bestScore {
+		unitsCol := findColumnIndex(row, []string{"units", "quantity", "qty", "shares"})
+		if unitsCol >= 0 {
+			score += 2
+		}
+
+		// Must have date and at least one amount or units column
+		if dIdx >= 0 && (drIdx >= 0 || crIdx >= 0 || aIdx >= 0 || unitsCol >= 0) && score > bestScore {
 			bestScore = score
 			bestHeaderIdx = i
 			bDate = dIdx
@@ -738,6 +829,95 @@ func findColumnIndex(header []string, targets []string) int {
 	return -1
 }
 
+func isContinuationRow(row []string, descIdx, debitIdx, creditIdx, amountIdx int) bool {
+	if descIdx < 0 || descIdx >= len(row) {
+		return false
+	}
+	desc := strings.TrimSpace(row[descIdx])
+	if desc == "" {
+		return false
+	}
+	lower := strings.ToLower(desc)
+	for _, skipPrefix := range []string{"total", "opening", "closing", "balance", "legends", "page "} {
+		if strings.HasPrefix(lower, skipPrefix) {
+			return false
+		}
+	}
+	for _, amtCol := range []int{debitIdx, creditIdx, amountIdx} {
+		if amtCol >= 0 && amtCol < len(row) && strings.TrimSpace(row[amtCol]) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func detectDateOrderAndAmbiguity(records [][]string, headerIdx, dateIdx int, explicitFormat string) (string, bool) {
+	if strings.TrimSpace(explicitFormat) != "" || dateIdx < 0 {
+		return explicitFormat, false
+	}
+	sawP1Over12 := false
+	sawP2Over12 := false
+	sawDifferent := false
+	sepChar := "/"
+
+	for _, row := range records[headerIdx+1:] {
+		if dateIdx >= len(row) {
+			continue
+		}
+		raw := strings.TrimSpace(row[dateIdx])
+		if raw == "" {
+			continue
+		}
+		if fields := strings.Fields(raw); len(fields) > 0 && strings.Contains(raw, ":") {
+			raw = fields[0]
+		}
+		sep := ""
+		if strings.Contains(raw, "/") {
+			sep = "/"
+		} else if strings.Contains(raw, "-") {
+			sep = "-"
+		} else {
+			continue
+		}
+		parts := strings.Split(raw, sep)
+		if len(parts) != 3 || len(parts[0]) > 2 || len(parts[1]) > 2 {
+			continue
+		}
+		p1, err1 := strconv.Atoi(parts[0])
+		p2, err2 := strconv.Atoi(parts[1])
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		sepChar = sep
+		if p1 > 12 {
+			sawP1Over12 = true
+		}
+		if p2 > 12 {
+			sawP2Over12 = true
+		}
+		if p1 != p2 && p1 <= 12 && p2 <= 12 {
+			sawDifferent = true
+		}
+	}
+
+	if sawP2Over12 && !sawP1Over12 {
+		if sepChar == "-" {
+			return "MM-DD-YYYY", false
+		}
+		return "MM/DD/YYYY", false
+	}
+	if sawP1Over12 && !sawP2Over12 {
+		if sepChar == "-" {
+			return "DD-MM-YYYY", false
+		}
+		return "DD/MM/YYYY", false
+	}
+	if !sawP1Over12 && !sawP2Over12 && sawDifferent {
+		return "", true
+	}
+	return "", false
+}
+
 func allEmpty(row []string) bool {
 	for _, cell := range row {
 		if strings.TrimSpace(cell) != "" {
@@ -766,7 +946,13 @@ func normalizeCurrencyToken(raw string) string {
 	}
 }
 
+var euNumberRe = regexp.MustCompile(`^[+-]?(\d{1,3}(\.\d{3})*|\d+),\d{1,4}$`)
+
 func parseAmountFloat(val string) (amount float64, isDebit bool, isCredit bool, currency string) {
+	return parseAmountFloatWithFormat(val, "")
+}
+
+func parseAmountFloatWithFormat(val, numberFormat string) (amount float64, isDebit bool, isCredit bool, currency string) {
 	cleaned := strings.TrimSpace(val)
 	upper := strings.ToUpper(cleaned)
 
@@ -798,7 +984,6 @@ func parseAmountFloat(val string) (amount float64, isDebit bool, isCredit bool, 
 		currency = "GBP"
 	}
 
-	cleaned = strings.ReplaceAll(cleaned, ",", "")
 	cleaned = strings.ReplaceAll(cleaned, "$", "")
 	cleaned = strings.ReplaceAll(cleaned, "₹", "")
 	cleaned = strings.ReplaceAll(cleaned, "€", "")
@@ -807,6 +992,13 @@ func parseAmountFloat(val string) (amount float64, isDebit bool, isCredit bool, 
 		cleaned = strings.ReplaceAll(cleaned, code, "")
 	}
 	cleaned = strings.TrimSpace(cleaned)
+
+	if numberFormat == "1.234,56" || (numberFormat == "" && euNumberRe.MatchString(cleaned)) {
+		cleaned = strings.ReplaceAll(cleaned, ".", "")
+		cleaned = strings.ReplaceAll(cleaned, ",", ".")
+	} else {
+		cleaned = strings.ReplaceAll(cleaned, ",", "")
+	}
 
 	parsed, err := strconv.ParseFloat(cleaned, 64)
 	if err != nil {

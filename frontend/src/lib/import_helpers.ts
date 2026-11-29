@@ -28,6 +28,10 @@ export interface StagedTransaction {
   amount: number;
   is_debit?: boolean;
   currency?: string;
+  units?: number;
+  price?: number;
+  commodity?: string;
+  action?: string;
   selected_account?: string;
   suggested_account?: string;
   matched_rule_id?: number;
@@ -491,6 +495,38 @@ export function generateLedgerText(
     const flag = flagForReview || tx.flag_for_review ? "!" : "*";
 
     lines.push(`${dateFormatted} ${flag} ${JSON.stringify(shortNote)}${tagStr}`);
+    if (tx.units && tx.units > 0 && tx.commodity) {
+      const unitPrice = tx.price && tx.price > 0 ? tx.price : Number(tx.amount || 0) / tx.units;
+      const isSell = tx.action === "sell" || !tx.is_debit;
+      const acc = (tx.selected_account || "Assets:Investments").padEnd(40);
+      if (isSell) {
+        lines.push(
+          `    ${acc}  -${tx.units.toFixed(4)} ${tx.commodity} {} @ ${unitPrice.toFixed(2)} ${curr}`
+        );
+        lines.push(`    ${baseAccount.padEnd(40)}   ${amtStr}`);
+      } else {
+        lines.push(
+          `    ${acc}   ${tx.units.toFixed(4)} ${tx.commodity} {${unitPrice.toFixed(2)} ${curr}}`
+        );
+        lines.push(`    ${baseAccount.padEnd(40)}  -${amtStr}`);
+      }
+      lines.push("");
+      return;
+    }
+    if (tx.units && tx.units > 0 && tx.commodity) {
+      const unitPrice = tx.price && tx.price > 0 ? tx.price : Number(tx.amount || 0) / tx.units;
+      const isSell = tx.action === "sell" || !tx.is_debit;
+      const acc = (tx.selected_account || "Assets:Investments").padEnd(40);
+      if (isSell) {
+        lines.push(`    ${acc}  -${tx.units.toFixed(4)} ${tx.commodity} {} @ ${unitPrice.toFixed(2)} ${curr}`);
+        lines.push(`    ${baseAccount.padEnd(40)}   ${amtStr}`);
+      } else {
+        lines.push(`    ${acc}   ${tx.units.toFixed(4)} ${tx.commodity} {${unitPrice.toFixed(2)} ${curr}}`);
+        lines.push(`    ${baseAccount.padEnd(40)}  -${amtStr}`);
+      }
+      lines.push("");
+      return;
+    }
     if (tx.is_debit) {
       lines.push(`    ${baseAccount.padEnd(40)}  -${amtStr}`);
       lines.push(`    ${(tx.selected_account || "Expenses:Unknown").padEnd(40)}   ${amtStr}`);
