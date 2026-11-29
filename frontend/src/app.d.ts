@@ -7,3 +7,5 @@ declare const __BUILD_INFO__: {
   tag: string;
   buildDate: string;
 };
+
+declare module "xlsx-populate";

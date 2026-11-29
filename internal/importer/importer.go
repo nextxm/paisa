@@ -448,11 +448,11 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 
 var headerCurrencyRe = regexp.MustCompile(`(?i)\(([A-Z]{3})\)|\b(INR|USD|EUR|GBP|CAD|AUD|SGD|JPY|CHF|AED)\b`)
 
-// detectHeaderRow scans the top rows of a statement (up to 50 rows) to find where the actual transaction table begins.
+// detectHeaderRow scans the top rows of a statement (up to 150 rows) to find where the actual transaction table begins.
 func detectHeaderRow(records [][]string) (headerIdx, dateIdx, descIdx, debitIdx, creditIdx, amountIdx, drCrIdx, currIdx, fallbackDateIdx int, stmtCurrency string) {
 	maxScan := len(records)
-	if maxScan > 50 {
-		maxScan = 50
+	if maxScan > 150 {
+		maxScan = 150
 	}
 
 	bestHeaderIdx := -1

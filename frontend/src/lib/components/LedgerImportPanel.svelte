@@ -31,6 +31,7 @@
     type ImportTemplate,
     type StagedTransaction
   } from "$lib/import_helpers";
+  import { parsePDFBuffer, parseSpreadsheetBuffer } from "$lib/statement_parsers";
 
   type ImportMode = "smart" | "template";
   let importMode = $state<ImportMode>("smart");
@@ -44,7 +45,7 @@
   // File & tabular state
   let uploadedFileName = $state("");
   let rawFileContent = $state("");
-  let detectedFormat = $state<"csv" | "ofx" | "qfx">("csv");
+  let detectedFormat = $state<"csv" | "excel" | "pdf" | "ofx" | "qfx">("csv");
   let delimiter = $state(",");
   let tableData = $state<string[][]>([]);
   let tableRows = $state<Array<Record<string, string | number>>>([]);
@@ -301,28 +302,52 @@
     showColumnMapper = false;
 
     const ext = file.name.split(".").pop()?.toLowerCase();
-    rawFileContent = await file.text();
 
-    if (
-      ext === "ofx" ||
-      ext === "qfx" ||
-      rawFileContent.includes("<OFX>") ||
-      rawFileContent.includes("<STMTTRN>")
-    ) {
-      detectedFormat = ext === "qfx" ? "qfx" : "ofx";
-      tableData = [];
-      tableRows = [];
-      if (importMode === "smart") await runSmartIngest();
-      return;
-    }
+    if (ext === "xlsx" || ext === "xls" || ext === "pdf") {
+      try {
+        const buffer = await file.arrayBuffer();
+        if (ext === "pdf") {
+          detectedFormat = "pdf";
+          tableData = await parsePDFBuffer(buffer);
+        } else {
+          detectedFormat = "excel";
+          tableData = await parseSpreadsheetBuffer(buffer);
+        }
+        columnCount = tableData[0]?.length || 0;
+        tableRows = asRows(tableData);
+        rawFileContent = toCSVContent(tableData);
+      } catch (err) {
+        parseError =
+          err instanceof Error ? err.message : `Failed to parse ${ext.toUpperCase()} file`;
+        tableData = [];
+        tableRows = [];
+        rawFileContent = "";
+        return;
+      }
+    } else {
+      rawFileContent = await file.text();
 
-    detectedFormat = "csv";
-    if (ext === "tsv" || ext === "tab") {
-      delimiter = "\t";
+      if (
+        ext === "ofx" ||
+        ext === "qfx" ||
+        rawFileContent.includes("<OFX>") ||
+        rawFileContent.includes("<STMTTRN>")
+      ) {
+        detectedFormat = ext === "qfx" ? "qfx" : "ofx";
+        tableData = [];
+        tableRows = [];
+        if (importMode === "smart") await runSmartIngest();
+        return;
+      }
+
+      detectedFormat = "csv";
+      if (ext === "tsv" || ext === "tab") {
+        delimiter = "\t";
+      }
+      tableData = parseCSVText(rawFileContent, delimiter);
+      columnCount = tableData[0]?.length || 0;
+      tableRows = asRows(tableData);
     }
-    tableData = parseCSVText(rawFileContent, delimiter);
-    columnCount = tableData[0]?.length || 0;
-    tableRows = asRows(tableData);
 
     const hint = (file.name + " " + rawFileContent.slice(0, 2000)).toLowerCase();
     for (const b of [
@@ -430,15 +455,16 @@
     statusMessage = null;
     comparingDuplicateIndex = null;
     try {
+      const isTabular = detectedFormat !== "ofx" && detectedFormat !== "qfx";
       const contentToIngest =
-        detectedFormat === "csv" && tableData.length > 0 ? toCSVContent(tableData) : rawFileContent;
+        isTabular && tableData.length > 0 ? toCSVContent(tableData) : rawFileContent;
       const res = await fetch("/api/import/statement", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({
           format: detectedFormat,
           content: contentToIngest,
-          delimiter,
+          delimiter: detectedFormat === "csv" ? delimiter : ",",
           date_format: smartDateFormat || undefined,
           preset_name: smartPresetName || undefined,
           base_account: baseAccount,
@@ -458,7 +484,7 @@
       };
       if (!res.ok) {
         parseError = data.message || data.error || `Parse failed (${res.status})`;
-        if (tableData.length > 0 && detectedFormat === "csv") {
+        if (tableData.length > 0 && isTabular) {
           syncMapperDraft(columnMapping);
           showColumnMapper = true;
         }
@@ -881,7 +907,7 @@
       class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 px-4 py-2.5 text-xs text-[var(--loss)] flex items-center justify-between gap-2"
     >
       <span>{parseError}</span>
-      {#if tableData.length > 0 && detectedFormat === "csv"}
+      {#if tableData.length > 0 && detectedFormat !== "ofx" && detectedFormat !== "qfx"}
         <button
           type="button"
           onclick={() => {
@@ -917,14 +943,14 @@
           >
             <Upload class="w-5 h-5 text-[var(--muted)]" />
             <span class="font-medium"
-              >{uploadedFileName || "Select CSV, TSV, TXT, OFX, or QFX file"}</span
+              >{uploadedFileName || "Select CSV, TSV, TXT, Excel, PDF, OFX, or QFX"}</span
             >
             <span class="text-[11px] text-[var(--muted)]"
-              >Auto-detects format and suggests source account</span
+              >Skips header metadata, auto-detects format &amp; source account</span
             >
             <input
               type="file"
-              accept=".csv,.tsv,.txt,.ofx,.qfx"
+              accept=".csv,.tsv,.txt,.ofx,.qfx,.xlsx,.xls,.pdf"
               onchange={handleFileSelect}
               class="hidden"
             />
@@ -1018,7 +1044,7 @@
                 class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono outline-none"
               />
             </div>
-            {#if tableData.length > 0 && detectedFormat === "csv"}
+            {#if tableData.length > 0 && detectedFormat !== "ofx" && detectedFormat !== "qfx"}
               <button
                 type="button"
                 onclick={() => {
@@ -1693,7 +1719,7 @@
           <div class="border border-[var(--border)] rounded-lg overflow-auto max-h-44">
             <table class="w-full text-[11px] text-left">
               <tbody>
-                {#each tableData.slice(0, 12) as row, idx}
+                {#each tableData.slice(0, 80) as row, idx}
                   <tr
                     onclick={() => (mapperDraft.header_row = idx)}
                     class="cursor-pointer border-b border-[var(--border)]/50 {mapperDraft.header_row ===

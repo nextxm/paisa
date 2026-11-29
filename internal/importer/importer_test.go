@@ -2,6 +2,7 @@ package importer
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -494,4 +495,36 @@ func TestIngest_SafeDeduplication(t *testing.T) {
 
 	// Row 2: Account differs -> NOT exact (and score < 70 or possible, never exact)
 	assert.NotEqual(t, "exact", res.Transactions[2].DuplicateStatus)
+}
+
+func TestIngest_SkipsMetadataHeaderRows(t *testing.T) {
+	db := openTestDB(t)
+
+	csvWithMetadata := strings.Join([]string{
+		"Account Statement",
+		"Customer Name,Jane Doe",
+		"Address,123 MG Road Bengaluru",
+		"Account Number,XXXX1234",
+		"Statement Period,01-10-2026 to 31-10-2026",
+		"",
+		"Txn Date,Narration,Debit,Credit,Balance",
+		"2026-10-05,Coffee Shop,150.00,,9850.00",
+		"2026-10-06,Salary,,50000.00,59850.00",
+		"Total Debit,150.00",
+	}, "\n")
+
+	res, err := Ingest(db, IngestionRequest{
+		Format:  FormatExcel,
+		Content: csvWithMetadata,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, res.TotalParsed)
+	require.NotNil(t, res.DetectedMapping)
+	assert.Equal(t, 5, res.DetectedMapping.HeaderRow)
+	assert.Equal(t, "Coffee Shop", res.Transactions[0].Payee)
+	assert.Equal(t, 150.0, res.Transactions[0].Amount)
+	assert.True(t, res.Transactions[0].IsDebit)
+	assert.Equal(t, "Salary", res.Transactions[1].Payee)
+	assert.Equal(t, 50000.0, res.Transactions[1].Amount)
+	assert.False(t, res.Transactions[1].IsDebit)
 }
