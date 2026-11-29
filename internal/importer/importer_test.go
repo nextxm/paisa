@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/model/import_preset"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
 	"github.com/ananthakumaran/paisa/internal/model/migration"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
@@ -367,4 +368,130 @@ Txn Dt,Particulars,Outflow,Inflow,CCY
 	assert.Equal(t, "Employer Payroll", result.Transactions[1].Payee)
 	assert.Equal(t, 50000.0, result.Transactions[1].Amount)
 	assert.False(t, result.Transactions[1].IsDebit)
+}
+
+func TestIngest_PresetApplied(t *testing.T) {
+	db := openTestDB(t)
+
+	_, err := import_preset.Upsert(db, import_preset.ImportPreset{
+		Name: "My Broker CSV",
+		ColumnMappings: map[string]string{
+			"header_row":  "1",
+			"date":        "A",
+			"description": "B",
+			"amount":      "C",
+			"dr_cr":       "D",
+		},
+		DateFormat:      "DD/MM/YYYY",
+		DefaultAccounts: map[string]string{"account": "Assets:Investments:Zerodha"},
+		Delimiter:       ";",
+	})
+	require.NoError(t, err)
+
+	csvContent := "Broker Export\nTradeDt;Particulars;Val;Side\n01/02/2026;NIFTY BEES BUY;1500.00;DR\n"
+	res, err := Ingest(db, IngestionRequest{
+		Format:     FormatCSV,
+		PresetName: "My Broker CSV",
+		Content:    csvContent,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, res.TotalParsed)
+	assert.Equal(t, "My Broker CSV", res.AppliedPreset)
+	assert.Equal(t, "Assets:Investments:Zerodha", res.SuggestedBaseAccount)
+	assert.Equal(t, "2026-02-01", res.Transactions[0].Date)
+	assert.Equal(t, "NIFTY BEES BUY", res.Transactions[0].Payee)
+	assert.Equal(t, 1500.0, res.Transactions[0].Amount)
+	assert.True(t, res.Transactions[0].IsDebit)
+}
+
+func TestIngest_SafeDeduplication(t *testing.T) {
+	db := openTestDB(t)
+
+	// Rule assigns Swiggy -> Expenses:Food:Dining
+	require.NoError(t, import_rule.Save(db, &import_rule.Rule{
+		Name:          "Swiggy Dining",
+		PayeePattern:  "Swiggy",
+		TargetAccount: "Expenses:Food:Dining",
+		Enabled:       true,
+	}))
+
+	// Existing transaction 1: exact match on all 5 fields (date, account, amount, description, category)
+	d1 := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-exact",
+		Date:          d1,
+		Payee:         "Swiggy",
+		Account:       "Assets:Checking:ICICI",
+		Amount:        decimal.NewFromFloat(-350.00),
+	}).Error)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-exact",
+		Date:          d1,
+		Payee:         "Swiggy",
+		Account:       "Expenses:Food:Dining",
+		Amount:        decimal.NewFromFloat(350.00),
+	}).Error)
+
+	// Existing transaction 2: same date/account/amount/desc, DIFFERENT category -> possible duplicate
+	d2 := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-diff-cat",
+		Date:          d2,
+		Payee:         "Swiggy",
+		Account:       "Assets:Checking:ICICI",
+		Amount:        decimal.NewFromFloat(-420.00),
+	}).Error)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-diff-cat",
+		Date:          d2,
+		Payee:         "Swiggy",
+		Account:       "Expenses:Food:Groceries",
+		Amount:        decimal.NewFromFloat(420.00),
+	}).Error)
+
+	// Existing transaction 3: same date/amount/desc/category, DIFFERENT bank account -> NOT exact
+	d3 := time.Date(2026, 10, 13, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-diff-acc",
+		Date:          d3,
+		Payee:         "Swiggy",
+		Account:       "Assets:Checking:HDFC",
+		Amount:        decimal.NewFromFloat(-210.00),
+	}).Error)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-diff-acc",
+		Date:          d3,
+		Payee:         "Swiggy",
+		Account:       "Expenses:Food:Dining",
+		Amount:        decimal.NewFromFloat(210.00),
+	}).Error)
+
+	csvContent := "Date,Description,Debit,Credit\n" +
+		"2026-10-11,Swiggy,350.00,\n" +
+		"2026-10-12,Swiggy,420.00,\n" +
+		"2026-10-13,Swiggy,210.00,\n"
+
+	res, err := Ingest(db, IngestionRequest{
+		Format:      FormatCSV,
+		BaseAccount: "Assets:Checking:ICICI",
+		Content:     csvContent,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 3, res.TotalParsed)
+
+	// Row 0: Full duplicate (all 5 match)
+	assert.True(t, res.Transactions[0].IsDuplicate)
+	assert.Equal(t, "exact", res.Transactions[0].DuplicateStatus)
+	require.NotNil(t, res.Transactions[0].DuplicateMatch)
+	assert.Equal(t, "Assets:Checking:ICICI", res.Transactions[0].DuplicateMatch.Account)
+	assert.Equal(t, "Expenses:Food:Dining", res.Transactions[0].DuplicateMatch.Category)
+
+	// Row 1: Category differs -> possible duplicate (not exact)
+	assert.True(t, res.Transactions[1].IsDuplicate)
+	assert.Equal(t, "possible", res.Transactions[1].DuplicateStatus)
+	require.NotNil(t, res.Transactions[1].DuplicateMatch)
+	assert.Equal(t, "Expenses:Food:Groceries", res.Transactions[1].DuplicateMatch.Category)
+
+	// Row 2: Account differs -> NOT exact (and score < 70 or possible, never exact)
+	assert.NotEqual(t, "exact", res.Transactions[2].DuplicateStatus)
 }

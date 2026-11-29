@@ -61,6 +61,13 @@
   let stageFilter = $state<"all" | "ready" | "unassigned" | "duplicate">("all");
   let bulkAccount = $state("");
   let groupByDate = $state(true);
+  let flagForReview = $state(true);
+  let targetFile = $state("import.beancount");
+  let smartPresetName = $state("");
+  let smartDateFormat = $state("");
+  let comparingDuplicateIndex = $state<number | null>(null);
+  let savePresetName = $state("");
+  let savePresetWithMapping = $state(false);
 
   // Column Mapper modal
   let columnMapping = $state<ColumnMapping | null>(null);
@@ -218,8 +225,12 @@
       .map(({ idx }) => idx)
   );
 
-  const selectedStagedCount = $derived(stagedTransactions.filter((_, i) => includedStaged[i]).length);
-  const selectedPreviewCount = $derived(previewRows.filter((_, i) => includedPreviewRows[i]).length);
+  const selectedStagedCount = $derived(
+    stagedTransactions.filter((_, i) => includedStaged[i]).length
+  );
+  const selectedPreviewCount = $derived(
+    previewRows.filter((_, i) => includedPreviewRows[i]).length
+  );
   const previewColumns = $derived.by(() => {
     const keys = new Set<string>();
     for (const r of previewRows) {
@@ -265,9 +276,7 @@
     accountTfIdf = tfIdfRes;
     templates = tplRes.templates || [];
     presets = presetRes.presets || [];
-    ledgerFiles = (filesRes.files || [])
-      .map((f) => f.file_name || f.name || "")
-      .filter(Boolean);
+    ledgerFiles = (filesRes.files || []).map((f) => f.file_name || f.name || "").filter(Boolean);
     if (ledgerFiles.length > 0) destinationFile = ledgerFiles[0];
     if (templates.length > 0) {
       selectedTemplateName = templates[0].name;
@@ -308,6 +317,9 @@
     }
 
     detectedFormat = "csv";
+    if (ext === "tsv" || ext === "tab") {
+      delimiter = "\t";
+    }
     tableData = parseCSVText(rawFileContent, delimiter);
     columnCount = tableData[0]?.length || 0;
     tableRows = asRows(tableData);
@@ -322,10 +334,25 @@
       { key: "chase", name: "Chase" }
     ]) {
       if (hint.includes(b.key)) {
-        const foundPreset = presets.find((p) => p.name.toLowerCase().includes(b.name.toLowerCase()));
+        const foundPreset = presets.find((p) =>
+          p.name.toLowerCase().includes(b.name.toLowerCase())
+        );
         if (foundPreset) {
           selectedPresetName = foundPreset.name;
-          if (foundPreset.delimiter) delimiter = foundPreset.delimiter;
+          smartPresetName = foundPreset.name;
+          if (foundPreset.delimiter) {
+            delimiter = foundPreset.delimiter;
+            tableData = parseCSVText(rawFileContent, delimiter);
+            columnCount = tableData[0]?.length || 0;
+            tableRows = asRows(tableData);
+          }
+          if (foundPreset.date_format) smartDateFormat = foundPreset.date_format;
+          const presetAcc =
+            foundPreset.default_accounts?.account ||
+            foundPreset.default_accounts?.asset ||
+            foundPreset.default_accounts?.liability ||
+            Object.values(foundPreset.default_accounts || {})[0];
+          if (presetAcc && !baseAccount) baseAccount = presetAcc;
         }
         const foundTpl = templates.find((t) => t.name.toLowerCase().includes(b.name.toLowerCase()));
         if (foundTpl) {
@@ -368,11 +395,40 @@
     mapperAmountMode = "split";
   }
 
+  async function handleSmartPresetChange(name: string) {
+    smartPresetName = name;
+    columnMapping = null;
+    const preset = presets.find((p) => p.name === name);
+    if (preset) {
+      if (preset.delimiter) {
+        delimiter = preset.delimiter;
+        if (rawFileContent && detectedFormat === "csv") {
+          tableData = parseCSVText(rawFileContent, delimiter);
+          columnCount = tableData[0]?.length || 0;
+          tableRows = asRows(tableData);
+        }
+      }
+      smartDateFormat = preset.date_format || "";
+      const presetAcc =
+        preset.default_accounts?.account ||
+        preset.default_accounts?.asset ||
+        preset.default_accounts?.liability ||
+        Object.values(preset.default_accounts || {})[0];
+      if (presetAcc) baseAccount = presetAcc;
+    } else {
+      smartDateFormat = "";
+    }
+    if (rawFileContent.trim() || tableData.length > 0) {
+      await runSmartIngest();
+    }
+  }
+
   async function runSmartIngest() {
     if (!rawFileContent.trim() && tableData.length === 0) return;
     smartLoading = true;
     parseError = null;
     statusMessage = null;
+    comparingDuplicateIndex = null;
     try {
       const contentToIngest =
         detectedFormat === "csv" && tableData.length > 0 ? toCSVContent(tableData) : rawFileContent;
@@ -383,6 +439,8 @@
           format: detectedFormat,
           content: contentToIngest,
           delimiter,
+          date_format: smartDateFormat || undefined,
+          preset_name: smartPresetName || undefined,
           base_account: baseAccount,
           column_mapping: columnMapping ?? undefined
         })
@@ -393,6 +451,8 @@
         total_parsed?: number;
         auto_categorized?: number;
         possible_duplicates?: number;
+        exact_duplicates?: number;
+        suggested_base_account?: string;
         detected_mapping?: ColumnMapping;
         transactions?: StagedTransaction[];
       };
@@ -405,6 +465,9 @@
         return;
       }
 
+      if (!baseAccount && data.suggested_base_account) {
+        baseAccount = data.suggested_base_account;
+      }
       if (data.detected_mapping) syncMapperDraft(data.detected_mapping);
 
       stagedTransactions = (data.transactions || []).map((tx) => {
@@ -415,11 +478,13 @@
             const preferred = tx.is_debit
               ? matches.find(([acc, s]) => s > 0.02 && acc.startsWith("Expenses:")) ||
                 matches.find(
-                  ([acc, s]) => s > 0.03 && (acc.startsWith("Liabilities:") || acc.startsWith("Assets:"))
+                  ([acc, s]) =>
+                    s > 0.03 && (acc.startsWith("Liabilities:") || acc.startsWith("Assets:"))
                 )
               : matches.find(([acc, s]) => s > 0.02 && acc.startsWith("Income:")) ||
                 matches.find(
-                  ([acc, s]) => s > 0.03 && (acc.startsWith("Assets:") || acc.startsWith("Liabilities:"))
+                  ([acc, s]) =>
+                    s > 0.03 && (acc.startsWith("Assets:") || acc.startsWith("Liabilities:"))
                 );
             if (preferred) {
               return {
@@ -434,11 +499,15 @@
         return tx;
       });
 
-      includedStaged = stagedTransactions.map((tx) => !tx.is_duplicate && Boolean(tx.selected_account));
+      includedStaged = stagedTransactions.map(
+        (tx) => !tx.is_duplicate && Boolean(tx.selected_account)
+      );
       const suggestedCount = stagedTransactions.filter(
         (t) => !t.selected_account && Boolean(t.suggested_account)
       ).length;
-      statusMessage = `Parsed ${data.total_parsed ?? stagedTransactions.length} rows (${data.auto_categorized ?? 0} rule-matched, ${suggestedCount} suggested, ${data.possible_duplicates ?? 0} duplicates).`;
+      const exactDups = data.exact_duplicates ?? 0;
+      const possibleDups = (data.possible_duplicates ?? 0) - exactDups;
+      statusMessage = `Parsed ${data.total_parsed ?? stagedTransactions.length} rows (${data.auto_categorized ?? 0} rule-matched, ${suggestedCount} suggested, ${exactDups} exact duplicates, ${Math.max(0, possibleDups)} possible duplicates).`;
     } finally {
       smartLoading = false;
     }
@@ -452,6 +521,43 @@
       amount: mapperAmountMode === "single" ? mapperDraft.amount : -1,
       dr_cr: mapperAmountMode === "single" ? mapperDraft.dr_cr : -1
     };
+
+    if (savePresetWithMapping && savePresetName.trim()) {
+      const colMap: Record<string, string> = {
+        header_row: String(columnMapping.header_row),
+        date: columnName(columnMapping.date)
+      };
+      if (columnMapping.description >= 0)
+        colMap.description = columnName(columnMapping.description);
+      if (columnMapping.debit >= 0) colMap.debit = columnName(columnMapping.debit);
+      if (columnMapping.credit >= 0) colMap.credit = columnName(columnMapping.credit);
+      if (columnMapping.amount >= 0) colMap.amount = columnName(columnMapping.amount);
+      if (columnMapping.dr_cr >= 0) colMap.dr_cr = columnName(columnMapping.dr_cr);
+      if (columnMapping.currency >= 0) colMap.currency = columnName(columnMapping.currency);
+
+      const presetRes = await fetch("/api/import/presets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({
+          name: savePresetName.trim(),
+          column_mappings: colMap,
+          date_format: smartDateFormat || "YYYY-MM-DD",
+          delimiter: delimiter || ",",
+          default_accounts: baseAccount.trim() ? { account: baseAccount.trim() } : {}
+        })
+      });
+      if (presetRes.ok) {
+        const pRes = await apiGet<{ presets?: ImportPreset[] }>("/api/import/presets").catch(
+          () => ({
+            presets: []
+          })
+        );
+        presets = pRes.presets || [];
+        smartPresetName = savePresetName.trim();
+        savePresetWithMapping = false;
+      }
+    }
+
     await runSmartIngest();
     if (!parseError) showColumnMapper = false;
   }
@@ -562,7 +668,8 @@
       selected,
       baseAccount.trim(),
       runtime.defaultCurrency || "INR",
-      groupByDate
+      groupByDate,
+      flagForReview
     );
     reviewLedgerOpen = true;
   }
@@ -572,6 +679,7 @@
     if (selected.length === 0 && (!useRawReview || !reviewLedgerContent.trim())) return;
     smartCommitting = true;
     try {
+      const resolvedTarget = targetFile.trim() || "import.beancount";
       const res = await fetch("/api/import/commit", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
@@ -579,15 +687,22 @@
           base_account: baseAccount,
           commodity: runtime.defaultCurrency || "INR",
           group_by_date: groupByDate,
+          flag_for_review: flagForReview,
+          target_file: resolvedTarget,
           raw_content: useRawReview ? reviewLedgerContent : "",
           transactions: selected
         })
       });
-      const data = (await res.json()) as { success?: boolean; committed_count?: number };
+      const data = (await res.json()) as {
+        success?: boolean;
+        committed_count?: number;
+        target_file?: string;
+      };
       if (res.ok && data.success) {
-        statusMessage = `Appended ${data.committed_count ?? selected.length} transactions to ledger.`;
+        statusMessage = `Appended ${data.committed_count ?? selected.length} transactions to ${data.target_file || resolvedTarget}.`;
         stagedTransactions = stagedTransactions.filter((_, i) => !includedStaged[i]);
         includedStaged = stagedTransactions.map(() => true);
+        comparingDuplicateIndex = null;
         reviewLedgerOpen = false;
         void triggerSync({ journal: true });
       } else {
@@ -719,7 +834,9 @@
 <div class="space-y-4">
   <!-- Mode Switcher & Actions -->
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs">
+    <div
+      class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
+    >
       <button
         type="button"
         onclick={() => (importMode = "smart")}
@@ -760,7 +877,9 @@
   </div>
 
   {#if parseError}
-    <div class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 px-4 py-2.5 text-xs text-[var(--loss)] flex items-center justify-between gap-2">
+    <div
+      class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 px-4 py-2.5 text-xs text-[var(--loss)] flex items-center justify-between gap-2"
+    >
       <span>{parseError}</span>
       {#if tableData.length > 0 && detectedFormat === "csv"}
         <button
@@ -778,7 +897,9 @@
   {/if}
 
   {#if statusMessage}
-    <div class="rounded-xl border border-[var(--gain)]/30 bg-[var(--gain)]/10 px-4 py-2 text-xs text-[var(--gain)]">
+    <div
+      class="rounded-xl border border-[var(--gain)]/30 bg-[var(--gain)]/10 px-4 py-2 text-xs text-[var(--gain)]"
+    >
       {statusMessage}
     </div>
   {/if}
@@ -787,26 +908,62 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <!-- Left Controls -->
       <div class="lg:col-span-4 space-y-4">
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+        >
           <div class="font-semibold text-sm">1. Upload Statement</div>
-          <label class="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[var(--border)] hover:border-[var(--accent)] rounded-lg p-5 text-center cursor-pointer bg-[var(--surface-elevated)]/40">
+          <label
+            class="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[var(--border)] hover:border-[var(--accent)] rounded-lg p-5 text-center cursor-pointer bg-[var(--surface-elevated)]/40"
+          >
             <Upload class="w-5 h-5 text-[var(--muted)]" />
-            <span class="font-medium">{uploadedFileName || "Select CSV, TXT, OFX, or QFX file"}</span>
-            <span class="text-[11px] text-[var(--muted)]">Auto-detects format and suggests source account</span>
-            <input type="file" accept=".csv,.txt,.ofx,.qfx" onchange={handleFileSelect} class="hidden" />
+            <span class="font-medium"
+              >{uploadedFileName || "Select CSV, TSV, TXT, OFX, or QFX file"}</span
+            >
+            <span class="text-[11px] text-[var(--muted)]"
+              >Auto-detects format and suggests source account</span
+            >
+            <input
+              type="file"
+              accept=".csv,.tsv,.txt,.ofx,.qfx"
+              onchange={handleFileSelect}
+              class="hidden"
+            />
           </label>
           {#if uploadedFileName}
             <div class="flex items-center justify-between text-[11px] text-[var(--muted)]">
               <span>File: <strong class="text-[var(--text)]">{uploadedFileName}</strong></span>
-              <span class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] uppercase font-mono">{detectedFormat}</span>
+              <span class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] uppercase font-mono"
+                >{detectedFormat}</span
+              >
             </div>
           {/if}
         </div>
 
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
-          <div class="font-semibold text-sm">2. Statement Account</div>
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+        >
+          <div class="font-semibold text-sm">2. Statement Account &amp; Profile</div>
           <div>
-            <label class="block text-[var(--muted)] mb-1" for="smart-base-acc">Source / Bank Account</label>
+            <label class="block text-[var(--muted)] mb-1" for="smart-preset"
+              >Bank / CC / Broker Profile</label
+            >
+            <select
+              id="smart-preset"
+              value={smartPresetName}
+              onchange={(e) =>
+                handleSmartPresetChange((e.currentTarget as HTMLSelectElement).value)}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+            >
+              <option value="">Auto-detect format &amp; columns</option>
+              {#each presets as p}
+                <option value={p.name}>{p.name}</option>
+              {/each}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[var(--muted)] mb-1" for="smart-base-acc"
+              >Source / Bank Account</label
+            >
             <input
               id="smart-base-acc"
               type="text"
@@ -823,8 +980,14 @@
               {/each}
             </datalist>
             {#if topSuggestedBaseAccount && !baseAccount}
-              <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
-                <span class="truncate">Header match: <strong class="text-[var(--text)]">{topSuggestedBaseAccount}</strong></span>
+              <div
+                class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]"
+              >
+                <span class="truncate"
+                  >Header match: <strong class="text-[var(--text)]"
+                    >{topSuggestedBaseAccount}</strong
+                  ></span
+                >
                 <button
                   type="button"
                   onclick={() => (baseAccount = topSuggestedBaseAccount)}
@@ -879,12 +1042,39 @@
           </div>
         </div>
 
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+        >
           <div class="font-semibold text-sm">3. Review &amp; Append to Ledger</div>
           <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
             <input type="checkbox" bind:checked={groupByDate} />
-            <span>Club multiple debit entries per date into single transaction</span>
+            <span>Create 1 entry per date (club entries)</span>
           </label>
+          <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
+            <input type="checkbox" bind:checked={flagForReview} />
+            <span
+              >Mark transactions with <code class="font-mono text-[var(--text)]">!</code> for review later</span
+            >
+          </label>
+          <div>
+            <label class="block text-[var(--muted)] mb-1" for="smart-target-file"
+              >Save to file</label
+            >
+            <input
+              id="smart-target-file"
+              type="text"
+              list="smart-target-files"
+              bind:value={targetFile}
+              placeholder="import.beancount"
+              class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono outline-none"
+            />
+            <datalist id="smart-target-files">
+              <option value="import.beancount"></option>
+              {#each ledgerFiles as lf}
+                <option value={lf}></option>
+              {/each}
+            </datalist>
+          </div>
           {#if !runtime.readonly}
             <div class="grid grid-cols-1 gap-2">
               <button
@@ -911,23 +1101,23 @@
       <!-- Right Staging Table -->
       <div class="lg:col-span-8">
         {#if stagedTransactions.length === 0}
-          <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-10 text-center space-y-2">
+          <div
+            class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-10 text-center space-y-2"
+          >
             <Sparkles class="w-8 h-8 text-[var(--muted)] mx-auto" />
             <p class="text-sm font-semibold">No Statement Staged</p>
             <p class="text-xs text-[var(--muted)]">
-              Upload a bank statement (CSV, TXT, OFX, QFX) on the left to parse, detect duplicates, and auto-categorize transactions.
+              Upload a bank statement (CSV, TXT, OFX, QFX) on the left to parse, detect duplicates,
+              and auto-categorize transactions.
             </p>
           </div>
         {:else}
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-            <div class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div
+              class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
               <div class="flex items-center gap-1.5">
-                {#each [
-                  { id: "all", label: `All (${stagedTransactions.length})` },
-                  { id: "ready", label: `Ready (${stagedTransactions.filter((t) => !t.is_duplicate && t.selected_account).length})` },
-                  { id: "unassigned", label: `Unassigned (${stagedTransactions.filter((t) => !t.selected_account).length})` },
-                  { id: "duplicate", label: `Duplicates (${stagedTransactions.filter((t) => t.is_duplicate).length})` }
-                ] as f}
+                {#each [{ id: "all", label: `All (${stagedTransactions.length})` }, { id: "ready", label: `Ready (${stagedTransactions.filter((t) => !t.is_duplicate && t.selected_account).length})` }, { id: "unassigned", label: `Unassigned (${stagedTransactions.filter((t) => !t.selected_account).length})` }, { id: "duplicate", label: `Duplicates (${stagedTransactions.filter((t) => t.is_duplicate).length})` }] as f}
                   <button
                     type="button"
                     onclick={() => (stageFilter = f.id as typeof stageFilter)}
@@ -967,7 +1157,9 @@
 
             <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
               <table class="w-full text-xs text-left">
-                <thead class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/60 sticky top-0">
+                <thead
+                  class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/60 sticky top-0"
+                >
                   <tr>
                     <th class="py-2 px-3">
                       <input
@@ -989,7 +1181,11 @@
                 <tbody class="divide-y divide-[var(--border)] tabular-nums">
                   {#each filteredStagedIndices as idx}
                     {@const tx = stagedTransactions[idx]}
-                    <tr class="hover:bg-[var(--surface-elevated)]/40 {tx.is_duplicate ? 'opacity-65' : ''}">
+                    <tr
+                      class="hover:bg-[var(--surface-elevated)]/40 {tx.is_duplicate
+                        ? 'opacity-65'
+                        : ''}"
+                    >
                       <td class="py-2 px-3">
                         <input type="checkbox" bind:checked={includedStaged[idx]} />
                       </td>
@@ -998,18 +1194,41 @@
                         <div class="font-medium flex items-center gap-1.5">
                           <span>{tx.payee}</span>
                           {#if tx.is_duplicate}
-                            <span class="px-1.5 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] text-[10px] font-semibold">
-                              duplicate
+                            <span
+                              class="px-1.5 py-0.5 rounded text-[10px] font-semibold {tx.duplicate_status ===
+                              'exact'
+                                ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
+                                : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
+                              title={tx.duplicate_reason || "Possible duplicate"}
+                            >
+                              {tx.duplicate_status === "exact"
+                                ? "full duplicate"
+                                : "possible duplicate"}
                             </span>
+                            {#if tx.duplicate_match}
+                              <button
+                                type="button"
+                                onclick={() =>
+                                  (comparingDuplicateIndex =
+                                    comparingDuplicateIndex === idx ? null : idx)}
+                                class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] text-[10px] cursor-pointer"
+                              >
+                                {comparingDuplicateIndex === idx ? "Hide match" : "Compare"}
+                              </button>
+                            {/if}
                           {/if}
                           {#if tx.matched_rule_name}
-                            <span class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px]">
+                            <span
+                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px]"
+                            >
                               {tx.matched_rule_name}
                             </span>
                           {/if}
                         </div>
                         {#if tx.memo}
-                          <div class="text-[11px] text-[var(--muted)] truncate max-w-xs">{tx.memo}</div>
+                          <div class="text-[11px] text-[var(--muted)] truncate max-w-xs">
+                            {tx.memo}
+                          </div>
                         {/if}
                       </td>
                       <td class="py-2 px-3 min-w-[220px]">
@@ -1036,7 +1255,11 @@
                           {/if}
                         </div>
                       </td>
-                      <td class="py-2 px-3 text-right font-semibold whitespace-nowrap {tx.is_debit ? 'text-[var(--loss)]' : 'text-[var(--gain)]'}">
+                      <td
+                        class="py-2 px-3 text-right font-semibold whitespace-nowrap {tx.is_debit
+                          ? 'text-[var(--loss)]'
+                          : 'text-[var(--gain)]'}"
+                      >
                         {tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}
                       </td>
                       <td class="py-2 px-3 text-right whitespace-nowrap">
@@ -1062,6 +1285,91 @@
                         </div>
                       </td>
                     </tr>
+                    {#if tx.is_duplicate && tx.duplicate_match && comparingDuplicateIndex === idx}
+                      {@const match = tx.duplicate_match}
+                      <tr class="bg-[var(--surface-elevated)]/50">
+                        <td colspan="6" class="px-4 py-3">
+                          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+                            <div
+                              class="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 space-y-1"
+                            >
+                              <div class="font-semibold text-[var(--text)]">
+                                Incoming Statement Entry
+                              </div>
+                              <div><span class="text-[var(--muted)]">Date:</span> {tx.date}</div>
+                              <div>
+                                <span class="text-[var(--muted)]">Account:</span>
+                                {baseAccount || "—"}
+                              </div>
+                              <div>
+                                <span class="text-[var(--muted)]">Amount:</span>
+                                {tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}
+                                {tx.currency || ""}
+                              </div>
+                              <div>
+                                <span class="text-[var(--muted)]">Description:</span>
+                                {tx.payee}
+                              </div>
+                              <div>
+                                <span class="text-[var(--muted)]">Category:</span>
+                                {tx.selected_account || tx.suggested_account || "Unassigned"}
+                              </div>
+                            </div>
+                            <div
+                              class="rounded-lg border border-[var(--warning)]/40 bg-[var(--surface)] p-2.5 space-y-1"
+                            >
+                              <div class="flex items-center justify-between">
+                                <span class="font-semibold text-[var(--warning)]"
+                                  >Existing Ledger Match</span
+                                >
+                                <span class="text-[10px] text-[var(--muted)]"
+                                  >{tx.duplicate_reason || ""}</span
+                                >
+                              </div>
+                              <div><span class="text-[var(--muted)]">Date:</span> {match.date}</div>
+                              <div>
+                                <span class="text-[var(--muted)]">Account:</span>
+                                {match.account || "—"}
+                              </div>
+                              <div>
+                                <span class="text-[var(--muted)]">Amount:</span>
+                                {formatMoney(match.amount || 0)}
+                              </div>
+                              <div>
+                                <span class="text-[var(--muted)]">Description:</span>
+                                {match.description || "—"}
+                              </div>
+                              <div>
+                                <span class="text-[var(--muted)]">Category:</span>
+                                {match.category || "—"}
+                              </div>
+                            </div>
+                          </div>
+                          <div class="mt-2 flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onclick={() => {
+                                includedStaged[idx] = false;
+                                comparingDuplicateIndex = null;
+                              }}
+                              class="px-2.5 py-1 rounded border border-[var(--border)] hover:border-[var(--loss)] text-[var(--loss)] cursor-pointer"
+                            >
+                              Skip Duplicate
+                            </button>
+                            <button
+                              type="button"
+                              onclick={() => {
+                                includedStaged[idx] = true;
+                                comparingDuplicateIndex = null;
+                              }}
+                              class="px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                            >
+                              Import Anyway
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    {/if}
                   {/each}
                 </tbody>
               </table>
@@ -1075,7 +1383,9 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <!-- Left: Template Editor + Rendered Postings Preview -->
       <div class="lg:col-span-5 space-y-4">
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+        >
           <div class="flex flex-wrap items-center gap-2">
             <select
               bind:value={selectedTemplateName}
@@ -1129,7 +1439,9 @@
           </div>
 
           <div>
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1">
+            <div
+              class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mb-1"
+            >
               Template Editor (Handlebars)
             </div>
             <textarea
@@ -1142,7 +1454,9 @@
           </div>
         </div>
 
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-2.5 text-xs">
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-2.5 text-xs"
+        >
           <div class="flex items-center justify-between gap-2">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
               Rendered Postings Preview
@@ -1171,19 +1485,33 @@
             </div>
           </div>
           {#if previewRenderError}
-            <div class="p-2 rounded bg-[var(--loss)]/10 text-[var(--loss)]">{previewRenderError}</div>
+            <div class="p-2 rounded bg-[var(--loss)]/10 text-[var(--loss)]">
+              {previewRenderError}
+            </div>
           {/if}
-          <pre class="p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono text-[11px] leading-relaxed overflow-auto max-h-[340px] whitespace-pre-wrap">{renderedPreview || "Upload a CSV file and select a template to preview generated postings."}</pre>
+          <pre
+            class="p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono text-[11px] leading-relaxed overflow-auto max-h-[340px] whitespace-pre-wrap">{renderedPreview ||
+              "Upload a CSV file and select a template to preview generated postings."}</pre>
         </div>
       </div>
 
       <!-- Right: Upload, Presets, Parsed Data Table -->
       <div class="lg:col-span-7 space-y-4">
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+        >
           <div class="flex flex-wrap items-end gap-3">
             <div class="flex-1 min-w-[200px]">
-              <label class="block text-[var(--muted)] mb-1" for="tpl-file">Statement CSV / TXT</label>
-              <input id="tpl-file" type="file" accept=".csv,.txt" onchange={handleFileSelect} class="text-xs" />
+              <label class="block text-[var(--muted)] mb-1" for="tpl-file"
+                >Statement CSV / TXT</label
+              >
+              <input
+                id="tpl-file"
+                type="file"
+                accept=".csv,.txt"
+                onchange={handleFileSelect}
+                class="text-xs"
+              />
             </div>
             <div class="w-44">
               <label class="block text-[var(--muted)] mb-1" for="tpl-preset">Preset</label>
@@ -1226,7 +1554,9 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]/60">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]/60"
+          >
             <div class="flex items-center gap-4">
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox" bind:checked={reverseRows} />
@@ -1259,7 +1589,9 @@
         </div>
 
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-          <div class="px-4 py-2.5 border-b border-[var(--border)] flex items-center justify-between text-xs">
+          <div
+            class="px-4 py-2.5 border-b border-[var(--border)] flex items-center justify-between text-xs"
+          >
             <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
               Parsed Data ({previewRows.length} rows · {selectedPreviewCount} selected)
             </span>
@@ -1279,7 +1611,9 @@
           {:else}
             <div class="overflow-x-auto max-h-[540px] overflow-y-auto">
               <table class="w-full text-xs text-left">
-                <thead class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/60 sticky top-0">
+                <thead
+                  class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/60 sticky top-0"
+                >
                   <tr>
                     <th class="py-2 px-3">
                       <input
@@ -1308,11 +1642,19 @@
                       </td>
                       <td class="py-1.5 px-3">
                         {#if row.valid}
-                          <span class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] font-semibold">valid</span>
+                          <span
+                            class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] font-semibold"
+                            >valid</span
+                          >
                         {:else}
-                          <span class="px-1.5 py-0.5 rounded bg-[var(--loss)]/15 text-[var(--loss)] text-[10px] font-semibold">invalid</span>
+                          <span
+                            class="px-1.5 py-0.5 rounded bg-[var(--loss)]/15 text-[var(--loss)] text-[10px] font-semibold"
+                            >invalid</span
+                          >
                           {#if row.errors?.length}
-                            <div class="text-[10px] text-[var(--loss)] mt-0.5">{row.errors.join("; ")}</div>
+                            <div class="text-[10px] text-[var(--loss)] mt-0.5">
+                              {row.errors.join("; ")}
+                            </div>
                           {/if}
                         {/if}
                       </td>
@@ -1334,10 +1676,16 @@
 <!-- Column Mapper Modal -->
 {#if showColumnMapper}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs">
+    <div
+      class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
+    >
       <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
         <span class="text-sm font-semibold">Map Statement Columns</span>
-        <button type="button" onclick={() => (showColumnMapper = false)} class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button>
+        <button
+          type="button"
+          onclick={() => (showColumnMapper = false)}
+          class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
+        >
       </div>
       <div class="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
         <div>
@@ -1348,7 +1696,8 @@
                 {#each tableData.slice(0, 12) as row, idx}
                   <tr
                     onclick={() => (mapperDraft.header_row = idx)}
-                    class="cursor-pointer border-b border-[var(--border)]/50 {mapperDraft.header_row === idx
+                    class="cursor-pointer border-b border-[var(--border)]/50 {mapperDraft.header_row ===
+                    idx
                       ? 'bg-[var(--accent)]/15 font-semibold'
                       : 'hover:bg-[var(--surface-elevated)]'}"
                   >
@@ -1365,16 +1714,28 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-[var(--muted)] mb-1" for="cm-date">Date Column (required)</label>
-            <select id="cm-date" bind:value={mapperDraft.date} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+            <label class="block text-[var(--muted)] mb-1" for="cm-date"
+              >Date Column (required)</label
+            >
+            <select
+              id="cm-date"
+              bind:value={mapperDraft.date}
+              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+            >
               {#each mapperHeaderColumns as col}
                 <option value={col.index}>{col.label}</option>
               {/each}
             </select>
           </div>
           <div>
-            <label class="block text-[var(--muted)] mb-1" for="cm-desc">Description / Payee Column</label>
-            <select id="cm-desc" bind:value={mapperDraft.description} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+            <label class="block text-[var(--muted)] mb-1" for="cm-desc"
+              >Description / Payee Column</label
+            >
+            <select
+              id="cm-desc"
+              bind:value={mapperDraft.description}
+              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+            >
               <option value={-1}>— None —</option>
               {#each mapperHeaderColumns as col}
                 <option value={col.index}>{col.label}</option>
@@ -1399,7 +1760,11 @@
           {#if mapperAmountMode === "split"}
             <div>
               <label class="block text-[var(--muted)] mb-1" for="cm-deb">Debit / Outflow</label>
-              <select id="cm-deb" bind:value={mapperDraft.debit} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+              <select
+                id="cm-deb"
+                bind:value={mapperDraft.debit}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              >
                 <option value={-1}>— None —</option>
                 {#each mapperHeaderColumns as col}
                   <option value={col.index}>{col.label}</option>
@@ -1408,7 +1773,11 @@
             </div>
             <div>
               <label class="block text-[var(--muted)] mb-1" for="cm-cred">Credit / Inflow</label>
-              <select id="cm-cred" bind:value={mapperDraft.credit} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+              <select
+                id="cm-cred"
+                bind:value={mapperDraft.credit}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              >
                 <option value={-1}>— None —</option>
                 {#each mapperHeaderColumns as col}
                   <option value={col.index}>{col.label}</option>
@@ -1418,7 +1787,11 @@
           {:else}
             <div>
               <label class="block text-[var(--muted)] mb-1" for="cm-amt">Amount Column</label>
-              <select id="cm-amt" bind:value={mapperDraft.amount} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+              <select
+                id="cm-amt"
+                bind:value={mapperDraft.amount}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              >
                 <option value={-1}>— None —</option>
                 {#each mapperHeaderColumns as col}
                   <option value={col.index}>{col.label}</option>
@@ -1427,7 +1800,11 @@
             </div>
             <div>
               <label class="block text-[var(--muted)] mb-1" for="cm-drcr">Dr / Cr Indicator</label>
-              <select id="cm-drcr" bind:value={mapperDraft.dr_cr} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+              <select
+                id="cm-drcr"
+                bind:value={mapperDraft.dr_cr}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              >
                 <option value={-1}>— None —</option>
                 {#each mapperHeaderColumns as col}
                   <option value={col.index}>{col.label}</option>
@@ -1435,6 +1812,40 @@
               </select>
             </div>
           {/if}
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border)]">
+          <div>
+            <label class="block text-[var(--muted)] mb-1" for="cm-date-fmt">Date Format</label>
+            <select
+              id="cm-date-fmt"
+              bind:value={smartDateFormat}
+              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+            >
+              <option value="">Auto-detect</option>
+              <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+              <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+              <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+              <option value="DD-MM-YYYY">DD-MM-YYYY</option>
+              <option value="DD-MM-YY">DD-MM-YY</option>
+              <option value="D MMM YYYY">D MMM YYYY</option>
+              <option value="DD-MMM-YYYY">DD-MMM-YYYY</option>
+            </select>
+          </div>
+          <div class="space-y-1.5">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" bind:checked={savePresetWithMapping} />
+              <span class="font-medium">Save as Bank / CC / Broker Profile</span>
+            </label>
+            {#if savePresetWithMapping}
+              <input
+                type="text"
+                bind:value={savePresetName}
+                placeholder="e.g. HDFC Savings CSV"
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+              />
+            {/if}
+          </div>
         </div>
       </div>
       <div class="px-4 py-3 border-t border-[var(--border)] flex items-center justify-between">
@@ -1450,10 +1861,18 @@
           Reset to Auto-Detect
         </button>
         <div class="flex items-center gap-2">
-          <button type="button" onclick={() => (showColumnMapper = false)} class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">
+          <button
+            type="button"
+            onclick={() => (showColumnMapper = false)}
+            class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer"
+          >
             Cancel
           </button>
-          <button type="button" onclick={applyColumnMapping} class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer">
+          <button
+            type="button"
+            onclick={applyColumnMapping}
+            class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+          >
             Apply &amp; Parse
           </button>
         </div>
@@ -1465,14 +1884,18 @@
 <!-- Rule Studio Modal -->
 {#if ruleStudioOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div class="w-full max-w-2xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs">
+    <div
+      class="w-full max-w-2xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
+    >
       <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
         <span class="text-sm font-semibold">Rule Studio</span>
         <div class="flex items-center gap-2">
           <button
             type="button"
             onclick={() => (ruleTab = "list")}
-            class="px-2.5 py-1 rounded {ruleTab === 'list' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'border border-[var(--border)]'} cursor-pointer"
+            class="px-2.5 py-1 rounded {ruleTab === 'list'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+              : 'border border-[var(--border)]'} cursor-pointer"
           >
             Rules ({rules.length})
           </button>
@@ -1495,11 +1918,17 @@
               rawRuleTags = "";
               ruleTab = "edit";
             }}
-            class="px-2.5 py-1 rounded {ruleTab === 'edit' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'border border-[var(--border)]'} cursor-pointer"
+            class="px-2.5 py-1 rounded {ruleTab === 'edit'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+              : 'border border-[var(--border)]'} cursor-pointer"
           >
             New Rule
           </button>
-          <button type="button" onclick={() => (ruleStudioOpen = false)} class="ml-2 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button>
+          <button
+            type="button"
+            onclick={() => (ruleStudioOpen = false)}
+            class="ml-2 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
+          >
         </div>
       </div>
 
@@ -1508,7 +1937,9 @@
           {#if rulesLoading}
             <div class="py-6 text-center text-[var(--muted)]">Loading rules…</div>
           {:else if rules.length === 0}
-            <div class="py-6 text-center text-[var(--muted)]">No auto-categorization rules yet.</div>
+            <div class="py-6 text-center text-[var(--muted)]">
+              No auto-categorization rules yet.
+            </div>
           {:else}
             <div class="divide-y divide-[var(--border)]">
               {#each rules as r}
@@ -1516,7 +1947,8 @@
                   <div class="min-w-0">
                     <div class="font-semibold truncate">{r.name}</div>
                     <div class="text-[11px] text-[var(--muted)] truncate">
-                      Payee {r.payee_match_type}: "{r.payee_pattern}" → <span class="font-mono">{r.target_account}</span>
+                      Payee {r.payee_match_type}: "{r.payee_pattern}" →
+                      <span class="font-mono">{r.target_account}</span>
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
@@ -1547,40 +1979,83 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-[var(--muted)] mb-1" for="rule-name">Rule Name</label>
-              <input id="rule-name" type="text" bind:value={editingRule.name} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]" />
+              <input
+                id="rule-name"
+                type="text"
+                bind:value={editingRule.name}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              />
             </div>
             <div>
               <label class="block text-[var(--muted)] mb-1" for="rule-acc">Target Account</label>
-              <input id="rule-acc" type="text" list="all-accounts-datalist" bind:value={editingRule.target_account} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]" />
+              <input
+                id="rule-acc"
+                type="text"
+                list="all-accounts-datalist"
+                bind:value={editingRule.target_account}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              />
             </div>
             <div>
               <label class="block text-[var(--muted)] mb-1" for="rule-payee">Payee Pattern</label>
-              <input id="rule-payee" type="text" bind:value={editingRule.payee_pattern} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]" />
+              <input
+                id="rule-payee"
+                type="text"
+                bind:value={editingRule.payee_pattern}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              />
             </div>
             <div>
               <label class="block text-[var(--muted)] mb-1" for="rule-match">Match Type</label>
-              <select id="rule-match" bind:value={editingRule.payee_match_type} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+              <select
+                id="rule-match"
+                bind:value={editingRule.payee_match_type}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              >
                 <option value="contains">Contains</option>
                 <option value="exact">Exact</option>
                 <option value="regex">Regex</option>
               </select>
             </div>
             <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-txtype">Transaction Type</label>
-              <select id="rule-txtype" bind:value={editingRule.tx_type} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]">
+              <label class="block text-[var(--muted)] mb-1" for="rule-txtype"
+                >Transaction Type</label
+              >
+              <select
+                id="rule-txtype"
+                bind:value={editingRule.tx_type}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              >
                 <option value="any">Any</option>
                 <option value="debit">Debit (Outflow)</option>
                 <option value="credit">Credit (Inflow)</option>
               </select>
             </div>
             <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-tags">Tags (comma separated)</label>
-              <input id="rule-tags" type="text" bind:value={rawRuleTags} class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]" />
+              <label class="block text-[var(--muted)] mb-1" for="rule-tags"
+                >Tags (comma separated)</label
+              >
+              <input
+                id="rule-tags"
+                type="text"
+                bind:value={rawRuleTags}
+                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
+              />
             </div>
           </div>
           <div class="mt-4 flex justify-end gap-2">
-            <button type="button" onclick={() => (ruleTab = "list")} class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button>
-            <button type="button" onclick={saveRule} class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer">Save Rule</button>
+            <button
+              type="button"
+              onclick={() => (ruleTab = "list")}
+              class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer"
+              >Cancel</button
+            >
+            <button
+              type="button"
+              onclick={saveRule}
+              class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+              >Save Rule</button
+            >
           </div>
         {/if}
       </div>
@@ -1591,14 +2066,22 @@
 <!-- Review Generated Ledger Modal -->
 {#if reviewLedgerOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs">
+    <div
+      class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
+    >
       <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
         <span class="text-sm font-semibold">Review &amp; Edit Generated Ledger Entries</span>
-        <button type="button" onclick={() => (reviewLedgerOpen = false)} class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button>
+        <button
+          type="button"
+          onclick={() => (reviewLedgerOpen = false)}
+          class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
+        >
       </div>
       <div class="p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="text-[var(--muted)]">Edit generated postings before appending to your journal:</span>
+          <span class="text-[var(--muted)]"
+            >Edit generated postings before appending to your journal:</span
+          >
           <label class="inline-flex items-center gap-1.5 cursor-pointer">
             <input
               type="checkbox"
@@ -1609,11 +2092,12 @@
                   selected,
                   baseAccount.trim(),
                   runtime.defaultCurrency || "INR",
-                  groupByDate
+                  groupByDate,
+                  flagForReview
                 );
               }}
             />
-            <span>Club debits by date</span>
+            <span>1 entry per date</span>
           </label>
         </div>
         <textarea
@@ -1624,7 +2108,11 @@
         ></textarea>
       </div>
       <div class="px-4 py-3 border-t border-[var(--border)] flex justify-end gap-2">
-        <button type="button" onclick={() => (reviewLedgerOpen = false)} class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button>
+        <button
+          type="button"
+          onclick={() => (reviewLedgerOpen = false)}
+          class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button
+        >
         <button
           type="button"
           disabled={smartCommitting || !reviewLedgerContent.trim()}
@@ -1641,7 +2129,9 @@
 <!-- Create Template Modal -->
 {#if templateSaveModalOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div class="w-full max-w-md rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-4 space-y-3 text-xs">
+    <div
+      class="w-full max-w-md rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-4 space-y-3 text-xs"
+    >
       <div class="text-sm font-semibold">Save Template As</div>
       <input
         type="text"
@@ -1650,7 +2140,11 @@
         class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
       />
       <div class="flex justify-end gap-2">
-        <button type="button" onclick={() => (templateSaveModalOpen = false)} class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button>
+        <button
+          type="button"
+          onclick={() => (templateSaveModalOpen = false)}
+          class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button
+        >
         <button
           type="button"
           disabled={!saveTemplateAsName.trim()}
@@ -1667,7 +2161,9 @@
 <!-- Save Rendered Postings to File Modal -->
 {#if saveToFileOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div class="w-full max-w-md rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-4 space-y-3 text-xs">
+    <div
+      class="w-full max-w-md rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-4 space-y-3 text-xs"
+    >
       <div class="text-sm font-semibold">Save Rendered Postings to Ledger File</div>
       <select
         bind:value={destinationFile}
@@ -1684,7 +2180,11 @@
         class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none font-mono"
       />
       <div class="flex justify-end gap-2">
-        <button type="button" onclick={() => (saveToFileOpen = false)} class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button>
+        <button
+          type="button"
+          onclick={() => (saveToFileOpen = false)}
+          class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button
+        >
         <button
           type="button"
           disabled={savingToFile || !destinationFile.trim()}

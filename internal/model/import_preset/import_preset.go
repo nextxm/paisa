@@ -3,6 +3,7 @@ package import_preset
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -186,4 +187,28 @@ func isBuiltin(name string) bool {
 		}
 	}
 	return false
+}
+
+// FindByName returns a custom or builtin preset matching name (case-insensitive).
+func FindByName(db *gorm.DB, name string) (ImportPreset, bool, error) {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return ImportPreset{}, false, nil
+	}
+	if db != nil {
+		var custom Preset
+		err := db.Where("LOWER(name) = ?", strings.ToLower(trimmed)).First(&custom).Error
+		if err == nil {
+			return toCustomAPI(custom), true, nil
+		}
+		if err != gorm.ErrRecordNotFound {
+			return ImportPreset{}, false, err
+		}
+	}
+	for _, preset := range BuiltinPresets() {
+		if strings.EqualFold(preset.Name, trimmed) {
+			return preset, true, nil
+		}
+	}
+	return ImportPreset{}, false, nil
 }

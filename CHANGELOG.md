@@ -2,6 +2,7 @@
 
 ### Unreleased — Future changes
 
+- **Import automation & Beancount workflow enhancements** — Added reusable bank/CC/broker profile presets (`import_preset.FindByName`, date format & column mapping persistence in Smart Ingestion), enabled 1-entry-per-date consolidation for Beancount, added `!` review flag support (`flag_for_review`, enabled by default in Smart Ingestion), added configurable commit target file defaulting to `import.beancount`, and upgraded duplicate detection to verify date, account, amount, description, and expense category with side-by-side comparison in `LedgerImportPanel.svelte`.
 - **Switch new UI to primary (`/`) and existing UI to `/v1` subpath** — Updated `frontend/svelte.config.js`, `svelte.config.js`, `web/web.go`, `internal/server/server.go`, Dockerfiles, and CI workflows to serve the new `frontend/` UI at `/` and the legacy `src/` UI under `/v1` with base-path-aware routing and asset serving.
 
 ### 0.96-beta (2026-11-22) — Future changes

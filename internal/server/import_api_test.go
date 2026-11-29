@@ -3,10 +3,13 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -205,4 +208,69 @@ func TestFormatTransactionsForCommit_ComplexBankStatementUPIStrings(t *testing.T
 	assert.NotContains(t, out, "UPI5ca7522e9efb5a2887d8e2ac5a2bf")
 	assert.NotContains(t, out, "RBA01a128edf6bbb180c3c81ac01df18")
 	assert.NotContains(t, out, "APL01a1271ada1c694c5e121259e7805")
+}
+
+func TestFormatTransactionsForCommit_FlagForReviewAndBeancount(t *testing.T) {
+	db := openTestDB(t)
+	orig := config.GetConfig()
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\nledger_cli: beancount\n"), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig(fmt.Appendf(nil, "journal_path: %s\ndb_path: %s\nledger_cli: %s\n", orig.JournalPath, orig.DBPath, orig.LedgerCli), "")
+	})
+
+	req := CommitImportRequest{
+		BaseAccount:   "Assets:Checking:SBI",
+		GroupByDate:   true,
+		FlagForReview: true,
+		Transactions: []CommitCandidateTransaction{
+			{
+				Date:            "2026-10-15",
+				Payee:           "UPI/SWIGGY/12345",
+				Amount:          250.00,
+				Currency:        "INR",
+				IsDebit:         true,
+				SelectedAccount: "Expenses:Food:Dining",
+			},
+			{
+				Date:            "2026-10-15",
+				Payee:           "UPI/ZEPTO/67890",
+				Amount:          150.00,
+				Currency:        "INR",
+				IsDebit:         true,
+				SelectedAccount: "Expenses:Food:Groceries",
+			},
+			{
+				Date:            "2026-10-16",
+				Payee:           "INTEREST CREDIT",
+				Amount:          42.50,
+				Currency:        "INR",
+				IsDebit:         false,
+				SelectedAccount: "Income:Interest",
+			},
+		},
+	}
+
+	out := formatTransactionsForCommit(db, req, "INR")
+	assert.Contains(t, out, `2026-10-15 ! "Consolidated Debits (2 items)"`)
+	assert.Contains(t, out, "250.00 INR  ; SWIGGY")
+	assert.Contains(t, out, "150.00 INR  ; ZEPTO")
+	assert.Contains(t, out, "-400.00 INR")
+	assert.Contains(t, out, `2026-10-16 ! "INTEREST CREDIT"`)
+}
+
+func TestResolveCommitTargetFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	orig := config.GetConfig()
+	journalPath := filepath.ToSlash(filepath.Join(tmpDir, "main.ledger"))
+	require.NoError(t, config.LoadConfig([]byte("journal_path: "+journalPath+"\ndb_path: paisa.db\n"), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig(fmt.Appendf(nil, "journal_path: %s\ndb_path: %s\n", orig.JournalPath, orig.DBPath), "")
+	})
+
+	resolved, err := resolveCommitTargetFile("import.beancount")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(tmpDir, "import.beancount"), resolved)
+
+	_, err = resolveCommitTargetFile("../outside.beancount")
+	require.Error(t, err)
 }

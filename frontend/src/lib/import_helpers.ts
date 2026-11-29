@@ -12,6 +12,15 @@ export interface ColumnMapping {
   currency: number;
 }
 
+export interface DuplicateMatchInfo {
+  transaction_id: string;
+  date: string;
+  account: string;
+  amount: number;
+  description: string;
+  category: string;
+}
+
 export interface StagedTransaction {
   date: string;
   payee: string;
@@ -24,6 +33,10 @@ export interface StagedTransaction {
   matched_rule_name?: string;
   confidence?: string;
   is_duplicate?: boolean;
+  duplicate_status?: "exact" | "possible" | string;
+  duplicate_reason?: string;
+  duplicate_match?: DuplicateMatchInfo;
+  flag_for_review?: boolean;
   tags?: string[];
   [key: string]: unknown;
 }
@@ -200,7 +213,10 @@ function tokenize(s: string): Record<string, number> {
   return counts;
 }
 
-export function findMatch(query: string, accountTfIdf: AccountTfIdfData | null): [string, number][] {
+export function findMatch(
+  query: string,
+  accountTfIdf: AccountTfIdfData | null
+): [string, number][] {
   if (!accountTfIdf?.index?.docs || !accountTfIdf.tf_idf) return [];
   const tokens = tokenize(query);
   const totalTokens = Object.keys(tokens).length;
@@ -304,7 +320,11 @@ export function renderTemplatePreview(
     const query =
       args.length === 0
         ? Object.values((opts.data?.root?.ROW as Record<string, unknown>) || {}).join(" ")
-        : args.map((a) => (typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? ""))).join(" ");
+        : args
+            .map((a) =>
+              typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
+            )
+            .join(" ");
     const prefix = String(opts?.hash?.prefix || "");
     const matches = findMatch(query, accountTfIdf);
     const found = matches.find(([acc]) => acc.startsWith(prefix));
@@ -314,7 +334,7 @@ export function renderTemplatePreview(
   hb.registerHelper("isBlank", (str: unknown) => !str || String(str).trim() === "");
   hb.registerHelper("amount", (v: unknown, opts: Handlebars.HelperOptions) => {
     const n = parseNumericAmount(v);
-    return n !== null ? String(n) : opts?.hash?.default ?? "";
+    return n !== null ? String(n) : (opts?.hash?.default ?? "");
   });
   hb.registerHelper("date", (str: unknown, _fmt?: string) => {
     const d = dayjs(String(str ?? "").trim());
@@ -324,17 +344,20 @@ export function renderTemplatePreview(
   hb.registerHelper("replace", (str: unknown, search: string, rep: string) =>
     typeof str === "string" ? str.replaceAll(search, rep) : str
   );
-  hb.registerHelper("textRange", (fromCol: string, toCol: string, opts: Handlebars.HelperOptions) => {
-    const row = (opts.data?.root?.ROW as Record<string, string>) || {};
-    const cells: string[] = [];
-    let current = fromCol;
-    for (let i = 0; i < 1000; i++) {
-      cells.push(row[current] || "");
-      if (current === toCol) break;
-      current = nextChar(current);
+  hb.registerHelper(
+    "textRange",
+    (fromCol: string, toCol: string, opts: Handlebars.HelperOptions) => {
+      const row = (opts.data?.root?.ROW as Record<string, string>) || {};
+      const cells: string[] = [];
+      let current = fromCol;
+      for (let i = 0; i < 1000; i++) {
+        cells.push(row[current] || "");
+        if (current === toCol) break;
+        current = nextChar(current);
+      }
+      return cells.join(String(opts?.hash?.separator || " "));
     }
-    return cells.join(String(opts?.hash?.separator || " "));
-  });
+  );
   hb.registerHelper("regexpTest", (str: unknown, re: string) =>
     typeof str === "string" ? new RegExp(re).test(str) : false
   );
@@ -342,7 +365,7 @@ export function renderTemplatePreview(
     if (typeof str !== "string") return "";
     const group = Number(opts?.hash?.group ?? 0);
     const m = new RegExp(re).exec(str);
-    return m ? m[group] ?? "" : "";
+    return m ? (m[group] ?? "") : "";
   });
   hb.registerHelper("match", (str: unknown, opts: Handlebars.HelperOptions) => {
     const text = String(str ?? "");
@@ -409,7 +432,8 @@ export function generateLedgerText(
   selected: StagedTransaction[],
   baseAccount: string,
   defaultCurrency: string,
-  clubByDate: boolean
+  clubByDate: boolean,
+  flagForReview = false
 ): string {
   const lines: string[] = [];
 
@@ -419,8 +443,9 @@ export function generateLedgerText(
     const curr = (tx.currency || defaultCurrency || "INR").trim();
     const amtStr = `${Number(tx.amount || 0).toFixed(2)} ${curr}`;
     const tagStr = tx.tags && tx.tags.length > 0 ? `  ; ${tx.tags.join(" ")}` : "";
+    const flag = (tx.flag_for_review ?? flagForReview) ? "!" : "*";
 
-    lines.push(`${dateFormatted} * ${JSON.stringify(shortNote)}${tagStr}`);
+    lines.push(`${dateFormatted} ${flag} ${JSON.stringify(shortNote)}${tagStr}`);
     if (tx.is_debit) {
       lines.push(`    ${baseAccount.padEnd(40)}  -${amtStr}`);
       lines.push(`    ${(tx.selected_account || "Expenses:Unknown").padEnd(40)}   ${amtStr}`);
@@ -432,43 +457,53 @@ export function generateLedgerText(
   };
 
   if (clubByDate) {
-    const debitGroups = new Map<string, StagedTransaction[]>();
-    const creditTxs: StagedTransaction[] = [];
+    const dateGroups = new Map<string, StagedTransaction[]>();
 
     for (const tx of selected) {
       const curr = (tx.currency || defaultCurrency || "INR").trim();
-      if (tx.is_debit) {
-        const key = `${tx.date}__${curr}`;
-        if (!debitGroups.has(key)) debitGroups.set(key, []);
-        debitGroups.get(key)!.push(tx);
-      } else {
-        creditTxs.push(tx);
-      }
+      const key = `${tx.date}__${curr}`;
+      if (!dateGroups.has(key)) dateGroups.set(key, []);
+      dateGroups.get(key)!.push(tx);
     }
 
-    for (const [key, txs] of debitGroups.entries()) {
+    for (const [key, txs] of dateGroups.entries()) {
       if (txs.length === 1) {
         writeSingleTx(txs[0]);
         continue;
       }
       const [date, curr] = key.split("__");
-      lines.push(`${date.replaceAll("/", "-")} * "Consolidated Debits (${txs.length} items)"`);
-      let total = 0;
+      const allDebits = txs.every((t) => Boolean(t.is_debit));
+      const allCredits = txs.every((t) => !t.is_debit);
+      const anyFlagged = flagForReview || txs.some((t) => Boolean(t.flag_for_review));
+      const flag = anyFlagged ? "!" : "*";
+      const desc = allDebits
+        ? `Consolidated Debits (${txs.length} items)`
+        : allCredits
+          ? `Consolidated Credits (${txs.length} items)`
+          : `Consolidated Entries (${txs.length} items)`;
+
+      lines.push(`${date.replaceAll("/", "-")} ${flag} ${JSON.stringify(desc)}`);
+      let netDebit = 0;
       for (const tx of txs) {
-        total += Number(tx.amount || 0);
-        const acc = (tx.selected_account || "Expenses:Unknown").padEnd(40);
-        const amtStr = `${Number(tx.amount || 0).toFixed(2)} ${curr}`;
+        const amt = Number(tx.amount || 0);
+        const isDebit = Boolean(tx.is_debit);
+        netDebit += isDebit ? amt : -amt;
+        const fallbackAcc = isDebit ? "Expenses:Unknown" : "Income:Unknown";
+        const acc = (tx.selected_account || fallbackAcc).padEnd(40);
+        const amtStr = isDebit ? `${amt.toFixed(2)} ${curr}` : `-${amt.toFixed(2)} ${curr}`;
         let note = extractShortNote(tx.payee, tx.memo);
         if (tx.tags && tx.tags.length > 0) {
           note = note ? `${note} (${tx.tags.join(" ")})` : tx.tags.join(" ");
         }
         lines.push(`    ${acc}   ${amtStr}${note ? `  ; ${note}` : ""}`);
       }
-      lines.push(`    ${baseAccount.padEnd(40)}  -${total.toFixed(2)} ${curr}`);
+      if (Math.abs(netDebit) >= 0.005) {
+        const baseAmt =
+          netDebit > 0 ? `-${netDebit.toFixed(2)} ${curr}` : `${(-netDebit).toFixed(2)} ${curr}`;
+        lines.push(`    ${baseAccount.padEnd(40)}  ${baseAmt}`);
+      }
       lines.push("");
     }
-
-    for (const tx of creditTxs) writeSingleTx(tx);
   } else {
     for (const tx of selected) writeSingleTx(tx);
   }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -86,11 +87,13 @@ func HandleDeleteRule(db *gorm.DB) gin.HandlerFunc {
 
 // CommitImportRequest defines candidate items to commit directly to the ledger.
 type CommitImportRequest struct {
-	BaseAccount  string                       `json:"base_account"` // The account being statemented, e.g. Assets:Checking:Chase
-	Commodity    string                       `json:"commodity"`
-	GroupByDate  bool                         `json:"group_by_date"`
-	RawContent   string                       `json:"raw_content"`
-	Transactions []CommitCandidateTransaction `json:"transactions"`
+	BaseAccount   string                       `json:"base_account"` // The account being statemented, e.g. Assets:Checking:Chase
+	Commodity     string                       `json:"commodity"`
+	GroupByDate   bool                         `json:"group_by_date"`
+	FlagForReview bool                         `json:"flag_for_review"`
+	TargetFile    string                       `json:"target_file"`
+	RawContent    string                       `json:"raw_content"`
+	Transactions  []CommitCandidateTransaction `json:"transactions"`
 }
 
 // CommitCandidateTransaction represents an individual entry to append.
@@ -103,6 +106,7 @@ type CommitCandidateTransaction struct {
 	IsDebit         bool     `json:"is_debit"`
 	SelectedAccount string   `json:"selected_account" binding:"required"`
 	Tags            []string `json:"tags"`
+	FlagForReview   *bool    `json:"flag_for_review,omitempty"`
 }
 
 // HandleCommitImport writes the approved staged transactions to the journal file.
@@ -127,9 +131,10 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 			defaultCommodity = "INR"
 		}
 
-		targetFile := config.GetAddJournalPath()
-		if targetFile == "" {
-			targetFile = config.GetJournalPath()
+		targetFile, err := resolveCommitTargetFile(req.TargetFile)
+		if err != nil {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+			return
 		}
 
 		var contentToAppend string
@@ -162,8 +167,12 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		// Validate ledger journal
-		errors, _, _ := ledger.Cli().ValidateFile(config.GetJournalPath())
+		// Validate ledger journal (validate targetFile directly if separate from main journal)
+		validatePath := config.GetJournalPath()
+		if targetFile != "" && targetFile != validatePath {
+			validatePath = targetFile
+		}
+		errors, _, _ := ledger.Cli().ValidateFile(validatePath)
 
 		committedCount := len(req.Transactions)
 		if committedCount == 0 && trimmedRaw != "" {
@@ -179,6 +188,49 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+func resolveCommitTargetFile(requested string) (string, error) {
+	trimmed := strings.TrimSpace(requested)
+	if trimmed != "" {
+		journalDir := filepath.Dir(config.GetJournalPath())
+		cleaned := filepath.Clean(trimmed)
+		var target string
+		if filepath.IsAbs(cleaned) {
+			target = cleaned
+		} else {
+			target = filepath.Join(journalDir, cleaned)
+		}
+		absJournalDir, err := filepath.Abs(journalDir)
+		if err != nil {
+			return "", fmt.Errorf("failed to resolve journal directory")
+		}
+		absTarget, err := filepath.Abs(target)
+		if err != nil {
+			return "", fmt.Errorf("invalid target file path")
+		}
+		rel, err := filepath.Rel(absJournalDir, absTarget)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			return "", fmt.Errorf("target_file must stay within the journal directory")
+		}
+		return absTarget, nil
+	}
+
+	if addPath := config.GetAddJournalPath(); addPath != "" {
+		return addPath, nil
+	}
+	return config.GetJournalPath(), nil
+}
+
+func resolveTxFlag(batchFlag bool, txFlag *bool) string {
+	flagged := batchFlag
+	if txFlag != nil {
+		flagged = *txFlag
+	}
+	if flagged {
+		return "!"
+	}
+	return "*"
+}
+
 func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCommodity string) string {
 	var sb strings.Builder
 	dialect := config.GetConfig().LedgerCli
@@ -187,15 +239,14 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 		baseAcc = req.BaseAccount
 	}
 
-	if req.GroupByDate && dialect != "beancount" {
-		// Group debit entries by (Date, Currency) while preserving chronological appearance
+	if req.GroupByDate {
+		// Group all entries by (Date, Currency) into 1 entry per date while preserving chronological appearance
 		type groupKey struct {
 			date     string
 			currency string
 		}
-		var debitKeys []groupKey
-		debitGroups := make(map[groupKey][]CommitCandidateTransaction)
-		var creditTxs []CommitCandidateTransaction
+		var keys []groupKey
+		groups := make(map[groupKey][]CommitCandidateTransaction)
 
 		for _, tx := range req.Transactions {
 			curr := strings.TrimSpace(tx.Currency)
@@ -204,35 +255,62 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 			}
 			tx.Currency = curr
 
-			if tx.IsDebit {
-				k := groupKey{date: tx.Date, currency: curr}
-				if _, exists := debitGroups[k]; !exists {
-					debitKeys = append(debitKeys, k)
-				}
-				debitGroups[k] = append(debitGroups[k], tx)
-			} else {
-				creditTxs = append(creditTxs, tx)
+			k := groupKey{date: tx.Date, currency: curr}
+			if _, exists := groups[k]; !exists {
+				keys = append(keys, k)
 			}
+			groups[k] = append(groups[k], tx)
 		}
 
-		for _, k := range debitKeys {
-			txs := debitGroups[k]
+		for _, k := range keys {
+			txs := groups[k]
 			dateStr := strings.ReplaceAll(k.date, "/", "-")
 			if len(txs) == 1 {
-				writeSingleLedgerEntry(&sb, db, baseAcc, txs[0], k.currency, dialect)
+				writeSingleLedgerEntry(&sb, db, baseAcc, txs[0], k.currency, dialect, resolveTxFlag(req.FlagForReview, txs[0].FlagForReview))
 				continue
 			}
 
-			desc := fmt.Sprintf("Consolidated Debits (%d items)", len(txs))
-			sb.WriteString(fmt.Sprintf("%s * %q\n", dateStr, desc))
-			var total float64
+			allDebits := true
+			allCredits := true
+			anyFlagged := req.FlagForReview
+			for _, tx := range txs {
+				if tx.IsDebit {
+					allCredits = false
+				} else {
+					allDebits = false
+				}
+				if tx.FlagForReview != nil && *tx.FlagForReview {
+					anyFlagged = true
+				}
+			}
+
+			flag := "*"
+			if anyFlagged {
+				flag = "!"
+			}
+
+			desc := fmt.Sprintf("Consolidated Entries (%d items)", len(txs))
+			if allDebits {
+				desc = fmt.Sprintf("Consolidated Debits (%d items)", len(txs))
+			} else if allCredits {
+				desc = fmt.Sprintf("Consolidated Credits (%d items)", len(txs))
+			}
+
+			sb.WriteString(fmt.Sprintf("%s %s %q\n", dateStr, flag, desc))
+			var netDebit float64
 			for _, tx := range txs {
 				offsetAcc, _ := matchAccount(db, tx.SelectedAccount)
 				if offsetAcc == "" {
 					offsetAcc = tx.SelectedAccount
 				}
-				amtStr := fmt.Sprintf("%.2f", tx.Amount)
-				total += tx.Amount
+				var amtStr string
+				if tx.IsDebit {
+					amtStr = fmt.Sprintf("%.2f", tx.Amount)
+					netDebit += tx.Amount
+				} else {
+					amtStr = fmt.Sprintf("-%.2f", tx.Amount)
+					netDebit -= tx.Amount
+				}
 				note := extractShortNote(tx.Payee, tx.Memo)
 				if note != "" {
 					sb.WriteString(fmt.Sprintf("  %-40s   %s %s  ; %s\n", offsetAcc, amtStr, k.currency, note))
@@ -240,11 +318,15 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 					sb.WriteString(fmt.Sprintf("  %-40s   %s %s\n", offsetAcc, amtStr, k.currency))
 				}
 			}
-			sb.WriteString(fmt.Sprintf("  %-40s  -%.2f %s\n\n", baseAcc, total, k.currency))
-		}
-
-		for _, tx := range creditTxs {
-			writeSingleLedgerEntry(&sb, db, baseAcc, tx, tx.Currency, dialect)
+			if math.Abs(netDebit) >= 0.005 {
+				if netDebit > 0 {
+					sb.WriteString(fmt.Sprintf("  %-40s  -%.2f %s\n\n", baseAcc, netDebit, k.currency))
+				} else {
+					sb.WriteString(fmt.Sprintf("  %-40s   %.2f %s\n\n", baseAcc, -netDebit, k.currency))
+				}
+			} else {
+				sb.WriteString("\n")
+			}
 		}
 		return sb.String()
 	}
@@ -254,7 +336,7 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 		if curr == "" {
 			curr = defaultCommodity
 		}
-		writeSingleLedgerEntry(&sb, db, baseAcc, tx, curr, dialect)
+		writeSingleLedgerEntry(&sb, db, baseAcc, tx, curr, dialect, resolveTxFlag(req.FlagForReview, tx.FlagForReview))
 	}
 
 	return sb.String()
@@ -272,10 +354,13 @@ func extractShortNote(payee, memo string) string {
 	return importer.CleanPayee(raw)
 }
 
-func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx CommitCandidateTransaction, commodity string, dialect string) {
+func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx CommitCandidateTransaction, commodity string, dialect string, flag string) {
 	offsetAcc, _ := matchAccount(db, tx.SelectedAccount)
 	if offsetAcc == "" {
 		offsetAcc = tx.SelectedAccount
+	}
+	if flag == "" {
+		flag = "*"
 	}
 
 	shortNote := extractShortNote(tx.Payee, tx.Memo)
@@ -287,7 +372,7 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 	dateStr := strings.ReplaceAll(tx.Date, "/", "-")
 	if dialect == "beancount" {
 		sb.WriteString(dateStr)
-		sb.WriteString(" * ")
+		sb.WriteString(" " + flag + " ")
 		if shortNote != "" {
 			sb.WriteString(fmt.Sprintf("%q", shortNote))
 		}
@@ -299,7 +384,7 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 		sb.WriteString("\n")
 	} else {
 		sb.WriteString(dateStr)
-		sb.WriteString(" * ")
+		sb.WriteString(" " + flag + " ")
 		if shortNote != "" {
 			sb.WriteString(fmt.Sprintf("%q", shortNote))
 		}

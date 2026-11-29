@@ -139,5 +139,9 @@ describe("import_helpers", () => {
     expect(clubbed).toContain('2026-02-01 * "Consolidated Debits (2 items)"');
     expect(clubbed).toContain("Assets:Bank                               -400.00 INR");
     expect(clubbed).toContain('2026-02-02 * "Salary"');
+
+    const flagged = generateLedgerText(txs, "Assets:Bank", "INR", true, true);
+    expect(flagged).toContain('2026-02-01 ! "Consolidated Debits (2 items)"');
+    expect(flagged).toContain('2026-02-02 ! "Salary"');
   });
 });

@@ -12,6 +12,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/importer/ofx"
+	"github.com/ananthakumaran/paisa/internal/model/import_preset"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"gorm.io/gorm"
@@ -47,10 +48,22 @@ type StagedTransaction struct {
 	FlagForReview    bool     `json:"flag_for_review"`
 
 	// Duplicate Detection
-	IsDuplicate      bool   `json:"is_duplicate"`
-	DuplicateScore   int    `json:"duplicate_score"` // 0-100
-	DuplicateMatchID uint   `json:"duplicate_match_id,omitempty"`
-	DuplicateReason  string `json:"duplicate_reason,omitempty"`
+	IsDuplicate      bool                `json:"is_duplicate"`
+	DuplicateStatus  string              `json:"duplicate_status,omitempty"` // "exact" | "possible"
+	DuplicateScore   int                 `json:"duplicate_score"`            // 0-100
+	DuplicateMatchID uint                `json:"duplicate_match_id,omitempty"`
+	DuplicateReason  string              `json:"duplicate_reason,omitempty"`
+	DuplicateMatch   *DuplicateMatchInfo `json:"duplicate_match,omitempty"`
+}
+
+// DuplicateMatchInfo describes the existing ledger transaction that matched an incoming row.
+type DuplicateMatchInfo struct {
+	TransactionID string  `json:"transaction_id"`
+	Date          string  `json:"date"`
+	Account       string  `json:"account"`
+	Amount        float64 `json:"amount"`
+	Description   string  `json:"description"`
+	Category      string  `json:"category"`
 }
 
 // ColumnMapping specifies 0-based header row and column indices for tabular statement ingestion.
@@ -71,6 +84,7 @@ type IngestionRequest struct {
 	Format        IngestionFormat `json:"format"`
 	Content       string          `json:"content"`
 	Delimiter     string          `json:"delimiter,omitempty"`
+	DateFormat    string          `json:"date_format,omitempty"`
 	PresetName    string          `json:"preset_name,omitempty"`
 	BaseAccount   string          `json:"base_account,omitempty"` // e.g., Assets:Checking:Chase
 	SourceAccount string          `json:"source_account,omitempty"`
@@ -79,17 +93,53 @@ type IngestionRequest struct {
 
 // IngestionResult returns the staged candidate list.
 type IngestionResult struct {
-	TotalParsed        int                 `json:"total_parsed"`
-	AutoCategorized    int                 `json:"auto_categorized"`
-	PossibleDuplicates int                 `json:"possible_duplicates"`
-	Transactions       []StagedTransaction `json:"transactions"`
-	DetectedMapping    *ColumnMapping      `json:"detected_mapping,omitempty"`
+	TotalParsed          int                 `json:"total_parsed"`
+	AutoCategorized      int                 `json:"auto_categorized"`
+	PossibleDuplicates   int                 `json:"possible_duplicates"`
+	ExactDuplicates      int                 `json:"exact_duplicates"`
+	Transactions         []StagedTransaction `json:"transactions"`
+	DetectedMapping      *ColumnMapping      `json:"detected_mapping,omitempty"`
+	SuggestedBaseAccount string              `json:"suggested_base_account,omitempty"`
+	AppliedPreset        string              `json:"applied_preset,omitempty"`
 }
 
 // Ingest parses input and enriches every transaction with rules and duplicate checks.
 func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	var candidates []import_rule.CandidateTransaction
 	var detectedMapping *ColumnMapping
+	var suggestedBaseAccount string
+	appliedPreset := ""
+
+	effectiveDelimiter := req.Delimiter
+	effectiveDateFormat := req.DateFormat
+	effectiveMapping := req.ColumnMapping
+	effectiveBaseAccount := strings.TrimSpace(req.BaseAccount)
+	if effectiveBaseAccount == "" {
+		effectiveBaseAccount = strings.TrimSpace(req.SourceAccount)
+	}
+
+	if strings.TrimSpace(req.PresetName) != "" && db != nil {
+		if preset, found, err := import_preset.FindByName(db, req.PresetName); err == nil && found {
+			appliedPreset = preset.Name
+			if effectiveDelimiter == "" && preset.Delimiter != "" {
+				effectiveDelimiter = preset.Delimiter
+			}
+			if effectiveDateFormat == "" && preset.DateFormat != "" {
+				effectiveDateFormat = preset.DateFormat
+			}
+			if effectiveMapping == nil && len(preset.ColumnMappings) > 0 {
+				if m := columnMappingFromPreset(preset.ColumnMappings); m != nil {
+					effectiveMapping = m
+				}
+			}
+			if acc := defaultAccountFromPreset(preset.DefaultAccounts); acc != "" {
+				suggestedBaseAccount = acc
+				if effectiveBaseAccount == "" {
+					effectiveBaseAccount = acc
+				}
+			}
+		}
+	}
 
 	switch strings.ToLower(string(req.Format)) {
 	case string(FormatOFX), string(FormatQFX):
@@ -109,7 +159,7 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 		}
 
 	case string(FormatCSV), string(FormatExcel), string(FormatPDF), "":
-		parsed, mapping, err := parseCSVRows(req.Content, req.Delimiter, req.PresetName, req.ColumnMapping, db)
+		parsed, mapping, err := parseCSVRows(req.Content, effectiveDelimiter, effectiveDateFormat, effectiveMapping)
 		if err != nil {
 			return nil, err
 		}
@@ -128,8 +178,9 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	db.Select("id, transaction_id, date, payee, account, amount, original_amount, note").
 		Find(&existingPostings)
 
-	// Build historical payee mapping index
+	// Build historical payee mapping index & transaction groups for safe deduplication
 	historyMap := BuildHistoricalPayeeMap(existingPostings)
+	txGroups := buildExistingTxGroups(existingPostings)
 
 	// Fetch existing chart of accounts for account resolution
 	existingAccounts := accounting.AllAccounts(db)
@@ -142,6 +193,7 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	staged := make([]StagedTransaction, 0, len(candidates))
 	autoCatCount := 0
 	duplicateCount := 0
+	exactDuplicateCount := 0
 
 	for i, c := range candidates {
 		curr := strings.TrimSpace(c.Currency)
@@ -180,31 +232,48 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 			}
 		}
 
-		// 2. Duplicate Detection Scoring
-		dupMatch, score, reason := findBestDuplicateMatch(c, existingPostings)
-		if score >= 70 {
+		// 2. Safe Duplicate Detection Scoring (date, account, amount, description, category)
+		categoryHint := item.SelectedAccount
+		if categoryHint == "" {
+			categoryHint = item.SuggestedAccount
+		}
+		dupMatch, dupStatus, score, reason := findBestDuplicateMatch(c, effectiveBaseAccount, categoryHint, txGroups)
+		if score >= 70 && dupMatch != nil {
 			item.IsDuplicate = true
+			item.DuplicateStatus = dupStatus
 			item.DuplicateScore = score
 			item.DuplicateReason = reason
-			if dupMatch != nil {
-				item.DuplicateMatchID = dupMatch.ID
+			item.DuplicateMatchID = dupMatch.PostingID
+			item.DuplicateMatch = &DuplicateMatchInfo{
+				TransactionID: dupMatch.TransactionID,
+				Date:          dupMatch.Date.Format("2006-01-02"),
+				Account:       dupMatch.Account,
+				Amount:        dupMatch.Amount,
+				Description:   dupMatch.Description,
+				Category:      dupMatch.Category,
 			}
 			duplicateCount++
+			if dupStatus == "exact" {
+				exactDuplicateCount++
+			}
 		}
 
 		staged = append(staged, item)
 	}
 
 	return &IngestionResult{
-		TotalParsed:        len(staged),
-		AutoCategorized:    autoCatCount,
-		PossibleDuplicates: duplicateCount,
-		Transactions:       staged,
-		DetectedMapping:    detectedMapping,
+		TotalParsed:          len(staged),
+		AutoCategorized:      autoCatCount,
+		PossibleDuplicates:   duplicateCount,
+		ExactDuplicates:      exactDuplicateCount,
+		Transactions:         staged,
+		DetectedMapping:      detectedMapping,
+		SuggestedBaseAccount: suggestedBaseAccount,
+		AppliedPreset:        appliedPreset,
 	}, nil
 }
 
-func parseCSVRows(content, delimiter, presetName string, override *ColumnMapping, db *gorm.DB) ([]import_rule.CandidateTransaction, *ColumnMapping, error) {
+func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping) ([]import_rule.CandidateTransaction, *ColumnMapping, error) {
 	reader := csv.NewReader(strings.NewReader(content))
 	reader.FieldsPerRecord = -1
 	if delimiter != "" {
@@ -280,10 +349,10 @@ func parseCSVRows(content, delimiter, presetName string, override *ColumnMapping
 		if dateIdx >= 0 && dateIdx < len(row) {
 			dateRaw = strings.TrimSpace(row[dateIdx])
 		}
-		dateStr, ok := normalizeDateString(dateRaw)
+		dateStr, ok := normalizeDateStringWithFormat(dateRaw, dateFormat)
 		if !ok && fallbackDateIdx >= 0 && fallbackDateIdx < len(row) {
 			dateRaw = strings.TrimSpace(row[fallbackDateIdx])
-			dateStr, ok = normalizeDateString(dateRaw)
+			dateStr, ok = normalizeDateStringWithFormat(dateRaw, dateFormat)
 		}
 		if !ok || dateStr == "" {
 			// Skip rows that don't have a valid date in date column (e.g., summary rows, disclaimers)
@@ -629,13 +698,45 @@ func parseAmountFloat(val string) (amount float64, isDebit bool, isCredit bool, 
 }
 
 func normalizeDateString(raw string) (string, bool) {
+	return normalizeDateStringWithFormat(raw, "")
+}
+
+func dateFormatLayouts(preferred string) []string {
+	switch strings.ToUpper(strings.TrimSpace(preferred)) {
+	case "DD/MM/YYYY":
+		return []string{"02/01/2006", "2/1/2006", "02/01/2006 15:04:05", "02/01/2006 15:04"}
+	case "MM/DD/YYYY":
+		return []string{"01/02/2006", "1/2/2006", "01/02/2006 15:04:05", "01/02/2006 15:04"}
+	case "YYYY-MM-DD":
+		return []string{"2006-01-02", "2006-01-02 15:04:05", "2006-01-02 15:04"}
+	case "DD-MM-YYYY":
+		return []string{"02-01-2006", "2-1-2006", "02-01-2006 15:04:05", "02-01-2006 15:04"}
+	case "DD-MM-YY":
+		return []string{"02-01-06", "2-1-06", "02-01-06 15:04:05", "02-01-06 15:04"}
+	case "DD/MM/YY":
+		return []string{"02/01/06", "2/1/06", "02/01/06 15:04:05", "02/01/06 15:04"}
+	case "MM/DD/YY":
+		return []string{"01/02/06", "1/2/06"}
+	case "D MMM YYYY", "DD MMM YYYY":
+		return []string{"2 Jan 2006", "02 Jan 2006"}
+	case "DD-MMM-YYYY", "D-MMM-YYYY":
+		return []string{"02-Jan-2006", "2-Jan-2006"}
+	case "DD-MMM-YY", "D-MMM-YY":
+		return []string{"02-Jan-06", "2-Jan-06"}
+	default:
+		return nil
+	}
+}
+
+func normalizeDateStringWithFormat(raw string, preferredFormat string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", false
 	}
 
-	// Try parsing standard date formats
-	formats := []string{
+	// Try parsing standard date formats, prioritizing preset format if provided.
+	formats := append([]string{}, dateFormatLayouts(preferredFormat)...)
+	formats = append(formats,
 		"2006-01-02", "02/01/2006", "01/02/2006", "02-01-2006", "01-02-2006",
 		"02-Jan-2006", "02 Jan 2006", "2006/01/02", "2/1/2006", "02/01/06", "02-01-06",
 		"02-Jan-06", "02 Jan 06", "2/1/06", "2-1-06", "2-1-2006",
@@ -644,7 +745,7 @@ func normalizeDateString(raw string) (string, bool) {
 		"02-01-06 15:04", "02-01-06 15:04:05", "02/01/06 15:04", "02/01/06 15:04:05",
 		"2/1/2006 15:04", "2/1/2006 15:04:05", "2/1/06 15:04",
 		"2006-01-02T15:04:05", "2006-01-02T15:04:05Z",
-	}
+	)
 	for _, f := range formats {
 		if t, err := time.Parse(f, raw); err == nil {
 			return t.Format("2006-01-02"), true
@@ -675,65 +776,295 @@ func normalizeDateString(raw string) (string, bool) {
 	return "", false
 }
 
-func findBestDuplicateMatch(c import_rule.CandidateTransaction, existing []posting.Posting) (*posting.Posting, int, string) {
+func parseColumnRef(val string) int {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return -1
+	}
+	if idx, err := strconv.Atoi(val); err == nil {
+		return idx
+	}
+	upper := strings.ToUpper(val)
+	col := 0
+	for _, r := range upper {
+		if r < 'A' || r > 'Z' {
+			return -1
+		}
+		col = col*26 + int(r-'A'+1)
+	}
+	return col - 1
+}
+
+func columnMappingFromPreset(m map[string]string) *ColumnMapping {
+	if len(m) == 0 {
+		return nil
+	}
+	headerRow := 0
+	if hr, ok := m["header_row"]; ok {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(hr)); err == nil && parsed >= 0 {
+			headerRow = parsed
+		}
+	}
+	cm := &ColumnMapping{
+		HeaderRow:   headerRow,
+		Date:        parseColumnRef(m["date"]),
+		Description: parseColumnRef(m["description"]),
+		Debit:       parseColumnRef(m["debit"]),
+		Credit:      parseColumnRef(m["credit"]),
+		Amount:      parseColumnRef(m["amount"]),
+		DrCr:        parseColumnRef(m["dr_cr"]),
+		Currency:    parseColumnRef(m["currency"]),
+	}
+	if cm.Date < 0 || (cm.Debit < 0 && cm.Credit < 0 && cm.Amount < 0) {
+		return nil
+	}
+	return cm
+}
+
+func defaultAccountFromPreset(accounts map[string]string) string {
+	for _, key := range []string{"account", "base_account", "asset", "liability", "investment"} {
+		if v := strings.TrimSpace(accounts[key]); v != "" {
+			return v
+		}
+	}
+	for _, v := range accounts {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+type existingTxGroup struct {
+	TransactionID string
+	Date          time.Time
+	Payee         string
+	Postings      []posting.Posting
+}
+
+type duplicateMatchResult struct {
+	PostingID     uint
+	TransactionID string
+	Date          time.Time
+	Account       string
+	Amount        float64
+	Description   string
+	Category      string
+}
+
+func buildExistingTxGroups(existing []posting.Posting) []existingTxGroup {
+	order := make([]string, 0, len(existing)/2+1)
+	byID := make(map[string]*existingTxGroup)
+	for _, p := range existing {
+		txID := strings.TrimSpace(p.TransactionID)
+		if txID == "" {
+			txID = fmt.Sprintf("posting:%d", p.ID)
+		}
+		grp, exists := byID[txID]
+		if !exists {
+			grp = &existingTxGroup{
+				TransactionID: txID,
+				Date:          p.Date,
+				Payee:         p.Payee,
+			}
+			byID[txID] = grp
+			order = append(order, txID)
+		}
+		grp.Postings = append(grp.Postings, p)
+	}
+	groups := make([]existingTxGroup, 0, len(order))
+	for _, id := range order {
+		groups = append(groups, *byID[id])
+	}
+	return groups
+}
+
+func postingAbsAmount(p posting.Posting) float64 {
+	amt := math.Abs(p.Amount.InexactFloat64())
+	if amt == 0 {
+		amt = math.Abs(p.OriginalAmount.InexactFloat64())
+	}
+	return amt
+}
+
+func descriptionsMatch(cPayee, cMemo, pPayee, pNote string) (exact bool, partial bool) {
+	cRaw := strings.TrimSpace(strings.ToLower(cPayee))
+	pRaw := strings.TrimSpace(strings.ToLower(pPayee))
+	cNorm := NormalizePayeeName(cPayee)
+	if cNorm == "" {
+		cNorm = NormalizePayeeName(cMemo)
+	}
+	pNorm := NormalizePayeeName(pPayee)
+	if pNorm == "" {
+		pNorm = NormalizePayeeName(pNote)
+	}
+
+	if (cRaw != "" && pRaw != "" && cRaw == pRaw) || (cNorm != "" && pNorm != "" && cNorm == pNorm) {
+		return true, true
+	}
+
+	pFull := strings.TrimSpace(strings.ToLower(pPayee + " " + pNote))
+	cFull := strings.TrimSpace(strings.ToLower(cPayee + " " + cMemo))
+	if cFull != "" && pFull != "" && (strings.Contains(pFull, cFull) || strings.Contains(cFull, pFull)) {
+		return false, true
+	}
+	if cNorm != "" && pNorm != "" && (strings.Contains(pNorm, cNorm) || strings.Contains(cNorm, pNorm)) {
+		return false, true
+	}
+	return false, false
+}
+
+func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount string, categoryAccount string, groups []existingTxGroup) (*duplicateMatchResult, string, int, string) {
 	cTime, err := time.Parse("2006-01-02", c.Date)
 	if err != nil {
 		cTime = time.Now()
 	}
 
-	var bestMatch *posting.Posting
+	baseNorm := strings.TrimSpace(baseAccount)
+	catNorm := strings.TrimSpace(categoryAccount)
+
+	var bestMatch *duplicateMatchResult
+	bestStatus := ""
 	highestScore := 0
 	bestReason := ""
 
-	for i := range existing {
-		p := &existing[i]
+	for _, grp := range groups {
+		// 1. Date proximity
+		daysDiff := math.Abs(grp.Date.Sub(cTime).Hours() / 24.0)
+		if daysDiff > 7 {
+			continue
+		}
+
+		// 2. Find matching amount & account posting within this transaction
+		var matchedPosting *posting.Posting
+		var categoryPosting *posting.Posting
+		bestDiff := math.MaxFloat64
+		accountMatched := false
+		categoryMatched := false
+
+		for i := range grp.Postings {
+			p := &grp.Postings[i]
+			pAmt := postingAbsAmount(*p)
+			diff := math.Abs(pAmt - c.Amount)
+
+			if baseNorm != "" && strings.EqualFold(strings.TrimSpace(p.Account), baseNorm) {
+				if diff <= 0.05 && (matchedPosting == nil || !accountMatched || diff < bestDiff) {
+					matchedPosting = p
+					bestDiff = diff
+					accountMatched = true
+				}
+			} else if diff <= 0.05 && !accountMatched && diff < bestDiff {
+				matchedPosting = p
+				bestDiff = diff
+			}
+		}
+
+		if matchedPosting == nil {
+			continue
+		}
+
+		// Find sibling category posting (the offset account)
+		for i := range grp.Postings {
+			p := &grp.Postings[i]
+			if p.ID == matchedPosting.ID {
+				continue
+			}
+			if categoryPosting == nil {
+				categoryPosting = p
+			}
+			if catNorm != "" && strings.EqualFold(strings.TrimSpace(p.Account), catNorm) {
+				categoryPosting = p
+				categoryMatched = true
+				break
+			}
+		}
+
 		score := 0
 		reasons := []string{}
 
-		// 1. Amount match
-		pAmt := math.Abs(p.Amount.InexactFloat64())
-		if pAmt == 0 {
-			pAmt = math.Abs(p.OriginalAmount.InexactFloat64())
-		}
-
-		diff := math.Abs(pAmt - c.Amount)
-		if diff < 0.01 {
-			score += 50
-			reasons = append(reasons, "exact amount match")
-		} else if diff <= 0.05 {
-			score += 30
+		exactAmt := bestDiff < 0.01
+		if exactAmt {
+			score += 40
+			reasons = append(reasons, "exact amount")
 		} else {
-			continue // Non-matching amounts are unlikely duplicates
+			score += 20
+			reasons = append(reasons, "close amount")
 		}
 
-		// 2. Date proximity
-		daysDiff := math.Abs(p.Date.Sub(cTime).Hours() / 24.0)
-		if daysDiff == 0 {
-			score += 30
-			reasons = append(reasons, "same day")
+		sameDay := daysDiff == 0
+		if sameDay {
+			score += 25
+			reasons = append(reasons, "same date")
 		} else if daysDiff <= 3 {
-			score += 20
+			score += 15
 			reasons = append(reasons, fmt.Sprintf("within %.0f days", daysDiff))
-		} else if daysDiff <= 7 {
-			score += 10
 		} else {
-			continue // More than 7 days apart is usually distinct
+			score += 5
 		}
 
-		// 3. Payee / Note similarity
-		pPayee := strings.ToLower(p.Payee + " " + p.Note)
-		cPayee := strings.ToLower(c.Payee + " " + c.Memo)
-		if strings.Contains(pPayee, cPayee) || strings.Contains(cPayee, pPayee) {
-			score += 20
-			reasons = append(reasons, "payee text match")
+		if baseNorm != "" {
+			if accountMatched {
+				score += 15
+				reasons = append(reasons, "same account")
+			} else {
+				// Different bank/CC account on same amount/date is less likely a duplicate
+				score -= 10
+			}
+		}
+
+		pNote := matchedPosting.Note
+		if pNote == "" && categoryPosting != nil {
+			pNote = categoryPosting.Note
+		}
+		exactDesc, partialDesc := descriptionsMatch(c.Payee, c.Memo, grp.Payee, pNote)
+		if exactDesc {
+			score += 15
+			reasons = append(reasons, "same description")
+		} else if partialDesc {
+			score += 10
+			reasons = append(reasons, "similar description")
+		}
+
+		if catNorm != "" && categoryMatched {
+			score += 15
+			reasons = append(reasons, "same category")
+		}
+
+		isFullDup := sameDay && exactAmt && exactDesc && (baseNorm != "" && accountMatched) && (catNorm != "" && categoryMatched)
+		status := ""
+		if isFullDup {
+			score = 100
+			status = "exact"
+		} else if score >= 70 {
+			if score > 99 {
+				score = 99
+			}
+			status = "possible"
 		}
 
 		if score > highestScore {
 			highestScore = score
-			bestMatch = p
+			bestStatus = status
 			bestReason = strings.Join(reasons, ", ")
+			catAcc := ""
+			if categoryPosting != nil {
+				catAcc = categoryPosting.Account
+			}
+			desc := grp.Payee
+			if pNote != "" && !strings.Contains(strings.ToLower(desc), strings.ToLower(pNote)) {
+				desc = strings.TrimSpace(desc + " — " + pNote)
+			}
+			bestMatch = &duplicateMatchResult{
+				PostingID:     matchedPosting.ID,
+				TransactionID: grp.TransactionID,
+				Date:          grp.Date,
+				Account:       matchedPosting.Account,
+				Amount:        postingAbsAmount(*matchedPosting),
+				Description:   desc,
+				Category:      catAcc,
+			}
 		}
 	}
 
-	return bestMatch, highestScore, bestReason
+	return bestMatch, bestStatus, highestScore, bestReason
 }
