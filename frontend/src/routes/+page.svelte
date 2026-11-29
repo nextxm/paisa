@@ -415,7 +415,7 @@
                 Checking Balances
               </span>
               <a
-                href={appPath("/wealth")}
+                href={appPath("/wealth?tab=assets")}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>All accounts</span>
@@ -456,7 +456,7 @@
                 Investment Income (TTM)
               </span>
               <a
-                href={appPath("/wealth")}
+                href={appPath("/wealth?tab=income")}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>Details</span>
@@ -549,7 +549,7 @@
                 Budget ({dayjs(`${selectedMonth}-01`).format("MMM YYYY")})
               </span>
               <a
-                href={appPath("/cash-flow")}
+                href={appPath("/cash-flow?tab=budget")}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 Manage →
@@ -590,7 +590,7 @@
                 Goals
               </span>
               <a
-                href={appPath("/planning")}
+                href={appPath("/planning?tab=goals")}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 View all →
@@ -672,7 +672,7 @@
                 Recurring
               </span>
               <a
-                href={appPath("/cash-flow")}
+                href={appPath("/cash-flow?tab=recurring")}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 View all →
