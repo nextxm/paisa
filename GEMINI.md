@@ -53,4 +53,5 @@ The project uses a `Makefile` to orchestrate build and development tasks.
 - **Testing:** New features should include both Go unit tests and Svelte component tests where applicable.
 - **Linting & Formatting:** Strict linting is enforced via `make lint`. **Always run `gofmt -w <file>` on touched Go files and `npx prettier --write <file>` on touched frontend files** before finishing tasks or commits.
 - **Auto-Commit:** Always commit the changes automatically at the completion of each task (without asking) after verification passes.
+- **Changelog & Docs:** Update `CHANGELOG.md` for any non-minor change, and review/update `docs/` for sizeable feature additions or updates.
 - **Data Format:** Ledger files are the source of truth for financial data. SQLite is used for caching and supplemental metadata.

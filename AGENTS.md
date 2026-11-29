@@ -11,6 +11,8 @@ Start with [.github/copilot-instructions.md](.github/copilot-instructions.md) fo
   - **Go**: Always run `gofmt -w <file>` on touched `.go` files and verify with `gofmt -l .`.
   - **Frontend**: Always run `npx prettier --write <file>` on touched `src/**` files and verify with `npm run check`.
 - **Automatically commit changes at the completion of each task** (without asking) after all verification checks pass.
+- **Changelog:** Update [CHANGELOG.md](CHANGELOG.md) under `### Unreleased` for any non-minor change.
+- **Documentation:** For sizeable feature additions or updates, review and update or add to the relevant documentation under `docs/` (and `mkdocs.yml` if adding new pages).
 - Escalate to broader validation (`make lint`, `go test ./...`, regression tests) when the change spans multiple subsystems or the narrow check is insufficient.
 - If repo-wide lint or formatting fails because of pre-existing unrelated issues, report that clearly and still ensure touched files pass scoped checks.
 
