@@ -288,35 +288,41 @@
     if (!rawConfig) return;
     savingLifeGoals = true;
     lifeGoalStatus = null;
-    const nextConfig: Record<string, unknown> = structuredClone(rawConfig);
-    const prevGoals = (nextConfig.goals as Record<string, unknown> | undefined) || {};
-    nextConfig.goals = {
-      retirement: prevGoals.retirement || [],
-      savings: prevGoals.savings || [],
-      life: lifeGoals.map((g, i) => ({
-        ...g,
-        priority: lifeGoals.length - i,
-        target_date: g.target_date ? g.target_date.slice(0, 7) : "",
-        target_amount: Number(g.target_amount || 0),
-        monthly_allocation: Number(g.monthly_allocation || 0),
-        inflation_rate:
-          g.inflation_rate != null && String(g.inflation_rate) !== ""
-            ? Number(g.inflation_rate)
-            : null,
-        funded_by: g.funded_by || []
-      }))
-    };
-    const res = await updateConfig(nextConfig);
-    savingLifeGoals = false;
-    if (res.success) {
-      rawConfig = nextConfig;
-      lifeGoalStatus = "Saved life milestones.";
-      try {
-        const goalsRes = await apiGet<{ goals?: GoalSummary[] }>("/api/goals");
-        goals = goalsRes.goals || [];
-      } catch {}
-    } else {
-      lifeGoalStatus = res.error || "Failed to save life milestones.";
+    try {
+      const nextConfig: Record<string, unknown> = structuredClone($state.snapshot(rawConfig));
+      const prevGoals = (nextConfig.goals as Record<string, unknown> | undefined) || {};
+      const snapshotGoals = $state.snapshot(lifeGoals);
+      nextConfig.goals = {
+        retirement: prevGoals.retirement || [],
+        savings: prevGoals.savings || [],
+        life: snapshotGoals.map((g, i) => ({
+          ...g,
+          priority: snapshotGoals.length - i,
+          target_date: g.target_date ? g.target_date.slice(0, 7) : "",
+          target_amount: Number(g.target_amount || 0),
+          monthly_allocation: Number(g.monthly_allocation || 0),
+          inflation_rate:
+            g.inflation_rate != null && String(g.inflation_rate) !== ""
+              ? Number(g.inflation_rate)
+              : null,
+          funded_by: g.funded_by || []
+        }))
+      };
+      const res = await updateConfig(nextConfig);
+      if (res.success) {
+        rawConfig = nextConfig;
+        lifeGoalStatus = "Saved life milestones.";
+        try {
+          const goalsRes = await apiGet<{ goals?: GoalSummary[] }>("/api/goals");
+          goals = goalsRes.goals || [];
+        } catch {}
+      } else {
+        lifeGoalStatus = res.error || "Failed to save life milestones.";
+      }
+    } catch (e) {
+      lifeGoalStatus = e instanceof Error ? e.message : "Failed to save life milestones.";
+    } finally {
+      savingLifeGoals = false;
     }
   }
 
