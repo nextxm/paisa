@@ -42,6 +42,9 @@ func GetHarvest(db *gorm.DB) gin.H {
 	commodities := lo.Filter(c.All(), func(c config.Commodity, _ int) bool {
 		return c.Harvest > 0
 	})
+	if len(commodities) == 0 {
+		return gin.H{"harvestables": map[string]Harvestable{}}
+	}
 	postings := query.Init(db).Like("Assets:%").Commodities(commodities).All()
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
 	harvestables := lo.MapValues(byAccount, func(postings []posting.Posting, account string) Harvestable {

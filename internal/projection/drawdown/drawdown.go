@@ -164,6 +164,9 @@ func supportedAssetPostingsByAccount(db *gorm.DB) map[string][]posting.Posting {
 			eligible = append(eligible, commodity)
 		}
 	}
+	if len(eligible) == 0 {
+		return map[string][]posting.Posting{}
+	}
 
 	postings := query.Init(db).Like("Assets:%").Commodities(eligible).All()
 	byAccount := map[string][]posting.Posting{}

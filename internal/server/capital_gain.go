@@ -45,6 +45,9 @@ func GetCapitalGains(db *gorm.DB) gin.H {
 			return false
 		}
 	})
+	if len(commodities) == 0 {
+		return gin.H{"capital_gains": map[string]CapitalGain{}}
+	}
 	postings := query.Init(db).Like("Assets:%").Commodities(commodities).All()
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
 	capitalGains := lo.MapValues(byAccount, func(postings []posting.Posting, account string) CapitalGain {
