@@ -8,7 +8,7 @@
     type ProjectionPoint
   } from "$lib/components/ProjectionChart.svelte";
   import PlanningSubtools from "$lib/components/PlanningSubtools.svelte";
-  import { apiGet, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
+  import { apiGet, appPath, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
   import {
     buildGoalOutflowsByMonth,
     buildProjectionSeries,
@@ -1067,6 +1067,23 @@
     {/if}
   {:else if activeTab === "goals"}
     <!-- Goals Tab -->
+    <div
+      class="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"
+    >
+      <div class="flex items-center gap-2">
+        <Info class="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
+        <span>
+          Retirement &amp; Savings goals (and their linked accounts/balances) are configured under
+          <a
+            href={appPath("/settings?tab=config")}
+            class="text-[var(--accent)] hover:underline font-medium"
+          >
+            Settings → Configuration → Goals
+          </a>
+          or in <code class="font-mono text-[11px]">paisa.yaml</code>.
+        </span>
+      </div>
+    </div>
     {#if goals.length === 0}
       <div
         class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
@@ -1151,7 +1168,15 @@
           <div>
             <h3 class="text-sm font-semibold">Life Milestones</h3>
             <p class="text-xs text-[var(--muted)]">
-              Add or edit life goals persisted to your Paisa configuration
+              Add or edit life goals persisted to <code class="font-mono text-[11px]"
+                >goals.life</code
+              >
+              in your Paisa configuration (linked
+              <code class="font-mono text-[11px]">funded_by</code>
+              accounts &amp; recurring schedules can be edited in
+              <a href={appPath("/settings?tab=config")} class="text-[var(--accent)] hover:underline"
+                >Settings → Goals</a
+              >).
             </p>
           </div>
           <div class="flex items-center gap-2">
