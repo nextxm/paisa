@@ -583,3 +583,52 @@ func TestIngest_ICICIBankDetailedStatement(t *testing.T) {
 	assert.Equal(t, 949.0, res.Transactions[2].Amount)
 	assert.False(t, res.Transactions[2].IsDebit)
 }
+
+func TestIngest_DeduplicatesConsolidatedEntry(t *testing.T) {
+	db := openTestDB(t)
+
+	require.NoError(t, import_rule.Save(db, &import_rule.Rule{
+		Name:          "Swiggy Dining",
+		PayeePattern:  "SWIGGY",
+		TargetAccount: "Expenses:Food:Dining",
+		Enabled:       true,
+	}))
+
+	d := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-consolidated",
+		Date:          d,
+		Payee:         "Consolidated Debits (2 items)",
+		Account:       "Expenses:Food:Dining",
+		Note:          "SWIGGY",
+		Amount:        decimal.NewFromFloat(250.00),
+	}).Error)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-consolidated",
+		Date:          d,
+		Payee:         "Consolidated Debits (2 items)",
+		Account:       "Expenses:Food:Groceries",
+		Note:          "ZEPTO",
+		Amount:        decimal.NewFromFloat(150.00),
+	}).Error)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-consolidated",
+		Date:          d,
+		Payee:         "Consolidated Debits (2 items)",
+		Account:       "Assets:Checking:SBI",
+		Amount:        decimal.NewFromFloat(-400.00),
+	}).Error)
+
+	res, err := Ingest(db, IngestionRequest{
+		Format:      FormatCSV,
+		BaseAccount: "Assets:Checking:SBI",
+		Content:     "Date,Description,Debit,Credit\n2026-10-15,SWIGGY,250.00,\n",
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, res.TotalParsed)
+	assert.True(t, res.Transactions[0].IsDuplicate)
+	assert.Equal(t, "exact", res.Transactions[0].DuplicateStatus)
+	require.NotNil(t, res.Transactions[0].DuplicateMatch)
+	assert.Equal(t, "Assets:Checking:SBI", res.Transactions[0].DuplicateMatch.Account)
+	assert.Equal(t, "Expenses:Food:Dining", res.Transactions[0].DuplicateMatch.Category)
+}

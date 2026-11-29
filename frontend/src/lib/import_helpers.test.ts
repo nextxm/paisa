@@ -151,6 +151,15 @@ describe("import_helpers", () => {
     const flagged = generateLedgerText(txs, "Assets:Bank", "INR", true, true);
     expect(flagged).toContain('2026-02-01 ! "Consolidated Debits (2 items)"');
     expect(flagged).toContain('2026-02-02 ! "Salary"');
+
+    const withExplicitFalseRow = generateLedgerText(
+      [{ ...txs[2], flag_for_review: false }],
+      "Assets:Bank",
+      "INR",
+      true,
+      true
+    );
+    expect(withExplicitFalseRow).toContain('2026-02-02 ! "Salary"');
   });
 
   test("rankStatementAccounts and guessStatementAccount pick matching bank vs credit card", () => {

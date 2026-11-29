@@ -900,16 +900,16 @@ func postingAbsAmount(p posting.Posting) float64 {
 func descriptionsMatch(cPayee, cMemo, pPayee, pNote string) (exact bool, partial bool) {
 	cRaw := strings.TrimSpace(strings.ToLower(cPayee))
 	pRaw := strings.TrimSpace(strings.ToLower(pPayee))
+	pNoteRaw := strings.TrimSpace(strings.ToLower(pNote))
 	cNorm := NormalizePayeeName(cPayee)
 	if cNorm == "" {
 		cNorm = NormalizePayeeName(cMemo)
 	}
 	pNorm := NormalizePayeeName(pPayee)
-	if pNorm == "" {
-		pNorm = NormalizePayeeName(pNote)
-	}
+	pNoteNorm := NormalizePayeeName(pNote)
 
-	if (cRaw != "" && pRaw != "" && cRaw == pRaw) || (cNorm != "" && pNorm != "" && cNorm == pNorm) {
+	if (cRaw != "" && ((pRaw != "" && cRaw == pRaw) || (pNoteRaw != "" && cRaw == pNoteRaw))) ||
+		(cNorm != "" && ((pNorm != "" && cNorm == pNorm) || (pNoteNorm != "" && cNorm == pNoteNorm))) {
 		return true, true
 	}
 
@@ -919,6 +919,9 @@ func descriptionsMatch(cPayee, cMemo, pPayee, pNote string) (exact bool, partial
 		return false, true
 	}
 	if cNorm != "" && pNorm != "" && (strings.Contains(pNorm, cNorm) || strings.Contains(cNorm, pNorm)) {
+		return false, true
+	}
+	if cNorm != "" && pNoteNorm != "" && (strings.Contains(pNoteNorm, cNorm) || strings.Contains(cNorm, pNoteNorm)) {
 		return false, true
 	}
 	return false, false
@@ -948,12 +951,20 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 		// 2. Find matching amount & account posting within this transaction
 		var matchedPosting *posting.Posting
 		var categoryPosting *posting.Posting
+		var baseAccountPosting *posting.Posting
 		bestDiff := math.MaxFloat64
 		accountMatched := false
 		categoryMatched := false
+		hasBaseAccountInGroup := false
 
 		for i := range grp.Postings {
 			p := &grp.Postings[i]
+			if baseNorm != "" && strings.EqualFold(strings.TrimSpace(p.Account), baseNorm) {
+				hasBaseAccountInGroup = true
+				if baseAccountPosting == nil {
+					baseAccountPosting = p
+				}
+			}
 			pAmt := postingAbsAmount(*p)
 			diff := math.Abs(pAmt - c.Amount)
 
@@ -963,9 +974,23 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 					bestDiff = diff
 					accountMatched = true
 				}
-			} else if diff <= 0.05 && !accountMatched && diff < bestDiff {
-				matchedPosting = p
-				bestDiff = diff
+			} else if diff <= 0.05 && !accountMatched {
+				// Prefer a posting whose category or note also matches when multiple items share an amount in a consolidated entry
+				preferThis := matchedPosting == nil || diff < bestDiff
+				if !preferThis && math.Abs(diff-bestDiff) < 0.005 {
+					if catNorm != "" && strings.EqualFold(strings.TrimSpace(p.Account), catNorm) {
+						preferThis = true
+					} else {
+						ex, _ := descriptionsMatch(c.Payee, c.Memo, grp.Payee, p.Note)
+						if ex {
+							preferThis = true
+						}
+					}
+				}
+				if preferThis {
+					matchedPosting = p
+					bestDiff = diff
+				}
 			}
 		}
 
@@ -973,19 +998,30 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 			continue
 		}
 
-		// Find sibling category posting (the offset account)
-		for i := range grp.Postings {
-			p := &grp.Postings[i]
-			if p.ID == matchedPosting.ID {
-				continue
-			}
-			if categoryPosting == nil {
-				categoryPosting = p
-			}
-			if catNorm != "" && strings.EqualFold(strings.TrimSpace(p.Account), catNorm) {
-				categoryPosting = p
+		matchedIsBase := baseNorm != "" && strings.EqualFold(strings.TrimSpace(matchedPosting.Account), baseNorm)
+		if !matchedIsBase && hasBaseAccountInGroup {
+			// Consolidated 1-entry-per-date transaction: baseAccount holds the daily total,
+			// while matchedPosting is the individual category/item line.
+			accountMatched = true
+			categoryPosting = matchedPosting
+			if catNorm != "" && strings.EqualFold(strings.TrimSpace(matchedPosting.Account), catNorm) {
 				categoryMatched = true
-				break
+			}
+		} else {
+			// Standard transaction: find sibling category posting (the offset account)
+			for i := range grp.Postings {
+				p := &grp.Postings[i]
+				if p.ID == matchedPosting.ID {
+					continue
+				}
+				if categoryPosting == nil {
+					categoryPosting = p
+				}
+				if catNorm != "" && strings.EqualFold(strings.TrimSpace(p.Account), catNorm) {
+					categoryPosting = p
+					categoryMatched = true
+					break
+				}
 			}
 		}
 
@@ -1064,11 +1100,15 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 			if pNote != "" && !strings.Contains(strings.ToLower(desc), strings.ToLower(pNote)) {
 				desc = strings.TrimSpace(desc + " — " + pNote)
 			}
+			matchAcc := matchedPosting.Account
+			if hasBaseAccountInGroup && baseAccountPosting != nil {
+				matchAcc = baseAccountPosting.Account
+			}
 			bestMatch = &duplicateMatchResult{
 				PostingID:     matchedPosting.ID,
 				TransactionID: grp.TransactionID,
 				Date:          grp.Date,
-				Account:       matchedPosting.Account,
+				Account:       matchAcc,
 				Amount:        postingAbsAmount(*matchedPosting),
 				Description:   desc,
 				Category:      catAcc,

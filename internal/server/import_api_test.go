@@ -256,6 +256,27 @@ func TestFormatTransactionsForCommit_FlagForReviewAndBeancount(t *testing.T) {
 	assert.Contains(t, out, "150.00 INR  ; ZEPTO")
 	assert.Contains(t, out, "-400.00 INR")
 	assert.Contains(t, out, `2026-10-16 ! "INTEREST CREDIT"`)
+
+	// Verify batch FlagForReview=true is not overridden by per-tx FlagForReview=false
+	falseVal := false
+	reqSingle := CommitImportRequest{
+		BaseAccount:   "Assets:Checking:SBI",
+		GroupByDate:   true,
+		FlagForReview: true,
+		Transactions: []CommitCandidateTransaction{
+			{
+				Date:            "2026-10-17",
+				Payee:           "NETFLIX",
+				Amount:          649.00,
+				Currency:        "INR",
+				IsDebit:         true,
+				SelectedAccount: "Expenses:Entertainment",
+				FlagForReview:   &falseVal,
+			},
+		},
+	}
+	singleOut := formatTransactionsForCommit(db, reqSingle, "INR")
+	assert.Contains(t, singleOut, `2026-10-17 ! "NETFLIX"`)
 }
 
 func TestResolveCommitTargetFile(t *testing.T) {

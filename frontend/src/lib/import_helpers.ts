@@ -366,10 +366,10 @@ export function renderTemplatePreview(
       args.length === 0
         ? Object.values((opts.data?.root?.ROW as Record<string, unknown>) || {}).join(" ")
         : args
-          .map((a) =>
-            typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
-          )
-          .join(" ");
+            .map((a) =>
+              typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
+            )
+            .join(" ");
     const prefix = String(opts?.hash?.prefix || "");
     const matches = findMatch(query, accountTfIdf);
     const found = matches.find(([acc]) => acc.startsWith(prefix));
@@ -488,7 +488,7 @@ export function generateLedgerText(
     const curr = (tx.currency || defaultCurrency || "INR").trim();
     const amtStr = `${Number(tx.amount || 0).toFixed(2)} ${curr}`;
     const tagStr = tx.tags && tx.tags.length > 0 ? `  ; ${tx.tags.join(" ")}` : "";
-    const flag = (tx.flag_for_review ?? flagForReview) ? "!" : "*";
+    const flag = flagForReview || tx.flag_for_review ? "!" : "*";
 
     lines.push(`${dateFormatted} ${flag} ${JSON.stringify(shortNote)}${tagStr}`);
     if (tx.is_debit) {

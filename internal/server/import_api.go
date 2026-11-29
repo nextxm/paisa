@@ -168,11 +168,27 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		// Validate ledger journal (validate targetFile directly if separate from main journal)
-		validatePath := config.GetJournalPath()
+		mainJournal := config.GetJournalPath()
+		validatePath := mainJournal
 		if targetFile != "" && targetFile != validatePath {
 			validatePath = targetFile
 		}
 		errors, _, _ := ledger.Cli().ValidateFile(validatePath)
+
+		includedInJournal := ledger.IsFileIncluded(mainJournal, targetFile)
+		includeDirective := ""
+		if !includedInJournal {
+			rel, relErr := filepath.Rel(filepath.Dir(mainJournal), targetFile)
+			if relErr != nil || rel == "" {
+				rel = filepath.Base(targetFile)
+			}
+			relSlash := filepath.ToSlash(rel)
+			if config.GetConfig().LedgerCli == "beancount" {
+				includeDirective = fmt.Sprintf("include %q", relSlash)
+			} else {
+				includeDirective = fmt.Sprintf("include %s", relSlash)
+			}
+		}
 
 		committedCount := len(req.Transactions)
 		if committedCount == 0 && trimmedRaw != "" {
@@ -180,10 +196,12 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"success":         true,
-			"committed_count": committedCount,
-			"target_file":     targetFile,
-			"errors":          errors,
+			"success":             true,
+			"committed_count":     committedCount,
+			"target_file":         targetFile,
+			"included_in_journal": includedInJournal,
+			"include_directive":   includeDirective,
+			"errors":              errors,
 		})
 	}
 }
@@ -221,10 +239,7 @@ func resolveCommitTargetFile(requested string) (string, error) {
 }
 
 func resolveTxFlag(batchFlag bool, txFlag *bool) string {
-	flagged := batchFlag
-	if txFlag != nil {
-		flagged = *txFlag
-	}
+	flagged := batchFlag || (txFlag != nil && *txFlag)
 	if flagged {
 		return "!"
 	}

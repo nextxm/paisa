@@ -197,4 +197,6 @@ func TestParseBeancountIncludes(t *testing.T) {
 	assert.Contains(t, files, filepath.Clean(mainFile))
 	assert.Contains(t, files, filepath.Clean(accFile))
 	assert.Contains(t, files, filepath.Clean(optFile))
+	assert.True(t, IsFileIncluded(mainFile, accFile))
+	assert.False(t, IsFileIncluded(mainFile, filepath.Join(tmpDir, "unlinked.beancount")))
 }

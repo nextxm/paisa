@@ -536,11 +536,17 @@ func parseBeancountIncludes(journalPath string, visited map[string]bool) []strin
 	files = append(files, absPath)
 
 	dir := filepath.Dir(absPath)
-	re := regexp.MustCompile(`(?m)^\s*include\s+["']([^"']+)["']`)
+	re := regexp.MustCompile(`(?m)^\s*include\s+(?:["']([^"']+)["']|([^\s#;]+))`)
 	matches := re.FindAllStringSubmatch(string(content), -1)
 
 	for _, match := range matches {
 		incPath := match[1]
+		if incPath == "" {
+			incPath = match[2]
+		}
+		if incPath == "" {
+			continue
+		}
 		fullIncPath := filepath.Join(dir, incPath)
 
 		if strings.ContainsAny(incPath, "*?[") {
@@ -556,6 +562,24 @@ func parseBeancountIncludes(journalPath string, visited map[string]bool) []strin
 	}
 
 	return files
+}
+
+// IsFileIncluded reports whether targetPath is the main journalPath itself or
+// is transitively reached via include directives from journalPath.
+func IsFileIncluded(journalPath, targetPath string) bool {
+	absTarget, err := filepath.Abs(targetPath)
+	if err != nil {
+		absTarget = targetPath
+	}
+	absTarget = filepath.Clean(absTarget)
+
+	visited := make(map[string]bool)
+	for _, f := range parseBeancountIncludes(journalPath, visited) {
+		if strings.EqualFold(filepath.Clean(f), absTarget) {
+			return true
+		}
+	}
+	return false
 }
 
 func (Beancount) Files(journalPath string) ([]string, error) {

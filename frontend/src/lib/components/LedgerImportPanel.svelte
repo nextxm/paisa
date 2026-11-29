@@ -63,6 +63,7 @@
   let columnCount = $state(0);
   let parseError = $state<string | null>(null);
   let statusMessage = $state<string | null>(null);
+  let includeWarning = $state<string | null>(null);
 
   // ---- Smart Ingestion State ----
   let availableAccounts = $state<string[]>(runtime.accounts || []);
@@ -281,6 +282,7 @@
     uploadedFileName = file.name;
     parseError = null;
     statusMessage = null;
+    includeWarning = null;
     columnMapping = null;
     showColumnMapper = false;
     baseAccountManuallyEdited = false;
@@ -748,9 +750,16 @@
         success?: boolean;
         committed_count?: number;
         target_file?: string;
+        included_in_journal?: boolean;
+        include_directive?: string;
       };
       if (res.ok && data.success) {
         statusMessage = `Appended ${data.committed_count ?? selected.length} transactions to ${data.target_file || resolvedTarget}.`;
+        if (data.included_in_journal === false && data.include_directive) {
+          includeWarning = `Note: "${resolvedTarget}" is not included in your main journal yet. Add \`${data.include_directive}\` to your main journal so Paisa syncs and deduplicates these entries.`;
+        } else {
+          includeWarning = null;
+        }
         stagedTransactions = stagedTransactions.filter((_, i) => !includedStaged[i]);
         includedStaged = stagedTransactions.map(() => true);
         comparingDuplicateIndex = null;
@@ -952,6 +961,14 @@
       class="rounded-xl border border-[var(--gain)]/30 bg-[var(--gain)]/10 px-4 py-2 text-xs text-[var(--gain)]"
     >
       {statusMessage}
+    </div>
+  {/if}
+
+  {#if includeWarning}
+    <div
+      class="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-2 text-xs text-[var(--warning)]"
+    >
+      {includeWarning}
     </div>
   {/if}
 
