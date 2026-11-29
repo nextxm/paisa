@@ -470,7 +470,7 @@
                 <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
                   TTM Dividend
                 </div>
-                <div class="text-lg font-semibold tabular-nums mt-0.5">
+                <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-0.5">
                   {formatMoney(ttmDividend)}
                 </div>
               </div>
@@ -480,7 +480,7 @@
                 <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
                   TTM Interest
                 </div>
-                <div class="text-lg font-semibold tabular-nums mt-0.5">
+                <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-0.5">
                   {formatMoney(ttmInterest)}
                 </div>
               </div>
@@ -508,22 +508,16 @@
                 <div
                   class="rounded-lg bg-[var(--surface-elevated)]/45 border border-[var(--border)] px-3 py-2"
                 >
-                  <div class="flex items-center gap-1.5 text-[var(--muted)]">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[var(--gain)]"></span>
-                    <span>Last Month In</span>
-                  </div>
-                  <div class="text-sm font-semibold mt-1">
+                  <div class="text-[var(--muted)]">Last Month In</div>
+                  <div class="text-sm font-semibold text-[var(--gain)] mt-1">
                     {formatMoney(latestCf.income)}
                   </div>
                 </div>
                 <div
                   class="rounded-lg bg-[var(--surface-elevated)]/45 border border-[var(--border)] px-3 py-2"
                 >
-                  <div class="flex items-center gap-1.5 text-[var(--muted)]">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[var(--loss)]"></span>
-                    <span>Last Month Out</span>
-                  </div>
-                  <div class="text-sm font-semibold mt-1">
+                  <div class="text-[var(--muted)]">Last Month Out</div>
+                  <div class="text-sm font-semibold text-[var(--loss)] mt-1">
                     {formatMoney(latestCf.expenses)}
                   </div>
                 </div>

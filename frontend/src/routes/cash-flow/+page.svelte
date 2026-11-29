@@ -930,65 +930,79 @@
   {:else if activeTab === "cashflow"}
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Avg {cfGranularity === "yearly" ? "Yearly" : "Monthly"} Income
         </div>
-        <div class="text-2xl font-semibold tabular-nums text-[var(--gain)] mt-1">
+        <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--gain)] mt-1.5">
           {formatMoney(avgIncome)}
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Avg {cfGranularity === "yearly" ? "Yearly" : "Monthly"} Expenses
         </div>
-        <div class="text-2xl font-semibold tabular-nums text-[var(--loss)] mt-1">
+        <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--loss)] mt-1.5">
           {formatMoney(avgExpenses)}
         </div>
       </div>
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4"
+      >
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Avg Savings Rate
         </div>
-        <div class="text-2xl font-semibold tabular-nums mt-1">{avgSavingsRate.toFixed(1)}%</div>
+        <div class="mt-1.5">
+          <span
+            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xl font-bold tracking-tight tabular-nums {avgSavingsRate >=
+            0
+              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+          >
+            {avgSavingsRate > 0 ? "+" : ""}{avgSavingsRate.toFixed(1)}%
+          </span>
+        </div>
       </div>
     </div>
 
     <!-- Period Cash Flow Summary -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Total Income
         </div>
-        <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-1">
+        <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-1.5">
           {formatMoney(totalIncome)}
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Total Expenses
         </div>
-        <div class="text-lg font-semibold tabular-nums text-[var(--loss)] mt-1">
+        <div class="text-lg font-semibold tabular-nums text-[var(--loss)] mt-1.5">
           {formatMoney(totalExpenses)}
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Total Invested
         </div>
-        <div class="text-lg font-semibold tabular-nums mt-1">
+        <div class="text-lg font-semibold tabular-nums mt-1.5">
           {formatMoney(totalInvestments)}
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Net Cash Flow
         </div>
-        <div
-          class="text-lg font-semibold tabular-nums mt-1 {totalNetSavings >= 0
-            ? 'text-[var(--gain)]'
-            : 'text-[var(--loss)]'}"
-        >
-          {formatMoney(totalNetSavings)}
+        <div class="mt-1.5">
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md text-base font-semibold tabular-nums {totalNetSavings >=
+            0
+              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+          >
+            {totalNetSavings > 0 ? "+" : ""}{formatMoney(totalNetSavings)}
+          </span>
         </div>
       </div>
     </div>

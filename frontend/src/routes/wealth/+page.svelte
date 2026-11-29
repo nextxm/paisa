@@ -884,55 +884,79 @@
     </div>
   {:else if activeTab === "overview"}
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4"
+      >
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Net Worth
         </div>
-        <div class="text-xl font-semibold tabular-nums mt-1">
+        <div class="text-2xl font-bold tracking-tight tabular-nums mt-1">
           {formatMoney(latestPoint?.balanceAmount || 0)}
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Total Gain
         </div>
-        <div
-          class="text-xl font-semibold tabular-nums mt-1 {(latestPoint?.gainAmount || 0) >= 0
-            ? 'text-[var(--gain)]'
-            : 'text-[var(--loss)]'}"
-        >
-          {formatMoney(latestPoint?.gainAmount || 0)}
+        <div class="mt-1.5">
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md text-lg font-semibold tabular-nums {(latestPoint?.gainAmount ||
+              0) >= 0
+              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+          >
+            {(latestPoint?.gainAmount || 0) > 0 ? "+" : ""}{formatMoney(
+              latestPoint?.gainAmount || 0
+            )}
+          </span>
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Inv. Return
         </div>
-        <div
-          class="text-xl font-semibold tabular-nums mt-1 {(latestPoint?.investment_return || 0) >= 0
-            ? 'text-[var(--gain)]'
-            : 'text-[var(--loss)]'}"
-        >
-          {formatMoney(latestPoint?.investment_return ?? latestPoint?.gainAmount ?? 0)}
+        <div class="mt-1.5">
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md text-lg font-semibold tabular-nums {(latestPoint?.investment_return ||
+              0) >= 0
+              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+          >
+            {(latestPoint?.investment_return ?? latestPoint?.gainAmount ?? 0) > 0
+              ? "+"
+              : ""}{formatMoney(latestPoint?.investment_return ?? latestPoint?.gainAmount ?? 0)}
+          </span>
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           FX Impact
         </div>
-        <div
-          class="text-xl font-semibold tabular-nums mt-1 {(latestPoint?.fx_impact || 0) >= 0
-            ? 'text-[var(--warning)]'
-            : 'text-[var(--loss)]'}"
-        >
-          {formatMoney(latestPoint?.fx_impact || 0)}
+        <div class="mt-1.5">
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md text-lg font-semibold tabular-nums {(latestPoint?.fx_impact ||
+              0) >= 0
+              ? 'bg-[var(--warning)]/12 text-[var(--warning)]'
+              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+          >
+            {(latestPoint?.fx_impact || 0) > 0 ? "+" : ""}{formatMoney(latestPoint?.fx_impact || 0)}
+          </span>
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Portfolio XIRR
         </div>
-        <div class="text-xl font-semibold tabular-nums mt-1">{xirr.toFixed(1)}%</div>
+        <div class="mt-1.5">
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md text-lg font-semibold tabular-nums {xirr >=
+            0
+              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+          >
+            {xirr > 0 ? "+" : ""}{xirr.toFixed(1)}%
+          </span>
+        </div>
       </div>
     </div>
 
@@ -1798,24 +1822,30 @@
   {:else if activeTab === "income"}
     <div class="space-y-5">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4"
+        >
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             TTM Investment Income
           </div>
-          <div class="text-2xl font-semibold tabular-nums text-[var(--gain)] mt-1">
-            {formatMoney(investmentIncomeTotal)}
+          <div class="mt-1.5">
+            <span
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-xl font-bold tracking-tight tabular-nums bg-[var(--gain)]/12 text-[var(--gain)]"
+            >
+              {formatMoney(investmentIncomeTotal)}
+            </span>
           </div>
         </div>
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             Dividend (TTM)
           </div>
-          <div class="text-2xl font-semibold tabular-nums text-[var(--accent)] mt-1">
+          <div class="text-2xl font-semibold tabular-nums mt-1">
             {formatMoney(dividendTTM)}
           </div>
         </div>
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             Interest (TTM)
           </div>
           <div class="text-2xl font-semibold tabular-nums mt-1">
@@ -1823,7 +1853,7 @@
           </div>
         </div>
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             Distribution (TTM)
           </div>
           <div class="text-2xl font-semibold tabular-nums mt-1">

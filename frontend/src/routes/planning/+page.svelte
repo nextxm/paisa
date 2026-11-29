@@ -574,11 +574,13 @@
 
     <!-- Outcome KPIs -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4"
+      >
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           {mode === "montecarlo" ? "Median Years to FIRE (P50)" : "Years to FIRE"}
         </div>
-        <div class="text-2xl font-semibold tabular-nums mt-1">
+        <div class="text-2xl font-bold tracking-tight tabular-nums mt-1.5">
           {#if mode === "montecarlo"}
             {simData?.simulation.fire_year_p50
               ? `${simData.simulation.fire_year_p50} years`
@@ -589,13 +591,27 @@
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           {mode === "montecarlo" ? "FIRE Probability" : "FIRE Progress"}
         </div>
-        <div class="text-2xl font-semibold tabular-nums mt-1">
-          {mode === "montecarlo"
-            ? `${((simData?.simulation.fire_probability || 0) * 100).toFixed(1)}%`
-            : `${fireProgress.toFixed(1)}%`}
+        <div class="mt-1.5">
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md text-xl font-bold tracking-tight tabular-nums {(mode ===
+            'montecarlo'
+              ? (simData?.simulation.fire_probability || 0) * 100
+              : fireProgress) >= 75
+              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+              : (mode === 'montecarlo'
+                    ? (simData?.simulation.fire_probability || 0) * 100
+                    : fireProgress) >= 40
+                ? 'bg-[var(--warning)]/12 text-[var(--warning)]'
+                : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+          >
+            {(mode === "montecarlo"
+              ? (simData?.simulation.fire_probability || 0) * 100
+              : fireProgress
+            ).toFixed(1)}%
+          </span>
         </div>
         <div class="h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden mt-2">
           <div
@@ -607,10 +623,10 @@
         </div>
       </div>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Target Corpus ({adjustForInflation && mode === "simple" ? "Today's money" : "Nominal"})
         </div>
-        <div class="text-2xl font-semibold tabular-nums mt-1">
+        <div class="text-2xl font-bold tracking-tight tabular-nums mt-1.5">
           {formatMoney(
             mode === "montecarlo" ? simData?.simulation.target_corpus || targetCorpus : targetCorpus
           )}
