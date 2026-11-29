@@ -272,6 +272,8 @@
       ...lifeGoals,
       {
         name: "New Milestone",
+        icon: "mdi:flag",
+        type: "milestone",
         target_date: dayjs().add(3, "year").format("YYYY-MM"),
         target_amount: 500000,
         monthly_allocation: 0,
@@ -295,18 +297,33 @@
       nextConfig.goals = {
         retirement: prevGoals.retirement || [],
         savings: prevGoals.savings || [],
-        life: snapshotGoals.map((g, i) => ({
-          ...g,
-          priority: snapshotGoals.length - i,
-          target_date: g.target_date ? g.target_date.slice(0, 7) : "",
-          target_amount: Number(g.target_amount || 0),
-          monthly_allocation: Number(g.monthly_allocation || 0),
-          inflation_rate:
-            g.inflation_rate != null && String(g.inflation_rate) !== ""
-              ? Number(g.inflation_rate)
-              : null,
-          funded_by: g.funded_by || []
-        }))
+        life: snapshotGoals.map((g, i) => {
+          const goalType = g.type === "recurring" ? "recurring" : "milestone";
+          const entry: Record<string, unknown> = {
+            name: g.name,
+            icon: g.icon || "mdi:flag",
+            type: goalType,
+            priority: snapshotGoals.length - i,
+            funded_by: g.funded_by || [],
+            inflation_rate:
+              g.inflation_rate != null && String(g.inflation_rate) !== ""
+                ? Number(g.inflation_rate)
+                : null
+          };
+          if (goalType === "recurring") {
+            entry.start_date = g.start_date ? g.start_date.slice(0, 7) : "";
+            entry.end_date = g.end_date ? g.end_date.slice(0, 7) : "";
+            entry.frequency = g.frequency || "monthly";
+            entry.monthly_allocation = Number(g.monthly_allocation || 0);
+          } else {
+            entry.target_date = g.target_date ? g.target_date.slice(0, 7) : "";
+            entry.target_amount = Number(g.target_amount || 0);
+            if (g.monthly_allocation && Number(g.monthly_allocation) > 0) {
+              entry.monthly_allocation = Number(g.monthly_allocation);
+            }
+          }
+          return entry;
+        })
       };
       const res = await updateConfig(nextConfig);
       if (res.success) {

@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 
 export interface LifeGoalConfig {
   name: string;
+  icon?: string;
   type?: string;
   target_date: string;
   target_amount: number;
