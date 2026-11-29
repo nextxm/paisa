@@ -26,14 +26,30 @@ export interface ProjectionTableRow {
   returnAmount: number;
   goalExpenses: number;
   goalNames: string[];
+  livingWithdrawn: number;
   end: number;
   expenses: number;
   isFire: boolean;
+  isRetired: boolean;
 }
 
 export interface MonthlyGoalOutflow {
   amount: number;
   names: string[];
+}
+
+export interface ProjectionSimParams {
+  currentNetworth: number;
+  annualExpenses: number;
+  monthlyContribution: number;
+  cagrPct: number;
+  years: number;
+  swr: number;
+  inflationRate: number;
+  adjustForInflation: boolean;
+  fireYear?: number | null;
+  outflowsByMonth: Map<number, MonthlyGoalOutflow>;
+  startDate?: dayjs.Dayjs;
 }
 
 function parseMonthOffset(startMonth: dayjs.Dayjs, raw?: string): number | null {
@@ -135,39 +151,10 @@ export function buildGoalOutflowsByMonth(
   return outflows;
 }
 
-export function buildProjectionSeries(params: {
-  currentNetworth: number;
-  monthlyContribution: number;
-  cagrPct: number;
-  years: number;
-  outflowsByMonth: Map<number, MonthlyGoalOutflow>;
-  startDate?: dayjs.Dayjs;
-}): ProjectionPoint[] {
-  const { currentNetworth, monthlyContribution, cagrPct, years, outflowsByMonth } = params;
-  const now = params.startDate ?? dayjs();
-  const monthlyRate = Math.pow(1 + cagrPct / 100, 1 / 12) - 1;
-  let curr = currentNetworth;
-  const pts: ProjectionPoint[] = [];
-
-  for (let m = 1; m <= years * 12; m++) {
-    const outflow = outflowsByMonth.get(m)?.amount ?? 0;
-    curr = curr * (1 + monthlyRate) + monthlyContribution - outflow;
-    pts.push({ date: now.add(m, "month").format("YYYY-MM-DD"), balance: curr });
-  }
-  return pts;
-}
-
-export function buildProjectionTableRows(params: {
-  currentNetworth: number;
-  annualExpenses: number;
-  monthlyContribution: number;
-  cagrPct: number;
-  years: number;
-  swr: number;
-  inflationRate: number;
-  adjustForInflation: boolean;
-  outflowsByMonth: Map<number, MonthlyGoalOutflow>;
-}): ProjectionTableRow[] {
+function runMonthlySimulation(params: ProjectionSimParams): {
+  points: ProjectionPoint[];
+  rows: ProjectionTableRow[];
+} {
   const {
     currentNetworth,
     annualExpenses,
@@ -177,22 +164,37 @@ export function buildProjectionTableRows(params: {
     swr,
     inflationRate,
     adjustForInflation,
+    fireYear = null,
     outflowsByMonth
   } = params;
-
+  const now = params.startDate ?? dayjs();
   const monthlyRate = Math.pow(1 + cagrPct / 100, 1 / 12) - 1;
+
   let curr = currentNetworth;
+  const points: ProjectionPoint[] = [];
   const rows: ProjectionTableRow[] = [];
 
   for (let y = 1; y <= years; y++) {
     const start = curr;
+    const yearExpenses = adjustForInflation
+      ? annualExpenses
+      : annualExpenses * Math.pow(1 + inflationRate / 100, y - 1);
+    const monthlyLivingExpense = yearExpenses / 12;
+    const rowTarget = swr > 0 ? yearExpenses / (swr / 100) : 0;
+    const isWithdrawing = fireYear !== null && y > fireYear;
+
+    let contrib = 0;
     let ret = 0;
     let goalExpenses = 0;
+    let livingWithdrawn = 0;
     const goalNames: string[] = [];
 
     for (let m = 0; m < 12; m++) {
       const monthIndex = (y - 1) * 12 + m + 1;
       const mr = curr * monthlyRate;
+      const monthContrib = monthlyContribution;
+      const monthLiving = isWithdrawing ? monthlyLivingExpense : 0;
+
       const outflow = outflowsByMonth.get(monthIndex);
       const outflowAmt = outflow?.amount ?? 0;
       if (outflow) {
@@ -201,27 +203,37 @@ export function buildProjectionTableRows(params: {
           if (!goalNames.includes(n)) goalNames.push(n);
         }
       }
-      ret += mr;
-      curr += mr + monthlyContribution - outflowAmt;
-    }
 
-    const exp = adjustForInflation
-      ? annualExpenses
-      : annualExpenses * Math.pow(1 + inflationRate / 100, y - 1);
-    const rowTarget = swr > 0 ? exp / (swr / 100) : 0;
+      ret += mr;
+      contrib += monthContrib;
+      livingWithdrawn += monthLiving;
+      curr += mr + monthContrib - monthLiving - outflowAmt;
+
+      points.push({ date: now.add(monthIndex, "month").format("YYYY-MM-DD"), balance: curr });
+    }
 
     rows.push({
       year: y,
       start,
-      contribution: monthlyContribution * 12,
+      contribution: contrib,
       returnAmount: ret,
       goalExpenses,
       goalNames,
+      livingWithdrawn,
       end: curr,
-      expenses: exp,
-      isFire: rowTarget > 0 && curr >= rowTarget
+      expenses: yearExpenses,
+      isFire: rowTarget > 0 && curr >= rowTarget,
+      isRetired: isWithdrawing
     });
   }
 
-  return rows;
+  return { points, rows };
+}
+
+export function buildProjectionSeries(params: ProjectionSimParams): ProjectionPoint[] {
+  return runMonthlySimulation(params).points;
+}
+
+export function buildProjectionTableRows(params: ProjectionSimParams): ProjectionTableRow[] {
+  return runMonthlySimulation(params).rows;
 }

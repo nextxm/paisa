@@ -2,7 +2,7 @@
   import dayjs from "dayjs";
   import { page } from "$app/stores";
   import { onMount } from "svelte";
-  import { ChevronDown, ChevronUp, Dna, Sparkles } from "lucide-svelte";
+  import { ChevronDown, ChevronUp, Dna, Info, Sparkles } from "lucide-svelte";
   import ProjectionChart, {
     type FanBand,
     type ProjectionPoint
@@ -113,10 +113,20 @@
   let savingLifeGoals = $state(false);
   let lifeGoalStatus = $state<string | null>(null);
 
-  // Core 3 levers
+  // Core levers
   let years = $state(15);
   let monthlyContribution = $state(0);
+  let monthlyExpenses = $state(0);
   let expectedCagr = $state(10);
+  let fireYear = $state(10);
+
+  $effect(() => {
+    if (fireYear > years) {
+      fireYear = years;
+    }
+  });
+
+  const annualExpenses = $derived(monthlyExpenses * 12);
 
   // Collapsible assumptions
   let swr = $state(4);
@@ -139,6 +149,7 @@
       });
       base = projRes;
       monthlyContribution = Math.round(projRes.monthly_contribution || 0);
+      monthlyExpenses = Math.round((projRes.annual_expenses || 0) / 12);
       expectedCagr = projRes.expected_cagr || 10;
       swr = projRes.swr || 4;
     };
@@ -170,7 +181,12 @@
       if (cfg) {
         rawConfig = cfg;
         const g = (cfg.goals as Record<string, unknown> | undefined) || {};
-        lifeGoals = Array.isArray(g.life) ? (g.life as LifeGoalConfig[]) : [];
+        lifeGoals = Array.isArray(g.life)
+          ? (g.life as LifeGoalConfig[]).map((lg) => ({
+              ...lg,
+              target_date: lg.target_date ? lg.target_date.slice(0, 7) : ""
+            }))
+          : [];
       }
     };
 
@@ -200,6 +216,7 @@
   function calibrateFromDna() {
     if (!dna) return;
     monthlyContribution = Math.round(dna.monthly_contribution || 0);
+    monthlyExpenses = Math.round((dna.annual_expenses || 0) / 12);
     if (dna.price_months_covered >= 3 && dna.historical_return > 0) {
       expectedCagr = Math.min(35, Math.max(0, Math.round(dna.historical_return * 10) / 10));
       cagrSpread = dna.return_volatility > 0 ? Math.round(dna.return_volatility * 10) / 10 : 3;
@@ -219,9 +236,10 @@
       "Starting",
       "Contribution",
       "Return",
+      "Yearly Expenses",
+      "Living Withdrawn",
       "Goal Expenses",
       "Ending",
-      "Yearly Expenses",
       "FIRE"
     ];
     const lines = [
@@ -232,9 +250,10 @@
           r.start.toFixed(2),
           r.contribution.toFixed(2),
           r.returnAmount.toFixed(2),
+          r.expenses.toFixed(2),
+          r.livingWithdrawn.toFixed(2),
           r.goalExpenses.toFixed(2),
           r.end.toFixed(2),
-          r.expenses.toFixed(2),
           r.isFire ? "YES" : "NO"
         ].join(",")
       )
@@ -253,7 +272,7 @@
       ...lifeGoals,
       {
         name: "New Milestone",
-        target_date: dayjs().add(3, "year").format("YYYY-MM-DD"),
+        target_date: dayjs().add(3, "year").format("YYYY-MM"),
         target_amount: 500000,
         monthly_allocation: 0,
         funded_by: []
@@ -277,8 +296,13 @@
       life: lifeGoals.map((g, i) => ({
         ...g,
         priority: lifeGoals.length - i,
+        target_date: g.target_date ? g.target_date.slice(0, 7) : "",
         target_amount: Number(g.target_amount || 0),
         monthly_allocation: Number(g.monthly_allocation || 0),
+        inflation_rate:
+          g.inflation_rate != null && String(g.inflation_rate) !== ""
+            ? Number(g.inflation_rate)
+            : null,
         funded_by: g.funded_by || []
       }))
     };
@@ -304,9 +328,14 @@
     if (!base) return [];
     return buildProjectionSeries({
       currentNetworth: base.current_networth,
+      annualExpenses,
       monthlyContribution,
       cagrPct,
       years,
+      swr,
+      inflationRate,
+      adjustForInflation,
+      fireYear,
       outflowsByMonth: goalOutflowsByMonth
     });
   }
@@ -323,7 +352,7 @@
   const conservativePoints = $derived(buildSeries(effectiveConservative));
   const optimisticPoints = $derived(buildSeries(effectiveOptimistic));
 
-  const targetCorpus = $derived(base && swr > 0 ? base.annual_expenses / (swr / 100) : 0);
+  const targetCorpus = $derived(base && swr > 0 ? annualExpenses / (swr / 100) : 0);
 
   const yearsToFire = $derived.by(() => {
     if (targetCorpus <= 0) return null;
@@ -353,13 +382,14 @@
           : effectiveOptimistic;
     return buildProjectionTableRows({
       currentNetworth: base.current_networth,
-      annualExpenses: base.annual_expenses,
+      annualExpenses,
       monthlyContribution,
       cagrPct,
       years,
       swr,
       inflationRate,
       adjustForInflation,
+      fireYear,
       outflowsByMonth: goalOutflowsByMonth
     });
   });
@@ -421,10 +451,37 @@
     <div>
       <h1 class="text-xl font-semibold tracking-tight">Planning &amp; FIRE Studio</h1>
       {#if base}
-        <p class="text-xs text-[var(--muted)] mt-0.5 tabular-nums">
-          Baseline: <strong>{formatMoney(base.current_networth)}</strong> net worth ·
-          <strong>{formatMoney(base.annual_expenses)}</strong>/yr expenses
-        </p>
+        <div class="mt-2 flex flex-wrap items-center gap-2 text-xs tabular-nums">
+          <div
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--surface)] border border-[var(--border)]"
+            title="Current Assets minus Liabilities valued at latest market prices"
+          >
+            <span class="text-[var(--muted)]">Net Worth</span>
+            <strong class="text-[var(--text)]">{formatMoney(base.current_networth)}</strong>
+          </div>
+          <div
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--surface)] border border-[var(--border)]"
+            title="Annualized from trailing 12 months of Expenses:* postings (excluding Expenses:Tax)"
+          >
+            <span class="text-[var(--muted)]">Baseline Expenses</span>
+            <strong class="text-[var(--text)]">{formatMoney(base.annual_expenses)}/yr</strong>
+            <span class="text-[var(--muted)]">({formatMoney(base.annual_expenses / 12)}/mo)</span>
+          </div>
+          <div
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--surface)] border border-[var(--border)]"
+            title="Trailing 12-month average net investments into Assets:* (excluding checking and liability-linked transfers)"
+          >
+            <span class="text-[var(--muted)]">Baseline Savings</span>
+            <strong class="text-[var(--text)]">{formatMoney(base.monthly_contribution)}/mo</strong>
+          </div>
+          <span
+            class="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]"
+            title="Net Worth = Assets − Liabilities at latest prices. Baseline Expenses = trailing 12m Expenses:* (excl. Tax). Baseline Savings = trailing 12m net Assets:* investments."
+          >
+            <Info class="w-3.5 h-3.5 shrink-0" />
+            <span>From trailing 12m ledger (excl. Tax)</span>
+          </span>
+        </div>
       {/if}
     </div>
 
@@ -663,6 +720,27 @@
               class="w-full accent-[var(--accent)]"
             />
           </div>
+          {#if mode === "simple"}
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium">Monthly Expenses</span>
+                <span class="tabular-nums font-semibold">
+                  {formatMoney(monthlyExpenses)}
+                  <span class="text-[10px] font-normal text-[var(--muted)]">
+                    ({formatMoney(annualExpenses)}/yr)
+                  </span>
+                </span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max={Math.max(500000, monthlyExpenses * 2)}
+                step="1000"
+                bind:value={monthlyExpenses}
+                class="w-full accent-[var(--accent)]"
+              />
+            </div>
+          {/if}
           <div>
             <div class="flex justify-between mb-1">
               <span class="font-medium">Expected Return</span>
@@ -677,6 +755,58 @@
               class="w-full accent-[var(--accent)]"
             />
           </div>
+          {#if mode === "simple"}
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium">FIRE Year</span>
+                <span class="tabular-nums font-semibold">
+                  Year {fireYear}
+                  <span class="text-[10px] font-normal text-[var(--muted)]">
+                    {fireYear < years ? `(withdraws Year ${fireYear + 1}+)` : "(no withdrawals)"}
+                  </span>
+                </span>
+              </div>
+              <input
+                type="range"
+                min="1"
+                max={years}
+                bind:value={fireYear}
+                class="w-full accent-[var(--accent)]"
+              />
+            </div>
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium">Return Mode</span>
+                <div
+                  class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
+                >
+                  <button
+                    type="button"
+                    class="px-2.5 py-1 rounded-md cursor-pointer {adjustForInflation
+                      ? 'bg-[var(--surface)] font-semibold'
+                      : 'text-[var(--muted)]'}"
+                    onclick={() => (adjustForInflation = true)}
+                  >
+                    Real CAGR
+                  </button>
+                  <button
+                    type="button"
+                    class="px-2.5 py-1 rounded-md cursor-pointer {!adjustForInflation
+                      ? 'bg-[var(--surface)] font-semibold'
+                      : 'text-[var(--muted)]'}"
+                    onclick={() => (adjustForInflation = false)}
+                  >
+                    Actual Return
+                  </button>
+                </div>
+              </div>
+              <p class="text-[11px] text-[var(--muted)] mt-1">
+                {adjustForInflation
+                  ? "Today's money: expenses and goals are not inflated."
+                  : `Nominal: expenses and goals grow at ${inflationRate}%/yr inflation.`}
+              </p>
+            </div>
+          {/if}
         </div>
 
         <div class="pt-3 border-t border-[var(--border)]">
@@ -695,12 +825,6 @@
 
           {#if showAssumptions}
             <div class="mt-3 space-y-3 text-xs">
-              {#if mode === "simple"}
-                <label class="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" bind:checked={adjustForInflation} />
-                  <span>Adjust for inflation (today's money)</span>
-                </label>
-              {/if}
               <div>
                 <div class="flex justify-between mb-1">
                   <span>Safe Withdrawal Rate</span>
@@ -811,12 +935,17 @@
         >
           <div>
             <h3 class="text-sm font-semibold">Year-by-Year Projection</h3>
-            {#if lifeGoals.length > 0}
-              <p class="text-[11px] text-[var(--muted)] mt-0.5">
-                Includes {lifeGoals.length} life goal{lifeGoals.length === 1 ? "" : "s"} · Ending = Starting
-                + Contribution + Return − Goal Expenses
-              </p>
-            {/if}
+            <p class="text-[11px] text-[var(--muted)] mt-0.5">
+              {#if lifeGoals.length > 0}
+                Includes {lifeGoals.length} life goal{lifeGoals.length === 1 ? "" : "s"} ·
+              {/if}
+              {fireYear < years
+                ? `Withdraws expenses after Year ${fireYear}`
+                : `No living withdrawals in ${years}y`}
+              · Ending = Starting + Contribution + Return − Goal Expenses{fireYear < years
+                ? " − Living Withdrawals"
+                : ""}
+            </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <div
@@ -863,9 +992,9 @@
                 <th class="py-2.5 px-4 text-right font-medium">Starting</th>
                 <th class="py-2.5 px-4 text-right font-medium">Contribution</th>
                 <th class="py-2.5 px-4 text-right font-medium">Return</th>
+                <th class="py-2.5 px-4 text-right font-medium">Yearly Expenses</th>
                 <th class="py-2.5 px-4 text-right font-medium">Goal Expenses</th>
                 <th class="py-2.5 px-4 text-right font-medium">Ending</th>
-                <th class="py-2.5 px-4 text-right font-medium">Yearly Expenses</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
@@ -873,7 +1002,7 @@
                 <tr class="hover:bg-[var(--surface-elevated)]/50">
                   <td class="py-2 px-4 font-medium">
                     Year {r.year}
-                    {#if r.isFire}
+                    {#if r.year >= fireYear}
                       <span
                         class="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-[var(--accent)]/15 text-[var(--accent)] font-semibold"
                       >
@@ -889,6 +1018,13 @@
                       : 'text-[var(--loss)]'}"
                   >
                     {formatMoney(r.returnAmount)}
+                  </td>
+                  <td class="py-2 px-4 text-right">
+                    {#if r.livingWithdrawn > 0}
+                      <span class="text-[var(--loss)]">-{formatMoney(r.livingWithdrawn)}</span>
+                    {:else}
+                      <span class="text-[var(--muted)]">{formatMoney(r.expenses)}</span>
+                    {/if}
                   </td>
                   <td
                     class="py-2 px-4 text-right {r.goalExpenses > 0
@@ -916,8 +1052,6 @@
                   >
                     {formatMoney(r.end)}
                   </td>
-                  <td class="py-2 px-4 text-right text-[var(--muted)]">{formatMoney(r.expenses)}</td
-                  >
                 </tr>
               {/each}
             </tbody>
@@ -1045,7 +1179,7 @@
               <div
                 class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] text-xs"
               >
-                <div class="sm:col-span-4">
+                <div class="sm:col-span-3">
                   <label class="block text-[var(--muted)] mb-1" for={`lg-name-${idx}`}>Name</label>
                   <input
                     id={`lg-name-${idx}`}
@@ -1054,20 +1188,23 @@
                     class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
                   />
                 </div>
-                <div class="sm:col-span-3">
+                <div class="sm:col-span-2">
                   <label class="block text-[var(--muted)] mb-1" for={`lg-date-${idx}`}
-                    >Target Date</label
+                    >Target Month</label
                   >
                   <input
                     id={`lg-date-${idx}`}
-                    type="date"
+                    type="month"
                     bind:value={lg.target_date}
                     class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
                   />
                 </div>
                 <div class="sm:col-span-2">
-                  <label class="block text-[var(--muted)] mb-1" for={`lg-amt-${idx}`}
-                    >Target Amount</label
+                  <label
+                    class="block text-[var(--muted)] mb-1"
+                    for={`lg-amt-${idx}`}
+                    title="Amount in today's money; inflated in Actual Return / Monte Carlo modes"
+                    >Target Amount <span class="text-[10px]">(today's)</span></label
                   >
                   <input
                     id={`lg-amt-${idx}`}
@@ -1084,6 +1221,24 @@
                     id={`lg-sip-${idx}`}
                     type="number"
                     bind:value={lg.monthly_allocation}
+                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                  />
+                </div>
+                <div class="sm:col-span-2">
+                  <label
+                    class="block text-[var(--muted)] mb-1"
+                    for={`lg-inf-${idx}`}
+                    title="Optional custom inflation % (defaults to global inflation rate)"
+                    >Inflation %</label
+                  >
+                  <input
+                    id={`lg-inf-${idx}`}
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="30"
+                    placeholder={`${inflationRate} (global)`}
+                    bind:value={lg.inflation_rate}
                     class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
                   />
                 </div>

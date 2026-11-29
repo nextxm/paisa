@@ -79,9 +79,13 @@ describe("projection_helpers", () => {
 
     const series = buildProjectionSeries({
       currentNetworth: 1000000,
+      annualExpenses: 400000,
       monthlyContribution: 50000,
       cagrPct: 10,
       years: 3,
+      swr: 4,
+      inflationRate: 6,
+      adjustForInflation: true,
       outflowsByMonth: outflows,
       startDate
     });
@@ -101,5 +105,71 @@ describe("projection_helpers", () => {
     expect(rows[0].end).toBeCloseTo(series[11].balance, 6);
     expect(rows[1].end).toBeCloseTo(series[23].balance, 6);
     expect(rows[2].end).toBeCloseTo(series[35].balance, 6);
+  });
+
+  test("does not withdraw living expenses until after chosen fireYear", () => {
+    const emptyOutflows = buildGoalOutflowsByMonth([], 4, 6, false, startDate);
+    const rows = buildProjectionTableRows({
+      currentNetworth: 5000000,
+      annualExpenses: 400000,
+      monthlyContribution: 50000,
+      cagrPct: 10,
+      years: 4,
+      swr: 4,
+      inflationRate: 6,
+      adjustForInflation: false,
+      fireYear: 2,
+      outflowsByMonth: emptyOutflows,
+      startDate
+    });
+
+    // Years 1 & 2 (<= fireYear): no living expenses withdrawn
+    expect(rows[0].isRetired).toBe(false);
+    expect(rows[0].livingWithdrawn).toBe(0);
+    expect(rows[1].isRetired).toBe(false);
+    expect(rows[1].livingWithdrawn).toBe(0);
+
+    // Years 3 & 4 (> fireYear): inflated living expenses withdrawn
+    expect(rows[2].isRetired).toBe(true);
+    expect(rows[2].livingWithdrawn).toBeCloseTo(400000 * Math.pow(1.06, 2), 2);
+    expect(rows[3].isRetired).toBe(true);
+    expect(rows[3].livingWithdrawn).toBeCloseTo(400000 * Math.pow(1.06, 3), 2);
+
+    for (const r of rows) {
+      expect(
+        r.start + r.contribution + r.returnAmount - r.livingWithdrawn - r.goalExpenses
+      ).toBeCloseTo(r.end, 6);
+    }
+  });
+
+  test("keeps numbers uninflated in Real CAGR mode", () => {
+    const goals: LifeGoalConfig[] = [
+      {
+        name: "Milestone",
+        type: "milestone",
+        target_date: "2028-01", // 24 months
+        target_amount: 500000
+      }
+    ];
+    const realOutflows = buildGoalOutflowsByMonth(goals, 3, 6, true, startDate);
+    const rows = buildProjectionTableRows({
+      currentNetworth: 5000000,
+      annualExpenses: 400000,
+      monthlyContribution: 50000,
+      cagrPct: 4,
+      years: 3,
+      swr: 4,
+      inflationRate: 6,
+      adjustForInflation: true,
+      fireYear: 1,
+      outflowsByMonth: realOutflows,
+      startDate
+    });
+
+    expect(rows[0].expenses).toBe(400000);
+    expect(rows[1].expenses).toBe(400000);
+    expect(rows[2].expenses).toBe(400000);
+    expect(rows[1].livingWithdrawn).toBeCloseTo(400000, 2);
+    expect(rows[1].goalExpenses).toBeCloseTo(500000, 2);
   });
 });
