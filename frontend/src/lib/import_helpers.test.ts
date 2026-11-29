@@ -6,6 +6,7 @@ import {
   extractShortNote,
   findMatch,
   generateLedgerText,
+  getConfidenceBadge,
   guessStatementAccount,
   parseCSVText,
   rankStatementAccounts,
@@ -165,5 +166,29 @@ describe("import_helpers", () => {
 
     const ccHeader = "ICICI Bank Credit Card Statement";
     expect(guessStatementAccount(accounts, ccHeader)).toBe("Liabilities:CreditCard:ICICI");
+  });
+
+  test("getConfidenceBadge formats rule and suggestion confidence levels", () => {
+    expect(getConfidenceBadge({ confidence: "rule", matched_rule_name: "Swiggy" })).toEqual({
+      label: "100%",
+      tone: "high"
+    });
+    expect(
+      getConfidenceBadge({ confidence: "taxonomy", suggested_account: "Expenses:Food" })
+    ).toEqual({
+      label: "70%",
+      tone: "med"
+    });
+    expect(
+      getConfidenceBadge({
+        confidence: "ai_suggested",
+        confidence_score: 42,
+        suggested_account: "Expenses:Misc"
+      })
+    ).toEqual({
+      label: "42%",
+      tone: "low"
+    });
+    expect(getConfidenceBadge({ confidence: "manual" })).toBe(null);
   });
 });

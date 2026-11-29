@@ -41,7 +41,8 @@ type StagedTransaction struct {
 	IsDebit          bool     `json:"is_debit"`
 	SelectedAccount  string   `json:"selected_account"`
 	SuggestedAccount string   `json:"suggested_account,omitempty"`
-	Confidence       string   `json:"confidence,omitempty"` // "rule", "preset", "manual"
+	Confidence       string   `json:"confidence,omitempty"` // "rule", "historical", "taxonomy", "heuristic"
+	ConfidenceScore  int      `json:"confidence_score,omitempty"`
 	MatchedRuleName  string   `json:"matched_rule_name,omitempty"`
 	MatchedRuleID    uint     `json:"matched_rule_id,omitempty"`
 	Tags             []string `json:"tags,omitempty"`
@@ -222,6 +223,7 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 			item.Tags = match.Tags
 			item.FlagForReview = match.FlagForReview
 			item.Confidence = "rule"
+			item.ConfidenceScore = 100
 			autoCatCount++
 		} else {
 			// Suggest offset account using historical postings, merchant taxonomy, or heuristics
@@ -229,6 +231,14 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 			if suggestedAcc != "" {
 				item.SuggestedAccount = suggestedAcc
 				item.Confidence = conf
+				switch conf {
+				case "historical":
+					item.ConfidenceScore = 85
+				case "taxonomy":
+					item.ConfidenceScore = 70
+				case "heuristic":
+					item.ConfidenceScore = 55
+				}
 			}
 		}
 

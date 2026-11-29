@@ -28,6 +28,7 @@
     extractShortNote,
     findMatch,
     generateLedgerText,
+    getConfidenceBadge,
     guessStatementAccount,
     parseCSVText,
     rankStatementAccounts,
@@ -505,7 +506,8 @@
                   ...tx,
                   suggested_account: preferred[0],
                   selected_account: "",
-                  confidence: "ai_suggested"
+                  confidence: "ai_suggested",
+                  confidence_score: Math.min(99, Math.max(1, Math.round(preferred[1] * 100)))
                 };
               }
             }
@@ -587,9 +589,30 @@
     }
   }
 
-  function openRuleStudio(tx?: StagedTransaction) {
-    void loadRules();
+  async function openRuleStudio(tx?: StagedTransaction) {
+    ruleStudioOpen = true;
     if (tx) {
+      if (tx.matched_rule_id || tx.matched_rule_name) {
+        if (rules.length === 0) {
+          await loadRules();
+        } else {
+          void loadRules();
+        }
+        const matched = rules.find(
+          (r) =>
+            (tx.matched_rule_id && r.id === tx.matched_rule_id) ||
+            (tx.matched_rule_name && r.name === tx.matched_rule_name)
+        );
+        if (matched) {
+          editingRule = { ...matched };
+          rawRuleTags = (matched.tags || []).join(", ");
+          ruleTab = "edit";
+          return;
+        }
+      } else {
+        void loadRules();
+      }
+
       const payeeClean = extractShortNote(tx.payee, tx.memo);
       editingRule = {
         name: `Auto: ${payeeClean || tx.payee}`,
@@ -607,9 +630,9 @@
       rawRuleTags = "";
       ruleTab = "edit";
     } else {
+      void loadRules();
       ruleTab = "list";
     }
-    ruleStudioOpen = true;
   }
 
   async function saveRule() {
@@ -1210,6 +1233,7 @@
                 <tbody class="divide-y divide-[var(--border)] tabular-nums">
                   {#each filteredStagedIndices as idx}
                     {@const tx = stagedTransactions[idx]}
+                    {@const confBadge = getConfidenceBadge(tx)}
                     <tr
                       class="hover:bg-[var(--surface-elevated)]/40 {tx.is_duplicate
                         ? 'opacity-65'
@@ -1300,14 +1324,16 @@
                       <td class="py-2 px-3 text-right whitespace-nowrap">
                         <div class="inline-flex items-center justify-end gap-1.5">
                           {#if tx.matched_rule_name || tx.confidence === "rule"}
-                            <span
-                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] font-medium max-w-[140px] truncate"
+                            <button
+                              type="button"
+                              onclick={() => openRuleStudio(tx)}
+                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] font-medium max-w-[160px] truncate cursor-pointer hover:bg-[var(--gain)]/25"
                               title={tx.matched_rule_name
-                                ? `Matched rule: ${tx.matched_rule_name}`
-                                : "Matched rule"}
+                                ? `Matched rule: ${tx.matched_rule_name} (click to edit)`
+                                : "Matched rule (click to edit)"}
                             >
-                              {tx.matched_rule_name || "Rule"}
-                            </span>
+                              {tx.matched_rule_name ? `rule: ${tx.matched_rule_name}` : "rule"}
+                            </button>
                           {:else if tx.confidence && tx.suggested_account}
                             <span
                               class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] text-[var(--muted)] text-[10px]"
@@ -1316,7 +1342,20 @@
                               {tx.confidence === "ai_suggested" ? "tf-idf" : tx.confidence}
                             </span>
                           {/if}
-                          {#if tx.selected_account && !runtime.readonly}
+                          {#if confBadge}
+                            <span
+                              class="px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums {confBadge.tone ===
+                              'high'
+                                ? 'bg-[var(--gain)]/15 text-[var(--gain)]'
+                                : confBadge.tone === 'med'
+                                  ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                  : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
+                              title={`Confidence: ${confBadge.label}`}
+                            >
+                              {confBadge.label}
+                            </span>
+                          {/if}
+                          {#if tx.selected_account && !runtime.readonly && !tx.matched_rule_id && tx.confidence !== "rule"}
                             <button
                               type="button"
                               title="Quick save rule"
@@ -1328,7 +1367,9 @@
                           {/if}
                           <button
                             type="button"
-                            title="Create rule in Rule Studio"
+                            title={tx.matched_rule_name || tx.confidence === "rule"
+                              ? `Edit matched rule: ${tx.matched_rule_name || "rule"}`
+                              : "Create rule in Rule Studio"}
                             onclick={() => openRuleStudio(tx)}
                             class="p-1 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
                           >

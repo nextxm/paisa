@@ -30,8 +30,10 @@ export interface StagedTransaction {
   currency?: string;
   selected_account?: string;
   suggested_account?: string;
+  matched_rule_id?: number;
   matched_rule_name?: string;
   confidence?: string;
+  confidence_score?: number;
   is_duplicate?: boolean;
   duplicate_status?: "exact" | "possible" | string;
   duplicate_reason?: string;
@@ -364,10 +366,10 @@ export function renderTemplatePreview(
       args.length === 0
         ? Object.values((opts.data?.root?.ROW as Record<string, unknown>) || {}).join(" ")
         : args
-            .map((a) =>
-              typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
-            )
-            .join(" ");
+          .map((a) =>
+            typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
+          )
+          .join(" ");
     const prefix = String(opts?.hash?.prefix || "");
     const matches = findMatch(query, accountTfIdf);
     const found = matches.find(([acc]) => acc.startsWith(prefix));
@@ -637,4 +639,27 @@ export function guessStatementAccount(
   if (header.includes("hdfc")) return "Assets:Checking:HDFC";
   if (header.includes("sbi")) return "Assets:Checking:SBI";
   return "";
+}
+
+export function getConfidenceBadge(
+  tx: Pick<
+    StagedTransaction,
+    "confidence" | "confidence_score" | "matched_rule_name" | "suggested_account"
+  >
+): { label: string; tone: "high" | "med" | "low" } | null {
+  const conf = tx.confidence || (tx.matched_rule_name ? "rule" : "");
+  if (!conf && !tx.suggested_account) return null;
+
+  let score = tx.confidence_score;
+  if (score === undefined || score <= 0) {
+    if (conf === "rule") score = 100;
+    else if (conf === "historical") score = 85;
+    else if (conf === "taxonomy") score = 70;
+    else if (conf === "heuristic") score = 55;
+    else if (conf === "manual") return null;
+  }
+  if (score === undefined || score <= 0) return null;
+
+  const tone: "high" | "med" | "low" = score >= 80 ? "high" : score >= 55 ? "med" : "low";
+  return { label: `${Math.min(100, Math.round(score))}%`, tone };
 }
