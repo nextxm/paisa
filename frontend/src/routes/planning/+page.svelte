@@ -184,7 +184,12 @@
         lifeGoals = Array.isArray(g.life)
           ? (g.life as LifeGoalConfig[]).map((lg) => ({
               ...lg,
-              target_date: lg.target_date ? lg.target_date.slice(0, 7) : ""
+              type: lg.type === "recurring" ? "recurring" : "milestone",
+              icon: lg.icon || "mdi:flag",
+              target_date: lg.target_date ? lg.target_date.slice(0, 7) : "",
+              start_date: lg.start_date ? lg.start_date.slice(0, 7) : "",
+              end_date: lg.end_date ? lg.end_date.slice(0, 7) : "",
+              frequency: lg.frequency || "yearly"
             }))
           : [];
       }
@@ -267,18 +272,31 @@
     URL.revokeObjectURL(url);
   }
 
-  function addLifeGoal() {
+  function addLifeGoal(goalType: "milestone" | "recurring" = "milestone") {
     lifeGoals = [
       ...lifeGoals,
-      {
-        name: "New Milestone",
-        icon: "mdi:flag",
-        type: "milestone",
-        target_date: dayjs().add(3, "year").format("YYYY-MM"),
-        target_amount: 500000,
-        monthly_allocation: 0,
-        funded_by: []
-      }
+      goalType === "recurring"
+        ? {
+            name: "New Recurring Goal",
+            icon: "mdi:repeat",
+            type: "recurring",
+            target_date: "",
+            target_amount: 0,
+            start_date: dayjs().add(1, "year").format("YYYY-MM"),
+            end_date: dayjs().add(5, "year").format("YYYY-MM"),
+            frequency: "yearly",
+            monthly_allocation: 100000,
+            funded_by: []
+          }
+        : {
+            name: "New Milestone",
+            icon: "mdi:flag",
+            type: "milestone",
+            target_date: dayjs().add(3, "year").format("YYYY-MM"),
+            target_amount: 500000,
+            monthly_allocation: 0,
+            funded_by: []
+          }
     ];
   }
 
@@ -1190,7 +1208,7 @@
               >
               in your Paisa configuration (linked
               <code class="font-mono text-[11px]">funded_by</code>
-              accounts &amp; recurring schedules can be edited in
+              accounts can be edited in
               <a href={appPath("/settings?tab=config")} class="text-[var(--accent)] hover:underline"
                 >Settings → Goals</a
               >).
@@ -1199,10 +1217,17 @@
           <div class="flex items-center gap-2">
             <button
               type="button"
-              onclick={addLifeGoal}
+              onclick={() => addLifeGoal("milestone")}
               class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
             >
               + Add Milestone
+            </button>
+            <button
+              type="button"
+              onclick={() => addLifeGoal("recurring")}
+              class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
+            >
+              + Add Recurring
             </button>
             <button
               type="button"
@@ -1227,7 +1252,7 @@
               <div
                 class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] text-xs"
               >
-                <div class="sm:col-span-3">
+                <div class="sm:col-span-2">
                   <label class="block text-[var(--muted)] mb-1" for={`lg-name-${idx}`}>Name</label>
                   <input
                     id={`lg-name-${idx}`}
@@ -1237,47 +1262,120 @@
                   />
                 </div>
                 <div class="sm:col-span-2">
-                  <label class="block text-[var(--muted)] mb-1" for={`lg-date-${idx}`}
-                    >Target Month</label
+                  <label class="block text-[var(--muted)] mb-1" for={`lg-type-${idx}`}>Type</label>
+                  <select
+                    id={`lg-type-${idx}`}
+                    value={lg.type === "recurring" ? "recurring" : "milestone"}
+                    onchange={(e) => {
+                      const nextType = (e.currentTarget as HTMLSelectElement).value;
+                      lg.type = nextType;
+                      if (nextType === "recurring") {
+                        lg.start_date ||= dayjs().add(1, "year").format("YYYY-MM");
+                        lg.end_date ||= dayjs().add(5, "year").format("YYYY-MM");
+                        lg.frequency ||= "yearly";
+                      } else {
+                        lg.target_date ||= dayjs().add(3, "year").format("YYYY-MM");
+                      }
+                    }}
+                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
                   >
-                  <input
-                    id={`lg-date-${idx}`}
-                    type="month"
-                    bind:value={lg.target_date}
-                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                  />
+                    <option value="milestone">Milestone</option>
+                    <option value="recurring">Recurring</option>
+                  </select>
                 </div>
-                <div class="sm:col-span-2">
-                  <label
-                    class="block text-[var(--muted)] mb-1"
-                    for={`lg-amt-${idx}`}
-                    title="Amount in today's money; inflated in Actual Return / Monte Carlo modes"
-                    >Target Amount <span class="text-[10px]">(today's)</span></label
-                  >
-                  <input
-                    id={`lg-amt-${idx}`}
-                    type="number"
-                    bind:value={lg.target_amount}
-                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                  />
-                </div>
-                <div class="sm:col-span-2">
-                  <label class="block text-[var(--muted)] mb-1" for={`lg-sip-${idx}`}
-                    >Monthly Alloc</label
-                  >
-                  <input
-                    id={`lg-sip-${idx}`}
-                    type="number"
-                    bind:value={lg.monthly_allocation}
-                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                  />
-                </div>
-                <div class="sm:col-span-2">
+                {#if lg.type === "recurring"}
+                  <div class="sm:col-span-2">
+                    <label class="block text-[var(--muted)] mb-1" for={`lg-start-${idx}`}
+                      >Start Month</label
+                    >
+                    <input
+                      id={`lg-start-${idx}`}
+                      type="month"
+                      bind:value={lg.start_date}
+                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                    />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block text-[var(--muted)] mb-1" for={`lg-end-${idx}`}
+                      >End Month</label
+                    >
+                    <input
+                      id={`lg-end-${idx}`}
+                      type="month"
+                      bind:value={lg.end_date}
+                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                    />
+                  </div>
+                  <div class="sm:col-span-1">
+                    <label class="block text-[var(--muted)] mb-1" for={`lg-freq-${idx}`}>Freq</label
+                    >
+                    <select
+                      id={`lg-freq-${idx}`}
+                      bind:value={lg.frequency}
+                      class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
+                    >
+                      <option value="monthly">Monthly</option>
+                      <option value="quarterly">Quarterly</option>
+                      <option value="yearly">Yearly</option>
+                    </select>
+                  </div>
+                  <div class="sm:col-span-1">
+                    <label
+                      class="block text-[var(--muted)] mb-1"
+                      for={`lg-sip-${idx}`}
+                      title="Amount per occurrence in today's money">Amount</label
+                    >
+                    <input
+                      id={`lg-sip-${idx}`}
+                      type="number"
+                      bind:value={lg.monthly_allocation}
+                      class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                    />
+                  </div>
+                {:else}
+                  <div class="sm:col-span-2">
+                    <label class="block text-[var(--muted)] mb-1" for={`lg-date-${idx}`}
+                      >Target Month</label
+                    >
+                    <input
+                      id={`lg-date-${idx}`}
+                      type="month"
+                      bind:value={lg.target_date}
+                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                    />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label
+                      class="block text-[var(--muted)] mb-1"
+                      for={`lg-amt-${idx}`}
+                      title="Amount in today's money; inflated in Actual Return / Monte Carlo modes"
+                      >Target Amount <span class="text-[10px]">(today's)</span></label
+                    >
+                    <input
+                      id={`lg-amt-${idx}`}
+                      type="number"
+                      bind:value={lg.target_amount}
+                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                    />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block text-[var(--muted)] mb-1" for={`lg-sip-${idx}`}
+                      >Monthly Alloc</label
+                    >
+                    <input
+                      id={`lg-sip-${idx}`}
+                      type="number"
+                      bind:value={lg.monthly_allocation}
+                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                    />
+                  </div>
+                {/if}
+                <div class="sm:col-span-1">
                   <label
                     class="block text-[var(--muted)] mb-1"
                     for={`lg-inf-${idx}`}
                     title="Optional custom inflation % (defaults to global inflation rate)"
-                    >Inflation %</label
+                    >Inf %</label
                   >
                   <input
                     id={`lg-inf-${idx}`}
@@ -1285,9 +1383,9 @@
                     step="0.5"
                     min="0"
                     max="30"
-                    placeholder={`${inflationRate} (global)`}
+                    placeholder={`${inflationRate}`}
                     bind:value={lg.inflation_rate}
-                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                    class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
                   />
                 </div>
                 <div class="sm:col-span-1 flex justify-end">
