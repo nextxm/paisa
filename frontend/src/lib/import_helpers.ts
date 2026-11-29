@@ -370,10 +370,10 @@ export function renderTemplatePreview(
       args.length === 0
         ? Object.values((opts.data?.root?.ROW as Record<string, unknown>) || {}).join(" ")
         : args
-            .map((a) =>
-              typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
-            )
-            .join(" ");
+          .map((a) =>
+            typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
+          )
+          .join(" ");
     const prefix = String(opts?.hash?.prefix || "");
     const matches = findMatch(query, accountTfIdf);
     const found = matches.find(([acc]) => acc.startsWith(prefix));
@@ -698,4 +698,53 @@ export function getConfidenceBadge(
 
   const tone: "high" | "med" | "low" = score >= 80 ? "high" : score >= 55 ? "med" : "low";
   return { label: `${Math.min(100, Math.round(score))}%`, tone };
+}
+
+function matchPattern(pattern: string, matchType: string, text: string): boolean {
+  const p = pattern.trim();
+  if (!p) return true;
+  const t = text.trim();
+  if (matchType === "exact") return t.toLowerCase() === p.toLowerCase();
+  if (matchType === "regex") {
+    try {
+      return new RegExp(p, "i").test(t);
+    } catch {
+      return false;
+    }
+  }
+  return t.toLowerCase().includes(p.toLowerCase());
+}
+
+export function ruleMatchesCandidate(rule: ImportRule, tx: StagedTransaction): boolean {
+  if (!rule.payee_pattern?.trim() && !rule.memo_pattern?.trim()) return false;
+  if (rule.tx_type === "debit" && !tx.is_debit) return false;
+  if (rule.tx_type === "credit" && tx.is_debit) return false;
+  if (!matchPattern(rule.payee_pattern || "", rule.payee_match_type || "contains", tx.payee || "")) {
+    return false;
+  }
+  if (!matchPattern(rule.memo_pattern || "", rule.memo_match_type || "contains", tx.memo || "")) {
+    return false;
+  }
+  return true;
+}
+
+export function evaluateRuleDryRun(
+  rule: ImportRule,
+  staged: ReadonlyArray<StagedTransaction>,
+  existingRules: ReadonlyArray<ImportRule>
+): { matchCount: number; overlappingRuleNames: string[] } {
+  const matchedRows = staged.filter((tx) => ruleMatchesCandidate(rule, tx));
+  const overlaps = new Set<string>();
+  for (const existing of existingRules) {
+    if (!existing.enabled || (rule.id && existing.id === rule.id)) continue;
+    if (existing.priority <= rule.priority) {
+      if (matchedRows.some((tx) => ruleMatchesCandidate(existing, tx))) {
+        overlaps.add(existing.name);
+      }
+    }
+  }
+  return {
+    matchCount: matchedRows.length,
+    overlappingRuleNames: Array.from(overlaps)
+  };
 }

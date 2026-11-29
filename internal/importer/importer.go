@@ -199,14 +199,15 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	// Fetch active user rules
 	rules, _ := import_rule.ActiveRules(db)
 
-	// Fetch existing ledger postings for duplicate detection and historical payee analysis
+	// Fetch existing ledger postings for historical payee analysis
 	var existingPostings []posting.Posting
 	db.Select("id, transaction_id, date, payee, account, amount, original_amount, note").
 		Find(&existingPostings)
 
-	// Build historical payee mapping index & transaction groups for safe deduplication
+	// Build historical payee mapping index & date-windowed transaction groups for fast safe deduplication
 	historyMap := BuildHistoricalPayeeMap(existingPostings)
-	txGroups := buildExistingTxGroups(existingPostings)
+	windowedPostings := filterPostingsByCandidateWindow(existingPostings, candidates)
+	txGroups := buildExistingTxGroups(windowedPostings)
 
 	// Fetch existing chart of accounts for account resolution
 	existingAccounts := accounting.AllAccounts(db)
@@ -1170,6 +1171,39 @@ type duplicateMatchResult struct {
 	Amount        float64
 	Description   string
 	Category      string
+}
+
+func filterPostingsByCandidateWindow(existing []posting.Posting, candidates []import_rule.CandidateTransaction) []posting.Posting {
+	if len(existing) == 0 || len(candidates) == 0 {
+		return existing
+	}
+	var minTime, maxTime time.Time
+	for _, c := range candidates {
+		t, err := time.Parse("2006-01-02", c.Date)
+		if err != nil {
+			continue
+		}
+		if minTime.IsZero() || t.Before(minTime) {
+			minTime = t
+		}
+		if maxTime.IsZero() || t.After(maxTime) {
+			maxTime = t
+		}
+	}
+	if minTime.IsZero() || maxTime.IsZero() {
+		return existing
+	}
+	windowStart := minTime.AddDate(0, 0, -7)
+	windowEnd := maxTime.AddDate(0, 0, 7)
+
+	filtered := make([]posting.Posting, 0, len(existing))
+	for _, p := range existing {
+		if p.Date.Before(windowStart) || p.Date.After(windowEnd) {
+			continue
+		}
+		filtered = append(filtered, p)
+	}
+	return filtered
 }
 
 func buildExistingTxGroups(existing []posting.Posting) []existingTxGroup {

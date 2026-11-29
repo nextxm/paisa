@@ -726,3 +726,16 @@ func TestIngest_AmbiguousDateEuropeanNumberAndInvestments(t *testing.T) {
 	assert.InDelta(t, 2577.75, resInv.Transactions[0].Amount, 0.001)
 	assert.True(t, resInv.Transactions[0].IsDebit)
 }
+
+func TestFilterPostingsByCandidateWindow(t *testing.T) {
+	inWindow := posting.Posting{ID: 1, Date: time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)}
+	outWindowOld := posting.Posting{ID: 2, Date: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}
+	outWindowFuture := posting.Posting{ID: 3, Date: time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)}
+
+	candidates := []import_rule.CandidateTransaction{
+		{Date: "2026-10-15"},
+	}
+	filtered := filterPostingsByCandidateWindow([]posting.Posting{inWindow, outWindowOld, outWindowFuture}, candidates)
+	require.Len(t, filtered, 1)
+	assert.Equal(t, uint(1), filtered[0].ID)
+}

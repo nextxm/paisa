@@ -3,6 +3,7 @@ import {
   asRows,
   cleanPayee,
   columnName,
+  evaluateRuleDryRun,
   extractShortNote,
   findMatch,
   generateLedgerText,
@@ -221,5 +222,44 @@ describe("import_helpers", () => {
       tone: "low"
     });
     expect(getConfidenceBadge({ confidence: "manual" })).toBe(null);
+  });
+
+  test("evaluateRuleDryRun counts matches and detects overlapping rules", () => {
+    const staged = [
+      { date: "2026-10-15", payee: "UPI/SWIGGY/123", amount: 250, is_debit: true },
+      { date: "2026-10-16", payee: "UPI/ZEPTO/456", amount: 150, is_debit: true }
+    ];
+    const existingRules = [
+      {
+        id: 1,
+        name: "Swiggy Dining",
+        priority: 50,
+        enabled: true,
+        payee_pattern: "SWIGGY",
+        payee_match_type: "contains",
+        memo_pattern: "",
+        memo_match_type: "contains",
+        tx_type: "debit",
+        target_account: "Expenses:Food:Dining",
+        tags: [],
+        flag_for_review: false
+      }
+    ];
+    const draftRule = {
+      name: "All UPI Food",
+      priority: 100,
+      enabled: true,
+      payee_pattern: "SWIGGY",
+      payee_match_type: "contains",
+      memo_pattern: "",
+      memo_match_type: "contains",
+      tx_type: "debit",
+      target_account: "Expenses:Food",
+      tags: [],
+      flag_for_review: false
+    };
+    const res = evaluateRuleDryRun(draftRule, staged, existingRules);
+    expect(res.matchCount).toBe(1);
+    expect(res.overlappingRuleNames).toEqual(["Swiggy Dining"]);
   });
 });

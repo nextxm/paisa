@@ -25,6 +25,7 @@
   import {
     asRows,
     columnName,
+    evaluateRuleDryRun,
     extractShortNote,
     findMatch,
     generateLedgerText,
@@ -96,7 +97,13 @@
   let smartCommitting = $state(false);
   let stagedTransactions = $state<StagedTransaction[]>([]);
   let includedStaged = $state<boolean[]>([]);
-  let stageFilter = $state<"all" | "ready" | "unassigned" | "duplicate">("all");
+  let stageFilter = $state<"all" | "ready" | "unassigned" | "duplicate" | "rule" | "suggested">(
+    "all"
+  );
+  let rulePromptTx = $state<StagedTransaction | null>(null);
+  let focusedRowPos = $state<number>(-1);
+  const SMART_DRAFT_STORAGE_KEY = "paisa_smart_import_draft_v1";
+  let draftHydrated = $state(false);
   let bulkAccount = $state("");
   let groupByDate = $state(true);
   let flagForReview = $state(true);
@@ -215,10 +222,46 @@
         if (stageFilter === "duplicate") return Boolean(tx.is_duplicate);
         if (stageFilter === "unassigned") return !tx.selected_account;
         if (stageFilter === "ready") return !tx.is_duplicate && Boolean(tx.selected_account);
+        if (stageFilter === "rule")
+          return Boolean(tx.matched_rule_name || tx.confidence === "rule");
+        if (stageFilter === "suggested")
+          return !tx.selected_account && Boolean(tx.suggested_account);
         return true;
       })
       .map(({ idx }) => idx)
   );
+
+  const ruleDryRun = $derived(
+    ruleStudioOpen && ruleTab === "edit"
+      ? evaluateRuleDryRun(editingRule, stagedTransactions, rules)
+      : { matchCount: 0, overlappingRuleNames: [] }
+  );
+
+  $effect(() => {
+    if (!draftHydrated || typeof localStorage === "undefined") return;
+    try {
+      if (stagedTransactions.length === 0) {
+        localStorage.removeItem(SMART_DRAFT_STORAGE_KEY);
+        return;
+      }
+      localStorage.setItem(
+        SMART_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          uploadedFileName,
+          detectedFormat,
+          baseAccount,
+          smartPresetName,
+          targetFile,
+          groupByDate,
+          flagForReview,
+          stagedTransactions,
+          includedStaged
+        })
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  });
 
   const selectedStagedCount = $derived(
     stagedTransactions.filter((_, i) => includedStaged[i]).length
@@ -282,6 +325,45 @@
       ]);
     lastImportBatch = lastImportRes.last_import ?? null;
     pendingTransactions = lastPendingRes.transactions ?? [];
+    if (typeof localStorage !== "undefined") {
+      try {
+        const savedDraft = localStorage.getItem(SMART_DRAFT_STORAGE_KEY);
+        if (savedDraft) {
+          const parsed = JSON.parse(savedDraft) as {
+            uploadedFileName?: string;
+            detectedFormat?: typeof detectedFormat;
+            baseAccount?: string;
+            smartPresetName?: string;
+            targetFile?: string;
+            groupByDate?: boolean;
+            flagForReview?: boolean;
+            stagedTransactions?: StagedTransaction[];
+            includedStaged?: boolean[];
+          };
+          if (Array.isArray(parsed.stagedTransactions) && parsed.stagedTransactions.length > 0) {
+            uploadedFileName = parsed.uploadedFileName || "";
+            detectedFormat = parsed.detectedFormat || "csv";
+            baseAccount = parsed.baseAccount || "";
+            smartPresetName = parsed.smartPresetName || "";
+            targetFile = parsed.targetFile || "import.beancount";
+            groupByDate = parsed.groupByDate ?? true;
+            flagForReview = parsed.flagForReview ?? true;
+            stagedTransactions = parsed.stagedTransactions;
+            includedStaged =
+              Array.isArray(parsed.includedStaged) &&
+              parsed.includedStaged.length === parsed.stagedTransactions.length
+                ? parsed.includedStaged
+                : parsed.stagedTransactions.map(
+                    (tx) => !tx.is_duplicate && Boolean(tx.selected_account)
+                  );
+            statusMessage = `Restored ${stagedTransactions.length} staged row(s) from draft.`;
+          }
+        }
+      } catch {
+        // Ignore corrupt draft
+      }
+      draftHydrated = true;
+    }
     accountTfIdf = tfIdfRes;
     templates = tplRes.templates || [];
     presets = presetRes.presets || [];
@@ -309,14 +391,105 @@
     }
   });
 
+  async function parseFileToIngestPayload(file: File): Promise<{
+    format: typeof detectedFormat;
+    content: string;
+    table: string[][];
+    delim: string;
+  }> {
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    if (ext === "xlsx" || ext === "xls" || ext === "pdf") {
+      const buffer = await file.arrayBuffer();
+      const table =
+        ext === "pdf" ? await parsePDFBuffer(buffer) : await parseSpreadsheetBuffer(buffer);
+      return {
+        format: ext === "pdf" ? "pdf" : "excel",
+        content: toCSVContent(table),
+        table,
+        delim: ","
+      };
+    }
+    const text = await file.text();
+    if (ext === "ofx" || ext === "qfx" || text.includes("<OFX>") || text.includes("<STMTTRN>")) {
+      return {
+        format: ext === "qfx" ? "qfx" : "ofx",
+        content: text,
+        table: [],
+        delim: ","
+      };
+    }
+    const delim = ext === "tsv" || ext === "tab" ? "\t" : delimiter;
+    const table = parseCSVText(text, delim);
+    return {
+      format: "csv",
+      content: text,
+      table,
+      delim
+    };
+  }
+
   async function handleFileSelect(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
+    const files = Array.from(input.files || []);
+    if (files.length === 0) return;
+
+    if (files.length > 1 && importMode === "smart") {
+      smartLoading = true;
+      parseError = null;
+      statusMessage = null;
+      includeWarning = null;
+      rulePromptTx = null;
+      focusedRowPos = -1;
+      uploadedFileName = `${files.length} files (${files[0].name}, …)`;
+      try {
+        const combined: StagedTransaction[] = [];
+        for (const f of files) {
+          const parsed = await parseFileToIngestPayload(f);
+          const res = await fetch("/api/import/statement", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            body: JSON.stringify({
+              format: parsed.format,
+              content:
+                parsed.format === "csv" && parsed.table.length > 0
+                  ? toCSVContent(parsed.table)
+                  : parsed.content,
+              delimiter: parsed.delim,
+              date_format: smartDateFormat || undefined,
+              number_format: smartNumberFormat || undefined,
+              preset_name: smartPresetName || undefined,
+              base_account: baseAccount
+            })
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              transactions?: StagedTransaction[];
+              suggested_base_account?: string;
+            };
+            if (!baseAccount && data.suggested_base_account) {
+              baseAccount = data.suggested_base_account;
+            }
+            for (const tx of data.transactions || []) {
+              combined.push(tx);
+            }
+          }
+        }
+        stagedTransactions = combined;
+        includedStaged = combined.map((tx) => !tx.is_duplicate && Boolean(tx.selected_account));
+        statusMessage = `Parsed ${combined.length} rows across ${files.length} statement files.`;
+      } finally {
+        smartLoading = false;
+      }
+      return;
+    }
+
+    const file = files[0];
     uploadedFileName = file.name;
     parseError = null;
     statusMessage = null;
     includeWarning = null;
+    rulePromptTx = null;
+    focusedRowPos = -1;
     columnMapping = null;
     showColumnMapper = false;
     baseAccountManuallyEdited = false;
@@ -758,6 +931,93 @@
     bulkAccount = "";
   }
 
+  function acceptHighConfidenceSuggestions() {
+    let accepted = 0;
+    stagedTransactions = stagedTransactions.map((tx, idx) => {
+      const score = tx.confidence_score ?? 0;
+      const isHigh = score >= 80 || tx.confidence === "historical" || tx.confidence === "transfer";
+      if (!tx.selected_account && tx.suggested_account && !tx.is_duplicate && isHigh) {
+        accepted++;
+        includedStaged[idx] = true;
+        return { ...tx, selected_account: tx.suggested_account };
+      }
+      return tx;
+    });
+    statusMessage = `Accepted ${accepted} high-confidence suggestion(s).`;
+  }
+
+  function acceptAllSuggestions() {
+    let accepted = 0;
+    stagedTransactions = stagedTransactions.map((tx, idx) => {
+      if (!tx.selected_account && tx.suggested_account && !tx.is_duplicate) {
+        accepted++;
+        includedStaged[idx] = true;
+        return { ...tx, selected_account: tx.suggested_account };
+      }
+      return tx;
+    });
+    statusMessage = `Accepted ${accepted} suggested account(s).`;
+  }
+
+  function skipAllDuplicates() {
+    let skipped = 0;
+    includedStaged = stagedTransactions.map((tx, idx) => {
+      if (tx.is_duplicate && includedStaged[idx]) {
+        skipped++;
+        return false;
+      }
+      return includedStaged[idx];
+    });
+    statusMessage = `Unchecked ${skipped} duplicate row(s).`;
+  }
+
+  function clearStagedDraft() {
+    stagedTransactions = [];
+    includedStaged = [];
+    rulePromptTx = null;
+    focusedRowPos = -1;
+    uploadedFileName = "";
+    rawFileContent = "";
+    tableData = [];
+    tableRows = [];
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(SMART_DRAFT_STORAGE_KEY);
+    }
+    statusMessage = "Cleared staged transactions.";
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    if (importMode !== "smart" || stagedTransactions.length === 0) return;
+    if (showColumnMapper || ruleStudioOpen || reviewLedgerOpen || reviewQueueOpen) return;
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+      return;
+    }
+    const len = filteredStagedIndices.length;
+    if (len === 0) return;
+
+    if (e.key === "j" || e.key === "ArrowDown") {
+      e.preventDefault();
+      focusedRowPos = focusedRowPos < len - 1 ? focusedRowPos + 1 : 0;
+    } else if (e.key === "k" || e.key === "ArrowUp") {
+      e.preventDefault();
+      focusedRowPos = focusedRowPos > 0 ? focusedRowPos - 1 : len - 1;
+    } else if (e.key === "Enter" && focusedRowPos >= 0 && focusedRowPos < len) {
+      const idx = filteredStagedIndices[focusedRowPos];
+      const tx = stagedTransactions[idx];
+      if (tx && !tx.selected_account && tx.suggested_account) {
+        e.preventDefault();
+        tx.selected_account = tx.suggested_account;
+        includedStaged[idx] = !tx.is_duplicate;
+      }
+    } else if (e.key === "s" && focusedRowPos >= 0 && focusedRowPos < len) {
+      e.preventDefault();
+      const idx = filteredStagedIndices[focusedRowPos];
+      includedStaged[idx] = !includedStaged[idx];
+    }
+  }
+
   function openReviewLedgerModal() {
     const selected = stagedTransactions.filter((_, i) => includedStaged[i]);
     if (selected.length === 0 || !baseAccount.trim()) return;
@@ -1023,6 +1283,8 @@
   }
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 <div class="space-y-4">
   <!-- Mode Switcher & Actions -->
   <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1155,6 +1417,7 @@
             >
             <input
               type="file"
+              multiple
               accept=".csv,.tsv,.txt,.ofx,.qfx,.xlsx,.xls,.pdf"
               onchange={handleFileSelect}
               class="hidden"
@@ -1386,40 +1649,114 @@
           </div>
         {:else}
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-            <div
-              class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs"
-            >
-              <div class="flex items-center gap-1.5">
-                {#each [{ id: "all", label: `All (${stagedTransactions.length})` }, { id: "ready", label: `Ready (${stagedTransactions.filter((t) => !t.is_duplicate && t.selected_account).length})` }, { id: "unassigned", label: `Unassigned (${stagedTransactions.filter((t) => !t.selected_account).length})` }, { id: "duplicate", label: `Duplicates (${stagedTransactions.filter((t) => t.is_duplicate).length})` }] as f}
+            <div class="px-4 py-3 border-b border-[var(--border)] space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {#each [{ id: "all", label: `All (${stagedTransactions.length})` }, { id: "ready", label: `Ready (${stagedTransactions.filter((t) => !t.is_duplicate && t.selected_account).length})` }, { id: "rule", label: `Rule (${stagedTransactions.filter((t) => t.matched_rule_name || t.confidence === "rule").length})` }, { id: "suggested", label: `Suggested (${stagedTransactions.filter((t) => !t.selected_account && t.suggested_account).length})` }, { id: "unassigned", label: `Unassigned (${stagedTransactions.filter((t) => !t.selected_account).length})` }, { id: "duplicate", label: `Duplicates (${stagedTransactions.filter((t) => t.is_duplicate).length})` }] as f}
+                    <button
+                      type="button"
+                      onclick={() => {
+                        stageFilter = f.id as typeof stageFilter;
+                        focusedRowPos = -1;
+                      }}
+                      class="px-2.5 py-1 rounded-full border cursor-pointer {stageFilter === f.id
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] font-medium'
+                        : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}"
+                    >
+                      {f.label}
+                    </button>
+                  {/each}
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    list="all-accounts-datalist"
+                    bind:value={bulkAccount}
+                    placeholder="Bulk assign account…"
+                    class="px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] outline-none w-44"
+                  />
                   <button
                     type="button"
-                    onclick={() => (stageFilter = f.id as typeof stageFilter)}
-                    class="px-2.5 py-1 rounded-full border cursor-pointer {stageFilter === f.id
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] font-medium'
-                      : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}"
+                    onclick={() => applyBulkAccount(bulkAccount)}
+                    disabled={!bulkAccount || selectedStagedCount === 0}
+                    class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer"
                   >
-                    {f.label}
+                    Apply
                   </button>
-                {/each}
+                </div>
               </div>
 
-              <div class="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  list="all-accounts-datalist"
-                  bind:value={bulkAccount}
-                  placeholder="Bulk assign account…"
-                  class="px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] outline-none w-48"
-                />
-                <button
-                  type="button"
-                  onclick={() => applyBulkAccount(bulkAccount)}
-                  disabled={!bulkAccount || selectedStagedCount === 0}
-                  class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer"
-                >
-                  Apply
-                </button>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onclick={acceptHighConfidenceSuggestions}
+                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+                  >
+                    Accept ≥ 80%
+                  </button>
+                  <button
+                    type="button"
+                    onclick={acceptAllSuggestions}
+                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+                  >
+                    Accept All Suggested
+                  </button>
+                  <button
+                    type="button"
+                    onclick={skipAllDuplicates}
+                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--warning)] cursor-pointer"
+                  >
+                    Skip All Dups
+                  </button>
+                  <button
+                    type="button"
+                    onclick={clearStagedDraft}
+                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--loss)] text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
+                  >
+                    Clear Staged
+                  </button>
+                </div>
+                <span class="text-[var(--muted)] hidden sm:inline">
+                  Keys: <code class="font-mono">j</code>/<code class="font-mono">k</code> move ·
+                  <code class="font-mono">Enter</code> accept · <code class="font-mono">s</code> skip
+                </span>
               </div>
+
+              {#if rulePromptTx && rulePromptTx.selected_account && !runtime.readonly}
+                {@const pNote =
+                  extractShortNote(rulePromptTx.payee, rulePromptTx.memo) || rulePromptTx.payee}
+                <div
+                  class="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                >
+                  <span>
+                    Always map <strong>{pNote}</strong> →
+                    <code class="font-mono">{rulePromptTx.selected_account}</code>?
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onclick={async () => {
+                        if (rulePromptTx) {
+                          await quickSaveRule(rulePromptTx);
+                          rulePromptTx = null;
+                        }
+                      }}
+                      class="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                    >
+                      Save Rule
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => (rulePromptTx = null)}
+                      class="px-2 py-0.5 rounded border border-[var(--border)] cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              {/if}
             </div>
 
             <datalist id="all-accounts-datalist">
@@ -1453,12 +1790,15 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[var(--border)] tabular-nums">
-                  {#each filteredStagedIndices as idx}
+                  {#each filteredStagedIndices as idx, pos}
                     {@const tx = stagedTransactions[idx]}
                     {@const confBadge = getConfidenceBadge(tx)}
                     <tr
+                      onclick={() => (focusedRowPos = pos)}
                       class="hover:bg-[var(--surface-elevated)]/40 {tx.is_duplicate
                         ? 'opacity-65'
+                        : ''} {focusedRowPos === pos
+                        ? 'ring-1 ring-inset ring-[var(--accent)] bg-[var(--accent)]/5'
                         : ''}"
                     >
                       <td class="py-2 px-3">
@@ -1526,6 +1866,15 @@
                             type="text"
                             list="all-accounts-datalist"
                             bind:value={tx.selected_account}
+                            onchange={() => {
+                              if (
+                                tx.selected_account &&
+                                !tx.matched_rule_id &&
+                                tx.confidence !== "rule"
+                              ) {
+                                rulePromptTx = tx;
+                              }
+                            }}
                             placeholder={tx.suggested_account || "Select account…"}
                             class="w-full px-2 py-1 rounded bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
                           />
@@ -2387,6 +2736,22 @@
               />
             </div>
           </div>
+          {#if stagedTransactions.length > 0}
+            <div
+              class="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/50 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>
+                Dry-run: matches <strong>{ruleDryRun.matchCount}</strong> staged row(s)
+              </span>
+              {#if ruleDryRun.overlappingRuleNames.length > 0}
+                <span class="text-[var(--warning)]">
+                  Overlaps higher/equal priority rule(s): {ruleDryRun.overlappingRuleNames.join(
+                    ", "
+                  )}
+                </span>
+              {/if}
+            </div>
+          {/if}
           <div class="mt-4 flex justify-end gap-2">
             <button
               type="button"
