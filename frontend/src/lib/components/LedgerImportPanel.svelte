@@ -1768,7 +1768,7 @@
             <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
               <table class="w-full text-xs text-left">
                 <thead
-                  class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/60 sticky top-0"
+                  class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)] sticky top-0 z-10"
                 >
                   <tr>
                     <th class="py-2 px-3">
@@ -2293,7 +2293,7 @@
             <div class="overflow-x-auto max-h-[540px] overflow-y-auto">
               <table class="w-full text-xs text-left">
                 <thead
-                  class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/60 sticky top-0"
+                  class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)] sticky top-0 z-10"
                 >
                   <tr>
                     <th class="py-2 px-3">
