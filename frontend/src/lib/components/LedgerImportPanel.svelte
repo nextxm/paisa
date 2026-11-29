@@ -13,14 +13,24 @@
     Upload,
     WandSparkles
   } from "lucide-svelte";
-  import { apiGet, authHeaders, formatMoney, runtime, triggerSync } from "$lib/api";
+  import {
+    apiGet,
+    authHeaders,
+    formatMoney,
+    loadRuntimeConfig,
+    runtime,
+    triggerSync
+  } from "$lib/api";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
   import {
     asRows,
     columnName,
     extractShortNote,
     findMatch,
     generateLedgerText,
+    guessStatementAccount,
     parseCSVText,
+    rankStatementAccounts,
     renderTemplatePreview,
     toCSVContent,
     type AccountTfIdfData,
@@ -54,7 +64,9 @@
   let statusMessage = $state<string | null>(null);
 
   // ---- Smart Ingestion State ----
+  let availableAccounts = $state<string[]>(runtime.accounts || []);
   let baseAccount = $state("");
+  let baseAccountManuallyEdited = $state(false);
   let smartLoading = $state(false);
   let smartCommitting = $state(false);
   let stagedTransactions = $state<StagedTransaction[]>([]);
@@ -143,61 +155,16 @@
     return parts.join(" ").toLowerCase();
   });
 
-  const orderedBaseAccounts = $derived.by(() => {
-    const sourceCandidates = runtime.accounts.filter(
-      (a) => a.startsWith("Assets:") || a.startsWith("Liabilities:")
-    );
-    const otherAccounts = runtime.accounts.filter(
-      (a) => !a.startsWith("Assets:") && !a.startsWith("Liabilities:")
-    );
-    const all = [...sourceCandidates, ...otherAccounts];
-    const header = statementHeaderContext;
-    if (!header) return all;
+  const orderedBaseAccounts = $derived(
+    rankStatementAccounts(availableAccounts, statementHeaderContext, accountTfIdf)
+  );
 
-    return [...all].sort((a, b) => {
-      const scoreAccount = (acc: string) => {
-        let score = 0;
-        const tokens = acc
-          .toLowerCase()
-          .split(/[:\s_-]+/)
-          .filter((t) => t.length >= 3 && t !== "assets" && t !== "liabilities");
-        for (const tok of tokens) {
-          if (header.includes(tok)) score += 10;
-        }
-        const leaf = acc.split(":").pop()?.toLowerCase();
-        if (leaf && leaf.length >= 3 && header.includes(leaf)) score += 25;
-        return score;
-      };
-      return scoreAccount(b) - scoreAccount(a);
-    });
-  });
-
-  const topSuggestedBaseAccount = $derived.by(() => {
-    if (!statementHeaderContext) return "";
-    if (orderedBaseAccounts.length > 0) {
-      const first = orderedBaseAccounts[0];
-      const tokens = first
-        .toLowerCase()
-        .split(/[:\s_-]+/)
-        .filter((t) => t.length >= 3 && t !== "assets" && t !== "liabilities");
-      if (tokens.some((t) => statementHeaderContext.includes(t))) return first;
-    }
-    if (statementHeaderContext.includes("kotak") || statementHeaderContext.includes("811")) {
-      return "Assets:Checking:Kotak";
-    }
-    if (statementHeaderContext.includes("icici")) {
-      return statementHeaderContext.includes("credit card")
-        ? "Liabilities:CreditCard:ICICI"
-        : "Assets:Checking:ICICI";
-    }
-    if (statementHeaderContext.includes("axis")) return "Assets:Checking:Axis";
-    if (statementHeaderContext.includes("hdfc")) return "Assets:Checking:HDFC";
-    if (statementHeaderContext.includes("sbi")) return "Assets:Checking:SBI";
-    return "";
-  });
+  const topSuggestedBaseAccount = $derived(
+    guessStatementAccount(availableAccounts, statementHeaderContext, accountTfIdf)
+  );
 
   $effect(() => {
-    if (!baseAccount && topSuggestedBaseAccount) {
+    if (!baseAccountManuallyEdited && topSuggestedBaseAccount) {
       baseAccount = topSuggestedBaseAccount;
     }
   });
@@ -266,7 +233,8 @@
   });
 
   onMount(async () => {
-    const [tfIdfRes, tplRes, presetRes, filesRes] = await Promise.all([
+    const [, tfIdfRes, tplRes, presetRes, filesRes] = await Promise.all([
+      !runtime.loaded || runtime.accounts.length === 0 ? loadRuntimeConfig() : Promise.resolve(),
       apiGet<AccountTfIdfData>("/api/account/tf_idf", { background: true }).catch(() => null),
       apiGet<{ templates?: ImportTemplate[] }>("/api/templates", { background: true }).catch(
         () => ({ templates: [] })
@@ -281,6 +249,16 @@
     accountTfIdf = tfIdfRes;
     templates = tplRes.templates || [];
     presets = presetRes.presets || [];
+    const mergedAccounts = new Set<string>(runtime.accounts || []);
+    for (const acc of Object.keys(tfIdfRes?.index?.docs || {})) {
+      if (acc) mergedAccounts.add(acc);
+    }
+    for (const p of presets) {
+      for (const acc of Object.values(p.default_accounts || {})) {
+        if (acc) mergedAccounts.add(acc);
+      }
+    }
+    availableAccounts = Array.from(mergedAccounts).sort((a, b) => a.localeCompare(b));
     ledgerFiles = (filesRes.files || []).map((f) => f.file_name || f.name || "").filter(Boolean);
     if (ledgerFiles.length > 0) destinationFile = ledgerFiles[0];
     if (templates.length > 0) {
@@ -304,6 +282,8 @@
     statusMessage = null;
     columnMapping = null;
     showColumnMapper = false;
+    baseAccountManuallyEdited = false;
+    baseAccount = "";
 
     const ext = file.name.split(".").pop()?.toLowerCase();
 
@@ -996,36 +976,36 @@
             <label class="block text-[var(--muted)] mb-1" for="smart-base-acc"
               >Source / Bank Account</label
             >
-            <input
+            <AutocompleteInput
               id="smart-base-acc"
-              type="text"
-              list="smart-base-accounts"
-              bind:value={baseAccount}
+              value={baseAccount}
+              suggestions={orderedBaseAccounts}
               placeholder={topSuggestedBaseAccount
                 ? `Suggested: ${topSuggestedBaseAccount}`
                 : "e.g. Assets:Checking:ICICI"}
-              class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+              inputClass="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+              onChange={(next) => {
+                baseAccount = next;
+                baseAccountManuallyEdited = next.trim() !== "";
+              }}
             />
-            <datalist id="smart-base-accounts">
-              {#each orderedBaseAccounts as acc}
-                <option value={acc}></option>
-              {/each}
-            </datalist>
-            {#if topSuggestedBaseAccount && !baseAccount}
+            {#if topSuggestedBaseAccount && baseAccount !== topSuggestedBaseAccount}
               <div
                 class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]"
               >
                 <span class="truncate"
-                  >Header match: <strong class="text-[var(--text)]"
-                    >{topSuggestedBaseAccount}</strong
+                  >Best guess: <strong class="text-[var(--text)]">{topSuggestedBaseAccount}</strong
                   ></span
                 >
                 <button
                   type="button"
-                  onclick={() => (baseAccount = topSuggestedBaseAccount)}
+                  onclick={() => {
+                    baseAccount = topSuggestedBaseAccount;
+                    baseAccountManuallyEdited = false;
+                  }}
                   class="px-2 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium cursor-pointer shrink-0"
                 >
-                  Select
+                  Use
                 </button>
               </div>
             {/if}
@@ -1182,7 +1162,7 @@
             </div>
 
             <datalist id="all-accounts-datalist">
-              {#each runtime.accounts as acc}
+              {#each availableAccounts as acc}
                 <option value={acc}></option>
               {/each}
             </datalist>

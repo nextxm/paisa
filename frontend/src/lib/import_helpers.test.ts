@@ -6,7 +6,9 @@ import {
   extractShortNote,
   findMatch,
   generateLedgerText,
+  guessStatementAccount,
   parseCSVText,
+  rankStatementAccounts,
   renderTemplatePreview,
   toCSVContent,
   type AccountTfIdfData
@@ -143,5 +145,20 @@ describe("import_helpers", () => {
     const flagged = generateLedgerText(txs, "Assets:Bank", "INR", true, true);
     expect(flagged).toContain('2026-02-01 ! "Consolidated Debits (2 items)"');
     expect(flagged).toContain('2026-02-02 ! "Salary"');
+  });
+
+  test("rankStatementAccounts and guessStatementAccount pick matching bank vs credit card", () => {
+    const accounts = [
+      "Expenses:Food",
+      "Liabilities:CreditCard:ICICI",
+      "Assets:Checking:SBI",
+      "Assets:Checking:ICICI"
+    ];
+    const bankHeader = "DETAILED STATEMENT ICICI Bank Withdrawal Amount(INR) Deposit Amount(INR)";
+    expect(guessStatementAccount(accounts, bankHeader)).toBe("Assets:Checking:ICICI");
+    expect(rankStatementAccounts(accounts, bankHeader)[0]).toBe("Assets:Checking:ICICI");
+
+    const ccHeader = "ICICI Bank Credit Card Statement";
+    expect(guessStatementAccount(accounts, ccHeader)).toBe("Liabilities:CreditCard:ICICI");
   });
 });

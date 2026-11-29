@@ -510,3 +510,88 @@ export function generateLedgerText(
 
   return lines.join("\n");
 }
+
+export function rankStatementAccounts(
+  accounts: ReadonlyArray<string>,
+  headerContext: string,
+  accountTfIdf: AccountTfIdfData | null = null
+): string[] {
+  const sourceCandidates = accounts.filter(
+    (a) => a.startsWith("Assets:") || a.startsWith("Liabilities:")
+  );
+  const otherAccounts = accounts.filter(
+    (a) => !a.startsWith("Assets:") && !a.startsWith("Liabilities:")
+  );
+  const all = [...sourceCandidates, ...otherAccounts];
+  const header = headerContext.toLowerCase();
+  if (!header.trim()) return all;
+
+  const isCreditCardStmt =
+    header.includes("credit card") ||
+    header.includes("card statement") ||
+    header.includes("statement of credit");
+  const isBankStmt =
+    header.includes("detailed statement") ||
+    header.includes("withdrawal") ||
+    header.includes("savings") ||
+    header.includes("checking");
+
+  const tfIdfScores = new Map<string, number>();
+  if (accountTfIdf) {
+    for (const [acc, score] of findMatch(header.slice(0, 1500), accountTfIdf)) {
+      tfIdfScores.set(acc, score);
+    }
+  }
+
+  const scoreAccount = (acc: string) => {
+    let score = 0;
+    const lower = acc.toLowerCase();
+    const tokens = lower
+      .split(/[:\s_-]+/)
+      .filter((t) => t.length >= 3 && t !== "assets" && t !== "liabilities");
+    for (const tok of tokens) {
+      if (header.includes(tok)) score += 10;
+    }
+    const leaf = acc.split(":").pop()?.toLowerCase();
+    if (leaf && leaf.length >= 3 && header.includes(leaf)) score += 25;
+
+    if (isCreditCardStmt && lower.includes("creditcard")) score += 15;
+    if (isBankStmt && (lower.includes("checking") || lower.includes("savings"))) score += 15;
+    if (isBankStmt && lower.includes("creditcard")) score -= 10;
+
+    score += (tfIdfScores.get(acc) || 0) * 20;
+    return score;
+  };
+
+  return [...all].sort((a, b) => scoreAccount(b) - scoreAccount(a));
+}
+
+export function guessStatementAccount(
+  accounts: ReadonlyArray<string>,
+  headerContext: string,
+  accountTfIdf: AccountTfIdfData | null = null
+): string {
+  const header = headerContext.toLowerCase();
+  if (!header.trim()) return "";
+
+  const ranked = rankStatementAccounts(accounts, headerContext, accountTfIdf);
+  if (ranked.length > 0) {
+    const first = ranked[0];
+    const tokens = first
+      .toLowerCase()
+      .split(/[:\s_-]+/)
+      .filter((t) => t.length >= 3 && t !== "assets" && t !== "liabilities");
+    if (tokens.some((t) => header.includes(t))) return first;
+  }
+
+  if (header.includes("kotak") || header.includes("811")) return "Assets:Checking:Kotak";
+  if (header.includes("icici")) {
+    return header.includes("credit card")
+      ? "Liabilities:CreditCard:ICICI"
+      : "Assets:Checking:ICICI";
+  }
+  if (header.includes("axis")) return "Assets:Checking:Axis";
+  if (header.includes("hdfc")) return "Assets:Checking:HDFC";
+  if (header.includes("sbi")) return "Assets:Checking:SBI";
+  return "";
+}
