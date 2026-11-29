@@ -14,8 +14,6 @@
     Landmark,
     LogOut,
     Moon,
-    PanelLeftClose,
-    PanelLeftOpen,
     Plus,
     RefreshCw,
     Search,
@@ -43,7 +41,6 @@
 
   let { children }: { children: Snippet } = $props();
 
-  let sidebarCollapsed = $state(false);
   let cmdOpen = $state(false);
   let cmdQuery = $state("");
   let cmdSelectedIndex = $state(0);
@@ -394,110 +391,67 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="min-h-screen flex bg-[var(--bg)] text-[var(--text)]">
-  <!-- Desktop Left Rail -->
-  <aside
-    class="hidden md:flex flex-col shrink-0 border-r border-[var(--border)] bg-[var(--surface)] transition-all duration-150 {sidebarCollapsed
-      ? 'w-16'
-      : 'w-56'}"
-  >
-    <div class="h-13 px-3 flex items-center justify-between gap-1 border-b border-[var(--border)]">
-      {#if !sidebarCollapsed}
-        <div class="flex items-center gap-1.5 min-w-0">
-          <a
-            href={appPath("/")}
-            title="Go to Dashboard"
-            class="flex items-center gap-2 font-semibold text-base tracking-tight shrink-0"
-          >
-            <Logo size={22} animation={isSyncActive} />
-            <span>Paisa</span>
-          </a>
-          <a
-            href={appPath("/settings?tab=about")}
-            title="Paisa {buildInfo.version || 'v2'} ({isSyncActive
-              ? 'Syncing…'
-              : 'Synced'}) — View About"
-            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--muted)] hover:text-[var(--text)] transition-colors shrink-0"
-          >
-            <span
-              class="w-1.5 h-1.5 rounded-full {isSyncActive
-                ? 'bg-[var(--warning)] animate-pulse'
-                : 'bg-[var(--gain)]'}"
-            ></span>
-            <span>v2 · {isSyncActive ? "Syncing" : "Synced"}</span>
-          </a>
-        </div>
-      {:else}
+<div class="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0">
+  <!-- Top Navigation & Context Bar -->
+  <header class="sticky top-0 z-20 bg-[var(--surface)] border-b border-[var(--border)]">
+    <div class="w-full h-13 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-0">
         <a
           href={appPath("/")}
           title="Go to Dashboard"
-          class="flex items-center justify-center shrink-0"
+          class="flex items-center gap-2 font-semibold text-base tracking-tight shrink-0"
         >
-          <Logo size={20} animation={isSyncActive} />
-        </a>
-      {/if}
-      <button
-        type="button"
-        class="p-1.5 rounded-md text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
-        onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
-        aria-label="Toggle sidebar"
-      >
-        {#if sidebarCollapsed}
-          <PanelLeftOpen class="w-4 h-4" />
-        {:else}
-          <PanelLeftClose class="w-4 h-4" />
-        {/if}
-      </button>
-    </div>
-
-    <nav class="flex-1 p-2.5 space-y-1" aria-label="Primary">
-      {#each navItems as item}
-        {@const Icon = item.icon}
-        {@const active = isActive(item.href, pathname)}
-        <a
-          href={appPath(item.href)}
-          class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors {active
-            ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-            : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-          title={sidebarCollapsed ? item.label : undefined}
-        >
-          <Icon class="w-4 h-4 shrink-0" />
-          {#if !sidebarCollapsed}
-            <span>{item.label}</span>
-          {/if}
-        </a>
-      {/each}
-    </nav>
-  </aside>
-
-  <!-- Main Column -->
-  <div class="flex-1 min-w-0 flex flex-col pb-16 md:pb-0">
-    <!-- Top Context Bar -->
-    <header
-      class="sticky top-0 z-20 h-13 px-4 sm:px-6 bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between gap-3"
-    >
-      <div class="flex items-center gap-3">
-        <a href={appPath("/")} class="md:hidden flex items-center gap-2 font-semibold text-base">
-          <Logo size={22} />
+          <Logo size={22} animation={isSyncActive} />
           <span>Paisa</span>
         </a>
+        <a
+          href={appPath("/settings?tab=about")}
+          title="Paisa {buildInfo.version || 'v2'} ({isSyncActive
+            ? 'Syncing…'
+            : 'Synced'}) — View About"
+          class="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--muted)] hover:text-[var(--text)] transition-colors shrink-0"
+        >
+          <span
+            class="w-1.5 h-1.5 rounded-full {isSyncActive
+              ? 'bg-[var(--warning)] animate-pulse'
+              : 'bg-[var(--gain)]'}"
+          ></span>
+          <span>v2 · {isSyncActive ? "Syncing" : "Synced"}</span>
+        </a>
 
+        <nav class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto" aria-label="Primary">
+          {#each navItems as item}
+            {@const Icon = item.icon}
+            {@const active = isActive(item.href, pathname)}
+            <a
+              href={appPath(item.href)}
+              title={item.label}
+              class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
+                ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+                : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+            >
+              <Icon class="w-3.5 h-3.5 shrink-0" />
+              <span class="hidden lg:inline">{item.label}</span>
+            </a>
+          {/each}
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
+          class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
           onclick={openCommandPalette}
+          title="Search or jump to… (Ctrl+K)"
         >
           <Search class="w-3.5 h-3.5" />
-          <span class="hidden sm:inline">Search or jump to…</span>
+          <span class="hidden xl:inline">Search…</span>
           <kbd
-            class="hidden sm:inline px-1.5 py-0.5 text-[10px] rounded bg-[var(--surface)] border border-[var(--border)]"
+            class="hidden xl:inline px-1.5 py-0.5 text-[10px] rounded bg-[var(--surface)] border border-[var(--border)]"
           >
             Ctrl K
           </kbd>
         </button>
-      </div>
-
-      <div class="flex items-center gap-1.5">
         <button
           type="button"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
@@ -662,32 +616,32 @@
           </button>
         {/if}
       </div>
-    </header>
+    </div>
+  </header>
 
-    <main
-      class="relative flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 transition-opacity duration-150 {showLoadingSpinner
-        ? 'opacity-55 pointer-events-none'
-        : ''}"
+  <main
+    class="relative flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 transition-opacity duration-150 {showLoadingSpinner
+      ? 'opacity-55 pointer-events-none'
+      : ''}"
+  >
+    {#key renderKey}
+      {@render children()}
+    {/key}
+  </main>
+
+  {#if showLoadingSpinner}
+    <div
+      class="fixed inset-0 z-40 pointer-events-none flex items-center justify-center"
+      aria-live="polite"
+      aria-label="Loading data"
     >
-      {#key renderKey}
-        {@render children()}
-      {/key}
-    </main>
-
-    {#if showLoadingSpinner}
       <div
-        class="fixed inset-0 z-40 pointer-events-none flex items-center justify-center"
-        aria-live="polite"
-        aria-label="Loading data"
+        class="rounded-2xl bg-[var(--surface)]/90 border border-[var(--border)] shadow-lg p-4 backdrop-blur-xs"
       >
-        <div
-          class="rounded-2xl bg-[var(--surface)]/90 border border-[var(--border)] shadow-lg p-4 backdrop-blur-xs"
-        >
-          <Logo size={56} animation />
-        </div>
+        <Logo size={56} animation />
       </div>
-    {/if}
-  </div>
+    </div>
+  {/if}
 </div>
 
 <!-- Mobile Bottom Navigation -->
