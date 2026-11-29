@@ -528,3 +528,47 @@ func TestIngest_SkipsMetadataHeaderRows(t *testing.T) {
 	assert.Equal(t, 50000.0, res.Transactions[1].Amount)
 	assert.False(t, res.Transactions[1].IsDebit)
 }
+
+func TestIngest_ICICIBankDetailedStatement(t *testing.T) {
+	db := openTestDB(t)
+
+	iciciStatement := strings.Join([]string{
+		",,,,,,,,",
+		",DETAILED STATEMENT,,,,,,,",
+		",Search,,,,,,,",
+		",Account Number,,00000 00000 000( INR )  - ,,,,,",
+		",Transaction Date from,,29/08/2026,to,29/11/2026,,,",
+		",Transactions List - XXX - 00000000,,,,,,,",
+		",S No.,Value Date,Transaction Date,Cheque Number,Transaction Remarks,Withdrawal Amount(INR),Deposit Amount(INR),Balance(INR)",
+		",1,31/08/2026,31/08/2026,,UPI/SHAH HIMAN/9022841241-xf5/Payment fr/AXIS BANK,10000.00,0.00,400395.98",
+		",3,01/09/2026,01/09/2026,,VISA REF RAZ Meesho technologies P,0.00,477.00,369698.84",
+		",44,21/10/2026,21/10/2026,,CMS/ 10H REFUND/ICICI BANK LTD ,0.00,949.00,154774.79",
+		",,,,,CREDIT CARD WITHDR,,,",
+		",Legends Used in Account Statement,,,,,,,",
+		",1. INFT - Internal Fund Transfer (Within ICICI Bank),,,,,,,",
+	}, "\n")
+
+	res, err := Ingest(db, IngestionRequest{
+		Format:  FormatExcel,
+		Content: iciciStatement,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 3, res.TotalParsed)
+	require.NotNil(t, res.DetectedMapping)
+	assert.Equal(t, 6, res.DetectedMapping.HeaderRow)
+	assert.Equal(t, 5, res.DetectedMapping.Description)
+
+	assert.Equal(t, "2026-08-31", res.Transactions[0].Date)
+	assert.Equal(t, 10000.0, res.Transactions[0].Amount)
+	assert.True(t, res.Transactions[0].IsDebit)
+	assert.Equal(t, "INR", res.Transactions[0].Currency)
+	assert.Contains(t, res.Transactions[0].Payee, "UPI/SHAH HIMAN")
+
+	assert.Equal(t, "2026-09-01", res.Transactions[1].Date)
+	assert.Equal(t, 477.0, res.Transactions[1].Amount)
+	assert.False(t, res.Transactions[1].IsDebit)
+
+	assert.Equal(t, "2026-10-21", res.Transactions[2].Date)
+	assert.Equal(t, 949.0, res.Transactions[2].Amount)
+	assert.False(t, res.Transactions[2].IsDebit)
+}

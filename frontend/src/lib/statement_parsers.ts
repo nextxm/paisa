@@ -33,7 +33,8 @@ export async function parseSpreadsheetBuffer(buffer: ArrayBuffer): Promise<strin
     const rows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[firstSheet], {
       header: 1,
       blankrows: false,
-      rawNumbers: false
+      rawNumbers: false,
+      defval: ""
     });
     return normalizeTableGrid(rows);
   } catch (err) {

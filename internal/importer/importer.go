@@ -468,7 +468,7 @@ func detectHeaderRow(records [][]string) (headerIdx, dateIdx, descIdx, debitIdx,
 		}
 
 		dIdx := findColumnIndex(row, []string{"transaction date", "txn date", "value date", "trans date", "date"})
-		deIdx := findColumnIndex(row, []string{"narration", "description", "particulars", "memo", "payee", "details", "name"})
+		deIdx := findColumnIndex(row, []string{"narration", "description", "particulars", "memo", "payee", "details", "name", "transaction remarks", "remarks"})
 		drIdx := findColumnIndex(row, []string{"debit amount", "withdrawal", "debit", "dr"})
 		crIdx := findColumnIndex(row, []string{"credit amount", "deposit", "credit", "cr"})
 		aIdx := findColumnIndex(row, []string{"amount (inr)", "net amount", "trans amount", "amount"})

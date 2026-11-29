@@ -267,12 +267,16 @@
 
   onMount(async () => {
     const [tfIdfRes, tplRes, presetRes, filesRes] = await Promise.all([
-      apiGet<AccountTfIdfData>("/api/account/tf_idf").catch(() => null),
-      apiGet<{ templates?: ImportTemplate[] }>("/api/templates").catch(() => ({ templates: [] })),
-      apiGet<{ presets?: ImportPreset[] }>("/api/import/presets").catch(() => ({ presets: [] })),
-      apiGet<{ files?: Array<{ file_name?: string; name?: string }> }>("/api/editor/files").catch(
-        () => ({ files: [] })
-      )
+      apiGet<AccountTfIdfData>("/api/account/tf_idf", { background: true }).catch(() => null),
+      apiGet<{ templates?: ImportTemplate[] }>("/api/templates", { background: true }).catch(
+        () => ({ templates: [] })
+      ),
+      apiGet<{ presets?: ImportPreset[] }>("/api/import/presets", { background: true }).catch(
+        () => ({ presets: [] })
+      ),
+      apiGet<{ files?: Array<{ file_name?: string; name?: string }> }>("/api/editor/files", {
+        background: true
+      }).catch(() => ({ files: [] }))
     ]);
     accountTfIdf = tfIdfRes;
     templates = tplRes.templates || [];
@@ -364,20 +368,22 @@
         );
         if (foundPreset) {
           selectedPresetName = foundPreset.name;
-          smartPresetName = foundPreset.name;
-          if (foundPreset.delimiter) {
-            delimiter = foundPreset.delimiter;
-            tableData = parseCSVText(rawFileContent, delimiter);
-            columnCount = tableData[0]?.length || 0;
-            tableRows = asRows(tableData);
+          if ((foundPreset as { preset_type?: string }).preset_type === "custom") {
+            smartPresetName = foundPreset.name;
+            if (foundPreset.delimiter && detectedFormat === "csv") {
+              delimiter = foundPreset.delimiter;
+              tableData = parseCSVText(rawFileContent, delimiter);
+              columnCount = tableData[0]?.length || 0;
+              tableRows = asRows(tableData);
+            }
+            if (foundPreset.date_format) smartDateFormat = foundPreset.date_format;
+            const presetAcc =
+              foundPreset.default_accounts?.account ||
+              foundPreset.default_accounts?.asset ||
+              foundPreset.default_accounts?.liability ||
+              Object.values(foundPreset.default_accounts || {})[0];
+            if (presetAcc && !baseAccount) baseAccount = presetAcc;
           }
-          if (foundPreset.date_format) smartDateFormat = foundPreset.date_format;
-          const presetAcc =
-            foundPreset.default_accounts?.account ||
-            foundPreset.default_accounts?.asset ||
-            foundPreset.default_accounts?.liability ||
-            Object.values(foundPreset.default_accounts || {})[0];
-          if (presetAcc && !baseAccount) baseAccount = presetAcc;
         }
         const foundTpl = templates.find((t) => t.name.toLowerCase().includes(b.name.toLowerCase()));
         if (foundTpl) {

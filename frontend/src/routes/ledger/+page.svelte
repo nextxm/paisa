@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
   import { ArrowUpRight, CheckCircle2, FileCode2, Search } from "lucide-svelte";
   import LedgerEditorPanel from "$lib/components/LedgerEditorPanel.svelte";
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
@@ -53,7 +52,8 @@
   let healthFilter = $state<HealthFilter>("fix");
   let search = $state("");
 
-  let loading = $state(true);
+  let loading = $state(false);
+  let healthLoaded = $state(false);
   let error = $state<string | null>(null);
 
   let findings = $state<DoctorFinding[]>([]);
@@ -80,7 +80,10 @@
     }
   }
 
-  onMount(async () => {
+  async function ensureHealthLoaded() {
+    if (healthLoaded || loading) return;
+    loading = true;
+    error = null;
     try {
       const [, dupRes] = await Promise.all([
         loadHealth(),
@@ -91,10 +94,17 @@
       ]);
       duplicates = dupRes.duplicates || [];
       outliers = dupRes.outliers || [];
+      healthLoaded = true;
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load ledger tools";
     } finally {
       loading = false;
+    }
+  }
+
+  $effect(() => {
+    if (activeTab === "health") {
+      void ensureHealthLoaded();
     }
   });
 
@@ -150,7 +160,7 @@
 
   <!-- Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "import", label: "Import" }, { id: "editor", label: "Journal Editor" }, { id: "sheets", label: "Sheets" }, { id: "health", label: `Data Health (${summary.fix_count + summary.review_count})` }] as tab}
+    {#each [{ id: "import", label: "Import" }, { id: "editor", label: "Journal Editor" }, { id: "sheets", label: "Sheets" }, { id: "health", label: healthLoaded ? `Data Health (${summary.fix_count + summary.review_count})` : "Data Health" }] as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id
