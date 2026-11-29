@@ -12,10 +12,13 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	"time"
 )
 
 func buildImportTestRouter(db *gorm.DB) *gin.Engine {
@@ -25,6 +28,8 @@ func buildImportTestRouter(db *gorm.DB) *gin.Engine {
 	r.POST("/api/import/commit", HandleCommitImport(db))
 	r.GET("/api/import/last", HandleGetLastImport(db))
 	r.POST("/api/import/undo", HandleUndoLastImport(db))
+	r.GET("/api/import/pending", HandleGetPendingImports(db))
+	r.POST("/api/import/approve", HandleApprovePendingImports(db))
 	r.GET("/api/rules", HandleGetRules(db))
 	r.POST("/api/rules", HandleSaveRule(db))
 	r.DELETE("/api/rules/:id", HandleDeleteRule(db))
@@ -352,4 +357,52 @@ func TestHandleCommitImport_UndoLastImport(t *testing.T) {
 	reverted, err := os.ReadFile(targetPath)
 	require.NoError(t, err)
 	assert.Equal(t, "", string(reverted))
+}
+
+func TestHandlePendingAndApproveImports(t *testing.T) {
+	db := openTestDB(t)
+	router := buildImportTestRouter(db)
+
+	tmpDir := t.TempDir()
+	orig := config.GetConfig()
+	journalPath := filepath.ToSlash(filepath.Join(tmpDir, "main.ledger"))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "main.ledger"), []byte(""), 0644))
+	importFile := filepath.Join(tmpDir, "import.beancount")
+	require.NoError(t, os.WriteFile(importFile, []byte("2026-10-15 ! \"SWIGGY\"\n  Assets:Checking:SBI  -250.00 INR\n  Expenses:Food:Dining  250.00 INR\n"), 0644))
+	require.NoError(t, config.LoadConfig([]byte("journal_path: "+journalPath+"\ndb_path: paisa.db\n"), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig(fmt.Appendf(nil, "journal_path: %s\ndb_path: %s\n", orig.JournalPath, orig.DBPath), "")
+	})
+
+	d := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID:        "tx-pending-1",
+		Date:                 d,
+		Payee:                "SWIGGY",
+		Account:              "Expenses:Food:Dining",
+		Amount:               decimal.NewFromFloat(250.00),
+		Commodity:            "INR",
+		Status:               "pending",
+		FileName:             "import.beancount",
+		TransactionBeginLine: 1,
+		TransactionEndLine:   3,
+	}).Error)
+
+	recPending := httptest.NewRecorder()
+	router.ServeHTTP(recPending, httptest.NewRequest(http.MethodGet, "/api/import/pending", nil))
+	require.Equal(t, http.StatusOK, recPending.Code)
+	assert.Contains(t, recPending.Body.String(), `"total":1`)
+	assert.Contains(t, recPending.Body.String(), `"SWIGGY"`)
+
+	approvePayload := `{"items":[{"file_name":"import.beancount","begin_line":1}]}`
+	reqApprove := httptest.NewRequest(http.MethodPost, "/api/import/approve", bytes.NewBufferString(approvePayload))
+	reqApprove.Header.Set("Content-Type", "application/json")
+	recApprove := httptest.NewRecorder()
+	router.ServeHTTP(recApprove, reqApprove)
+	require.Equal(t, http.StatusOK, recApprove.Code)
+	assert.Contains(t, recApprove.Body.String(), `"approved_count":1`)
+
+	updated, err := os.ReadFile(importFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(updated), `2026-10-15 * "SWIGGY"`)
 }

@@ -759,6 +759,8 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 	writeGroup.POST("/api/import/commit", HandleCommitImport(db))
 	router.GET("/api/import/last", HandleGetLastImport(db))
 	writeGroup.POST("/api/import/undo", HandleUndoLastImport(db))
+	router.GET("/api/import/pending", HandleGetPendingImports(db))
+	writeGroup.POST("/api/import/approve", HandleApprovePendingImports(db))
 	router.GET("/api/import/presets", handleGetImportPresets(db))
 	writeGroup.POST("/api/import/presets", handleUpsertImportPreset(db))
 	writeGroup.DELETE("/api/import/presets", handleDeleteImportPreset(db))

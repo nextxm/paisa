@@ -14,6 +14,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/importer/ofx"
 	"github.com/ananthakumaran/paisa/internal/model/import_preset"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
+	"github.com/ananthakumaran/paisa/internal/model/metadata"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"gorm.io/gorm"
 )
@@ -92,6 +93,13 @@ type IngestionRequest struct {
 	ColumnMapping *ColumnMapping  `json:"column_mapping,omitempty"`
 }
 
+// ClosingBalanceInfo represents the statement's latest closing balance extracted from a Balance column.
+type ClosingBalanceInfo struct {
+	Date     string  `json:"date"`
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
+}
+
 // IngestionResult returns the staged candidate list.
 type IngestionResult struct {
 	TotalParsed          int                 `json:"total_parsed"`
@@ -103,12 +111,15 @@ type IngestionResult struct {
 	DetectedMapping      *ColumnMapping      `json:"detected_mapping,omitempty"`
 	SuggestedBaseAccount string              `json:"suggested_base_account,omitempty"`
 	AppliedPreset        string              `json:"applied_preset,omitempty"`
+	ClosingBalance       *ClosingBalanceInfo `json:"closing_balance,omitempty"`
+	LastImportedDate     string              `json:"last_imported_date,omitempty"`
 }
 
 // Ingest parses input and enriches every transaction with rules and duplicate checks.
 func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	var candidates []import_rule.CandidateTransaction
 	var detectedMapping *ColumnMapping
+	var closingBalance *ClosingBalanceInfo
 	var suggestedBaseAccount string
 	appliedPreset := ""
 
@@ -161,12 +172,13 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 		}
 
 	case string(FormatCSV), string(FormatExcel), string(FormatPDF), "":
-		parsed, mapping, err := parseCSVRows(req.Content, effectiveDelimiter, effectiveDateFormat, effectiveMapping)
+		parsed, mapping, cb, err := parseCSVRows(req.Content, effectiveDelimiter, effectiveDateFormat, effectiveMapping)
 		if err != nil {
 			return nil, err
 		}
 		candidates = parsed
 		detectedMapping = mapping
+		closingBalance = cb
 
 	default:
 		return nil, fmt.Errorf("unsupported format %q", req.Format)
@@ -267,6 +279,10 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 			duplicateCount++
 			if dupStatus == "exact" {
 				exactDuplicateCount++
+			} else if dupStatus == "transfer" && item.SelectedAccount == "" && item.SuggestedAccount == "" {
+				item.SuggestedAccount = dupMatch.Account
+				item.Confidence = "transfer"
+				item.ConfidenceScore = 80
 			}
 		}
 
@@ -308,6 +324,17 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 		staged = append(staged, item)
 	}
 
+	lastImportedDate := ""
+	if db != nil && effectiveBaseAccount != "" {
+		if d, err := metadata.Get(db, "last_import_date:"+strings.ToLower(effectiveBaseAccount)); err == nil {
+			lastImportedDate = strings.TrimSpace(d)
+		}
+	}
+
+	if closingBalance != nil && closingBalance.Currency == "" {
+		closingBalance.Currency = defaultCurr
+	}
+
 	return &IngestionResult{
 		TotalParsed:          len(staged),
 		AutoCategorized:      autoCatCount,
@@ -318,10 +345,12 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 		DetectedMapping:      detectedMapping,
 		SuggestedBaseAccount: suggestedBaseAccount,
 		AppliedPreset:        appliedPreset,
+		ClosingBalance:       closingBalance,
+		LastImportedDate:     lastImportedDate,
 	}, nil
 }
 
-func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping) ([]import_rule.CandidateTransaction, *ColumnMapping, error) {
+func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping) ([]import_rule.CandidateTransaction, *ColumnMapping, *ClosingBalanceInfo, error) {
 	reader := csv.NewReader(strings.NewReader(content))
 	reader.FieldsPerRecord = -1
 	if delimiter != "" {
@@ -333,10 +362,10 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 
 	records, err := reader.ReadAll()
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to parse CSV: %w", err)
+		return nil, nil, nil, fmt.Errorf("failed to parse CSV: %w", err)
 	}
 	if len(records) < 2 {
-		return nil, nil, fmt.Errorf("statement must have at least a header and one data row")
+		return nil, nil, nil, fmt.Errorf("statement must have at least a header and one data row")
 	}
 
 	var headerIdx, dateIdx, descIdx, debitIdx, creditIdx, amountIdx, drCrIdx, currIdx, fallbackDateIdx int
@@ -344,10 +373,10 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 
 	if override != nil {
 		if override.HeaderRow < 0 || override.HeaderRow >= len(records) {
-			return nil, nil, fmt.Errorf("invalid header row index %d", override.HeaderRow)
+			return nil, nil, nil, fmt.Errorf("invalid header row index %d", override.HeaderRow)
 		}
 		if override.Date < 0 || (override.Debit < 0 && override.Credit < 0 && override.Amount < 0) {
-			return nil, nil, fmt.Errorf("column mapping must specify a Date column and at least one Amount/Debit/Credit column")
+			return nil, nil, nil, fmt.Errorf("column mapping must specify a Date column and at least one Amount/Debit/Credit column")
 		}
 		headerIdx = override.HeaderRow
 		dateIdx = override.Date
@@ -371,9 +400,11 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 	} else {
 		headerIdx, dateIdx, descIdx, debitIdx, creditIdx, amountIdx, drCrIdx, currIdx, fallbackDateIdx, stmtCurrency = detectHeaderRow(records)
 		if headerIdx < 0 || dateIdx < 0 || (debitIdx < 0 && creditIdx < 0 && amountIdx < 0) {
-			return nil, nil, fmt.Errorf("could not detect valid transaction table header in statement")
+			return nil, nil, nil, fmt.Errorf("could not detect valid transaction table header in statement")
 		}
 	}
+
+	balanceIdx := findColumnIndex(records[headerIdx], []string{"closing balance", "running balance", "balance(inr)", "balance", "bal"})
 
 	detected := &ColumnMapping{
 		HeaderRow:   headerIdx,
@@ -387,6 +418,16 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 	}
 
 	var candidates []import_rule.CandidateTransaction
+	type balPoint struct {
+		date     string
+		amount   float64
+		currency string
+	}
+	var firstBal *balPoint
+	var lastBal *balPoint
+	var maxDateBal *balPoint
+	firstRowDate := ""
+	lastRowDate := ""
 
 	for _, row := range records[headerIdx+1:] {
 		if len(row) == 0 || allEmpty(row) {
@@ -480,6 +521,30 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		}
 
 		if amt > 0 {
+			if firstRowDate == "" {
+				firstRowDate = dateStr
+			}
+			lastRowDate = dateStr
+			if balanceIdx >= 0 && balanceIdx < len(row) && strings.TrimSpace(row[balanceIdx]) != "" {
+				balRaw := strings.TrimSpace(row[balanceIdx])
+				balVal, balIsDr, _, balCurr := parseAmountFloat(balRaw)
+				if balCurr == "" {
+					balCurr = rowCurr
+				}
+				signedBal := balVal
+				if strings.HasPrefix(balRaw, "-") || balIsDr {
+					signedBal = -balVal
+				}
+				pt := &balPoint{date: dateStr, amount: signedBal, currency: balCurr}
+				if firstBal == nil {
+					firstBal = pt
+				}
+				lastBal = pt
+				if maxDateBal == nil || dateStr > maxDateBal.date || (dateStr == maxDateBal.date && firstRowDate <= lastRowDate) {
+					maxDateBal = pt
+				}
+			}
+
 			candidates = append(candidates, import_rule.CandidateTransaction{
 				Date:     dateStr,
 				Payee:    desc,
@@ -491,7 +556,22 @@ func parseCSVRows(content, delimiter, dateFormat string, override *ColumnMapping
 		}
 	}
 
-	return candidates, detected, nil
+	var closingBal *ClosingBalanceInfo
+	if firstBal != nil && lastBal != nil {
+		chosen := maxDateBal
+		if firstRowDate > lastRowDate {
+			chosen = firstBal
+		} else if chosen == nil {
+			chosen = lastBal
+		}
+		closingBal = &ClosingBalanceInfo{
+			Date:     chosen.date,
+			Amount:   chosen.amount,
+			Currency: chosen.currency,
+		}
+	}
+
+	return candidates, detected, closingBal, nil
 }
 
 var headerCurrencyRe = regexp.MustCompile(`(?i)\(([A-Z]{3})\)|\b(INR|USD|EUR|GBP|CAD|AUD|SGD|JPY|CHF|AED)\b`)
@@ -978,6 +1058,8 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 	bestStatus := ""
 	highestScore := 0
 	bestReason := ""
+	var bestTransfer *duplicateMatchResult
+	bestTransferReason := ""
 
 	for _, grp := range groups {
 		// 1. Date proximity
@@ -1126,6 +1208,39 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 			status = "possible"
 		}
 
+		if !hasBaseAccountInGroup && baseNorm != "" && daysDiff <= 3 && exactAmt {
+			// Check for cross-account transfer / CC payment pairing (opposite polarity on another Assets/CreditCard account)
+			for i := range grp.Postings {
+				p := &grp.Postings[i]
+				pAcc := strings.TrimSpace(p.Account)
+				pAccLower := strings.ToLower(pAcc)
+				if !strings.HasPrefix(pAccLower, "assets:") && !strings.HasPrefix(pAccLower, "liabilities:creditcard") {
+					continue
+				}
+				if strings.EqualFold(pAcc, baseNorm) {
+					continue
+				}
+				rawAmt := p.Amount.InexactFloat64()
+				if rawAmt == 0 {
+					rawAmt = p.OriginalAmount.InexactFloat64()
+				}
+				// Bank debit (outflow) pairs with positive inflow on target Assets/CC account; bank credit pairs with negative outflow.
+				oppositePolarity := (c.IsDebit && rawAmt > 0) || (!c.IsDebit && rawAmt < 0)
+				if oppositePolarity && math.Abs(math.Abs(rawAmt)-c.Amount) < 0.01 && bestTransfer == nil {
+					bestTransfer = &duplicateMatchResult{
+						PostingID:     p.ID,
+						TransactionID: grp.TransactionID,
+						Date:          grp.Date,
+						Account:       pAcc,
+						Amount:        math.Abs(rawAmt),
+						Description:   grp.Payee,
+						Category:      baseNorm,
+					}
+					bestTransferReason = "matching transfer / CC payment on " + pAcc
+				}
+			}
+		}
+
 		if score > highestScore {
 			highestScore = score
 			bestStatus = status
@@ -1152,6 +1267,10 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 				Category:      catAcc,
 			}
 		}
+	}
+
+	if highestScore < 70 && bestTransfer != nil {
+		return bestTransfer, "transfer", 80, bestTransferReason
 	}
 
 	return bestMatch, bestStatus, highestScore, bestReason

@@ -70,6 +70,23 @@
     created_at: string;
   } | null>(null);
   let undoingImport = $state(false);
+  let closingBalance = $state<{ date: string; amount: number; currency: string } | null>(null);
+  let includeClosingBalance = $state(false);
+  let lastImportedDate = $state("");
+  let reviewQueueOpen = $state(false);
+  let pendingTransactions = $state<
+    Array<{
+      transaction_id: string;
+      date: string;
+      payee: string;
+      file_name: string;
+      begin_line: number;
+      end_line: number;
+      postings: Array<{ account: string; amount: number; commodity: string; note?: string }>;
+    }>
+  >([]);
+  let pendingLoading = $state(false);
+  let approvingPending = $state(false);
 
   // ---- Smart Ingestion State ----
   let availableAccounts = $state<string[]>(runtime.accounts || []);
@@ -241,23 +258,28 @@
   });
 
   onMount(async () => {
-    const [, tfIdfRes, tplRes, presetRes, filesRes, lastImportRes] = await Promise.all([
-      !runtime.loaded || runtime.accounts.length === 0 ? loadRuntimeConfig() : Promise.resolve(),
-      apiGet<AccountTfIdfData>("/api/account/tf_idf", { background: true }).catch(() => null),
-      apiGet<{ templates?: ImportTemplate[] }>("/api/templates", { background: true }).catch(
-        () => ({ templates: [] })
-      ),
-      apiGet<{ presets?: ImportPreset[] }>("/api/import/presets", { background: true }).catch(
-        () => ({ presets: [] })
-      ),
-      apiGet<{ files?: Array<{ file_name?: string; name?: string }> }>("/api/editor/files", {
-        background: true
-      }).catch(() => ({ files: [] })),
-      apiGet<{ last_import?: typeof lastImportBatch }>("/api/import/last", {
-        background: true
-      }).catch(() => ({ last_import: null }))
-    ]);
+    const [, tfIdfRes, tplRes, presetRes, filesRes, lastImportRes, lastPendingRes] =
+      await Promise.all([
+        !runtime.loaded || runtime.accounts.length === 0 ? loadRuntimeConfig() : Promise.resolve(),
+        apiGet<AccountTfIdfData>("/api/account/tf_idf", { background: true }).catch(() => null),
+        apiGet<{ templates?: ImportTemplate[] }>("/api/templates", { background: true }).catch(
+          () => ({ templates: [] })
+        ),
+        apiGet<{ presets?: ImportPreset[] }>("/api/import/presets", { background: true }).catch(
+          () => ({ presets: [] })
+        ),
+        apiGet<{ files?: Array<{ file_name?: string; name?: string }> }>("/api/editor/files", {
+          background: true
+        }).catch(() => ({ files: [] })),
+        apiGet<{ last_import?: typeof lastImportBatch }>("/api/import/last", {
+          background: true
+        }).catch(() => ({ last_import: null })),
+        apiGet<{ transactions?: typeof pendingTransactions }>("/api/import/pending", {
+          background: true
+        }).catch(() => ({ transactions: [] }))
+      ]);
     lastImportBatch = lastImportRes.last_import ?? null;
+    pendingTransactions = lastPendingRes.transactions ?? [];
     accountTfIdf = tfIdfRes;
     templates = tplRes.templates || [];
     presets = presetRes.presets || [];
@@ -477,7 +499,10 @@
         auto_categorized?: number;
         possible_duplicates?: number;
         exact_duplicates?: number;
+        in_batch_duplicates?: number;
         suggested_base_account?: string;
+        closing_balance?: typeof closingBalance;
+        last_imported_date?: string;
         detected_mapping?: ColumnMapping;
         transactions?: StagedTransaction[];
       };
@@ -490,6 +515,8 @@
         return;
       }
 
+      closingBalance = data.closing_balance ?? null;
+      lastImportedDate = data.last_imported_date || "";
       if (!baseAccount && data.suggested_base_account) {
         baseAccount = data.suggested_base_account;
       }
@@ -752,6 +779,7 @@
           group_by_date: groupByDate,
           flag_for_review: flagForReview,
           target_file: resolvedTarget,
+          closing_balance: includeClosingBalance && closingBalance ? closingBalance : undefined,
           raw_content: useRawReview ? reviewLedgerContent : "",
           transactions: selected
         })
@@ -791,6 +819,55 @@
     } finally {
       smartCommitting = false;
     }
+  }
+
+  async function loadPendingImports() {
+    pendingLoading = true;
+    try {
+      const res = await apiGet<{ transactions?: typeof pendingTransactions }>(
+        "/api/import/pending",
+        { background: true }
+      ).catch(() => ({ transactions: [] }));
+      pendingTransactions = res.transactions ?? [];
+    } finally {
+      pendingLoading = false;
+    }
+  }
+
+  async function approvePendingItems(items: Array<{ file_name: string; begin_line: number }>) {
+    if (items.length === 0 || approvingPending) return;
+    approvingPending = true;
+    try {
+      const res = await fetch("/api/import/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ items })
+      });
+      const data = (await res.json()) as { success?: boolean; approved_count?: number };
+      if (res.ok && data.success) {
+        const approvedKeys = new Set(items.map((it) => `${it.file_name}:${it.begin_line}`));
+        pendingTransactions = pendingTransactions.filter(
+          (tx) => !approvedKeys.has(`${tx.file_name}:${tx.begin_line}`)
+        );
+        statusMessage = `Approved ${data.approved_count ?? items.length} flagged transaction(s) (! -> *).`;
+        void triggerSync({ journal: true });
+      }
+    } finally {
+      approvingPending = false;
+    }
+  }
+
+  function skipBeforeWatermark() {
+    if (!lastImportedDate) return;
+    let skipped = 0;
+    includedStaged = stagedTransactions.map((tx, idx) => {
+      if (tx.date <= lastImportedDate) {
+        if (includedStaged[idx]) skipped++;
+        return false;
+      }
+      return includedStaged[idx];
+    });
+    statusMessage = `Skipped ${skipped} row(s) on or before ${lastImportedDate}.`;
   }
 
   async function undoLastImport() {
@@ -975,6 +1052,16 @@
     <div class="flex items-center gap-2">
       <button
         type="button"
+        onclick={() => {
+          reviewQueueOpen = true;
+          void loadPendingImports();
+        }}
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] cursor-pointer"
+      >
+        <span>Review Queue ({pendingTransactions.length})</span>
+      </button>
+      <button
+        type="button"
         onclick={() => openRuleStudio()}
         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] cursor-pointer"
       >
@@ -1113,6 +1200,25 @@
                 </button>
               </div>
             {/if}
+            {#if lastImportedDate}
+              <div
+                class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]"
+              >
+                <span class="truncate"
+                  >Last imported: <strong class="text-[var(--text)]">{lastImportedDate}</strong
+                  ></span
+                >
+                {#if stagedTransactions.some((t) => t.date <= lastImportedDate)}
+                  <button
+                    type="button"
+                    onclick={skipBeforeWatermark}
+                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] text-[var(--text)] cursor-pointer shrink-0"
+                  >
+                    Skip ≤ {lastImportedDate}
+                  </button>
+                {/if}
+              </div>
+            {/if}
           </div>
 
           <div class="flex items-end gap-2">
@@ -1172,6 +1278,17 @@
               >Mark transactions with <code class="font-mono text-[var(--text)]">!</code> for review later</span
             >
           </label>
+          {#if closingBalance}
+            <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
+              <input type="checkbox" bind:checked={includeClosingBalance} />
+              <span>
+                Append closing <code class="font-mono text-[var(--text)]">balance</code>
+                ({closingBalance.date}:
+                {formatMoney(closingBalance.amount)}
+                {closingBalance.currency})
+              </span>
+            </label>
+          {/if}
           <div>
             <label class="block text-[var(--muted)] mb-1" for="smart-target-file"
               >Save to file</label
@@ -1327,14 +1444,18 @@
                               class="px-1.5 py-0.5 rounded text-[10px] font-semibold {tx.duplicate_status ===
                               'exact'
                                 ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
-                                : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
+                                : tx.duplicate_status === 'transfer'
+                                  ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                  : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
                               title={tx.duplicate_reason || "Possible duplicate"}
                             >
                               {tx.duplicate_status === "exact"
                                 ? "Full Dup"
                                 : tx.duplicate_status === "in_batch"
                                   ? "In-Batch"
-                                  : "Possible"}
+                                  : tx.duplicate_status === "transfer"
+                                    ? "Transfer"
+                                    : "Possible"}
                             </span>
                             {#if tx.duplicate_match}
                               <button
@@ -2327,6 +2448,109 @@
         >
           Save
         </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Flagged (!) Review Queue Modal -->
+{#if reviewQueueOpen}
+  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+    <div
+      class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
+    >
+      <div
+        class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2"
+      >
+        <div>
+          <span class="text-sm font-semibold"
+            >Pending Review Queue ({pendingTransactions.length})</span
+          >
+          <p class="text-[11px] text-[var(--muted)]">
+            Entries marked with <code class="font-mono">!</code> awaiting review. Approve to mark as
+            <code class="font-mono">*</code>.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          {#if pendingTransactions.length > 0 && !runtime.readonly}
+            <button
+              type="button"
+              disabled={approvingPending}
+              onclick={() =>
+                approvePendingItems(
+                  pendingTransactions.map((t) => ({
+                    file_name: t.file_name,
+                    begin_line: t.begin_line
+                  }))
+                )}
+              class="px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
+            >
+              {approvingPending ? "Approving…" : `Approve All (${pendingTransactions.length})`}
+            </button>
+          {/if}
+          <button
+            type="button"
+            onclick={() => (reviewQueueOpen = false)}
+            class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
+          >
+        </div>
+      </div>
+
+      <div class="p-4 max-h-[70vh] overflow-y-auto">
+        {#if pendingLoading}
+          <div class="py-8 text-center text-[var(--muted)]">Loading flagged transactions…</div>
+        {:else if pendingTransactions.length === 0}
+          <div class="py-8 text-center text-[var(--muted)]">
+            No pending <code class="font-mono">!</code> transactions found.
+          </div>
+        {:else}
+          <div class="divide-y divide-[var(--border)]">
+            {#each pendingTransactions as ptx}
+              <div class="py-3 flex items-start justify-between gap-3">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono text-[var(--muted)]">{ptx.date}</span>
+                    <span
+                      class="px-1.5 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] font-mono text-[10px]"
+                      >!</span
+                    >
+                    <span class="font-semibold truncate">{ptx.payee}</span>
+                    <span class="text-[10px] text-[var(--muted)] font-mono truncate">
+                      {ptx.file_name}:{ptx.begin_line}
+                    </span>
+                  </div>
+                  <div class="space-y-0.5 pl-2 border-l border-[var(--border)]">
+                    {#each ptx.postings as post}
+                      <div class="flex items-center justify-between gap-4 font-mono text-[11px]">
+                        <span class="truncate text-[var(--muted)]">{post.account}</span>
+                        <span class="shrink-0">
+                          {formatMoney(post.amount)}
+                          {post.commodity}
+                          {#if post.note}
+                            <span class="text-[var(--muted)]"> ; {post.note}</span>
+                          {/if}
+                        </span>
+                      </div>
+                    {/each}
+                  </div>
+                </div>
+                {#if !runtime.readonly}
+                  <button
+                    type="button"
+                    disabled={approvingPending}
+                    onclick={() =>
+                      approvePendingItems([
+                        { file_name: ptx.file_name, begin_line: ptx.begin_line }
+                      ])}
+                    class="px-2.5 py-1 rounded border border-[var(--gain)]/50 text-[var(--gain)] hover:bg-[var(--gain)]/10 cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    Approve (*)
+                  </button>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
       </div>
     </div>
   </div>

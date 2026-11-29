@@ -656,3 +656,40 @@ func TestIngest_InBatchDuplicateDetection(t *testing.T) {
 	assert.Equal(t, "row:1", res.Transactions[1].DuplicateMatch.TransactionID)
 	assert.False(t, res.Transactions[2].IsDuplicate)
 }
+
+func TestIngest_ClosingBalanceAndCrossAccountTransfer(t *testing.T) {
+	db := openTestDB(t)
+
+	// Seed a CC payment received on Liabilities:CreditCard:ICICI (+5000.00)
+	d := time.Date(2026, 10, 16, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-cc-pay",
+		Date:          d,
+		Payee:         "CC Payment Received",
+		Account:       "Liabilities:CreditCard:ICICI",
+		Amount:        decimal.NewFromFloat(5000.00),
+	}).Error)
+
+	// Reverse-chronological bank statement with Balance column
+	csvContent := "Date,Description,Debit,Credit,Balance\n" +
+		"2026-10-16,ICICI CC AUTOPAY,5000.00,,14500.00\n" +
+		"2026-10-15,SWIGGY,250.00,,19500.00\n"
+
+	res, err := Ingest(db, IngestionRequest{
+		Format:      FormatCSV,
+		BaseAccount: "Assets:Checking:SBI",
+		Content:     csvContent,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, res.TotalParsed)
+
+	// Closing balance should reflect the chronologically latest row (2026-10-16: 14500.00)
+	require.NotNil(t, res.ClosingBalance)
+	assert.Equal(t, "2026-10-16", res.ClosingBalance.Date)
+	assert.Equal(t, 14500.0, res.ClosingBalance.Amount)
+
+	// Row 0 should be flagged as cross-account transfer pairing to Liabilities:CreditCard:ICICI
+	assert.True(t, res.Transactions[0].IsDuplicate)
+	assert.Equal(t, "transfer", res.Transactions[0].DuplicateStatus)
+	assert.Equal(t, "Liabilities:CreditCard:ICICI", res.Transactions[0].SuggestedAccount)
+}

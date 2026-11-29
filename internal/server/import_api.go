@@ -17,6 +17,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/ledger"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
 	"github.com/ananthakumaran/paisa/internal/model/metadata"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -88,15 +89,23 @@ func HandleDeleteRule(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// ClosingBalanceAssertion optionally appends a Beancount balance assertion at the end of a commit.
+type ClosingBalanceAssertion struct {
+	Date     string  `json:"date"`
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
+}
+
 // CommitImportRequest defines candidate items to commit directly to the ledger.
 type CommitImportRequest struct {
-	BaseAccount   string                       `json:"base_account"` // The account being statemented, e.g. Assets:Checking:Chase
-	Commodity     string                       `json:"commodity"`
-	GroupByDate   bool                         `json:"group_by_date"`
-	FlagForReview bool                         `json:"flag_for_review"`
-	TargetFile    string                       `json:"target_file"`
-	RawContent    string                       `json:"raw_content"`
-	Transactions  []CommitCandidateTransaction `json:"transactions"`
+	BaseAccount    string                       `json:"base_account"` // The account being statemented, e.g. Assets:Checking:Chase
+	Commodity      string                       `json:"commodity"`
+	GroupByDate    bool                         `json:"group_by_date"`
+	FlagForReview  bool                         `json:"flag_for_review"`
+	TargetFile     string                       `json:"target_file"`
+	RawContent     string                       `json:"raw_content"`
+	ClosingBalance *ClosingBalanceAssertion     `json:"closing_balance,omitempty"`
+	Transactions   []CommitCandidateTransaction `json:"transactions"`
 }
 
 // CommitCandidateTransaction represents an individual entry to append.
@@ -210,6 +219,22 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 			}
 			if rawRecord, mErr := json.Marshal(record); mErr == nil {
 				_ = metadata.Set(db, lastImportBatchMetadataKey, string(rawRecord))
+			}
+			if strings.TrimSpace(req.BaseAccount) != "" && len(req.Transactions) > 0 {
+				maxDate := ""
+				for _, tx := range req.Transactions {
+					d := strings.ReplaceAll(strings.TrimSpace(tx.Date), "/", "-")
+					if d != "" && d > maxDate {
+						maxDate = d
+					}
+				}
+				if maxDate != "" {
+					watermarkKey := "last_import_date:" + strings.ToLower(strings.TrimSpace(req.BaseAccount))
+					prevDate, _ := metadata.GetOrDefault(db, watermarkKey, "")
+					if maxDate > prevDate {
+						_ = metadata.Set(db, watermarkKey, maxDate)
+					}
+				}
 			}
 		}
 
@@ -492,6 +517,7 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 				sb.WriteString("\n")
 			}
 		}
+		appendClosingBalanceAssertion(&sb, baseAcc, req.ClosingBalance, defaultCommodity, dialect)
 		return sb.String()
 	}
 
@@ -503,7 +529,20 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 		writeSingleLedgerEntry(&sb, db, baseAcc, tx, curr, dialect, resolveTxFlag(req.FlagForReview, tx.FlagForReview))
 	}
 
+	appendClosingBalanceAssertion(&sb, baseAcc, req.ClosingBalance, defaultCommodity, dialect)
 	return sb.String()
+}
+
+func appendClosingBalanceAssertion(sb *strings.Builder, baseAcc string, cb *ClosingBalanceAssertion, defaultCommodity string, dialect string) {
+	if cb == nil || strings.TrimSpace(baseAcc) == "" || strings.TrimSpace(cb.Date) == "" || dialect != "beancount" {
+		return
+	}
+	curr := strings.TrimSpace(cb.Currency)
+	if curr == "" {
+		curr = defaultCommodity
+	}
+	dateStr := strings.ReplaceAll(strings.TrimSpace(cb.Date), "/", "-")
+	sb.WriteString(fmt.Sprintf("%s balance %s %.2f %s\n\n", dateStr, baseAcc, cb.Amount, curr))
 }
 
 // extractShortNote cleans raw statement payee/memo to produce a concise note without random bank IDs or hashes.
@@ -570,3 +609,163 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 
 // Ensure accounting import is referenced
 var _ = accounting.AllAccounts
+
+// PendingImportPosting represents a posting within a flagged (!) transaction awaiting review.
+type PendingImportPosting struct {
+	Account   string  `json:"account"`
+	Amount    float64 `json:"amount"`
+	Commodity string  `json:"commodity"`
+	Note      string  `json:"note,omitempty"`
+}
+
+// PendingImportTransaction represents a flagged (!) transaction grouped by transaction_id.
+type PendingImportTransaction struct {
+	TransactionID string                 `json:"transaction_id"`
+	Date          string                 `json:"date"`
+	Payee         string                 `json:"payee"`
+	FileName      string                 `json:"file_name"`
+	BeginLine     uint64                 `json:"begin_line"`
+	EndLine       uint64                 `json:"end_line"`
+	Postings      []PendingImportPosting `json:"postings"`
+}
+
+// HandleGetPendingImports returns all transactions marked with ! (status = "pending") for review.
+func HandleGetPendingImports(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var rows []posting.Posting
+		if err := db.Where("status = ?", "pending").
+			Order("date desc, transaction_begin_line asc, id asc").
+			Find(&rows).Error; err != nil {
+			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
+			return
+		}
+
+		order := make([]string, 0)
+		byID := make(map[string]*PendingImportTransaction)
+		for _, p := range rows {
+			txID := p.TransactionID
+			if txID == "" {
+				txID = fmt.Sprintf("%s:%d", p.FileName, p.TransactionBeginLine)
+			}
+			grp, exists := byID[txID]
+			if !exists {
+				grp = &PendingImportTransaction{
+					TransactionID: txID,
+					Date:          p.Date.Format("2006-01-02"),
+					Payee:         p.Payee,
+					FileName:      p.FileName,
+					BeginLine:     p.TransactionBeginLine,
+					EndLine:       p.TransactionEndLine,
+				}
+				byID[txID] = grp
+				order = append(order, txID)
+			}
+			amt := p.OriginalAmount.InexactFloat64()
+			if amt == 0 {
+				amt = p.Amount.InexactFloat64()
+			}
+			grp.Postings = append(grp.Postings, PendingImportPosting{
+				Account:   p.Account,
+				Amount:    amt,
+				Commodity: p.Commodity,
+				Note:      p.Note,
+			})
+		}
+
+		items := make([]PendingImportTransaction, 0, len(order))
+		for _, id := range order {
+			items = append(items, *byID[id])
+		}
+		c.JSON(http.StatusOK, gin.H{"transactions": items, "total": len(items)})
+	}
+}
+
+type ApprovePendingItem struct {
+	FileName  string `json:"file_name" binding:"required"`
+	BeginLine int    `json:"begin_line" binding:"required"`
+}
+
+type ApprovePendingRequest struct {
+	Items []ApprovePendingItem `json:"items" binding:"required"`
+}
+
+func approveFlagOnLine(line string) (string, bool) {
+	trimmed := strings.TrimLeft(line, " \t")
+	if len(trimmed) < 12 {
+		return line, false
+	}
+	// Match date prefix (YYYY-MM-DD or YYYY/MM/DD) followed by whitespace and !
+	rest := trimmed[10:]
+	spaceLen := len(rest) - len(strings.TrimLeft(rest, " \t"))
+	if spaceLen == 0 || !strings.HasPrefix(rest[spaceLen:], "!") {
+		return line, false
+	}
+	prefixLen := len(line) - len(trimmed) + 10 + spaceLen
+	return line[:prefixLen] + "*" + line[prefixLen+1:], true
+}
+
+// HandleApprovePendingImports converts ! flags to * on the specified journal transaction lines.
+func HandleApprovePendingImports(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req ApprovePendingRequest
+		if !BindJSONOrError(c, &req) {
+			return
+		}
+		if len(req.Items) == 0 {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "no items to approve")
+			return
+		}
+
+		// Group line numbers by file
+		byFile := make(map[string][]int)
+		for _, it := range req.Items {
+			if it.BeginLine < 1 {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "invalid begin_line")
+				return
+			}
+			byFile[it.FileName] = append(byFile[it.FileName], it.BeginLine)
+		}
+
+		approvedCount := 0
+		for fileName, lineNums := range byFile {
+			fullPath, err := resolveJournalSubPath(fileName)
+			if err != nil {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+				return
+			}
+			rawBytes, err := os.ReadFile(fullPath)
+			if err != nil {
+				RespondError(c, http.StatusNotFound, ErrCodeInvalidRequest, fmt.Sprintf("failed to read %s", fileName))
+				return
+			}
+
+			rawStr := string(rawBytes)
+			useCRLF := strings.Contains(rawStr, "\r\n")
+			lines := splitNormalizedLines(rawStr)
+			changed := false
+			for _, ln := range lineNums {
+				if ln < 1 || ln > len(lines) {
+					continue
+				}
+				if updated, ok := approveFlagOnLine(lines[ln-1]); ok {
+					lines[ln-1] = updated
+					approvedCount++
+					changed = true
+				}
+			}
+			if changed {
+				sep := "\n"
+				if useCRLF {
+					sep = "\r\n"
+				}
+				if err := os.WriteFile(fullPath, []byte(strings.Join(lines, sep)), 0644); err != nil {
+					RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to write updated journal")
+					return
+				}
+				invalidateJournalDirtyCache()
+			}
+		}
+
+		c.JSON(http.StatusOK, gin.H{"success": true, "approved_count": approvedCount})
+	}
+}
