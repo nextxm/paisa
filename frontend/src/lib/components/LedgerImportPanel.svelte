@@ -642,11 +642,12 @@
   async function quickSaveRule(tx: StagedTransaction) {
     if (!tx.selected_account) return;
     const payeeClean = extractShortNote(tx.payee, tx.memo) || tx.payee;
+    const ruleName = `Rule: ${payeeClean}`;
     const res = await fetch("/api/rules", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify({
-        name: `Rule: ${payeeClean}`,
+        name: ruleName,
         payee_pattern: payeeClean,
         payee_match_type: "contains",
         tx_type: tx.is_debit ? "debit" : "credit",
@@ -656,12 +657,24 @@
       })
     });
     if (res.ok) {
-      statusMessage = `Saved rule "${payeeClean}" -> ${tx.selected_account}`;
-      stagedTransactions = stagedTransactions.map((t) =>
-        !t.selected_account && t.payee.toLowerCase().includes(payeeClean.toLowerCase())
-          ? { ...t, selected_account: tx.selected_account, confidence: "rule" }
-          : t
-      );
+      const data = (await res.json().catch(() => ({}))) as { rule?: ImportRule };
+      const savedName = data.rule?.name || ruleName;
+      statusMessage = `Saved rule "${savedName}" -> ${tx.selected_account}`;
+      stagedTransactions = stagedTransactions.map((t) => {
+        const isSameTx = t === tx;
+        const matchesPayee =
+          !t.selected_account && t.payee.toLowerCase().includes(payeeClean.toLowerCase());
+        if (isSameTx || matchesPayee) {
+          return {
+            ...t,
+            selected_account: tx.selected_account,
+            matched_rule_name: savedName,
+            matched_rule_id: data.rule?.id ?? t.matched_rule_id,
+            confidence: "rule"
+          };
+        }
+        return t;
+      });
     }
   }
 
@@ -1240,13 +1253,6 @@
                           <span class="truncate" title={tx.payee}>
                             {extractShortNote(tx.payee, tx.memo) || tx.payee || "—"}
                           </span>
-                          {#if tx.matched_rule_name}
-                            <span
-                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] shrink-0"
-                            >
-                              {tx.matched_rule_name}
-                            </span>
-                          {/if}
                         </div>
                         {#if tx.memo || tx.payee}
                           <div
@@ -1289,7 +1295,24 @@
                         {tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}
                       </td>
                       <td class="py-2 px-3 text-right whitespace-nowrap">
-                        <div class="inline-flex items-center gap-1">
+                        <div class="inline-flex items-center justify-end gap-1.5">
+                          {#if tx.matched_rule_name || tx.confidence === "rule"}
+                            <span
+                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] font-medium max-w-[140px] truncate"
+                              title={tx.matched_rule_name
+                                ? `Matched rule: ${tx.matched_rule_name}`
+                                : "Matched rule"}
+                            >
+                              {tx.matched_rule_name || "Rule"}
+                            </span>
+                          {:else if tx.confidence && tx.suggested_account}
+                            <span
+                              class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] text-[var(--muted)] text-[10px]"
+                              title={`Suggested via ${tx.confidence}`}
+                            >
+                              {tx.confidence === "ai_suggested" ? "tf-idf" : tx.confidence}
+                            </span>
+                          {/if}
                           {#if tx.selected_account && !runtime.readonly}
                             <button
                               type="button"
