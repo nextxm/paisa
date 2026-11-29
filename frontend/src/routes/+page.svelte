@@ -357,26 +357,52 @@
                 <ArrowUpRight class="w-3.5 h-3.5" />
               </a>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div class="sm:col-span-2">
-                <div class="text-xs text-[var(--muted)]">Total Net Worth</div>
-                <div class="text-2xl font-semibold tabular-nums mt-0.5">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div
+                class="sm:col-span-2 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] border-l-2 border-l-[var(--accent)] px-3.5 py-2.5"
+              >
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+                  Total Net Worth
+                </div>
+                <div class="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums mt-0.5">
                   {formatMoney(networth?.balanceAmount || 0)}
                 </div>
               </div>
-              <div>
-                <div class="text-xs text-[var(--muted)]">Gain</div>
-                <div
-                  class="text-base font-semibold tabular-nums mt-1 {(networth?.gainAmount || 0) >= 0
-                    ? 'text-[var(--gain)]'
-                    : 'text-[var(--loss)]'}"
-                >
-                  {formatMoney(networth?.gainAmount || 0)}
+              <div
+                class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex flex-col justify-between"
+              >
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+                  Gain
+                </div>
+                <div class="mt-1">
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 rounded-md text-sm font-semibold tabular-nums {(networth?.gainAmount ||
+                      0) >= 0
+                      ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+                      : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+                  >
+                    {(networth?.gainAmount || 0) > 0 ? "+" : ""}{formatMoney(
+                      networth?.gainAmount || 0
+                    )}
+                  </span>
                 </div>
               </div>
-              <div>
-                <div class="text-xs text-[var(--muted)]">XIRR</div>
-                <div class="text-base font-semibold tabular-nums mt-1">{xirr.toFixed(1)}%</div>
+              <div
+                class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex flex-col justify-between"
+              >
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+                  XIRR
+                </div>
+                <div class="mt-1">
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 rounded-md text-sm font-semibold tabular-nums {xirr >=
+                    0
+                      ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+                      : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+                  >
+                    {xirr > 0 ? "+" : ""}{xirr.toFixed(1)}%
+                  </span>
+                </div>
               </div>
             </div>
           </section>
@@ -437,16 +463,24 @@
                 <ArrowUpRight class="w-3.5 h-3.5" />
               </a>
             </div>
-            <div class="grid grid-cols-2 gap-4">
-              <div>
-                <div class="text-xs text-[var(--muted)]">TTM Dividend</div>
-                <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-0.5">
+            <div class="grid grid-cols-2 gap-3">
+              <div
+                class="rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3.5 py-2.5"
+              >
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+                  TTM Dividend
+                </div>
+                <div class="text-lg font-semibold tabular-nums mt-0.5">
                   {formatMoney(ttmDividend)}
                 </div>
               </div>
-              <div>
-                <div class="text-xs text-[var(--muted)]">TTM Interest</div>
-                <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-0.5">
+              <div
+                class="rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3.5 py-2.5"
+              >
+                <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+                  TTM Interest
+                </div>
+                <div class="text-lg font-semibold tabular-nums mt-0.5">
                   {formatMoney(ttmInterest)}
                 </div>
               </div>
@@ -470,27 +504,42 @@
             {#if homeCashFlows.length > 0}
               {@const latestCf = homeCashFlows[homeCashFlows.length - 1]}
               {@const latestNet = latestCf.income - latestCf.expenses}
-              <div class="grid grid-cols-3 gap-3 text-xs tabular-nums pb-1">
-                <div>
-                  <div class="text-[var(--muted)]">Last Month In</div>
-                  <div class="font-semibold text-[var(--gain)] mt-0.5">
+              <div class="grid grid-cols-3 gap-2.5 text-xs tabular-nums pb-1">
+                <div
+                  class="rounded-lg bg-[var(--surface-elevated)]/45 border border-[var(--border)] px-3 py-2"
+                >
+                  <div class="flex items-center gap-1.5 text-[var(--muted)]">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[var(--gain)]"></span>
+                    <span>Last Month In</span>
+                  </div>
+                  <div class="text-sm font-semibold mt-1">
                     {formatMoney(latestCf.income)}
                   </div>
                 </div>
-                <div>
-                  <div class="text-[var(--muted)]">Last Month Out</div>
-                  <div class="font-semibold text-[var(--loss)] mt-0.5">
+                <div
+                  class="rounded-lg bg-[var(--surface-elevated)]/45 border border-[var(--border)] px-3 py-2"
+                >
+                  <div class="flex items-center gap-1.5 text-[var(--muted)]">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[var(--loss)]"></span>
+                    <span>Last Month Out</span>
+                  </div>
+                  <div class="text-sm font-semibold mt-1">
                     {formatMoney(latestCf.expenses)}
                   </div>
                 </div>
-                <div>
+                <div
+                  class="rounded-lg bg-[var(--surface-elevated)]/45 border border-[var(--border)] px-3 py-2"
+                >
                   <div class="text-[var(--muted)]">Net Flow</div>
-                  <div
-                    class="font-semibold {latestNet >= 0
-                      ? 'text-[var(--gain)]'
-                      : 'text-[var(--loss)]'} mt-0.5"
-                  >
-                    {formatMoney(latestNet)}
+                  <div class="mt-1">
+                    <span
+                      class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold {latestNet >=
+                      0
+                        ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+                        : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
+                    >
+                      {latestNet > 0 ? "+" : ""}{formatMoney(latestNet)}
+                    </span>
                   </div>
                 </div>
               </div>
