@@ -49,14 +49,46 @@
 
   const hasChanges = $derived(JSON.stringify(draft) !== JSON.stringify(savedSnapshot));
 
+  function sanitizeConfigForSave(cfg: Record<string, unknown>): Record<string, unknown> {
+    const goals = cfg.goals as Record<string, unknown> | undefined;
+    if (goals && Array.isArray(goals.life)) {
+      goals.life = goals.life.map((item) => {
+        if (!item || typeof item !== "object") return item;
+        const g = { ...(item as Record<string, unknown>) };
+        const goalType = g.type === "recurring" ? "recurring" : "milestone";
+        g.type = goalType;
+        if (!g.icon) g.icon = goalType === "recurring" ? "mdi:repeat" : "mdi:flag";
+        if (g.inflation_rate === "") g.inflation_rate = null;
+        if (goalType === "milestone") {
+          if (g.start_date === "") delete g.start_date;
+          if (g.end_date === "") delete g.end_date;
+          if (g.frequency === "") delete g.frequency;
+          if (typeof g.target_date === "string" && g.target_date.length > 7) {
+            g.target_date = g.target_date.slice(0, 7);
+          }
+        } else {
+          if (g.target_date === "") delete g.target_date;
+          if (typeof g.start_date === "string" && g.start_date.length > 7) {
+            g.start_date = g.start_date.slice(0, 7);
+          }
+          if (typeof g.end_date === "string" && g.end_date.length > 7) {
+            g.end_date = g.end_date.slice(0, 7);
+          }
+        }
+        return g;
+      });
+    }
+    return cfg;
+  }
+
   async function saveChanges() {
     saving = true;
     message = null;
     error = null;
     try {
-      const payload = rawMode
-        ? (JSON.parse(rawJsonText) as Record<string, unknown>)
-        : deepClone(draft);
+      const payload = sanitizeConfigForSave(
+        rawMode ? (JSON.parse(rawJsonText) as Record<string, unknown>) : deepClone(draft)
+      );
       const res = await updateConfig(payload);
       if (res.success) {
         draft = deepClone(payload);
