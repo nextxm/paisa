@@ -12,6 +12,15 @@
   let container = $state<HTMLDivElement | null>(null);
   let width = $state(640);
   let hoveredIndex = $state<number | null>(null);
+  let pointerX = $state(0);
+  let pointerY = $state(0);
+
+  function updatePointer(e: MouseEvent) {
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    pointerX = e.clientX - rect.left;
+    pointerY = e.clientY - rect.top;
+  }
 
   $effect(() => {
     if (!container) return;
@@ -61,7 +70,14 @@
       No categorized expense data available.
     </div>
   {:else}
-    <svg {width} {height} class="overflow-visible">
+    <svg
+      {width}
+      {height}
+      role="presentation"
+      class="overflow-visible"
+      onmousemove={updatePointer}
+      onmouseleave={() => (hoveredIndex = null)}
+    >
       <g transform="translate({margin.left},{margin.top})">
         {#each ticks as tick}
           {@const y = yPos(tick)}
@@ -146,11 +162,13 @@
 
     {#if hoveredIndex !== null && columns[hoveredIndex]}
       {@const item = columns[hoveredIndex]}
-      {@const alignRight = hoveredIndex < columns.length / 2}
+      {@const flipLeft = pointerX > width * 0.6}
+      {@const topPx = Math.max(4, Math.min(height - 40, pointerY - 12))}
       <div
-        class="pointer-events-none absolute top-2 {alignRight
-          ? 'right-2'
-          : 'left-16'} z-20 w-72 max-w-[calc(100%-4.5rem)] p-3 rounded-lg bg-[var(--surface-elevated)]/95 backdrop-blur-sm border border-[var(--border)] shadow-lg text-xs space-y-2"
+        class="pointer-events-none absolute z-20 w-64 max-w-[calc(100%-1rem)] p-3 rounded-lg bg-[var(--surface-elevated)]/95 backdrop-blur-sm border border-[var(--border)] shadow-lg text-xs space-y-2"
+        style="top: {topPx}px; {flipLeft
+          ? `right: ${Math.max(4, width - pointerX + 14)}px;`
+          : `left: ${Math.max(4, pointerX + 14)}px;`}"
       >
         <div class="flex items-center justify-between font-semibold">
           <span>{item.label}</span>

@@ -19,6 +19,15 @@
   let container = $state<HTMLDivElement | null>(null);
   let width = $state(640);
   let hoveredIndex = $state<number | null>(null);
+  let pointerX = $state(0);
+  let pointerY = $state(0);
+
+  function updatePointer(e: MouseEvent) {
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    pointerX = e.clientX - rect.left;
+    pointerY = e.clientY - rect.top;
+  }
 
   $effect(() => {
     if (!container) return;
@@ -89,7 +98,14 @@
       No cash flow data in this range.
     </div>
   {:else}
-    <svg {width} {height} class="overflow-visible">
+    <svg
+      {width}
+      {height}
+      role="presentation"
+      class="overflow-visible"
+      onmousemove={updatePointer}
+      onmouseleave={() => (hoveredIndex = null)}
+    >
       <g transform="translate({margin.left},{margin.top})">
         {#each ticks as tick}
           {@const y = yPos(tick)}
@@ -172,11 +188,13 @@
 
     {#if hoveredIndex !== null && data[hoveredIndex]}
       {@const item = data[hoveredIndex]}
-      {@const alignRight = hoveredIndex < data.length / 2}
+      {@const flipLeft = pointerX > width * 0.6}
+      {@const topPx = Math.max(4, Math.min(height - 40, pointerY - 12))}
       <div
-        class="pointer-events-none absolute top-2 {alignRight
-          ? 'right-2'
-          : 'left-16'} z-20 px-3 py-2 rounded-lg bg-[var(--surface-elevated)]/95 backdrop-blur-sm border border-[var(--border)] shadow-lg flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-w-[calc(100%-4.5rem)]"
+        class="pointer-events-none absolute z-20 px-3 py-2 rounded-lg bg-[var(--surface-elevated)]/95 backdrop-blur-sm border border-[var(--border)] shadow-lg flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-w-[calc(100%-1rem)]"
+        style="top: {topPx}px; {flipLeft
+          ? `right: ${Math.max(4, width - pointerX + 14)}px;`
+          : `left: ${Math.max(4, pointerX + 14)}px;`}"
       >
         <span class="font-semibold">
           {granularity === "yearly"
