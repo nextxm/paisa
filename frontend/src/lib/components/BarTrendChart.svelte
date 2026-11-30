@@ -172,15 +172,18 @@
 
     {#if hoveredIndex !== null && data[hoveredIndex]}
       {@const item = data[hoveredIndex]}
+      {@const alignRight = hoveredIndex < data.length / 2}
       <div
-        class="mt-2 px-3 py-2 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-4 text-xs tabular-nums"
+        class="pointer-events-none absolute top-2 {alignRight
+          ? 'right-2'
+          : 'left-16'} z-20 px-3 py-2 rounded-lg bg-[var(--surface-elevated)]/95 backdrop-blur-sm border border-[var(--border)] shadow-lg flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums max-w-[calc(100%-4.5rem)]"
       >
         <span class="font-semibold">
           {granularity === "yearly"
             ? dayjs(item.date).format("YYYY")
             : dayjs(item.date).format("MMMM YYYY")}
         </span>
-        <div class="flex flex-wrap items-center gap-4">
+        <div class="flex flex-wrap items-center gap-3">
           <span class="text-[var(--gain)]">Income: {formatMoney(item.income)}</span>
           <span class="text-[var(--loss)]">Expenses: {formatMoney(item.expenses)}</span>
           <span class="text-[var(--accent)]">Investments: {formatMoney(item.investment)}</span>

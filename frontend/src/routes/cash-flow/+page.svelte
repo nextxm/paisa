@@ -889,7 +889,7 @@
           </button>
         {/each}
       </div>
-    {:else if activeTab === "expenses" || activeTab === "budget"}
+    {:else if activeTab === "budget"}
       <select
         bind:value={selectedMonth}
         aria-label="Select month"
@@ -1792,6 +1792,15 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <select
+            bind:value={selectedMonth}
+            aria-label="Select month"
+            class="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+          >
+            {#each availableMonths as m}
+              <option value={m}>{dayjs(`${m}-01`).format("MMM YYYY")}</option>
+            {/each}
+          </select>
           <div
             class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-xs"
           >

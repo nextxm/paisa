@@ -73,7 +73,14 @@
             stroke="var(--border)"
             stroke-dasharray={tick === 0 ? undefined : "3 3"}
           />
-          <text x="-8" y={y + 4} text-anchor="end" font-size="11" fill="var(--muted)" class="tabular-nums">
+          <text
+            x="-8"
+            y={y + 4}
+            text-anchor="end"
+            font-size="11"
+            fill="var(--muted)"
+            class="tabular-nums"
+          >
             {formatAxis(tick)}
           </text>
         {/each}
@@ -81,16 +88,22 @@
         {#each columns as col, i}
           {@const cx = i * slotWidth + slotWidth / 2}
           {@const bx = cx - barWidth / 2}
-          {@const stackedSegments = col.segments.reduce<Array<{ name: string; amount: number; color: string; yTop: number; h: number; _cum: number }>>(
-            (acc, seg) => {
-              const prevCum = acc.length > 0 ? acc[acc.length - 1]._cum : 0;
-              const nextCum = prevCum + Math.max(0, seg.amount);
-              const yTop = yPos(nextCum);
-              const yBot = yPos(prevCum);
-              return [...acc, { ...seg, yTop, h: Math.max(0, yBot - yTop), _cum: nextCum }];
-            },
-            []
-          )}
+          {@const stackedSegments = col.segments.reduce<
+            Array<{
+              name: string;
+              amount: number;
+              color: string;
+              yTop: number;
+              h: number;
+              _cum: number;
+            }>
+          >((acc, seg) => {
+            const prevCum = acc.length > 0 ? acc[acc.length - 1]._cum : 0;
+            const nextCum = prevCum + Math.max(0, seg.amount);
+            const yTop = yPos(nextCum);
+            const yBot = yPos(prevCum);
+            return [...acc, { ...seg, yTop, h: Math.max(0, yBot - yTop), _cum: nextCum }];
+          }, [])}
           <g
             role="presentation"
             onmouseenter={() => (hoveredIndex = i)}
@@ -116,7 +129,13 @@
               />
             {/each}
             {#if columns.length <= 14 || i % Math.ceil(columns.length / 10) === 0}
-              <text x={cx} y={plotHeight + 18} text-anchor="middle" font-size="11" fill="var(--muted)">
+              <text
+                x={cx}
+                y={plotHeight + 18}
+                text-anchor="middle"
+                font-size="11"
+                fill="var(--muted)"
+              >
                 {col.label}
               </text>
             {/if}
@@ -127,12 +146,17 @@
 
     {#if hoveredIndex !== null && columns[hoveredIndex]}
       {@const item = columns[hoveredIndex]}
-      <div class="mt-2 p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs space-y-2">
+      {@const alignRight = hoveredIndex < columns.length / 2}
+      <div
+        class="pointer-events-none absolute top-2 {alignRight
+          ? 'right-2'
+          : 'left-16'} z-20 w-72 max-w-[calc(100%-4.5rem)] p-3 rounded-lg bg-[var(--surface-elevated)]/95 backdrop-blur-sm border border-[var(--border)] shadow-lg text-xs space-y-2"
+      >
         <div class="flex items-center justify-between font-semibold">
           <span>{item.label}</span>
           <span class="tabular-nums text-[var(--loss)]">Total: {formatMoney(item.total)}</span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 tabular-nums">
+        <div class="space-y-1 tabular-nums">
           {#each [...item.segments].sort((a, b) => b.amount - a.amount) as seg}
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 truncate">
