@@ -8,6 +8,7 @@
     type ProjectionPoint
   } from "$lib/components/ProjectionChart.svelte";
   import PlanningSubtools from "$lib/components/PlanningSubtools.svelte";
+  import MonthYearSelect from "$lib/components/MonthYearSelect.svelte";
   import { apiGet, appPath, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
   import {
     buildGoalOutflowsByMonth,
@@ -1286,25 +1287,15 @@
                 {#if lg.type === "recurring"}
                   <div class="sm:col-span-2">
                     <label class="block text-[var(--muted)] mb-1" for={`lg-start-${idx}`}
-                      >Start Month</label
+                      >Start Month/Year</label
                     >
-                    <input
-                      id={`lg-start-${idx}`}
-                      type="month"
-                      bind:value={lg.start_date}
-                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                    />
+                    <MonthYearSelect id={`lg-start-${idx}`} bind:value={lg.start_date} />
                   </div>
                   <div class="sm:col-span-2">
                     <label class="block text-[var(--muted)] mb-1" for={`lg-end-${idx}`}
-                      >End Month</label
+                      >End Month/Year</label
                     >
-                    <input
-                      id={`lg-end-${idx}`}
-                      type="month"
-                      bind:value={lg.end_date}
-                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                    />
+                    <MonthYearSelect id={`lg-end-${idx}`} bind:value={lg.end_date} />
                   </div>
                   <div class="sm:col-span-1">
                     <label class="block text-[var(--muted)] mb-1" for={`lg-freq-${idx}`}>Freq</label
@@ -1335,14 +1326,9 @@
                 {:else}
                   <div class="sm:col-span-2">
                     <label class="block text-[var(--muted)] mb-1" for={`lg-date-${idx}`}
-                      >Target Month</label
+                      >Target Month/Year</label
                     >
-                    <input
-                      id={`lg-date-${idx}`}
-                      type="month"
-                      bind:value={lg.target_date}
-                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                    />
+                    <MonthYearSelect id={`lg-date-${idx}`} bind:value={lg.target_date} />
                   </div>
                   <div class="sm:col-span-2">
                     <label
