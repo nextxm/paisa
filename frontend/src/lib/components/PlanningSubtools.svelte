@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { formatMoney } from "$lib/api";
+  import { appPath, formatMoney } from "$lib/api";
 
   let {
     tool
@@ -324,9 +324,13 @@
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
     <!-- Left: Baseline + Scenarios Builder -->
     <div class="lg:col-span-4 space-y-4">
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+      >
         <div class="flex items-center justify-between">
-          <h3 class="font-semibold uppercase tracking-wider text-[var(--muted)]">Baseline Assumptions</h3>
+          <h3 class="font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Baseline Assumptions
+          </h3>
           <button
             type="button"
             disabled={whatifLoading}
@@ -339,32 +343,71 @@
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="block text-[var(--muted)] mb-1" for="wi-yrs">Years</label>
-            <input id="wi-yrs" type="number" min="5" max="50" bind:value={whatifBaseline.projectionYears} class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums" />
+            <input
+              id="wi-yrs"
+              type="number"
+              min="5"
+              max="50"
+              bind:value={whatifBaseline.projectionYears}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+            />
           </div>
           <div>
             <label class="block text-[var(--muted)] mb-1" for="wi-mc">Monthly SIP</label>
-            <input id="wi-mc" type="number" step="1000" bind:value={whatifBaseline.monthlyContribution} class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums" />
+            <input
+              id="wi-mc"
+              type="number"
+              step="1000"
+              bind:value={whatifBaseline.monthlyContribution}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+            />
           </div>
           <div>
             <label class="block text-[var(--muted)] mb-1" for="wi-ret">Expected Return %</label>
-            <input id="wi-ret" type="number" step="0.5" bind:value={whatifBaseline.expectedReturn} class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums" />
+            <input
+              id="wi-ret"
+              type="number"
+              step="0.5"
+              bind:value={whatifBaseline.expectedReturn}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+            />
           </div>
           <div>
             <label class="block text-[var(--muted)] mb-1" for="wi-inf">Inflation %</label>
-            <input id="wi-inf" type="number" step="0.5" bind:value={whatifBaseline.inflationRate} class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums" />
+            <input
+              id="wi-inf"
+              type="number"
+              step="0.5"
+              bind:value={whatifBaseline.inflationRate}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+            />
           </div>
           <div>
             <label class="block text-[var(--muted)] mb-1" for="wi-swr">SWR %</label>
-            <input id="wi-swr" type="number" step="0.25" bind:value={whatifBaseline.swr} class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums" />
+            <input
+              id="wi-swr"
+              type="number"
+              step="0.25"
+              bind:value={whatifBaseline.swr}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+            />
           </div>
           <div>
             <label class="block text-[var(--muted)] mb-1" for="wi-vol">Volatility %</label>
-            <input id="wi-vol" type="number" step="1" bind:value={whatifBaseline.returnVolatility} class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums" />
+            <input
+              id="wi-vol"
+              type="number"
+              step="1"
+              bind:value={whatifBaseline.returnVolatility}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+            />
           </div>
         </div>
       </div>
 
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+      >
         <div class="flex items-center justify-between">
           <h3 class="font-semibold uppercase tracking-wider text-[var(--muted)]">
             Scenarios ({whatifScenarios.length}/5)
@@ -379,30 +422,81 @@
           </button>
         </div>
         <div class="flex flex-wrap gap-1.5">
-          <button type="button" onclick={() => addWhatIfTemplate("+10k SIP", { monthly_contribution: (whatifBaseline.monthlyContribution || 0) + 10000 })} class="px-2 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] cursor-pointer">+10k SIP</button>
-          <button type="button" onclick={() => addWhatIfTemplate("Job Loss (8%)", { monthly_contribution: 0, expected_return: 8 })} class="px-2 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] cursor-pointer">Job Loss</button>
-          <button type="button" onclick={() => addWhatIfTemplate("Early Retire (3.5%)", { monthly_contribution: 0, swr: 3.5, inflation_rate: 7 })} class="px-2 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] cursor-pointer">Early Retire</button>
+          <button
+            type="button"
+            onclick={() =>
+              addWhatIfTemplate("+10k SIP", {
+                monthly_contribution: (whatifBaseline.monthlyContribution || 0) + 10000
+              })}
+            class="px-2 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] cursor-pointer"
+            >+10k SIP</button
+          >
+          <button
+            type="button"
+            onclick={() =>
+              addWhatIfTemplate("Job Loss (8%)", { monthly_contribution: 0, expected_return: 8 })}
+            class="px-2 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] cursor-pointer"
+            >Job Loss</button
+          >
+          <button
+            type="button"
+            onclick={() =>
+              addWhatIfTemplate("Early Retire (3.5%)", {
+                monthly_contribution: 0,
+                swr: 3.5,
+                inflation_rate: 7
+              })}
+            class="px-2 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] cursor-pointer"
+            >Early Retire</button
+          >
         </div>
 
         <div class="space-y-2.5">
           {#each whatifScenarios as sc, idx}
-            <div class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] space-y-2">
+            <div
+              class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] space-y-2"
+            >
               <div class="flex items-center justify-between gap-2">
-                <input type="text" bind:value={sc.name} class="flex-1 px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] font-medium" />
-                <button type="button" onclick={() => (whatifScenarios = whatifScenarios.filter((_, i) => i !== idx))} class="text-[var(--loss)] hover:underline cursor-pointer">Remove</button>
+                <input
+                  type="text"
+                  bind:value={sc.name}
+                  class="flex-1 px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] font-medium"
+                />
+                <button
+                  type="button"
+                  onclick={() => (whatifScenarios = whatifScenarios.filter((_, i) => i !== idx))}
+                  class="text-[var(--loss)] hover:underline cursor-pointer">Remove</button
+                >
               </div>
               <div class="grid grid-cols-3 gap-2">
                 <div>
                   <span class="text-[10px] text-[var(--muted)]">SIP</span>
-                  <input type="number" placeholder="—" bind:value={sc.overrides.monthly_contribution} class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums" />
+                  <input
+                    type="number"
+                    placeholder="—"
+                    bind:value={sc.overrides.monthly_contribution}
+                    class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums"
+                  />
                 </div>
                 <div>
                   <span class="text-[10px] text-[var(--muted)]">Return %</span>
-                  <input type="number" step="0.5" placeholder="—" bind:value={sc.overrides.expected_return} class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums" />
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder="—"
+                    bind:value={sc.overrides.expected_return}
+                    class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums"
+                  />
                 </div>
                 <div>
                   <span class="text-[10px] text-[var(--muted)]">SWR %</span>
-                  <input type="number" step="0.25" placeholder="—" bind:value={sc.overrides.swr} class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums" />
+                  <input
+                    type="number"
+                    step="0.25"
+                    placeholder="—"
+                    bind:value={sc.overrides.swr}
+                    class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums"
+                  />
                 </div>
               </div>
             </div>
@@ -424,7 +518,10 @@
         ].filter((s) => s.pts.length > 0)}
 
         {#if allSeries.length > 0}
-          {@const maxBal = Math.max(1, ...allSeries.flatMap((s) => s.pts.map((p) => p.balance_amount || 0)))}
+          {@const maxBal = Math.max(
+            1,
+            ...allSeries.flatMap((s) => s.pts.map((p) => p.balance_amount || 0))
+          )}
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -455,7 +552,9 @@
 
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
           <table class="w-full text-sm text-left">
-            <thead class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50">
+            <thead
+              class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+            >
               <tr>
                 <th class="py-2.5 px-4 font-medium">Scenario</th>
                 <th class="py-2.5 px-4 text-right font-medium">FIRE Probability</th>
@@ -468,9 +567,13 @@
               {#if whatifData.baseline}
                 <tr class="bg-[var(--surface-elevated)]/30 font-semibold">
                   <td class="py-2.5 px-4">Baseline</td>
-                  <td class="py-2.5 px-4 text-right">{((whatifData.baseline.fire_probability || 0) * 100).toFixed(1)}%</td>
+                  <td class="py-2.5 px-4 text-right"
+                    >{((whatifData.baseline.fire_probability || 0) * 100).toFixed(1)}%</td
+                  >
                   <td class="py-2.5 px-4 text-right">{whatifData.baseline.fire_year_p50 || "—"}</td>
-                  <td class="py-2.5 px-4 text-right">{formatMoney(whatifData.baseline.final_p50 || 0)}</td>
+                  <td class="py-2.5 px-4 text-right"
+                    >{formatMoney(whatifData.baseline.final_p50 || 0)}</td
+                  >
                   <td class="py-2.5 px-4 text-right text-[var(--muted)]">—</td>
                 </tr>
               {/if}
@@ -478,10 +581,18 @@
                 {@const delta = (sc.final_p50 || 0) - (whatifData.baseline?.final_p50 || 0)}
                 <tr class="hover:bg-[var(--surface-elevated)]/50">
                   <td class="py-2.5 px-4 font-medium">{sc.name}</td>
-                  <td class="py-2.5 px-4 text-right">{((sc.fire_probability || 0) * 100).toFixed(1)}%</td>
+                  <td class="py-2.5 px-4 text-right"
+                    >{((sc.fire_probability || 0) * 100).toFixed(1)}%</td
+                  >
                   <td class="py-2.5 px-4 text-right">{sc.fire_year_p50 || "—"}</td>
-                  <td class="py-2.5 px-4 text-right font-semibold">{formatMoney(sc.final_p50 || 0)}</td>
-                  <td class="py-2.5 px-4 text-right {delta >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}">
+                  <td class="py-2.5 px-4 text-right font-semibold"
+                    >{formatMoney(sc.final_p50 || 0)}</td
+                  >
+                  <td
+                    class="py-2.5 px-4 text-right {delta >= 0
+                      ? 'text-[var(--gain)]'
+                      : 'text-[var(--loss)]'}"
+                  >
                     {delta >= 0 ? "+" : ""}{formatMoney(delta)}
                   </td>
                 </tr>
@@ -496,9 +607,13 @@
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
     <!-- Left: Withdrawal + Strategy Buckets -->
     <div class="lg:col-span-4 space-y-4">
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+      >
         <div class="flex items-center justify-between">
-          <h3 class="font-semibold uppercase tracking-wider text-[var(--muted)]">Drawdown Config</h3>
+          <h3 class="font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Drawdown Config
+          </h3>
           <button
             type="button"
             disabled={drawdownLoading}
@@ -510,7 +625,13 @@
         </div>
         <div>
           <label class="block text-[var(--muted)] mb-1" for="dd-amt">Withdrawal Amount</label>
-          <input id="dd-amt" type="number" step="10000" bind:value={drawdownAmount} class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums" />
+          <input
+            id="dd-amt"
+            type="number"
+            step="10000"
+            bind:value={drawdownAmount}
+            class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+          />
         </div>
         <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--muted)]">
           <input type="checkbox" bind:checked={drawdownImpact} />
@@ -518,34 +639,69 @@
         </label>
       </div>
 
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+      >
         <div class="flex items-center justify-between">
           <h3 class="font-semibold uppercase tracking-wider text-[var(--muted)]">
             Strategy Buckets ({drawdownBuckets.length})
           </h3>
-          <button type="button" onclick={addBucket} class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer">
+          <button
+            type="button"
+            onclick={addBucket}
+            class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+          >
             + Add Bucket
           </button>
         </div>
         <div class="space-y-2.5">
           {#each drawdownBuckets as b, idx}
-            <div class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] space-y-2">
+            <div
+              class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] space-y-2"
+            >
               <div class="flex items-center justify-between gap-2">
-                <input type="text" bind:value={b.name} class="flex-1 px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] font-medium" />
+                <input
+                  type="text"
+                  bind:value={b.name}
+                  class="flex-1 px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] font-medium"
+                />
                 <div class="flex items-center gap-1">
-                  <button type="button" onclick={() => moveBucket(idx, -1)} class="px-1.5 py-0.5 rounded border border-[var(--border)] cursor-pointer">↑</button>
-                  <button type="button" onclick={() => moveBucket(idx, 1)} class="px-1.5 py-0.5 rounded border border-[var(--border)] cursor-pointer">↓</button>
-                  <button type="button" onclick={() => (drawdownBuckets = drawdownBuckets.filter((_, i) => i !== idx))} class="text-[var(--loss)] px-1 cursor-pointer">×</button>
+                  <button
+                    type="button"
+                    onclick={() => moveBucket(idx, -1)}
+                    class="px-1.5 py-0.5 rounded border border-[var(--border)] cursor-pointer"
+                    >↑</button
+                  >
+                  <button
+                    type="button"
+                    onclick={() => moveBucket(idx, 1)}
+                    class="px-1.5 py-0.5 rounded border border-[var(--border)] cursor-pointer"
+                    >↓</button
+                  >
+                  <button
+                    type="button"
+                    onclick={() => (drawdownBuckets = drawdownBuckets.filter((_, i) => i !== idx))}
+                    class="text-[var(--loss)] px-1 cursor-pointer">×</button
+                  >
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
                   <span class="text-[10px] text-[var(--muted)]">Account Glob</span>
-                  <input type="text" bind:value={b.account_glob} class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] font-mono" />
+                  <input
+                    type="text"
+                    bind:value={b.account_glob}
+                    class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] font-mono"
+                  />
                 </div>
                 <div>
                   <span class="text-[10px] text-[var(--muted)]">Min Holding (mo)</span>
-                  <input type="number" min="0" bind:value={b.holding_period_months} class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums" />
+                  <input
+                    type="number"
+                    min="0"
+                    bind:value={b.holding_period_months}
+                    class="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] tabular-nums"
+                  />
                 </div>
               </div>
             </div>
@@ -559,29 +715,47 @@
       {#if drawdownData}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Estimated Tax</div>
-            <div class="text-2xl font-semibold tabular-nums text-[var(--loss)] mt-1">{formatMoney(drawdownData.total_tax || 0)}</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Estimated Tax
+            </div>
+            <div class="text-2xl font-semibold tabular-nums text-[var(--loss)] mt-1">
+              {formatMoney(drawdownData.total_tax || 0)}
+            </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Effective Tax Rate</div>
-            <div class="text-2xl font-semibold tabular-nums mt-1">{(drawdownData.effective_tax_rate || 0).toFixed(2)}%</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Effective Tax Rate
+            </div>
+            <div class="text-2xl font-semibold tabular-nums mt-1">
+              {(drawdownData.effective_tax_rate || 0).toFixed(2)}%
+            </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Net Proceeds</div>
-            <div class="text-2xl font-semibold tabular-nums text-[var(--gain)] mt-1">{formatMoney(drawdownData.net_proceeds || 0)}</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Net Proceeds
+            </div>
+            <div class="text-2xl font-semibold tabular-nums text-[var(--gain)] mt-1">
+              {formatMoney(drawdownData.net_proceeds || 0)}
+            </div>
           </div>
         </div>
 
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-          <div class="px-4 py-3 border-b border-[var(--border)] text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          <div
+            class="px-4 py-3 border-b border-[var(--border)] text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
+          >
             Recommended Liquidation Plan ({(drawdownData.allocations || []).length} lots)
           </div>
           {#if (drawdownData.allocations || []).length === 0}
-            <div class="p-6 text-center text-sm text-[var(--muted)]">No eligible lots matched your buckets.</div>
+            <div class="p-6 text-center text-sm text-[var(--muted)]">
+              No eligible lots matched your buckets.
+            </div>
           {:else}
             <div class="overflow-x-auto">
               <table class="w-full text-sm text-left">
-                <thead class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50">
+                <thead
+                  class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+                >
                   <tr>
                     <th class="py-2.5 px-4 font-medium">Account</th>
                     <th class="py-2.5 px-4 font-medium">Bucket / Category</th>
@@ -593,9 +767,15 @@
                   {#each drawdownData.allocations || [] as lot}
                     <tr class="hover:bg-[var(--surface-elevated)]/50">
                       <td class="py-2 px-4 font-medium">{lot.account}</td>
-                      <td class="py-2 px-4 text-xs text-[var(--muted)]">{lot.bucket || lot.tax_category || "—"}</td>
-                      <td class="py-2 px-4 text-right font-semibold">{formatMoney(lot.amount || 0)}</td>
-                      <td class="py-2 px-4 text-right text-[var(--loss)]">{formatMoney(lot.tax || 0)}</td>
+                      <td class="py-2 px-4 text-xs text-[var(--muted)]"
+                        >{lot.bucket || lot.tax_category || "—"}</td
+                      >
+                      <td class="py-2 px-4 text-right font-semibold"
+                        >{formatMoney(lot.amount || 0)}</td
+                      >
+                      <td class="py-2 px-4 text-right text-[var(--loss)]"
+                        >{formatMoney(lot.tax || 0)}</td
+                      >
                     </tr>
                   {/each}
                 </tbody>
@@ -608,12 +788,10 @@
   </div>
 {:else}
   <div class="space-y-5">
-    <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs">
-      {#each [
-        { id: "harvest", label: `Tax Harvesting (${harvestables.length})` },
-        { id: "capital_gains", label: `Capital Gains (${cgYears.length} FY)` },
-        { id: "schedule_al", label: `Schedule AL (${Object.keys(scheduleAls).length} FY)` }
-      ] as st}
+    <div
+      class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
+    >
+      {#each [{ id: "harvest", label: `Tax Harvesting (${harvestables.length})` }, { id: "capital_gains", label: `Capital Gains (${cgYears.length} FY)` }, { id: "schedule_al", label: `Schedule AL (${Object.keys(scheduleAls).length} FY)` }] as st}
         <button
           type="button"
           onclick={() => (taxSubTab = st.id as typeof taxSubTab)}
@@ -627,7 +805,9 @@
     </div>
 
     {#if taxSubTab === "harvest"}
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+      >
         <span class="text-[var(--muted)]">Target Taxable Gain for Redemption Estimator:</span>
         <input
           type="number"
@@ -638,14 +818,30 @@
       </div>
 
       {#if harvestables.length === 0}
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]">
-          No tax harvesting opportunities found.
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)] space-y-1.5"
+        >
+          <p class="font-medium text-[var(--text)]">No tax harvesting opportunities found.</p>
+          <p class="text-xs">
+            Configure <code class="font-mono">harvest</code> (holding days, e.g.
+            <code class="font-mono">365</code>) and
+            <code class="font-mono">tax_category</code> on your commodities under
+            <a
+              href={appPath("/settings?tab=config")}
+              class="text-[var(--accent)] hover:underline font-medium"
+            >
+              Settings → Configuration → Commodities
+            </a>
+            or in <code class="font-mono">paisa.yaml</code>.
+          </p>
         </div>
       {:else}
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
-              <thead class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50">
+              <thead
+                class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+              >
                 <tr>
                   <th class="py-2.5 px-4 font-medium">Account</th>
                   <th class="py-2.5 px-3 font-medium">Category</th>
@@ -678,7 +874,9 @@
                       {formatMoney(h.taxable_unrealized_gain || 0)}
                     </td>
                     <td class="py-2.5 px-4 text-right text-xs text-[var(--accent)]">
-                      {estUnits > 0 ? `${estUnits.toFixed(2)} (${formatMoney(estUnits * (h.current_unit_price || 0))})` : "—"}
+                      {estUnits > 0
+                        ? `${estUnits.toFixed(2)} (${formatMoney(estUnits * (h.current_unit_price || 0))})`
+                        : "—"}
                     </td>
                   </tr>
                 {/each}
@@ -689,7 +887,9 @@
       {/if}
     {:else if taxSubTab === "capital_gains"}
       {#if cgYears.length === 0}
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]">
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
+        >
           No realized capital gains recorded.
         </div>
       {:else}
@@ -710,34 +910,48 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
             <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">Withdrawn</div>
-            <div class="text-base font-semibold tabular-nums mt-1">{formatMoney(activeCgTotals.withdrawn)}</div>
+            <div class="text-base font-semibold tabular-nums mt-1">
+              {formatMoney(activeCgTotals.withdrawn)}
+            </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
             <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">Gain</div>
-            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--gain)]">{formatMoney(activeCgTotals.gain)}</div>
+            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--gain)]">
+              {formatMoney(activeCgTotals.gain)}
+            </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
             <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">Taxable Gain</div>
-            <div class="text-base font-semibold tabular-nums mt-1">{formatMoney(activeCgTotals.taxable)}</div>
+            <div class="text-base font-semibold tabular-nums mt-1">
+              {formatMoney(activeCgTotals.taxable)}
+            </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
             <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">STCG Tax</div>
-            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--loss)]">{formatMoney(activeCgTotals.stTax)}</div>
+            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--loss)]">
+              {formatMoney(activeCgTotals.stTax)}
+            </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
             <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">LTCG Tax</div>
-            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--loss)]">{formatMoney(activeCgTotals.ltTax)}</div>
+            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--loss)]">
+              {formatMoney(activeCgTotals.ltTax)}
+            </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
             <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">Slab Tax</div>
-            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--loss)]">{formatMoney(activeCgTotals.slab)}</div>
+            <div class="text-base font-semibold tabular-nums mt-1 text-[var(--loss)]">
+              {formatMoney(activeCgTotals.slab)}
+            </div>
           </div>
         </div>
 
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
-              <thead class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50">
+              <thead
+                class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+              >
                 <tr>
                   <th class="py-2.5 px-4 font-medium">Account</th>
                   <th class="py-2.5 px-3 text-right font-medium">Withdrawn</th>
@@ -752,10 +966,16 @@
                   <tr class="hover:bg-[var(--surface-elevated)]/50">
                     <td class="py-2 px-4 font-medium">{row.account}</td>
                     <td class="py-2 px-3 text-right">{formatMoney(row.fy.sell_price || 0)}</td>
-                    <td class="py-2 px-3 text-right text-[var(--gain)]">{formatMoney(row.fy.tax?.gain || 0)}</td>
+                    <td class="py-2 px-3 text-right text-[var(--gain)]"
+                      >{formatMoney(row.fy.tax?.gain || 0)}</td
+                    >
                     <td class="py-2 px-3 text-right">{formatMoney(row.fy.tax?.taxable || 0)}</td>
-                    <td class="py-2 px-3 text-right text-[var(--loss)]">{formatMoney(row.fy.tax?.short_term || 0)}</td>
-                    <td class="py-2 px-4 text-right text-[var(--loss)]">{formatMoney(row.fy.tax?.long_term || 0)}</td>
+                    <td class="py-2 px-3 text-right text-[var(--loss)]"
+                      >{formatMoney(row.fy.tax?.short_term || 0)}</td
+                    >
+                    <td class="py-2 px-4 text-right text-[var(--loss)]"
+                      >{formatMoney(row.fy.tax?.long_term || 0)}</td
+                    >
                   </tr>
                 {/each}
               </tbody>
@@ -763,58 +983,70 @@
           </div>
         </div>
       {/if}
+    {:else if Object.keys(scheduleAls).length === 0}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
+      >
+        No Schedule AL data available.
+      </div>
     {:else}
-      {#if Object.keys(scheduleAls).length === 0}
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]">
-          No Schedule AL data available.
-        </div>
-      {:else}
-        {@const activeSchedule = scheduleAls[selectedScheduleYear]}
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-          <div class="px-5 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                Schedule AL (Assets &amp; Liabilities Statement)
-              </h3>
-              {#if activeSchedule?.date}
-                <p class="text-xs text-[var(--muted)] mt-0.5">As on {activeSchedule.date.slice(0, 10)}</p>
-              {/if}
-            </div>
-            <select
-              bind:value={selectedScheduleYear}
-              class="px-2.5 py-1 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-            >
-              {#each Object.keys(scheduleAls).sort().reverse() as yr}
-                <option value={yr}>FY {yr}</option>
-              {/each}
-            </select>
+      {@const activeSchedule = scheduleAls[selectedScheduleYear]}
+      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+        <div
+          class="px-5 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3"
+        >
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Schedule AL (Assets &amp; Liabilities Statement)
+            </h3>
+            {#if activeSchedule?.date}
+              <p class="text-xs text-[var(--muted)] mt-0.5">
+                As on {activeSchedule.date.slice(0, 10)}
+              </p>
+            {/if}
           </div>
-          {#if activeSchedule?.entries?.length}
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm text-left">
-                <thead class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50">
-                  <tr>
-                    <th class="py-2 px-4 font-medium">Code</th>
-                    <th class="py-2 px-4 font-medium">Section</th>
-                    <th class="py-2 px-4 font-medium">Details</th>
-                    <th class="py-2 px-4 text-right font-medium">Amount</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-[var(--border)] tabular-nums">
-                  {#each activeSchedule.entries as entry}
-                    <tr class="hover:bg-[var(--surface-elevated)]/50">
-                      <td class="py-2 px-4 font-mono text-xs text-[var(--muted)]">{entry.section?.code || "—"}</td>
-                      <td class="py-2 px-4 font-medium">{entry.section?.section || "—"}</td>
-                      <td class="py-2 px-4 text-xs text-[var(--muted)]">{entry.section?.details || "—"}</td>
-                      <td class="py-2 px-4 text-right font-semibold">{formatMoney(entry.amount || 0)}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          {/if}
+          <select
+            bind:value={selectedScheduleYear}
+            class="px-2.5 py-1 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+          >
+            {#each Object.keys(scheduleAls).sort().reverse() as yr}
+              <option value={yr}>FY {yr}</option>
+            {/each}
+          </select>
         </div>
-      {/if}
+        {#if activeSchedule?.entries?.length}
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead
+                class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+              >
+                <tr>
+                  <th class="py-2 px-4 font-medium">Code</th>
+                  <th class="py-2 px-4 font-medium">Section</th>
+                  <th class="py-2 px-4 font-medium">Details</th>
+                  <th class="py-2 px-4 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)] tabular-nums">
+                {#each activeSchedule.entries as entry}
+                  <tr class="hover:bg-[var(--surface-elevated)]/50">
+                    <td class="py-2 px-4 font-mono text-xs text-[var(--muted)]"
+                      >{entry.section?.code || "—"}</td
+                    >
+                    <td class="py-2 px-4 font-medium">{entry.section?.section || "—"}</td>
+                    <td class="py-2 px-4 text-xs text-[var(--muted)]"
+                      >{entry.section?.details || "—"}</td
+                    >
+                    <td class="py-2 px-4 text-right font-semibold"
+                      >{formatMoney(entry.amount || 0)}</td
+                    >
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </div>
     {/if}
   </div>
 {/if}
