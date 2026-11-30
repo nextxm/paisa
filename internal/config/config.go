@@ -109,13 +109,13 @@ type LifeGoal struct {
 	Icon          string   `json:"icon" yaml:"icon"`
 	Type          string   `json:"type" yaml:"type"`
 	TargetAmount  float64  `json:"target_amount" yaml:"target_amount"`
-	TargetDate    string   `json:"target_date" yaml:"target_date"`
-	StartDate     string   `json:"start_date" yaml:"start_date"`
-	EndDate       string   `json:"end_date" yaml:"end_date"`
-	Frequency     string   `json:"frequency" yaml:"frequency"`
-	InflationRate *float64 `json:"inflation_rate" yaml:"inflation_rate"`
+	TargetDate    string   `json:"target_date,omitempty" yaml:"target_date,omitempty"`
+	StartDate     string   `json:"start_date,omitempty" yaml:"start_date,omitempty"`
+	EndDate       string   `json:"end_date,omitempty" yaml:"end_date,omitempty"`
+	Frequency     string   `json:"frequency,omitempty" yaml:"frequency,omitempty"`
+	InflationRate *float64 `json:"inflation_rate,omitempty" yaml:"inflation_rate,omitempty"`
 	Priority      int      `json:"priority" yaml:"priority"`
-	FundedBy      []string `json:"funded_by" yaml:"funded_by"`
+	FundedBy      []string `json:"funded_by,omitempty" yaml:"funded_by,omitempty"`
 	MonthlyAlloc  float64  `json:"monthly_allocation" yaml:"monthly_allocation"`
 }
 

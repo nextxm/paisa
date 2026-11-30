@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
 
 func TestLifeGoalsLoadFromConfig(t *testing.T) {
 	err := LoadConfig([]byte(`
@@ -46,5 +50,14 @@ goals:
 	}
 	if cfg.Goals.Life[1].InflationRate == nil || *cfg.Goals.Life[1].InflationRate != 8 {
 		t.Fatalf("second life goal inflation rate = %v, want 8", cfg.Goals.Life[1].InflationRate)
+	}
+
+	// Round-trip marshal to YAML and reload to ensure empty conditional fields are omitted.
+	marshaled, err := yaml.Marshal(cfg)
+	if err != nil {
+		t.Fatalf("Failed to marshal config: %v", err)
+	}
+	if err := LoadConfig(marshaled, ""); err != nil {
+		t.Fatalf("Round-trip LoadConfig failed: %v", err)
 	}
 }
