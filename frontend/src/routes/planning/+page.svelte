@@ -148,8 +148,8 @@
         background
       });
       base = projRes;
-      monthlyContribution = Math.round(projRes.monthly_contribution || 0);
-      monthlyExpenses = Math.round((projRes.annual_expenses || 0) / 12);
+      monthlyContribution = Math.max(0, Math.round(projRes.monthly_contribution || 0));
+      monthlyExpenses = Math.max(0, Math.round((projRes.annual_expenses || 0) / 12));
       expectedCagr = projRes.expected_cagr || 10;
       swr = projRes.swr || 4;
     };
@@ -220,8 +220,8 @@
 
   function calibrateFromDna() {
     if (!dna) return;
-    monthlyContribution = Math.round(dna.monthly_contribution || 0);
-    monthlyExpenses = Math.round((dna.annual_expenses || 0) / 12);
+    monthlyContribution = Math.max(0, Math.round(dna.monthly_contribution || 0));
+    monthlyExpenses = Math.max(0, Math.round((dna.annual_expenses || 0) / 12));
     if (dna.price_months_covered >= 3 && dna.historical_return > 0) {
       expectedCagr = Math.min(35, Math.max(0, Math.round(dna.historical_return * 10) / 10));
       cagrSpread = dna.return_volatility > 0 ? Math.round(dna.return_volatility * 10) / 10 : 3;
