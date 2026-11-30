@@ -1,20 +1,26 @@
+<script module lang="ts">
+  export type { BarTrendLabels, MonthlyBarPoint } from "$lib/bar_trend_chart";
+</script>
+
 <script lang="ts">
   import dayjs from "dayjs";
   import { formatMoney } from "$lib/api";
-
-  export interface MonthlyBarPoint {
-    date: string;
-    income: number;
-    expenses: number;
-    investment: number;
-    liabilities?: number;
-    balance: number;
-  }
+  import {
+    getBarTrendSeriesVisibility,
+    getBarTrendTooltipEntries,
+    type BarTrendLabels,
+    type MonthlyBarPoint
+  } from "$lib/bar_trend_chart";
 
   let {
     data,
-    granularity = "monthly"
-  }: { data: MonthlyBarPoint[]; granularity?: "monthly" | "yearly" } = $props();
+    granularity = "monthly",
+    labels = {}
+  }: {
+    data: MonthlyBarPoint[];
+    granularity?: "monthly" | "yearly";
+    labels?: BarTrendLabels;
+  } = $props();
 
   let container = $state<HTMLDivElement | null>(null);
   let width = $state(640);
@@ -46,10 +52,11 @@
   const plotWidth = $derived(Math.max(100, width - margin.left - margin.right));
   const plotHeight = height - margin.top - margin.bottom;
 
-  const hasIncome = $derived(data.some((d) => Math.abs(d.income || 0) > 0.01));
-  const hasExpenses = $derived(data.some((d) => Math.abs(d.expenses || 0) > 0.01));
-  const hasInvestment = $derived(data.some((d) => Math.abs(d.investment || 0) > 0.01));
-  const hasLiabilities = $derived(data.some((d) => Math.abs(d.liabilities || 0) > 0.01));
+  const visibility = $derived(getBarTrendSeriesVisibility(data));
+  const hasIncome = $derived(visibility.hasIncome);
+  const hasExpenses = $derived(visibility.hasExpenses);
+  const hasInvestment = $derived(visibility.hasInvestment);
+  const hasLiabilities = $derived(visibility.hasLiabilities);
 
   const activeSeriesCount = $derived(
     Math.max(
@@ -82,7 +89,16 @@
   }
 
   const slotWidth = $derived(data.length > 0 ? plotWidth / data.length : plotWidth);
-  const barWidth = $derived(Math.max(3, Math.min(16, (slotWidth * 0.72) / activeSeriesCount)));
+  const barGap = $derived(slotWidth > 12 ? 2 : slotWidth > 6 ? 1 : 0);
+  const barWidth = $derived(
+    Math.max(
+      1.5,
+      Math.min(
+        16,
+        (slotWidth * 0.76 - Math.max(0, activeSeriesCount - 1) * barGap) / activeSeriesCount
+      )
+    )
+  );
 
   function formatAxis(val: number): string {
     if (val >= 10000000) return `${(val / 10000000).toFixed(1)}Cr`;
@@ -141,7 +157,8 @@
               ? [{ val: Math.max(0, d.liabilities || 0), color: "var(--warning)" }]
               : [])
           ]}
-          {@const groupW = seriesBars.length * barWidth + Math.max(0, seriesBars.length - 1) * 2}
+          {@const groupW =
+            seriesBars.length * barWidth + Math.max(0, seriesBars.length - 1) * barGap}
           {@const startX = cx - groupW / 2}
           <g
             role="presentation"
@@ -159,12 +176,12 @@
             />
             {#each seriesBars as bar, bi}
               <rect
-                x={startX + bi * (barWidth + 2)}
+                x={startX + bi * (barWidth + barGap)}
                 y={yPos(bar.val)}
                 width={barWidth}
                 height={Math.max(0, plotHeight - yPos(bar.val))}
                 fill={bar.color}
-                rx="2.5"
+                rx={barWidth > 4 ? 2.5 : 1}
                 opacity="0.88"
               />
             {/each}
@@ -202,12 +219,9 @@
             : dayjs(item.date).format("MMMM YYYY")}
         </span>
         <div class="flex flex-wrap items-center gap-3">
-          <span class="text-[var(--gain)]">Income: {formatMoney(item.income)}</span>
-          <span class="text-[var(--loss)]">Expenses: {formatMoney(item.expenses)}</span>
-          <span class="text-[var(--accent)]">Investments: {formatMoney(item.investment)}</span>
-          {#if item.liabilities}
-            <span class="text-[var(--warning)]">Liabilities: {formatMoney(item.liabilities)}</span>
-          {/if}
+          {#each getBarTrendTooltipEntries(item, visibility, labels) as entry (entry.key)}
+            <span class={entry.colorClass}>{entry.label}: {formatMoney(entry.value)}</span>
+          {/each}
         </div>
       </div>
     {/if}

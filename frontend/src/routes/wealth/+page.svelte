@@ -789,7 +789,7 @@
       <div
         class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
       >
-        {#each [1, 3, 5, 0] as y}
+        {#each [1, 3, 5, 10, 0] as y}
           <button
             type="button"
             class="px-2.5 py-1 rounded-md cursor-pointer {yearsWindow === y

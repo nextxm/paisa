@@ -3,6 +3,7 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import BarTrendChart, { type MonthlyBarPoint } from "$lib/components/BarTrendChart.svelte";
+  import { buildMonthlyIncomeBarPoints, type TimelineBucket } from "$lib/bar_trend_chart";
   import SankeyChart from "$lib/components/SankeyChart.svelte";
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
   import { apiGet, formatMoney, runtime, type Posting } from "$lib/api";
@@ -161,8 +162,9 @@
     return startY !== null ? String(startY) : "—";
   }
   let incomeTimeline = $state<Array<{ date: string; postings?: Posting[] }>>([]);
-  let taxTimeline = $state<Array<{ date: string; postings?: Posting[] }>>([]);
+  let taxTimeline = $state<TimelineBucket[]>([]);
   let ttmInvestmentIncome = $state(0);
+  let incomeMonthsWindow = $state<number>(24);
 
   onMount(async () => {
     const loadCashflow = async (background = false) => {
@@ -625,18 +627,12 @@
   });
 
   const monthlyIncomeBarPoints = $derived<MonthlyBarPoint[]>(
-    incomeTimeline.map((row) => {
-      const inc = (row.postings || []).reduce((s, p) => s - (p.amount || 0), 0);
-      const taxRow = taxTimeline.find((t) => t.date === row.date);
-      const tax = taxRow ? (taxRow.postings || []).reduce((s, p) => s + (p.amount || 0), 0) : 0;
-      return {
-        date: row.date,
-        income: Math.max(0, inc),
-        expenses: Math.max(0, tax),
-        investment: 0,
-        balance: 0
-      };
-    })
+    buildMonthlyIncomeBarPoints(incomeTimeline, taxTimeline)
+  );
+  const windowedMonthlyIncomeBarPoints = $derived<MonthlyBarPoint[]>(
+    incomeMonthsWindow > 0
+      ? monthlyIncomeBarPoints.slice(-incomeMonthsWindow)
+      : monthlyIncomeBarPoints
   );
 
   const statementYears = $derived(Object.keys(yearlyStatements).sort().reverse());
@@ -1608,7 +1604,7 @@
             class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"
           >
             <span class="font-semibold uppercase tracking-wider">Monthly Income Timeline</span>
-            <div class="flex items-center gap-4">
+            <div class="flex flex-wrap items-center gap-4">
               <span class="inline-flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-xs bg-[var(--gain)] inline-block"></span>
                 Gross Income
@@ -1617,9 +1613,29 @@
                 <span class="w-2.5 h-2.5 rounded-xs bg-[var(--loss)] inline-block"></span>
                 Tax
               </span>
+              {#if monthlyIncomeBarPoints.length > 12}
+                <div
+                  class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-0.5 text-xs"
+                >
+                  {#each [12, 24, 60, 0] as w}
+                    <button
+                      type="button"
+                      class="px-2 py-0.5 rounded-md cursor-pointer {incomeMonthsWindow === w
+                        ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                        : 'text-[var(--muted)]'}"
+                      onclick={() => (incomeMonthsWindow = w)}
+                    >
+                      {w === 0 ? "All" : `${w / 12}Y`}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             </div>
           </div>
-          <BarTrendChart data={monthlyIncomeBarPoints} />
+          <BarTrendChart
+            data={windowedMonthlyIncomeBarPoints}
+            labels={{ income: "Gross Income", expenses: "Tax" }}
+          />
         </div>
       {/if}
 
