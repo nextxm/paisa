@@ -908,6 +908,11 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 
 		authHeader := c.Request.Header.Get("X-Auth")
 		if authHeader == "" {
+			if cookieToken, err := c.Cookie(sessionCookieName); err == nil {
+				authHeader = cookieToken
+			}
+		}
+		if authHeader == "" {
 			rateLimiter.RateLimitCtx(c.Request.Context(), rateKey, 1)
 			AbortWithError(c, http.StatusUnauthorized, ErrCodeUnauthorized, "Missing credentials")
 			return

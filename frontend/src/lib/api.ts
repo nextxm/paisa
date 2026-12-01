@@ -213,13 +213,13 @@ export function authHeaders(): Record<string, string> {
 export async function logout(): Promise<void> {
   try {
     const headers = authHeaders();
-    if (headers["X-Auth"]) {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers }
-      }).catch(() => {});
-    }
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", ...headers }
+    }).catch(() => {});
     localStorage.removeItem("token");
+    localStorage.removeItem("paisa_authenticated");
   } catch {}
   if (typeof window !== "undefined" && !window.location.pathname.endsWith("/login")) {
     window.location.href = appPath("/login");
@@ -276,6 +276,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
 
     const res = await fetch(path, {
+      credentials: "same-origin",
       ...rest,
       headers: mergedHeaders,
       body: serializedBody

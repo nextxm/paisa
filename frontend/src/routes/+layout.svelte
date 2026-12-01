@@ -301,7 +301,9 @@
   onMount(() => {
     theme = getTheme();
     try {
-      hasToken = Boolean(localStorage.getItem("token"));
+      hasToken = Boolean(
+        localStorage.getItem("paisa_authenticated") || localStorage.getItem("token")
+      );
     } catch {}
     void loadRuntimeConfig().then((state) => {
       obscure = state.obscure;

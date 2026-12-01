@@ -20,7 +20,8 @@
       );
       if (data.token) {
         try {
-          localStorage.setItem("token", data.token);
+          localStorage.setItem("paisa_authenticated", "true");
+          localStorage.removeItem("token");
         } catch {}
       }
       await goto(appPath("/"));

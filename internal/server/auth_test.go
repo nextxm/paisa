@@ -384,3 +384,62 @@ func TestTokenAuthMiddleware_SessionToken_WorksRegardlessOfLegacyFlag(t *testing
 		})
 	}
 }
+
+func TestCookieAuth_LoginSetsHttpOnlyCookie_MiddlewareAccepts_LogoutClears(t *testing.T) {
+	db := openTestDB(t)
+	configWithSingleAccount(t, "alice", "secret")
+
+	router := gin.New()
+	router.Use(TokenAuthMiddleware(db))
+	router.POST("/api/auth/login", Login(db))
+	router.POST("/api/auth/logout", Logout(db))
+	router.GET("/api/ping", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	})
+
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"alice","password":"secret"}`))
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	router.ServeHTTP(loginRec, loginReq)
+	require.Equal(t, http.StatusOK, loginRec.Code)
+
+	var sessionCookie *http.Cookie
+	for _, ck := range loginRec.Result().Cookies() {
+		if ck.Name == sessionCookieName {
+			sessionCookie = ck
+			break
+		}
+	}
+	require.NotNil(t, sessionCookie, "login must issue HttpOnly session cookie")
+	assert.True(t, sessionCookie.HttpOnly)
+	assert.Equal(t, http.SameSiteLaxMode, sessionCookie.SameSite)
+	assert.NotEmpty(t, sessionCookie.Value)
+
+	// Authenticated request using only the cookie (no X-Auth header)
+	pingReq := httptest.NewRequest(http.MethodGet, "/api/ping", nil)
+	pingReq.AddCookie(sessionCookie)
+	pingRec := httptest.NewRecorder()
+	router.ServeHTTP(pingRec, pingReq)
+	assert.Equal(t, http.StatusOK, pingRec.Code)
+
+	// Logout with only the cookie invalidates the session and clears the cookie
+	logoutReq := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	logoutReq.AddCookie(sessionCookie)
+	logoutRec := httptest.NewRecorder()
+	router.ServeHTTP(logoutRec, logoutReq)
+	require.Equal(t, http.StatusOK, logoutRec.Code)
+
+	var clearedCookie *http.Cookie
+	for _, ck := range logoutRec.Result().Cookies() {
+		if ck.Name == sessionCookieName {
+			clearedCookie = ck
+			break
+		}
+	}
+	require.NotNil(t, clearedCookie)
+	assert.Equal(t, -1, clearedCookie.MaxAge)
+
+	pingAfterLogout := httptest.NewRecorder()
+	router.ServeHTTP(pingAfterLogout, pingReq)
+	assert.Equal(t, http.StatusUnauthorized, pingAfterLogout.Code)
+}

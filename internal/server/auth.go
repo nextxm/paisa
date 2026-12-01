@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/subtle"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,7 +33,44 @@ func newAuthRateLimiter() *throttled.GCRARateLimiterCtx {
 	return rateLimiter
 }
 
-const sessionCacheTTL = time.Minute
+const (
+	sessionCacheTTL   = time.Minute
+	sessionCookieName = "paisa_session"
+)
+
+func isHTTPSRequest(c *gin.Context) bool {
+	return c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
+}
+
+func setSessionCookie(c *gin.Context, token string, expiresAt time.Time) {
+	maxAge := int(time.Until(expiresAt).Seconds())
+	if maxAge < 0 {
+		maxAge = 0
+	}
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    token,
+		Path:     "/",
+		Expires:  expiresAt,
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   isHTTPSRequest(c),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func clearSessionCookie(c *gin.Context) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(0, 0),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   isHTTPSRequest(c),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
 
 type cachedSession struct {
 	expiresAt   time.Time
@@ -99,12 +137,16 @@ type loginResponse struct {
 func Logout(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := c.Request.Header.Get("X-Auth")
+		if token == "" {
+			token, _ = c.Cookie(sessionCookieName)
+		}
 		if token != "" {
 			invalidateSessionCache(token)
 			if err := session.DeleteByToken(db, token); err != nil {
 				log.Warnf("logout: failed to delete session token: %v", err)
 			}
 		}
+		clearSessionCookie(c)
 		c.JSON(http.StatusOK, gin.H{"success": true})
 	}
 }
@@ -150,6 +192,7 @@ func Login(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		setSessionCookie(c, s.Token, s.ExpiresAt)
 		c.JSON(http.StatusOK, loginResponse{
 			Token:     s.Token,
 			ExpiresAt: s.ExpiresAt,
