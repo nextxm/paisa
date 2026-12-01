@@ -61,11 +61,15 @@ func TestComputeAllocationTarget_DriftAndStatus(t *testing.T) {
 
 	assert.Equal(t, "Equity", equityTarget.Name)
 	assert.True(t, equityTarget.Current.Equal(decimal.NewFromInt(60)))
+	assert.True(t, equityTarget.MarketAmount.Equal(decimal.NewFromInt(6000)))
+	assert.True(t, equityTarget.TargetAmount.Equal(decimal.NewFromInt(5000)))
 	assert.True(t, equityTarget.Drift.Equal(decimal.NewFromInt(10)))
 	assert.Equal(t, "overweight", equityTarget.Status)
 
 	assert.Equal(t, "Debt", debtTarget.Name)
 	assert.True(t, debtTarget.Current.Equal(decimal.NewFromInt(40)))
+	assert.True(t, debtTarget.MarketAmount.Equal(decimal.NewFromInt(4000)))
+	assert.True(t, debtTarget.TargetAmount.Equal(decimal.NewFromInt(5000)))
 	assert.True(t, debtTarget.Drift.Equal(decimal.NewFromInt(-10)))
 	assert.Equal(t, "underweight", debtTarget.Status)
 }
@@ -162,4 +166,62 @@ func TestRebalanceHandler(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestComputeUnallocated(t *testing.T) {
+	now := time.Now()
+	postings := []posting.Posting{
+		{
+			Account:      "Assets:Equity:Stock",
+			MarketAmount: decimal.NewFromInt(5000),
+			Commodity:    "NIFTY",
+			Date:         now,
+		},
+		{
+			Account:      "Assets:Checking",
+			MarketAmount: decimal.NewFromInt(3000),
+			Commodity:    "INR",
+			Date:         now,
+		},
+		{
+			Account:      "Assets:Crypto:BTC",
+			MarketAmount: decimal.NewFromInt(2000),
+			Commodity:    "BTC",
+			Date:         now,
+		},
+		{
+			Account:      "Assets:Closed",
+			MarketAmount: decimal.NewFromInt(100),
+			Commodity:    "INR",
+			Date:         now,
+		},
+		{
+			Account:      "Assets:Closed",
+			MarketAmount: decimal.NewFromInt(-100),
+			Commodity:    "INR",
+			Date:         now,
+		},
+	}
+
+	targets := []config.AllocationTarget{
+		{
+			Name:     "Equity",
+			Target:   100,
+			Accounts: []string{"Assets:Equity:*"},
+		},
+	}
+
+	unallocated := computeUnallocated(postings, targets)
+	assert.True(t, unallocated.MarketAmount.Equal(decimal.NewFromInt(5000)))
+	assert.True(t, unallocated.Current.Equal(decimal.NewFromInt(50)))
+	require.Len(t, unallocated.Accounts, 2)
+
+	// Sorted descending by MarketAmount
+	assert.Equal(t, "Assets:Checking", unallocated.Accounts[0].Account)
+	assert.True(t, unallocated.Accounts[0].MarketAmount.Equal(decimal.NewFromInt(3000)))
+	assert.True(t, unallocated.Accounts[0].Current.Equal(decimal.NewFromInt(30)))
+
+	assert.Equal(t, "Assets:Crypto:BTC", unallocated.Accounts[1].Account)
+	assert.True(t, unallocated.Accounts[1].MarketAmount.Equal(decimal.NewFromInt(2000)))
+	assert.True(t, unallocated.Accounts[1].Current.Equal(decimal.NewFromInt(20)))
 }

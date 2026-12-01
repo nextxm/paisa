@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Target allocation amounts & unallocated breakdown** — Added `target_amount` to `AllocationTarget` and an `unallocated` account breakdown to `GET /api/allocation` (`internal/server/allocation.go`), and updated the **Target Allocation vs Current** section in `frontend/src/routes/wealth/+page.svelte` to display exact current and target amounts per allocation plus an **Unallocated** list of accounts/assets not covered by any allocation target.
+
 - **Reference documentation updated for primary UI & latest features** — Updated `docs/reference/` pages (`dashboard.md`, `accounts.md`, `cash-flow.md`, `expenses.md`, `income.md`, `budget.md`, `recurring.md`, `assets.md`, `allocation-targets.md`, `analysis.md`, `credit-cards.md`, `planning.md`, `goals/*`, `tax/*`, `import.md`, `bulk-edit.md`, `editor.md`, `sheets.md`, `doctor.md`, `commodities.md`, `fx-rates.md`, `sync.md`, `config.md`, `journal.md`, `user-authentication.md`) to reflect the primary `/` workspace tabs, Planning Projection & Life Goals enhancements, Smart Ingestion Phases 1–4, `listed_debt`, and `com-finbodhi-*` price providers.
 
 - **Empty commodity filter fix in Tax & Drawdown** — Guarded empty filtered commodity slices in `GetHarvest`, `GetCapitalGains`, and `drawdown.loadEligibleAssetPostings` (`internal/server/harvest.go`, `internal/server/capital_gain.go`, `internal/projection/drawdown/drawdown.go`) so accounts without matching commodities (such as bank checking accounts when no commodity has `harvest > 0`) are not returned.

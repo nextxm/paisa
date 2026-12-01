@@ -118,8 +118,22 @@
     name: string;
     target: number;
     current: number;
+    market_amount?: number;
+    target_amount?: number;
     drift?: number;
     status?: string;
+  }
+
+  interface UnallocatedAccount {
+    account: string;
+    market_amount: number;
+    current: number;
+  }
+
+  interface UnallocatedAllocation {
+    market_amount: number;
+    current: number;
+    accounts: UnallocatedAccount[];
   }
 
   interface CreditCardSummary {
@@ -222,6 +236,7 @@
   let liabilities = $state<LiabilityRow[]>([]);
   let allocationItems = $state<AllocationAggregate[]>([]);
   let allocationTargets = $state<AllocationTargetSummary[]>([]);
+  let unallocatedAllocation = $state<UnallocatedAllocation | null>(null);
   let allocationTimeline = $state<
     Array<{ date?: string; aggregates?: Record<string, AllocationAggregate> }>
   >([]);
@@ -318,13 +333,15 @@
             aggregates?: Record<string, AllocationAggregate>;
           }>;
           allocation_targets?: AllocationTargetSummary[];
+          unallocated?: UnallocatedAllocation;
         }>("/api/allocation", { background }).catch(() => ({
           aggregates: {} as Record<string, AllocationAggregate>,
           aggregates_timeline: [] as Array<{
             date?: string;
             aggregates?: Record<string, AllocationAggregate>;
           }>,
-          allocation_targets: [] as AllocationTargetSummary[]
+          allocation_targets: [] as AllocationTargetSummary[],
+          unallocated: undefined
         })),
         apiGet<{ currency_exposure?: CurrencyExposureItem[] }>("/api/currency-exposure", {
           background
@@ -344,6 +361,7 @@
       allocationTargets = Array.isArray(allocRes.allocation_targets)
         ? allocRes.allocation_targets
         : [];
+      unallocatedAllocation = allocRes.unallocated || null;
       currencyExposure = Array.isArray(fxExpRes.currency_exposure)
         ? fxExpRes.currency_exposure
         : [];
@@ -1534,7 +1552,7 @@
                   <span
                     class="px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] capitalize text-[10px]"
                   >
-                    {t.status}
+                    {t.status.replaceAll("_", " ")}
                   </span>
                 {/if}
               </div>
@@ -1546,6 +1564,12 @@
                 >
                 <span>Target: {(t.target || 0).toFixed(1)}%</span>
               </div>
+              <div class="flex justify-between tabular-nums text-[11px] text-[var(--muted)]">
+                <span class="font-medium text-[var(--text)]"
+                  >{formatMoney(t.market_amount || 0)}</span
+                >
+                <span>{formatMoney(t.target_amount || 0)}</span>
+              </div>
               <div class="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden">
                 <div
                   class="h-full rounded-full bg-[var(--accent)]"
@@ -1555,6 +1579,39 @@
             </div>
           {/each}
         </div>
+        {#if unallocatedAllocation && unallocatedAllocation.accounts.length > 0}
+          <div
+            class="rounded-lg bg-[var(--surface-elevated)]/40 border border-dashed border-[var(--border)] p-3 space-y-2 text-xs"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-[var(--muted)] uppercase tracking-wider text-[11px]">
+                Unallocated ({unallocatedAllocation.accounts.length})
+              </span>
+              <span class="tabular-nums">
+                <strong class="text-[var(--text)]"
+                  >{formatMoney(unallocatedAllocation.market_amount || 0)}</strong
+                >
+                <span class="text-[var(--muted)] ml-1"
+                  >({(unallocatedAllocation.current || 0).toFixed(1)}%)</span
+                >
+              </span>
+            </div>
+            <div class="divide-y divide-[var(--border)]/60">
+              {#each unallocatedAllocation.accounts as acc}
+                <div class="py-1.5 flex items-center justify-between gap-3 tabular-nums">
+                  <span class="truncate text-[var(--muted)]" title={acc.account}>{acc.account}</span
+                  >
+                  <span class="shrink-0">
+                    <span class="font-medium text-[var(--text)]"
+                      >{formatMoney(acc.market_amount || 0)}</span
+                    >
+                    <span class="text-[var(--muted)] ml-1">({(acc.current || 0).toFixed(1)}%)</span>
+                  </span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
       </div>
     {/if}
 

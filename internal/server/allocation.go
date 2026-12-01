@@ -1,6 +1,7 @@
 package server
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -35,11 +36,24 @@ type AllocationTarget struct {
 	Current        decimal.Decimal      `json:"current"`
 	Aggregates     map[string]Aggregate `json:"aggregates"`
 	MarketAmount   decimal.Decimal      `json:"market_amount"`
+	TargetAmount   decimal.Decimal      `json:"target_amount"`
 	Drift          decimal.Decimal      `json:"drift"`
 	DriftTolerance decimal.Decimal      `json:"drift_tolerance"`
 	Status         string               `json:"status"` // "in_band", "overweight", "underweight"
 	Accounts       []string             `json:"accounts"`
 	Commodities    []string             `json:"commodities"`
+}
+
+type UnallocatedAccount struct {
+	Account      string          `json:"account"`
+	MarketAmount decimal.Decimal `json:"market_amount"`
+	Current      decimal.Decimal `json:"current"`
+}
+
+type UnallocatedAllocation struct {
+	MarketAmount decimal.Decimal      `json:"market_amount"`
+	Current      decimal.Decimal      `json:"current"`
+	Accounts     []UnallocatedAccount `json:"accounts"`
 }
 
 type RebalanceItem struct {
@@ -80,6 +94,7 @@ func GetAllocation(db *gorm.DB) gin.H {
 	res := gin.H{"aggregates": aggregates, "aggregates_timeline": aggregates_timeline, "allocation_targets": allocation_targets}
 	if len(allocation_targets) > 0 {
 		res["rebalance"] = ComputeRebalancePlan(allocation_targets, decimal.Zero, "full_rebalance")
+		res["unallocated"] = computeUnallocated(postings, config.GetConfig().AllocationTargets)
 	}
 	return res
 }
@@ -163,21 +178,83 @@ func computeAllocationTargets(db *gorm.DB, postings []posting.Posting) []Allocat
 	return targetAllocations
 }
 
-func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocationTargetConfig config.AllocationTarget, total decimal.Decimal) AllocationTarget {
-	date := utils.EndOfToday()
-	filteredPostings := postings
-	if len(allocationTargetConfig.Accounts) > 0 && len(allocationTargetConfig.Commodities) > 0 {
-		filteredPostings = accounting.FilterByGlob(filteredPostings, allocationTargetConfig.Accounts)
-		filteredPostings = lo.Filter(filteredPostings, func(p posting.Posting, _ int) bool {
-			return lo.Contains(allocationTargetConfig.Commodities, p.Commodity)
+func filterAllocationPostings(postings []posting.Posting, cfg config.AllocationTarget) []posting.Posting {
+	filtered := postings
+	if len(cfg.Accounts) > 0 && len(cfg.Commodities) > 0 {
+		filtered = accounting.FilterByGlob(filtered, cfg.Accounts)
+		filtered = lo.Filter(filtered, func(p posting.Posting, _ int) bool {
+			return lo.Contains(cfg.Commodities, p.Commodity)
 		})
-	} else if len(allocationTargetConfig.Accounts) > 0 {
-		filteredPostings = accounting.FilterByGlob(filteredPostings, allocationTargetConfig.Accounts)
-	} else if len(allocationTargetConfig.Commodities) > 0 {
-		filteredPostings = lo.Filter(filteredPostings, func(p posting.Posting, _ int) bool {
-			return lo.Contains(allocationTargetConfig.Commodities, p.Commodity)
+	} else if len(cfg.Accounts) > 0 {
+		filtered = accounting.FilterByGlob(filtered, cfg.Accounts)
+	} else if len(cfg.Commodities) > 0 {
+		filtered = lo.Filter(filtered, func(p posting.Posting, _ int) bool {
+			return lo.Contains(cfg.Commodities, p.Commodity)
 		})
 	}
+	return filtered
+}
+
+func computeUnallocated(postings []posting.Posting, allocationTargetConfigs []config.AllocationTarget) UnallocatedAllocation {
+	if len(postings) == 0 || len(allocationTargetConfigs) == 0 {
+		return UnallocatedAllocation{Accounts: []UnallocatedAccount{}}
+	}
+
+	totalMarketAmount := accounting.CurrentBalance(postings)
+	unallocatedPostings := lo.Filter(postings, func(p posting.Posting, _ int) bool {
+		single := []posting.Posting{p}
+		for _, cfg := range allocationTargetConfigs {
+			if len(filterAllocationPostings(single, cfg)) > 0 {
+				return false
+			}
+		}
+		return true
+	})
+
+	byAccount := lo.GroupBy(unallocatedPostings, func(p posting.Posting) string { return p.Account })
+	accounts := make([]UnallocatedAccount, 0, len(byAccount))
+	unallocatedTotal := decimal.Zero
+	minThreshold := decimal.NewFromFloat(0.01)
+
+	for account, ps := range byAccount {
+		amt := accounting.CurrentBalance(ps)
+		if amt.Abs().LessThan(minThreshold) {
+			continue
+		}
+		unallocatedTotal = unallocatedTotal.Add(amt)
+		pct := decimal.Zero
+		if !totalMarketAmount.IsZero() {
+			pct = amt.Div(totalMarketAmount).Mul(decimal.NewFromInt(100)).Round(2)
+		}
+		accounts = append(accounts, UnallocatedAccount{
+			Account:      account,
+			MarketAmount: amt,
+			Current:      pct,
+		})
+	}
+
+	sort.Slice(accounts, func(i, j int) bool {
+		if !accounts[i].MarketAmount.Equal(accounts[j].MarketAmount) {
+			return accounts[i].MarketAmount.GreaterThan(accounts[j].MarketAmount)
+		}
+		return accounts[i].Account < accounts[j].Account
+	})
+
+	current := decimal.Zero
+	if !totalMarketAmount.IsZero() {
+		current = unallocatedTotal.Div(totalMarketAmount).Mul(decimal.NewFromInt(100)).Round(2)
+	}
+
+	return UnallocatedAllocation{
+		MarketAmount: unallocatedTotal,
+		Current:      current,
+		Accounts:     accounts,
+	}
+}
+
+func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocationTargetConfig config.AllocationTarget, total decimal.Decimal) AllocationTarget {
+	date := utils.EndOfToday()
+	filteredPostings := filterAllocationPostings(postings, allocationTargetConfig)
 
 	aggregates := computeAggregate(db, filteredPostings, date)
 	currentTotal := accounting.CurrentBalance(filteredPostings)
@@ -186,6 +263,7 @@ func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocation
 		current = (currentTotal.Div(total)).Mul(decimal.NewFromInt(100)).Round(2)
 	}
 	target := decimal.NewFromFloat(allocationTargetConfig.Target)
+	targetAmount := total.Mul(target).Div(decimal.NewFromInt(100)).Round(2)
 	drift := current.Sub(target)
 	driftTolerance := decimal.NewFromFloat(5.0)
 	if allocationTargetConfig.Drift > 0 {
@@ -204,6 +282,7 @@ func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocation
 		Current:        current,
 		Aggregates:     aggregates,
 		MarketAmount:   currentTotal,
+		TargetAmount:   targetAmount,
 		Drift:          drift,
 		DriftTolerance: driftTolerance,
 		Status:         status,
