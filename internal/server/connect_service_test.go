@@ -7,6 +7,7 @@ import (
 	v1 "github.com/ananthakumaran/paisa/internal/gen/paisa/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestBuildAccountTree_Empty(t *testing.T) {
@@ -127,10 +128,24 @@ func TestToProtoStruct(t *testing.T) {
 }
 
 func TestUpdateConfig_RequiresConfigPayload(t *testing.T) {
+	configWithReadonly(t, false)
 	svc := &paisaServiceServer{db: openTestDB(t)}
 	_, err := svc.UpdateConfig(t.Context(), connect.NewRequest(&v1.UpdateConfigRequest{}))
 	require.Error(t, err)
 	var connectErr *connect.Error
 	require.ErrorAs(t, err, &connectErr)
 	assert.Equal(t, connect.CodeInvalidArgument, connectErr.Code())
+}
+
+func TestUpdateConfig_BlockedInReadonlyMode(t *testing.T) {
+	configWithReadonly(t, true)
+	svc := &paisaServiceServer{db: openTestDB(t)}
+	cfgStruct, err := structpb.NewStruct(map[string]any{"journal_path": "other.ledger"})
+	require.NoError(t, err)
+
+	_, err = svc.UpdateConfig(t.Context(), connect.NewRequest(&v1.UpdateConfigRequest{Config: cfgStruct}))
+	require.Error(t, err)
+	var connectErr *connect.Error
+	require.ErrorAs(t, err, &connectErr)
+	assert.Equal(t, connect.CodePermissionDenied, connectErr.Code())
 }

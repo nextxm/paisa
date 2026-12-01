@@ -11,8 +11,26 @@ import (
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/throttled/throttled/v2"
+	"github.com/throttled/throttled/v2/store/memstore"
 	"gorm.io/gorm"
 )
+
+func newAuthRateLimiter() *throttled.GCRARateLimiterCtx {
+	store, err := memstore.NewCtx(1024)
+	if err != nil {
+		log.Fatal(err)
+	}
+	quota := throttled.RateQuota{
+		MaxRate:  throttled.PerMin(6),
+		MaxBurst: 3,
+	}
+	rateLimiter, err := throttled.NewGCRARateLimiterCtx(store, quota)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return rateLimiter
+}
 
 const sessionCacheTTL = time.Minute
 
@@ -96,7 +114,15 @@ func Logout(db *gorm.DB) gin.HandlerFunc {
 // and, on success, creates a session in the database and returns the session
 // token together with its expiry time.
 func Login(db *gorm.DB) gin.HandlerFunc {
+	rateLimiter := newAuthRateLimiter()
 	return func(c *gin.Context) {
+		rateKey := "login:" + c.ClientIP()
+		_, detail, _ := rateLimiter.RateLimitCtx(c.Request.Context(), rateKey, 0)
+		if detail.Remaining <= 0 {
+			AbortWithError(c, http.StatusTooManyRequests, ErrCodeTooManyRequests, "Too many requests")
+			return
+		}
+
 		var req loginRequest
 		if !BindJSONOrError(c, &req) {
 			return
@@ -113,6 +139,7 @@ func Login(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		if !authenticated {
+			rateLimiter.RateLimitCtx(c.Request.Context(), rateKey, 1)
 			AbortWithError(c, http.StatusUnauthorized, ErrCodeUnauthorized, "Invalid username or password")
 			return
 		}

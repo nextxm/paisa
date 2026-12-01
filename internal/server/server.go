@@ -34,8 +34,6 @@ import (
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/throttled/throttled/v2"
-	"github.com/throttled/throttled/v2/store/memstore"
 	"gorm.io/gorm"
 )
 
@@ -884,20 +882,7 @@ func Listen(db *gorm.DB, host string, port int) {
 }
 
 func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
-	store, err := memstore.NewCtx(1024)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	quota := throttled.RateQuota{
-		MaxRate:  throttled.PerMin(6),
-		MaxBurst: 3,
-	}
-
-	rateLimiter, err := throttled.NewGCRARateLimiterCtx(store, quota)
-	if err != nil {
-		log.Fatal(err)
-	}
+	rateLimiter := newAuthRateLimiter()
 
 	return func(c *gin.Context) {
 		userAccounts := config.GetConfig().UserAccounts

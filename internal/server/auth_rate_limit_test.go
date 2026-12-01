@@ -59,3 +59,43 @@ func TestTokenAuthMiddleware_RateLimitScopedByClientIP(t *testing.T) {
 	r.ServeHTTP(wAfterLogout, reqOther)
 	assert.Equal(t, http.StatusUnauthorized, wAfterLogout.Code)
 }
+
+func TestLogin_RateLimitScopedByClientIP(t *testing.T) {
+	db := openTestDB(t)
+	t.Cleanup(func() {
+		_ = config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\n"), "")
+	})
+
+	// sha256("secret") = 2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b
+	yaml := "journal_path: main.ledger\ndb_path: paisa.db\nuser_accounts:\n  - username: alice\n    password: sha256:2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b\n"
+	require.NoError(t, config.LoadConfig([]byte(yaml), ""))
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(TokenAuthMiddleware(db))
+	r.POST("/api/auth/login", Login(db))
+
+	for i := 0; i < 4; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"alice","password":"wrong"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = "1.2.3.4:1234"
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusUnauthorized, w.Code)
+	}
+
+	reqBlocked := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"alice","password":"secret"}`))
+	reqBlocked.Header.Set("Content-Type", "application/json")
+	reqBlocked.RemoteAddr = "1.2.3.4:1234"
+	wBlocked := httptest.NewRecorder()
+	r.ServeHTTP(wBlocked, reqBlocked)
+	assert.Equal(t, http.StatusTooManyRequests, wBlocked.Code)
+
+	// Another IP can still log in cleanly.
+	reqOther := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"alice","password":"secret"}`))
+	reqOther.Header.Set("Content-Type", "application/json")
+	reqOther.RemoteAddr = "5.6.7.8:9999"
+	wOther := httptest.NewRecorder()
+	r.ServeHTTP(wOther, reqOther)
+	assert.Equal(t, http.StatusOK, wOther.Code)
+}

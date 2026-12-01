@@ -80,6 +80,10 @@ func (s *paisaServiceServer) UpdateConfig(
 	_ context.Context,
 	req *connect.Request[v1.UpdateConfigRequest],
 ) (*connect.Response[v1.UpdateConfigResponse], error) {
+	if config.GetConfig().Readonly {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("write operations are disabled in readonly mode"))
+	}
+
 	if req.Msg.GetConfig() == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("config is required"))
 	}
