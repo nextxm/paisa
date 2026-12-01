@@ -1564,6 +1564,12 @@
         </h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {#each allocationTargets as t}
+            {@const targetProgressPct =
+              (t.target || 0) > 0
+                ? Math.min(100, Math.max(0, ((t.current || 0) / t.target) * 100))
+                : (t.current || 0) > 0
+                  ? 100
+                  : 0}
             <div
               class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3 space-y-1.5 text-xs"
             >
@@ -1594,7 +1600,7 @@
               <div class="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden">
                 <div
                   class="h-full rounded-full bg-[var(--accent)]"
-                  style="width: {Math.min(100, t.current || 0)}%"
+                  style="width: {targetProgressPct}%"
                 ></div>
               </div>
             </div>
