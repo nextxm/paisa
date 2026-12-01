@@ -27,6 +27,7 @@
     "db_path": "paisa.db",
     "sheets_directory": "",
     "readonly": false,
+    "sync_interval": "",
     "ledger_cli": "beancount",
     "default_currency": "INR",
     "currencies": [
@@ -1717,6 +1718,10 @@
         "maximum": 6,
         "minimum": 0,
         "type": "integer"
+      },
+      "sync_interval": {
+        "description": "Optional background sync interval (e.g. 6h, 12h, 24h; minimum 1m). Leave empty to disable automatic background sync.",
+        "type": "string"
       }
     },
     "required": [
