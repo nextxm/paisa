@@ -5,7 +5,7 @@
   import { ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-svelte";
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { apiGet, authHeaders, formatShortDate, runtime } from "$lib/api";
+  import { apiGet, apiPost, formatShortDate, runtime } from "$lib/api";
 
   type MarketTab = "prices" | "fx";
   type HistoryMode = "latest" | "all";
@@ -140,11 +140,7 @@
   async function forceRefreshPrices() {
     refreshing = true;
     try {
-      await fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ prices: true, force_prices: true })
-      });
+      await apiPost("/api/sync", { prices: true, force_prices: true }, { background: true });
       await Promise.all([loadFiltersAndProviders(), fetchPrices()]);
     } finally {
       refreshing = false;
@@ -332,11 +328,8 @@
             <button
               type="button"
               onclick={async () => {
-                const res = await fetch("/api/price/delete", {
-                  method: "POST",
-                  headers: authHeaders()
-                });
-                if (res.ok) await Promise.all([loadFiltersAndProviders(), fetchPrices()]);
+                await apiPost("/api/price/delete", undefined, { background: true });
+                await Promise.all([loadFiltersAndProviders(), fetchPrices()]);
               }}
               class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--loss)] hover:bg-[var(--loss)]/10 cursor-pointer"
             >
@@ -359,11 +352,12 @@
                   type="button"
                   title="Clear provider cache"
                   onclick={async () => {
-                    const res = await fetch(
+                    await apiPost(
                       `/api/price/providers/delete/${encodeURIComponent(prov.code || "")}`,
-                      { method: "POST", headers: authHeaders() }
+                      undefined,
+                      { background: true }
                     );
-                    if (res.ok) await fetchPrices();
+                    await fetchPrices();
                   }}
                   class="text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
                 >

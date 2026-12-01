@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { appPath, formatMoney } from "$lib/api";
+  import { apiGet, apiPost, appPath, formatMoney } from "$lib/api";
 
   let {
     tool
@@ -65,10 +65,9 @@
   async function runWhatIf() {
     whatifLoading = true;
     try {
-      const res = await fetch("/api/projection/whatif", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await apiPost<NonNullable<typeof whatifData>>(
+        "/api/projection/whatif",
+        {
           baseline: {
             iterations: whatifBaseline.iterations,
             months_to_project: whatifBaseline.projectionYears * 12,
@@ -80,19 +79,19 @@
             swr: whatifBaseline.swr
           },
           scenarios: whatifScenarios.slice(0, 5)
-        })
-      });
-      if (res.ok) {
-        const data = (await res.json()) as NonNullable<typeof whatifData>;
-        whatifData = data;
-        if (
-          data.profile &&
-          whatifBaseline.monthlyContribution === 0 &&
-          (data.profile.monthly_contribution || 0) > 0
-        ) {
-          whatifBaseline.monthlyContribution = Math.round(data.profile.monthly_contribution || 0);
-        }
+        },
+        { background: true }
+      );
+      whatifData = data;
+      if (
+        data.profile &&
+        whatifBaseline.monthlyContribution === 0 &&
+        (data.profile.monthly_contribution || 0) > 0
+      ) {
+        whatifBaseline.monthlyContribution = Math.round(data.profile.monthly_contribution || 0);
       }
+    } catch {
+      // keep previous what-if state on error
     } finally {
       whatifLoading = false;
     }
@@ -176,18 +175,17 @@
   async function runDrawdown() {
     drawdownLoading = true;
     try {
-      const res = await fetch("/api/projection/drawdown", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      drawdownData = await apiPost<NonNullable<typeof drawdownData>>(
+        "/api/projection/drawdown",
+        {
           amount: drawdownAmount,
           buckets: drawdownBuckets,
           include_projection_impact: drawdownImpact
-        })
-      });
-      if (res.ok) {
-        drawdownData = await res.json();
-      }
+        },
+        { background: true }
+      );
+    } catch {
+      // keep previous drawdown state on error
     } finally {
       drawdownLoading = false;
     }
@@ -280,9 +278,15 @@
     taxLoading = true;
     try {
       const [hRes, cgRes, salRes] = await Promise.all([
-        fetch("/api/harvest").then((r) => (r.ok ? r.json() : { harvestables: {} })),
-        fetch("/api/capital_gains").then((r) => (r.ok ? r.json() : { capital_gains: {} })),
-        fetch("/api/schedule_al").then((r) => (r.ok ? r.json() : { schedule_als: {} }))
+        apiGet<{ harvestables?: Record<string, HarvestableItem> }>("/api/harvest", {
+          background: true
+        }).catch(() => ({ harvestables: {} })),
+        apiGet<{ capital_gains?: Record<string, CapitalGainAccount> }>("/api/capital_gains", {
+          background: true
+        }).catch(() => ({ capital_gains: {} })),
+        apiGet<{ schedule_als?: typeof scheduleAls }>("/api/schedule_al", {
+          background: true
+        }).catch(() => ({ schedule_als: {} }))
       ]);
       harvestables = (Object.values(hRes.harvestables || {}) as HarvestableItem[]).filter(
         (h) => (h.harvestable_units || 0) > 0

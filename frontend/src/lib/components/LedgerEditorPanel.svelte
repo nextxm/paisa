@@ -14,7 +14,7 @@
     ShieldCheck,
     Trash2
   } from "lucide-svelte";
-  import { apiGet, authHeaders, runtime, triggerSync } from "$lib/api";
+  import { apiGet, apiPost, runtime, triggerSync } from "$lib/api";
 
   interface LedgerFile {
     file_name: string;
@@ -203,15 +203,10 @@
     if (!selectedFileName) return;
     validating = true;
     try {
-      const res = await fetch("/api/editor/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ name: selectedFileName, content })
-      });
-      const data = (await res.json()) as {
+      const data = await apiPost<{
         errors?: Array<{ line_from?: number; line?: number; message?: string }>;
         output?: string;
-      };
+      }>("/api/editor/validate", { name: selectedFileName, content }, { background: true });
       validationErrors = data.errors || [];
       validationOutput = data.output || "";
       if (validationErrors.length > 0) {
@@ -235,17 +230,16 @@
     status = null;
     error = null;
     try {
-      const res = await fetch("/api/editor/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ name: selectedFileName, file_name: selectedFileName, content })
-      });
-      const data = (await res.json()) as {
+      const data = await apiPost<{
         saved?: boolean;
         message?: string;
         errors?: Array<{ line_from?: number; line?: number; message?: string }>;
-      };
-      if (!res.ok || data.saved === false) {
+      }>(
+        "/api/editor/save",
+        { name: selectedFileName, file_name: selectedFileName, content },
+        { background: true }
+      );
+      if (data.saved === false) {
         error = data.message || "Failed to save ledger file";
         if (data.errors) validationErrors = data.errors;
         return;
@@ -264,29 +258,36 @@
   async function createFile() {
     const clean = newFileName.trim();
     if (!clean) return;
-    const res = await fetch("/api/editor/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ name: clean, file_name: clean, content: "", operation: "create" })
-    });
-    const data = (await res.json()) as { saved?: boolean; message?: string };
-    if (data.saved) {
-      newFileName = "";
-      await loadFiles(clean);
-      status = `Created ${clean}`;
-    } else {
-      error = data.message || "Failed to create file";
+    try {
+      const data = await apiPost<{ saved?: boolean; message?: string }>(
+        "/api/editor/save",
+        { name: clean, file_name: clean, content: "", operation: "create" },
+        { background: true }
+      );
+      if (data.saved) {
+        newFileName = "";
+        await loadFiles(clean);
+        status = `Created ${clean}`;
+      } else {
+        error = data.message || "Failed to create file";
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to create file";
     }
   }
 
   async function deleteBackups() {
     if (!selectedFileName) return;
-    const res = await fetch("/api/editor/file/delete_backups", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ name: selectedFileName })
-    });
-    if (res.ok) status = "Backups deleted.";
+    try {
+      await apiPost(
+        "/api/editor/file/delete_backups",
+        { name: selectedFileName },
+        { background: true }
+      );
+      status = "Backups deleted.";
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to delete backups";
+    }
   }
 </script>
 

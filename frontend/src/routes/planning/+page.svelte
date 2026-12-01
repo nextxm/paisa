@@ -11,7 +11,15 @@
   import MonthYearSelect from "$lib/components/MonthYearSelect.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { apiGet, appPath, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
+  import {
+    apiGet,
+    apiPost,
+    appPath,
+    formatMoney,
+    getFullConfig,
+    runtime,
+    updateConfig
+  } from "$lib/api";
   import {
     buildGoalOutflowsByMonth,
     buildProjectionSeries,
@@ -452,10 +460,9 @@
   async function runMonteCarlo() {
     simLoading = true;
     try {
-      const res = await fetch("/api/projection/simulate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      simData = await apiPost<SimResponse>(
+        "/api/projection/simulate",
+        {
           iterations: 1000,
           months_to_project: years * 12,
           monthly_contribution: monthlyContribution,
@@ -464,11 +471,11 @@
           return_volatility: volatility,
           inflation_rate: inflationRate,
           swr
-        })
-      });
-      if (res.ok) {
-        simData = (await res.json()) as SimResponse;
-      }
+        },
+        { background: true }
+      );
+    } catch {
+      // keep previous simulation state on error
     } finally {
       simLoading = false;
     }

@@ -10,8 +10,8 @@
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import {
     apiGet,
+    apiPost,
     appPath,
-    authHeaders,
     formatMoney,
     formatShortDate,
     type AssetBreakdown,
@@ -744,12 +744,13 @@
   async function runRebalance() {
     rebalanceLoading = true;
     try {
-      const res = await fetch("/api/allocation/rebalance", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ cash: Number(rebalanceCash) || 0 })
-      });
-      if (res.ok) rebalanceResult = await res.json();
+      rebalanceResult = await apiPost<typeof rebalanceResult>(
+        "/api/allocation/rebalance",
+        { cash: Number(rebalanceCash) || 0 },
+        { background: true }
+      );
+    } catch {
+      // keep previous rebalance state on error
     } finally {
       rebalanceLoading = false;
     }
@@ -1408,13 +1409,14 @@
                     accounts: [],
                     commodities: []
                   }));
-                  const res = await fetch("/api/allocation/targets", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json", ...authHeaders() },
-                    body: JSON.stringify(payload)
-                  });
-                  targetsSaving = false;
-                  targetsMessage = res.ok ? "Targets saved." : "Failed to save targets.";
+                  try {
+                    await apiPost("/api/allocation/targets", payload, { background: true });
+                    targetsMessage = "Targets saved.";
+                  } catch {
+                    targetsMessage = "Failed to save targets.";
+                  } finally {
+                    targetsSaving = false;
+                  }
                 }}
                 class="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
               >

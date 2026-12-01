@@ -5,8 +5,9 @@
   import AutocompleteInput from "$lib/components/AutocompleteInput.svelte";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
   import {
+    apiDelete,
     apiGet,
-    authHeaders,
+    apiPost,
     formatMoney,
     formatShortDate,
     runtime,
@@ -174,11 +175,11 @@
       for (const f of filesRes.files || []) {
         if (!f.content.includes(bulkFrom)) continue;
         const updated = f.content.split(bulkFrom).join(bulkTo);
-        await fetch("/api/editor/save", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ file_name: f.file_name, content: updated })
-        });
+        await apiPost(
+          "/api/editor/save",
+          { file_name: f.file_name, content: updated },
+          { background: true }
+        );
       }
       await triggerSync({ journal: true });
       bulkOpen = false;
@@ -362,22 +363,20 @@
             onclick={async () => {
               rulesSaving = true;
               try {
-                const res = await fetch("/api/rules", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json", ...authHeaders() },
-                  body: JSON.stringify({
+                await apiPost(
+                  "/api/rules",
+                  {
                     name: newRuleName.trim() || `Rule: ${newRulePayee.trim()}`,
                     match_payee: newRulePayee.trim(),
                     target_account: newRuleAccount.trim(),
                     enabled: true
-                  })
-                });
-                if (res.ok) {
-                  newRuleName = "";
-                  newRulePayee = "";
-                  const r = await apiGet<{ rules?: typeof rules }>("/api/rules");
-                  rules = r.rules || [];
-                }
+                  },
+                  { background: true }
+                );
+                newRuleName = "";
+                newRulePayee = "";
+                const r = await apiGet<{ rules?: typeof rules }>("/api/rules");
+                rules = r.rules || [];
               } finally {
                 rulesSaving = false;
               }
@@ -400,9 +399,8 @@
                   type="button"
                   class="text-[var(--loss)] hover:underline cursor-pointer shrink-0"
                   onclick={async () => {
-                    await fetch(`/api/rules/${encodeURIComponent(rule.id)}`, {
-                      method: "DELETE",
-                      headers: authHeaders()
+                    await apiDelete(`/api/rules/${encodeURIComponent(rule.id)}`, undefined, {
+                      background: true
                     });
                     rules = rules.filter((r) => r.id !== rule.id);
                   }}

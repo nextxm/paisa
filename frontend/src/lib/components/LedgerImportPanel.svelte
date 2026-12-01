@@ -14,8 +14,9 @@
     WandSparkles
   } from "lucide-svelte";
   import {
+    apiDelete,
     apiGet,
-    authHeaders,
+    apiPost,
     formatMoney,
     loadRuntimeConfig,
     runtime,
@@ -449,33 +450,34 @@
         const combined: StagedTransaction[] = [];
         for (const f of files) {
           const parsed = await parseFileToIngestPayload(f);
-          const res = await fetch("/api/import/statement", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...authHeaders() },
-            body: JSON.stringify({
-              format: parsed.format,
-              content:
-                parsed.format === "csv" && parsed.table.length > 0
-                  ? toCSVContent(parsed.table)
-                  : parsed.content,
-              delimiter: parsed.delim,
-              date_format: smartDateFormat || undefined,
-              number_format: smartNumberFormat || undefined,
-              preset_name: smartPresetName || undefined,
-              base_account: baseAccount
-            })
-          });
-          if (res.ok) {
-            const data = (await res.json()) as {
+          try {
+            const data = await apiPost<{
               transactions?: StagedTransaction[];
               suggested_base_account?: string;
-            };
+            }>(
+              "/api/import/statement",
+              {
+                format: parsed.format,
+                content:
+                  parsed.format === "csv" && parsed.table.length > 0
+                    ? toCSVContent(parsed.table)
+                    : parsed.content,
+                delimiter: parsed.delim,
+                date_format: smartDateFormat || undefined,
+                number_format: smartNumberFormat || undefined,
+                preset_name: smartPresetName || undefined,
+                base_account: baseAccount
+              },
+              { background: true }
+            );
             if (!baseAccount && data.suggested_base_account) {
               baseAccount = data.suggested_base_account;
             }
             for (const tx of data.transactions || []) {
               combined.push(tx);
             }
+          } catch {
+            // continue batching remaining files if one fails
           }
         }
         stagedTransactions = combined;
@@ -659,21 +661,7 @@
       const isTabular = detectedFormat !== "ofx" && detectedFormat !== "qfx";
       const contentToIngest =
         isTabular && tableData.length > 0 ? toCSVContent(tableData) : rawFileContent;
-      const res = await fetch("/api/import/statement", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({
-          format: detectedFormat,
-          content: contentToIngest,
-          delimiter: detectedFormat === "csv" ? delimiter : ",",
-          date_format: smartDateFormat || undefined,
-          number_format: smartNumberFormat || undefined,
-          preset_name: smartPresetName || undefined,
-          base_account: baseAccount,
-          column_mapping: columnMapping ?? undefined
-        })
-      });
-      const data = (await res.json()) as {
+      const data = await apiPost<{
         error?: string;
         message?: string;
         total_parsed?: number;
@@ -687,15 +675,20 @@
         date_format_ambiguous?: boolean;
         detected_mapping?: ColumnMapping;
         transactions?: StagedTransaction[];
-      };
-      if (!res.ok) {
-        parseError = data.message || data.error || `Parse failed (${res.status})`;
-        if (tableData.length > 0 && isTabular) {
-          syncMapperDraft(columnMapping);
-          showColumnMapper = true;
-        }
-        return;
-      }
+      }>(
+        "/api/import/statement",
+        {
+          format: detectedFormat,
+          content: contentToIngest,
+          delimiter: detectedFormat === "csv" ? delimiter : ",",
+          date_format: smartDateFormat || undefined,
+          number_format: smartNumberFormat || undefined,
+          preset_name: smartPresetName || undefined,
+          base_account: baseAccount,
+          column_mapping: columnMapping ?? undefined
+        },
+        { background: true }
+      );
 
       closingBalance = data.closing_balance ?? null;
       lastImportedDate = data.last_imported_date || "";
@@ -747,6 +740,12 @@
       const exactDups = data.exact_duplicates ?? 0;
       const possibleDups = (data.possible_duplicates ?? 0) - exactDups;
       statusMessage = `Parsed ${data.total_parsed ?? stagedTransactions.length} rows (${data.auto_categorized ?? 0} rule-matched, ${suggestedCount} suggested, ${exactDups} exact duplicates, ${Math.max(0, possibleDups)} possible duplicates).`;
+    } catch (e) {
+      parseError = e instanceof Error ? e.message : "Failed to parse statement";
+      if (tableData.length > 0 && detectedFormat !== "ofx" && detectedFormat !== "qfx") {
+        syncMapperDraft(columnMapping);
+        showColumnMapper = true;
+      }
     } finally {
       smartLoading = false;
     }
@@ -775,27 +774,23 @@
       if (columnMapping.currency >= 0) colMap.currency = columnName(columnMapping.currency);
       if (smartNumberFormat) colMap.number_format = smartNumberFormat;
 
-      const presetRes = await fetch("/api/import/presets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({
+      await apiPost(
+        "/api/import/presets",
+        {
           name: savePresetName.trim(),
           column_mappings: colMap,
           date_format: smartDateFormat || "YYYY-MM-DD",
           delimiter: delimiter || ",",
           default_accounts: baseAccount.trim() ? { account: baseAccount.trim() } : {}
-        })
-      });
-      if (presetRes.ok) {
-        const pRes = await apiGet<{ presets?: ImportPreset[] }>("/api/import/presets").catch(
-          () => ({
-            presets: []
-          })
-        );
-        presets = pRes.presets || [];
-        smartPresetName = savePresetName.trim();
-        savePresetWithMapping = false;
-      }
+        },
+        { background: true }
+      );
+      const pRes = await apiGet<{ presets?: ImportPreset[] }>("/api/import/presets", {
+        background: true
+      }).catch(() => ({ presets: [] }));
+      presets = pRes.presets || [];
+      smartPresetName = savePresetName.trim();
+      savePresetWithMapping = false;
     }
 
     await runSmartIngest();
@@ -864,38 +859,26 @@
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean);
-    const res = await fetch("/api/rules", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify(editingRule)
-    });
-    if (res.ok) {
-      await loadRules();
-      ruleTab = "list";
-      if (stagedTransactions.length > 0) await runSmartIngest();
-    }
+    await apiPost("/api/rules", editingRule, { background: true });
+    await loadRules();
+    ruleTab = "list";
+    if (stagedTransactions.length > 0) await runSmartIngest();
   }
 
   async function deleteRule(id?: number) {
     if (!id) return;
-    const res = await fetch(`/api/rules/${id}`, {
-      method: "DELETE",
-      headers: authHeaders()
-    });
-    if (res.ok) {
-      rules = rules.filter((r) => r.id !== id);
-      if (stagedTransactions.length > 0) await runSmartIngest();
-    }
+    await apiDelete(`/api/rules/${id}`, undefined, { background: true });
+    rules = rules.filter((r) => r.id !== id);
+    if (stagedTransactions.length > 0) await runSmartIngest();
   }
 
   async function quickSaveRule(tx: StagedTransaction) {
     if (!tx.selected_account) return;
     const payeeClean = extractShortNote(tx.payee, tx.memo) || tx.payee;
     const ruleName = `Rule: ${payeeClean}`;
-    const res = await fetch("/api/rules", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({
+    const data = await apiPost<{ rule?: ImportRule }>(
+      "/api/rules",
+      {
         name: ruleName,
         payee_pattern: payeeClean,
         payee_match_type: "contains",
@@ -903,28 +886,26 @@
         target_account: tx.selected_account,
         priority: 100,
         enabled: true
-      })
+      },
+      { background: true }
+    );
+    const savedName = data.rule?.name || ruleName;
+    statusMessage = `Saved rule "${savedName}" -> ${tx.selected_account}`;
+    stagedTransactions = stagedTransactions.map((t) => {
+      const isSameTx = t === tx;
+      const matchesPayee =
+        !t.selected_account && t.payee.toLowerCase().includes(payeeClean.toLowerCase());
+      if (isSameTx || matchesPayee) {
+        return {
+          ...t,
+          selected_account: tx.selected_account,
+          matched_rule_name: savedName,
+          matched_rule_id: data.rule?.id ?? t.matched_rule_id,
+          confidence: "rule"
+        };
+      }
+      return t;
     });
-    if (res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { rule?: ImportRule };
-      const savedName = data.rule?.name || ruleName;
-      statusMessage = `Saved rule "${savedName}" -> ${tx.selected_account}`;
-      stagedTransactions = stagedTransactions.map((t) => {
-        const isSameTx = t === tx;
-        const matchesPayee =
-          !t.selected_account && t.payee.toLowerCase().includes(payeeClean.toLowerCase());
-        if (isSameTx || matchesPayee) {
-          return {
-            ...t,
-            selected_account: tx.selected_account,
-            matched_rule_name: savedName,
-            matched_rule_id: data.rule?.id ?? t.matched_rule_id,
-            confidence: "rule"
-          };
-        }
-        return t;
-      });
-    }
   }
 
   function applyBulkAccount(acc: string) {
@@ -1041,10 +1022,17 @@
     smartCommitting = true;
     try {
       const resolvedTarget = targetFile.trim() || "import.beancount";
-      const res = await fetch("/api/import/commit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({
+      const data = await apiPost<{
+        success?: boolean;
+        committed_count?: number;
+        target_file?: string;
+        included_in_journal?: boolean;
+        include_directive?: string;
+        can_undo?: boolean;
+        error?: { message?: string };
+      }>(
+        "/api/import/commit",
+        {
           base_account: baseAccount,
           commodity: runtime.defaultCurrency || "INR",
           group_by_date: groupByDate,
@@ -1053,18 +1041,10 @@
           closing_balance: includeClosingBalance && closingBalance ? closingBalance : undefined,
           raw_content: useRawReview ? reviewLedgerContent : "",
           transactions: selected
-        })
-      });
-      const data = (await res.json()) as {
-        success?: boolean;
-        committed_count?: number;
-        target_file?: string;
-        included_in_journal?: boolean;
-        include_directive?: string;
-        can_undo?: boolean;
-        error?: { message?: string };
-      };
-      if (res.ok && data.success) {
+        },
+        { background: true }
+      );
+      if (data.success) {
         statusMessage = `Appended ${data.committed_count ?? selected.length} transactions to ${data.target_file || resolvedTarget}.`;
         parseError = null;
         if (data.included_in_journal === false && data.include_directive) {
@@ -1109,13 +1089,12 @@
     if (items.length === 0 || approvingPending) return;
     approvingPending = true;
     try {
-      const res = await fetch("/api/import/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ items })
-      });
-      const data = (await res.json()) as { success?: boolean; approved_count?: number };
-      if (res.ok && data.success) {
+      const data = await apiPost<{ success?: boolean; approved_count?: number }>(
+        "/api/import/approve",
+        { items },
+        { background: true }
+      );
+      if (data.success) {
         const approvedKeys = new Set(items.map((it) => `${it.file_name}:${it.begin_line}`));
         pendingTransactions = pendingTransactions.filter(
           (tx) => !approvedKeys.has(`${tx.file_name}:${tx.begin_line}`)
@@ -1146,17 +1125,13 @@
     undoingImport = true;
     parseError = null;
     try {
-      const res = await fetch("/api/import/undo", {
-        method: "POST",
-        headers: authHeaders()
-      });
-      const data = (await res.json()) as {
+      const data = await apiPost<{
         success?: boolean;
         reverted_count?: number;
         target_file?: string;
         error?: { message?: string };
-      };
-      if (res.ok && data.success) {
+      }>("/api/import/undo", undefined, { background: true });
+      if (data.success) {
         statusMessage = `Reverted last import (${data.reverted_count ?? 0} entries removed from ${data.target_file}).`;
         lastImportBatch = null;
         includeWarning = null;
@@ -1164,6 +1139,8 @@
       } else {
         parseError = data.error?.message || "Failed to undo last import.";
       }
+    } catch (e) {
+      parseError = e instanceof Error ? e.message : "Failed to undo last import.";
     } finally {
       undoingImport = false;
     }
@@ -1172,64 +1149,61 @@
   // ---- Classic Template Editor actions ----
   async function refreshImportPreview() {
     if (tableData.length === 0 || !selectedTemplateName) return;
-    const res = await fetch("/api/import/preview", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({
-        template: selectedTemplateName,
-        content: toCSVContent(tableData),
-        delimiter,
-        dry_run: true
-      })
-    });
-    const data = (await res.json()) as {
-      rows?: ImportPreviewRow[];
-      error?: { message?: string };
-    };
-    if (!res.ok || data.error) {
-      parseError = data.error?.message || "Failed to generate parsed preview";
+    try {
+      const data = await apiPost<{
+        rows?: ImportPreviewRow[];
+        error?: { message?: string };
+      }>(
+        "/api/import/preview",
+        {
+          template: selectedTemplateName,
+          content: toCSVContent(tableData),
+          delimiter,
+          dry_run: true
+        },
+        { background: true }
+      );
+      if (data.error) {
+        parseError = data.error.message || "Failed to generate parsed preview";
+        previewRows = [];
+        includedPreviewRows = [];
+        return;
+      }
+      parseError = null;
+      previewRows = data.rows || [];
+      includedPreviewRows = previewRows.map((r) => Boolean(r.valid));
+    } catch (e) {
+      parseError = e instanceof Error ? e.message : "Failed to generate parsed preview";
       previewRows = [];
       includedPreviewRows = [];
-      return;
     }
-    parseError = null;
-    previewRows = data.rows || [];
-    includedPreviewRows = previewRows.map((r) => Boolean(r.valid));
   }
 
   async function saveTemplate(name: string) {
     const clean = name.trim();
     if (!clean) return;
-    const res = await fetch("/api/templates/upsert", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ name: clean, content: templateDraft })
-    });
-    if (res.ok) {
-      const r = await apiGet<{ templates?: ImportTemplate[] }>("/api/templates").catch(() => ({
-        templates: []
-      }));
-      templates = r.templates || [];
-      selectedTemplateName = clean;
-      saveTemplateAsName = clean;
-      templateSaveModalOpen = false;
-      statusMessage = `Saved template "${clean}".`;
-    }
+    await apiPost(
+      "/api/templates/upsert",
+      { name: clean, content: templateDraft },
+      { background: true }
+    );
+    const r = await apiGet<{ templates?: ImportTemplate[] }>("/api/templates", {
+      background: true
+    }).catch(() => ({ templates: [] }));
+    templates = r.templates || [];
+    selectedTemplateName = clean;
+    saveTemplateAsName = clean;
+    templateSaveModalOpen = false;
+    statusMessage = `Saved template "${clean}".`;
   }
 
   async function deleteSelectedTemplate() {
     if (!selectedTemplate || selectedTemplate.template_type === "builtin") return;
-    const res = await fetch("/api/templates/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ name: selectedTemplate.name })
-    });
-    if (res.ok) {
-      templates = templates.filter((t) => t.name !== selectedTemplate.name);
-      selectedTemplateName = templates[0]?.name || "";
-      templateDraft = templates[0]?.content || "";
-      statusMessage = "Template deleted.";
-    }
+    await apiPost("/api/templates/delete", { name: selectedTemplate.name }, { background: true });
+    templates = templates.filter((t) => t.name !== selectedTemplate.name);
+    selectedTemplateName = templates[0]?.name || "";
+    templateDraft = templates[0]?.content || "";
+    statusMessage = "Template deleted.";
   }
 
   async function savePreset() {
@@ -1238,42 +1212,39 @@
     const columnMappings = Object.fromEntries(
       Array.from({ length: columnCount }, (_, i) => [columnName(i), columnName(i)])
     );
-    const res = await fetch("/api/import/presets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({
+    await apiPost(
+      "/api/import/presets",
+      {
         name: clean,
         column_mappings: columnMappings,
         date_format: "",
         default_accounts: {},
         delimiter
-      })
-    });
-    if (res.ok) {
-      newPresetName = "";
-      const r = await apiGet<{ presets?: ImportPreset[] }>("/api/import/presets").catch(() => ({
-        presets: []
-      }));
-      presets = r.presets || [];
-      selectedPresetName = clean;
-      statusMessage = `Saved preset "${clean}".`;
-    }
+      },
+      { background: true }
+    );
+    newPresetName = "";
+    const r = await apiGet<{ presets?: ImportPreset[] }>("/api/import/presets", {
+      background: true
+    }).catch(() => ({ presets: [] }));
+    presets = r.presets || [];
+    selectedPresetName = clean;
+    statusMessage = `Saved preset "${clean}".`;
   }
 
   async function saveRenderedToFile() {
     if (!destinationFile.trim() || !renderedPreview.trim()) return;
     savingToFile = true;
     try {
-      const res = await fetch("/api/editor/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({
+      const data = await apiPost<{ saved?: boolean; message?: string }>(
+        "/api/editor/save",
+        {
           name: destinationFile.trim(),
           content: renderedPreview,
           operation: "overwrite"
-        })
-      });
-      const data = (await res.json()) as { saved?: boolean; message?: string };
+        },
+        { background: true }
+      );
       if (data.saved) {
         saveToFileOpen = false;
         statusMessage = `Saved rendered entries to ${destinationFile}.`;
@@ -1281,6 +1252,8 @@
       } else {
         parseError = data.message || "Failed to save file.";
       }
+    } catch (e) {
+      parseError = e instanceof Error ? e.message : "Failed to save file.";
     } finally {
       savingToFile = false;
     }

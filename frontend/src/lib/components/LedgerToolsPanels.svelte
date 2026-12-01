@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, authHeaders, formatShortDate, runtime } from "$lib/api";
+  import { apiGet, apiPost, formatShortDate, runtime } from "$lib/api";
   import LedgerImportPanel from "./LedgerImportPanel.svelte";
 
   let {
@@ -96,18 +96,19 @@
     sheetSaving = true;
     sheetMessage = null;
     try {
-      const res = await fetch("/api/sheets/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: selectedSheetName, content: sheetDraft })
-      });
-      const data = (await res.json()) as { saved?: boolean; message?: string };
+      const data = await apiPost<{ saved?: boolean; message?: string }>(
+        "/api/sheets/save",
+        { name: selectedSheetName, content: sheetDraft },
+        { background: true }
+      );
       sheetMessage = data.saved ? `Saved ${selectedSheetName}` : data.message || "Save failed";
       if (data.saved) {
         sheets = sheets.map((s) =>
           s.name === selectedSheetName ? { ...s, content: sheetDraft } : s
         );
       }
+    } catch (e) {
+      sheetMessage = e instanceof Error ? e.message : "Save failed";
     } finally {
       sheetSaving = false;
     }
@@ -117,18 +118,21 @@
     const clean = newSheetName.trim();
     if (!clean) return;
     const name = clean.endsWith(".paisa") ? clean : `${clean}.paisa`;
-    const res = await fetch("/api/sheets/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, content: "", operation: "create" })
-    });
-    const data = (await res.json()) as { saved?: boolean; message?: string };
-    if (data.saved) {
-      newSheetName = "";
-      await loadSheets();
-      selectSheet(name);
-    } else {
-      sheetMessage = data.message || "Failed to create sheet";
+    try {
+      const data = await apiPost<{ saved?: boolean; message?: string }>(
+        "/api/sheets/save",
+        { name, content: "", operation: "create" },
+        { background: true }
+      );
+      if (data.saved) {
+        newSheetName = "";
+        await loadSheets();
+        selectSheet(name);
+      } else {
+        sheetMessage = data.message || "Failed to create sheet";
+      }
+    } catch (e) {
+      sheetMessage = e instanceof Error ? e.message : "Failed to create sheet";
     }
   }
 
@@ -301,12 +305,11 @@
                 disabled={!selectedSheetVersion}
                 onclick={async () => {
                   if (!selectedSheetVersion) return;
-                  const res = await fetch("/api/sheets/file", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json", ...authHeaders() },
-                    body: JSON.stringify({ name: selectedSheetName, version: selectedSheetVersion })
-                  });
-                  const d = (await res.json()) as { file?: { content?: string } };
+                  const d = await apiPost<{ file?: { content?: string } }>(
+                    "/api/sheets/file",
+                    { name: selectedSheetName, version: selectedSheetVersion },
+                    { background: true }
+                  );
                   if (d.file?.content !== undefined) {
                     sheetDraft = d.file.content;
                     sheetMessage = `Loaded version ${selectedSheetVersion}`;
@@ -320,11 +323,11 @@
             <button
               type="button"
               onclick={async () => {
-                await fetch("/api/sheets/file/delete_backups", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json", ...authHeaders() },
-                  body: JSON.stringify({ name: selectedSheetName })
-                });
+                await apiPost(
+                  "/api/sheets/file/delete_backups",
+                  { name: selectedSheetName },
+                  { background: true }
+                );
                 sheetMessage = "Sheet backups cleared.";
               }}
               class="px-2.5 py-1 rounded-lg border border-[var(--border)] text-xs text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"

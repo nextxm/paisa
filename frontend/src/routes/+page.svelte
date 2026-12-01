@@ -6,6 +6,7 @@
   import BarTrendChart from "$lib/components/BarTrendChart.svelte";
   import {
     apiGet,
+    apiPost,
     appPath,
     formatMoney,
     formatShortDate,
@@ -182,7 +183,7 @@
   }
 
   async function initDemo() {
-    await fetch("/api/init", { method: "POST" });
+    await apiPost("/api/init", undefined, { background: true });
     await triggerSync({ journal: true });
     await loadDashboard();
   }

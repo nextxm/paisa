@@ -25,6 +25,7 @@
   import QuickAddModal from "$lib/components/QuickAddModal.svelte";
   import { base } from "$app/paths";
   import {
+    apiPost,
     appPath,
     authHeaders,
     getTheme,
@@ -557,10 +558,9 @@
                     type="button"
                     class="text-[var(--accent)] hover:underline cursor-pointer"
                     onclick={async () => {
-                      await fetch("/api/jobs/clear", {
-                        method: "POST",
-                        headers: authHeaders()
-                      }).catch(() => {});
+                      await apiPost("/api/jobs/clear", undefined, { background: true }).catch(
+                        () => {}
+                      );
                       jobs = [];
                     }}
                   >
