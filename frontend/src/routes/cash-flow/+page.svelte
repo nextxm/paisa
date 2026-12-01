@@ -4,9 +4,10 @@
   import { onMount } from "svelte";
   import BarTrendChart, { type MonthlyBarPoint } from "$lib/components/BarTrendChart.svelte";
   import { buildMonthlyIncomeBarPoints, type TimelineBucket } from "$lib/bar_trend_chart";
-  import SankeyChart from "$lib/components/SankeyChart.svelte";
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
+  import BudgetTab from "$lib/components/cash-flow/BudgetTab.svelte";
+  import SankeyTab from "$lib/components/cash-flow/SankeyTab.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import { apiGet, formatMoney, runtime, type Posting } from "$lib/api";
 
@@ -1523,79 +1524,15 @@
       {/if}
     {/if}
   {:else if activeTab === "sankey"}
-    <div class="space-y-5">
-      <div
-        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
-      >
-        <div class="flex items-center gap-3">
-          <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">Flow Filter</span
-          >
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input type="checkbox" bind:checked={sankeyExpenseOnly} />
-            Expenses only
-          </label>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            bind:value={sankeyFrom}
-            oninput={() => (sankeyCustomRange = true)}
-            class="px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
-          />
-          <span class="text-[var(--muted)]">to</span>
-          <input
-            type="date"
-            bind:value={sankeyTo}
-            oninput={() => (sankeyCustomRange = true)}
-            class="px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
-          />
-          {#if sankeyCustomRange}
-            <button
-              type="button"
-              onclick={() => setSankeyRangeForPeriod(sankeyPeriod)}
-              class="px-2.5 py-1 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
-            >
-              Reset
-            </button>
-          {/if}
-        </div>
-      </div>
-
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5">
-        {#if sankeyLoading}
-          <div class="h-48 animate-pulse"></div>
-        {:else}
-          <SankeyChart links={sankeyLinks} />
-        {/if}
-      </div>
-
-      {#if sankeyLinks.length > 0}
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-sm text-left">
-              <thead
-                class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
-              >
-                <tr>
-                  <th class="py-2.5 px-4 font-medium">From</th>
-                  <th class="py-2.5 px-4 font-medium">To</th>
-                  <th class="py-2.5 px-4 text-right font-medium">Flow</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-[var(--border)] tabular-nums">
-                {#each sankeyLinks.slice(0, 40) as link}
-                  <tr class="hover:bg-[var(--surface-elevated)]/50">
-                    <td class="py-2 px-4 text-[var(--muted)]">{link.source}</td>
-                    <td class="py-2 px-4 font-medium">{link.target}</td>
-                    <td class="py-2 px-4 text-right font-semibold">{formatMoney(link.value)}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      {/if}
-    </div>
+    <SankeyTab
+      bind:sankeyExpenseOnly
+      bind:sankeyFrom
+      bind:sankeyTo
+      bind:sankeyCustomRange
+      {sankeyLoading}
+      {sankeyLinks}
+      onResetRange={() => setSankeyRangeForPeriod(sankeyPeriod)}
+    />
   {:else if activeTab === "income"}
     <div class="space-y-5">
       <!-- Income Timeline Summary KPIs -->
@@ -2126,60 +2063,7 @@
       {/if}
     </div>
   {:else if activeTab === "budget"}
-    <div class="space-y-4">
-      <div
-        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex items-center justify-between"
-      >
-        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Available for Budgeting
-        </span>
-        <span class="text-lg font-semibold tabular-nums">
-          {formatMoney(availableForBudgeting)}
-        </span>
-      </div>
-
-      {#if currentBudgetAccounts.length === 0}
-        <div
-          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
-        >
-          No budget entries configured for {dayjs(`${selectedMonth}-01`).format("MMM YYYY")}.
-        </div>
-      {:else}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {#each currentBudgetAccounts as b}
-            {@const pct = b.forecast > 0 ? Math.min(100, (b.actual / b.forecast) * 100) : 0}
-            <div
-              class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-2.5"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-sm font-medium truncate">
-                  {b.account.replace(/^Expenses:/, "")}
-                </span>
-                <span
-                  class="text-xs font-semibold tabular-nums {b.available >= 0
-                    ? 'text-[var(--gain)]'
-                    : 'text-[var(--loss)]'}"
-                >
-                  {b.available >= 0 ? "Left" : "Over"}: {formatMoney(Math.abs(b.available))}
-                </span>
-              </div>
-              <div class="h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-                <div
-                  class="h-full rounded-full {b.available >= 0
-                    ? 'bg-[var(--gain)]'
-                    : 'bg-[var(--loss)]'}"
-                  style="width: {pct}%"
-                ></div>
-              </div>
-              <div class="flex justify-between text-xs text-[var(--muted)] tabular-nums">
-                <span>Spent: {formatMoney(b.actual)}</span>
-                <span>Budget: {formatMoney(b.forecast)}</span>
-              </div>
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </div>
+    <BudgetTab {availableForBudgeting} {currentBudgetAccounts} {selectedMonth} />
   {:else}
     <div class="space-y-4">
       <div class="flex items-center justify-between">

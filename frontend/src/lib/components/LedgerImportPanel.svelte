@@ -22,6 +22,10 @@
     triggerSync
   } from "$lib/api";
   import AutocompleteInput from "./AutocompleteInput.svelte";
+  import ColumnMapperModal from "./import/ColumnMapperModal.svelte";
+  import PendingQueueModal from "./import/PendingQueueModal.svelte";
+  import ReviewLedgerModal from "./import/ReviewLedgerModal.svelte";
+  import RuleStudioModal from "./import/RuleStudioModal.svelte";
   import {
     asRows,
     columnName,
@@ -2354,658 +2358,61 @@
   {/if}
 </div>
 
-<!-- Column Mapper Modal -->
-{#if showColumnMapper}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div
-      class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
-    >
-      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
-        <span class="text-sm font-semibold">Map Statement Columns</span>
-        <button
-          type="button"
-          onclick={() => (showColumnMapper = false)}
-          class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
-        >
-      </div>
-      <div class="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
-        <div>
-          <div class="font-semibold mb-1">1. Header Row (click a row to select)</div>
-          <div class="border border-[var(--border)] rounded-lg overflow-auto max-h-44">
-            <table class="w-full text-[11px] text-left">
-              <tbody>
-                {#each tableData.slice(0, 80) as row, idx}
-                  <tr
-                    onclick={() => (mapperDraft.header_row = idx)}
-                    class="cursor-pointer border-b border-[var(--border)]/50 {mapperDraft.header_row ===
-                    idx
-                      ? 'bg-[var(--accent)]/15 font-semibold'
-                      : 'hover:bg-[var(--surface-elevated)]'}"
-                  >
-                    <td class="py-1 px-2 whitespace-nowrap text-[var(--muted)]">Row {idx + 1}</td>
-                    {#each row.slice(0, 8) as cell}
-                      <td class="py-1 px-2 max-w-[130px] truncate">{cell}</td>
-                    {/each}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        </div>
+<ColumnMapperModal
+  bind:open={showColumnMapper}
+  {tableData}
+  bind:mapperDraft
+  {mapperHeaderColumns}
+  bind:mapperAmountMode
+  bind:smartDateFormat
+  bind:smartNumberFormat
+  bind:savePresetWithMapping
+  bind:savePresetName
+  onReset={async () => {
+    columnMapping = null;
+    await runSmartIngest();
+    showColumnMapper = false;
+  }}
+  onApply={applyColumnMapping}
+/>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-[var(--muted)] mb-1" for="cm-date"
-              >Date Column (required)</label
-            >
-            <select
-              id="cm-date"
-              bind:value={mapperDraft.date}
-              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-            >
-              {#each mapperHeaderColumns as col}
-                <option value={col.index}>{col.label}</option>
-              {/each}
-            </select>
-          </div>
-          <div>
-            <label class="block text-[var(--muted)] mb-1" for="cm-desc"
-              >Description / Payee Column</label
-            >
-            <select
-              id="cm-desc"
-              bind:value={mapperDraft.description}
-              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-            >
-              <option value={-1}>— None —</option>
-              {#each mapperHeaderColumns as col}
-                <option value={col.index}>{col.label}</option>
-              {/each}
-            </select>
-          </div>
-        </div>
+<RuleStudioModal
+  bind:open={ruleStudioOpen}
+  bind:ruleTab
+  {rules}
+  {rulesLoading}
+  bind:editingRule
+  bind:rawRuleTags
+  {stagedTransactions}
+  {ruleDryRun}
+  onDeleteRule={deleteRule}
+  onSaveRule={saveRule}
+/>
 
-        <div class="flex items-center gap-4">
-          <span class="font-semibold">Amount Format:</span>
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input type="radio" value="split" bind:group={mapperAmountMode} />
-            <span>Separate Debit &amp; Credit</span>
-          </label>
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input type="radio" value="single" bind:group={mapperAmountMode} />
-            <span>Single Amount (+ optional Dr/Cr)</span>
-          </label>
-        </div>
+<PendingQueueModal
+  bind:open={reviewQueueOpen}
+  {pendingTransactions}
+  {pendingLoading}
+  {approvingPending}
+  onApprove={approvePendingItems}
+/>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {#if mapperAmountMode === "split"}
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="cm-deb">Debit / Outflow</label>
-              <select
-                id="cm-deb"
-                bind:value={mapperDraft.debit}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              >
-                <option value={-1}>— None —</option>
-                {#each mapperHeaderColumns as col}
-                  <option value={col.index}>{col.label}</option>
-                {/each}
-              </select>
-            </div>
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="cm-cred">Credit / Inflow</label>
-              <select
-                id="cm-cred"
-                bind:value={mapperDraft.credit}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              >
-                <option value={-1}>— None —</option>
-                {#each mapperHeaderColumns as col}
-                  <option value={col.index}>{col.label}</option>
-                {/each}
-              </select>
-            </div>
-          {:else}
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="cm-amt">Amount Column</label>
-              <select
-                id="cm-amt"
-                bind:value={mapperDraft.amount}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              >
-                <option value={-1}>— None —</option>
-                {#each mapperHeaderColumns as col}
-                  <option value={col.index}>{col.label}</option>
-                {/each}
-              </select>
-            </div>
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="cm-drcr">Dr / Cr Indicator</label>
-              <select
-                id="cm-drcr"
-                bind:value={mapperDraft.dr_cr}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              >
-                <option value={-1}>— None —</option>
-                {#each mapperHeaderColumns as col}
-                  <option value={col.index}>{col.label}</option>
-                {/each}
-              </select>
-            </div>
-          {/if}
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--border)]">
-          <div>
-            <label class="block text-[var(--muted)] mb-1" for="cm-date-fmt">Date Format</label>
-            <select
-              id="cm-date-fmt"
-              bind:value={smartDateFormat}
-              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-            >
-              <option value="">Auto-detect</option>
-              <option value="DD/MM/YYYY">DD/MM/YYYY</option>
-              <option value="MM/DD/YYYY">MM/DD/YYYY</option>
-              <option value="YYYY-MM-DD">YYYY-MM-DD</option>
-              <option value="DD-MM-YYYY">DD-MM-YYYY</option>
-              <option value="DD-MM-YY">DD-MM-YY</option>
-              <option value="D MMM YYYY">D MMM YYYY</option>
-              <option value="DD-MMM-YYYY">DD-MMM-YYYY</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[var(--muted)] mb-1" for="cm-num-fmt">Number Format</label>
-            <select
-              id="cm-num-fmt"
-              bind:value={smartNumberFormat}
-              class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-            >
-              <option value="">Auto / 1,234.56</option>
-              <option value="1,234.56">1,234.56 (US/IN)</option>
-              <option value="1.234,56">1.234,56 (EU)</option>
-            </select>
-          </div>
-          <div class="space-y-1.5">
-            <label class="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" bind:checked={savePresetWithMapping} />
-              <span class="font-medium">Save as Bank / CC / Broker Profile</span>
-            </label>
-            {#if savePresetWithMapping}
-              <input
-                type="text"
-                bind:value={savePresetName}
-                placeholder="e.g. HDFC Savings CSV"
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-              />
-            {/if}
-          </div>
-        </div>
-      </div>
-      <div class="px-4 py-3 border-t border-[var(--border)] flex items-center justify-between">
-        <button
-          type="button"
-          onclick={async () => {
-            columnMapping = null;
-            await runSmartIngest();
-            showColumnMapper = false;
-          }}
-          class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer"
-        >
-          Reset to Auto-Detect
-        </button>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            onclick={() => (showColumnMapper = false)}
-            class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onclick={applyColumnMapping}
-            class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-          >
-            Apply &amp; Parse
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Rule Studio Modal -->
-{#if ruleStudioOpen}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div
-      class="w-full max-w-2xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
-    >
-      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
-        <span class="text-sm font-semibold">Rule Studio</span>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            onclick={() => (ruleTab = "list")}
-            class="px-2.5 py-1 rounded {ruleTab === 'list'
-              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-              : 'border border-[var(--border)]'} cursor-pointer"
-          >
-            Rules ({rules.length})
-          </button>
-          <button
-            type="button"
-            onclick={() => {
-              editingRule = {
-                name: "",
-                priority: 100,
-                enabled: true,
-                payee_pattern: "",
-                payee_match_type: "contains",
-                memo_pattern: "",
-                memo_match_type: "contains",
-                tx_type: "any",
-                target_account: "Expenses:Misc",
-                tags: [],
-                flag_for_review: false
-              };
-              rawRuleTags = "";
-              ruleTab = "edit";
-            }}
-            class="px-2.5 py-1 rounded {ruleTab === 'edit'
-              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-              : 'border border-[var(--border)]'} cursor-pointer"
-          >
-            New Rule
-          </button>
-          <button
-            type="button"
-            onclick={() => (ruleStudioOpen = false)}
-            class="ml-2 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
-          >
-        </div>
-      </div>
-
-      <div class="p-4 max-h-[70vh] overflow-y-auto">
-        {#if ruleTab === "list"}
-          {#if rulesLoading}
-            <div class="py-6 text-center text-[var(--muted)]">Loading rules…</div>
-          {:else if rules.length === 0}
-            <div class="py-6 text-center text-[var(--muted)]">
-              No auto-categorization rules yet.
-            </div>
-          {:else}
-            <div class="divide-y divide-[var(--border)]">
-              {#each rules as r}
-                <div class="py-2.5 flex items-center justify-between gap-3">
-                  <div class="min-w-0">
-                    <div class="font-semibold truncate">{r.name}</div>
-                    <div class="text-[11px] text-[var(--muted)] truncate">
-                      Payee {r.payee_match_type}: "{r.payee_pattern}" →
-                      <span class="font-mono">{r.target_account}</span>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onclick={() => {
-                        editingRule = { ...r };
-                        rawRuleTags = (r.tags || []).join(", ");
-                        ruleTab = "edit";
-                      }}
-                      class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => deleteRule(r.id)}
-                      class="px-2 py-1 rounded border border-[var(--border)] text-[var(--loss)] cursor-pointer"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        {:else}
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-name">Rule Name</label>
-              <input
-                id="rule-name"
-                type="text"
-                bind:value={editingRule.name}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              />
-            </div>
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-acc">Target Account</label>
-              <input
-                id="rule-acc"
-                type="text"
-                list="all-accounts-datalist"
-                bind:value={editingRule.target_account}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              />
-            </div>
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-payee">Payee Pattern</label>
-              <input
-                id="rule-payee"
-                type="text"
-                bind:value={editingRule.payee_pattern}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              />
-            </div>
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-match">Match Type</label>
-              <select
-                id="rule-match"
-                bind:value={editingRule.payee_match_type}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              >
-                <option value="contains">Contains</option>
-                <option value="exact">Exact</option>
-                <option value="regex">Regex</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-txtype"
-                >Transaction Type</label
-              >
-              <select
-                id="rule-txtype"
-                bind:value={editingRule.tx_type}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              >
-                <option value="any">Any</option>
-                <option value="debit">Debit (Outflow)</option>
-                <option value="credit">Credit (Inflow)</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-[var(--muted)] mb-1" for="rule-tags"
-                >Tags (comma separated)</label
-              >
-              <input
-                id="rule-tags"
-                type="text"
-                bind:value={rawRuleTags}
-                class="w-full px-2.5 py-1.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)]"
-              />
-            </div>
-          </div>
-          {#if stagedTransactions.length > 0}
-            <div
-              class="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/50 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2"
-            >
-              <span>
-                Dry-run: matches <strong>{ruleDryRun.matchCount}</strong> staged row(s)
-              </span>
-              {#if ruleDryRun.overlappingRuleNames.length > 0}
-                <span class="text-[var(--warning)]">
-                  Overlaps higher/equal priority rule(s): {ruleDryRun.overlappingRuleNames.join(
-                    ", "
-                  )}
-                </span>
-              {/if}
-            </div>
-          {/if}
-          <div class="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              onclick={() => (ruleTab = "list")}
-              class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer"
-              >Cancel</button
-            >
-            <button
-              type="button"
-              onclick={saveRule}
-              class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-              >Save Rule</button
-            >
-          </div>
-        {/if}
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Review Generated Ledger Modal -->
-{#if reviewLedgerOpen}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div
-      class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
-    >
-      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
-        <span class="text-sm font-semibold">Review &amp; Edit Generated Ledger Entries</span>
-        <button
-          type="button"
-          onclick={() => (reviewLedgerOpen = false)}
-          class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
-        >
-      </div>
-      <div class="p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-[var(--muted)]"
-            >Edit generated postings before appending to your journal:</span
-          >
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              bind:checked={groupByDate}
-              onchange={() => {
-                const selected = stagedTransactions.filter((_, i) => includedStaged[i]);
-                reviewLedgerContent = generateLedgerText(
-                  selected,
-                  baseAccount.trim(),
-                  runtime.defaultCurrency || "INR",
-                  groupByDate,
-                  flagForReview
-                );
-              }}
-            />
-            <span>1 entry per date</span>
-          </label>
-        </div>
-        <textarea
-          bind:value={reviewLedgerContent}
-          rows="16"
-          spellcheck="false"
-          class="w-full p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono text-[11px] leading-relaxed outline-none"
-        ></textarea>
-      </div>
-      <div class="px-4 py-3 border-t border-[var(--border)] flex justify-end gap-2">
-        <button
-          type="button"
-          onclick={() => (reviewLedgerOpen = false)}
-          class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button
-        >
-        <button
-          type="button"
-          disabled={smartCommitting || !reviewLedgerContent.trim()}
-          onclick={() => commitStaged(true)}
-          class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
-        >
-          {smartCommitting ? "Committing…" : "Confirm & Append to Ledger"}
-        </button>
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Create Template Modal -->
-{#if templateSaveModalOpen}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div
-      class="w-full max-w-md rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-4 space-y-3 text-xs"
-    >
-      <div class="text-sm font-semibold">Save Template As</div>
-      <input
-        type="text"
-        bind:value={saveTemplateAsName}
-        placeholder="Template name…"
-        class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-      />
-      <div class="flex justify-end gap-2">
-        <button
-          type="button"
-          onclick={() => (templateSaveModalOpen = false)}
-          class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button
-        >
-        <button
-          type="button"
-          disabled={!saveTemplateAsName.trim()}
-          onclick={() => saveTemplate(saveTemplateAsName)}
-          class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-        >
-          Save
-        </button>
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Flagged (!) Review Queue Modal -->
-{#if reviewQueueOpen}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div
-      class="w-full max-w-3xl rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden text-xs"
-    >
-      <div
-        class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2"
-      >
-        <div>
-          <span class="text-sm font-semibold"
-            >Pending Review Queue ({pendingTransactions.length})</span
-          >
-          <p class="text-[11px] text-[var(--muted)]">
-            Entries marked with <code class="font-mono">!</code> awaiting review. Approve to mark as
-            <code class="font-mono">*</code>.
-          </p>
-        </div>
-        <div class="flex items-center gap-2">
-          {#if pendingTransactions.length > 0 && !runtime.readonly}
-            <button
-              type="button"
-              disabled={approvingPending}
-              onclick={() =>
-                approvePendingItems(
-                  pendingTransactions.map((t) => ({
-                    file_name: t.file_name,
-                    begin_line: t.begin_line
-                  }))
-                )}
-              class="px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
-            >
-              {approvingPending ? "Approving…" : `Approve All (${pendingTransactions.length})`}
-            </button>
-          {/if}
-          <button
-            type="button"
-            onclick={() => (reviewQueueOpen = false)}
-            class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">✕</button
-          >
-        </div>
-      </div>
-
-      <div class="p-4 max-h-[70vh] overflow-y-auto">
-        {#if pendingLoading}
-          <div class="py-8 text-center text-[var(--muted)]">Loading flagged transactions…</div>
-        {:else if pendingTransactions.length === 0}
-          <div class="py-8 text-center text-[var(--muted)]">
-            No pending <code class="font-mono">!</code> transactions found.
-          </div>
-        {:else}
-          <div class="divide-y divide-[var(--border)]">
-            {#each pendingTransactions as ptx}
-              <div class="py-3 flex items-start justify-between gap-3">
-                <div class="min-w-0 space-y-1">
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono text-[var(--muted)]">{ptx.date}</span>
-                    <span
-                      class="px-1.5 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] font-mono text-[10px]"
-                      >!</span
-                    >
-                    <span class="font-semibold truncate">{ptx.payee}</span>
-                    <span class="text-[10px] text-[var(--muted)] font-mono truncate">
-                      {ptx.file_name}:{ptx.begin_line}
-                    </span>
-                  </div>
-                  <div class="space-y-0.5 pl-2 border-l border-[var(--border)]">
-                    {#each ptx.postings as post}
-                      <div class="flex items-center justify-between gap-4 font-mono text-[11px]">
-                        <span class="truncate text-[var(--muted)]">{post.account}</span>
-                        <span class="shrink-0">
-                          {formatMoney(post.amount)}
-                          {post.commodity}
-                          {#if post.note}
-                            <span class="text-[var(--muted)]"> ; {post.note}</span>
-                          {/if}
-                        </span>
-                      </div>
-                    {/each}
-                  </div>
-                </div>
-                {#if !runtime.readonly}
-                  <button
-                    type="button"
-                    disabled={approvingPending}
-                    onclick={() =>
-                      approvePendingItems([
-                        { file_name: ptx.file_name, begin_line: ptx.begin_line }
-                      ])}
-                    class="px-2.5 py-1 rounded border border-[var(--gain)]/50 text-[var(--gain)] hover:bg-[var(--gain)]/10 cursor-pointer shrink-0 disabled:opacity-50"
-                  >
-                    Approve (*)
-                  </button>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Save Rendered Postings to File Modal -->
-{#if saveToFileOpen}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-    <div
-      class="w-full max-w-md rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-4 space-y-3 text-xs"
-    >
-      <div class="text-sm font-semibold">Save Rendered Postings to Ledger File</div>
-      <select
-        bind:value={destinationFile}
-        class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
-      >
-        {#each ledgerFiles as lf}
-          <option value={lf}>{lf}</option>
-        {/each}
-      </select>
-      <input
-        type="text"
-        bind:value={destinationFile}
-        placeholder="Or enter relative ledger file path…"
-        class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none font-mono"
-      />
-      <div class="flex justify-end gap-2">
-        <button
-          type="button"
-          onclick={() => (saveToFileOpen = false)}
-          class="px-3 py-1.5 rounded-lg border border-[var(--border)] cursor-pointer">Cancel</button
-        >
-        <button
-          type="button"
-          disabled={savingToFile || !destinationFile.trim()}
-          onclick={saveRenderedToFile}
-          class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-        >
-          {savingToFile ? "Saving…" : "Save"}
-        </button>
-      </div>
-    </div>
-  </div>
-{/if}
+<ReviewLedgerModal
+  bind:reviewLedgerOpen
+  bind:reviewLedgerContent
+  bind:groupByDate
+  {smartCommitting}
+  {stagedTransactions}
+  {includedStaged}
+  {baseAccount}
+  {flagForReview}
+  onCommitLedger={() => commitStaged(true)}
+  bind:templateSaveModalOpen
+  bind:saveTemplateAsName
+  onSaveTemplate={saveTemplate}
+  bind:saveToFileOpen
+  bind:destinationFile
+  {ledgerFiles}
+  {savingToFile}
+  onSaveRenderedToFile={saveRenderedToFile}
+/>
