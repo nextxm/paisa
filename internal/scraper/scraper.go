@@ -47,6 +47,6 @@ func GetProviderByCode(code string) price.PriceProvider {
 	case "local-json":
 		return &local.PriceProvider{}
 	}
-	log.Fatal("Unknown price provider: ", code)
+	log.Errorf("Unknown price provider: %s", code)
 	return nil
 }

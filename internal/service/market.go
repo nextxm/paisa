@@ -99,7 +99,8 @@ func loadPriceCache(db *gorm.DB) {
 	dc := config.DefaultCurrency()
 	var prices []price.Price
 	if err := db.Find(&prices).Error; err != nil {
-		log.Fatal(err)
+		log.WithError(err).Error("failed to load price cache")
+		return
 	}
 
 	for _, p := range prices {
@@ -355,7 +356,8 @@ func loadRateCache(db *gorm.DB) {
 	// Load provider prices first (lower precedence).
 	var providerPrices []price.Price
 	if err := db.Where("commodity_type != ?", config.Unknown).Find(&providerPrices).Error; err != nil {
-		log.Fatal(err)
+		log.WithError(err).Error("failed to load provider prices for rate cache")
+		return
 	}
 	for _, p := range providerPrices {
 		insert(p)
@@ -364,7 +366,8 @@ func loadRateCache(db *gorm.DB) {
 	// Load journal prices second so they overwrite provider prices on the same date.
 	var journalPrices []price.Price
 	if err := db.Where("commodity_type = ?", config.Unknown).Find(&journalPrices).Error; err != nil {
-		log.Fatal(err)
+		log.WithError(err).Error("failed to load journal prices for rate cache")
+		return
 	}
 	for _, p := range journalPrices {
 		insert(p)

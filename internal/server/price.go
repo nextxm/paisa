@@ -311,12 +311,18 @@ func ClearPriceCache(db *gorm.DB) gin.H {
 
 func ClearPriceProviderCache(db *gorm.DB, code string) gin.H {
 	provider := scraper.GetProviderByCode(code)
+	if provider == nil {
+		return gin.H{"success": false, "message": "unknown price provider"}
+	}
 	provider.ClearCache(db)
 	return gin.H{}
 }
 
 func GetPriceAutoCompletions(db *gorm.DB, request AutoCompleteRequest) gin.H {
 	provider := scraper.GetProviderByCode(request.Provider)
+	if provider == nil {
+		return gin.H{"completions": []price.AutoCompleteItem{}}
+	}
 	completions := provider.AutoComplete(db, request.Field, request.Filters)
 
 	completions = lo.Filter(completions, func(completion price.AutoCompleteItem, _ int) bool {

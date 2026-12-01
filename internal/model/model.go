@@ -254,6 +254,13 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 				name := commodity.Name
 				log.WithFields(log.Fields{"stage": "commodities", "commodity": name}).Info("Fetching commodity")
 				provider := getProviderByCode(commodity.Price.Provider)
+				if provider == nil {
+					results <- commodityPriceFetchResult{
+						commodity: commodity,
+						err:       fmt.Errorf("unknown price provider: %s", commodity.Price.Provider),
+					}
+					continue
+				}
 				prices, err := provider.GetPrices(commodity.Price.Code, name, since)
 				results <- commodityPriceFetchResult{
 					commodity: commodity,

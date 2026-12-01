@@ -127,7 +127,7 @@ func buildCreditCard(db *gorm.DB, creditCardConfig config.CreditCard, ps []posti
 
 	expirationDate, err := time.ParseInLocation("2006-01-02", creditCardConfig.ExpirationDate, config.TimeZone())
 	if err != nil {
-		log.Fatal(err)
+		log.Warnf("invalid credit card expiration date %q for %s: %v", creditCardConfig.ExpirationDate, creditCardConfig.Account, err)
 	}
 
 	ys := make(map[string]map[string]decimal.Decimal)
@@ -195,7 +195,8 @@ func computeBills(db *gorm.DB, creditCardConfig config.CreditCard, ps []posting.
 	for _, month := range utils.SortedKeys(grouped) {
 		statementEndDate, err := time.ParseInLocation("2006-01", month, config.TimeZone())
 		if err != nil {
-			log.Fatal(err)
+			log.Warnf("invalid credit card statement month %q for %s: %v", month, creditCardConfig.Account, err)
+			continue
 		}
 
 		statementEndDate = statementEndDate.AddDate(0, 0, creditCardConfig.StatementEndDay-1)
