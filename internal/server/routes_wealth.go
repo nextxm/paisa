@@ -1,0 +1,123 @@
+package server
+
+import (
+	"net/http"
+
+	"github.com/ananthakumaran/paisa/internal/server/assets"
+	"github.com/ananthakumaran/paisa/internal/server/liabilities"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// registerWealthRoutes mounts networth, assets, investments, gains, liabilities,
+// credit card, and account note routes.
+func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *gorm.DB) {
+	router.GET("/api/networth", func(c *gin.Context) {
+		requestDB, telemetry := beginRequestTelemetry(db)
+		reportCurrency := c.Query("report_currency")
+		if reportCurrency == "" {
+			if payload, ok := getNetworthSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetNetworth(requestDB, reportCurrency)
+		telemetry.writeHeaders(c)
+		c.JSON(200, result)
+	})
+
+	router.GET("/api/assets/balance", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return assets.GetBalanceByModeAsOf(requestDB, c.Query("report_currency"), c.Query("flat") == "true", asOfDate)
+		})
+	})
+
+	router.GET("/api/investment", func(c *gin.Context) {
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetInvestment(requestDB, c.Query("report_currency"))
+		})
+	})
+
+	router.GET("/api/gain", func(c *gin.Context) {
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if payload, ok := getGainSnapshotPayload(requestDB); ok {
+			c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+			telemetry.writeHeaders(c)
+			c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+			return
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetGain(requestDB)
+		telemetry.writeHeaders(c)
+		c.JSON(200, result)
+	})
+
+	router.GET("/api/gain/:account", func(c *gin.Context) {
+		account := c.Param("account")
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetAccountGain(requestDB, account, asOfDate)
+		})
+	})
+
+	router.GET("/api/account/:account/balance", func(c *gin.Context) {
+		account := c.Param("account")
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return assets.GetAccountBalanceAsOf(requestDB, account, c.Query("report_currency"), asOfDate)
+		})
+	})
+
+	router.GET("/api/liabilities/interest", func(c *gin.Context) {
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return liabilities.GetInterest(requestDB)
+		})
+	})
+
+	router.GET("/api/liabilities/balance", func(c *gin.Context) {
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return liabilities.GetBalance(requestDB)
+		})
+	})
+
+	router.GET("/api/liabilities/repayment", func(c *gin.Context) {
+		c.JSON(200, liabilities.GetRepayment(db))
+	})
+
+	router.GET("/api/credit_cards", func(c *gin.Context) {
+		c.JSON(200, GetCreditCards(db))
+	})
+
+	router.GET("/api/credit_cards/:account", func(c *gin.Context) {
+		c.JSON(200, GetCreditCard(db, c.Param("account")))
+	})
+
+	router.GET("/api/account_notes", func(c *gin.Context) {
+		GetAllAccountNotes(db, c)
+	})
+
+	router.GET("/api/account_notes/:account", func(c *gin.Context) {
+		GetAccountNote(db, c)
+	})
+
+	writeGroup.POST("/api/account_notes/upsert", func(c *gin.Context) {
+		UpsertAccountNote(db, c)
+	})
+
+	writeGroup.POST("/api/account_notes/delete", func(c *gin.Context) {
+		DeleteAccountNote(db, c)
+	})
+}
