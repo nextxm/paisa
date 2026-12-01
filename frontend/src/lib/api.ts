@@ -1,6 +1,7 @@
 import dayjs from "dayjs";
 import { base } from "$app/paths";
 import { writable } from "svelte/store";
+import { connectGetConfig, connectUpdateConfig } from "./connect";
 
 let activeLoadingRequests = 0;
 export const isDataLoading = writable(false);
@@ -156,13 +157,27 @@ export function toggleObscure(): boolean {
 export async function loadRuntimeConfig(): Promise<RuntimeState> {
   initObscureFromStorage();
   try {
-    const res = await fetch("/connect/paisa.v1.PaisaService/GetConfig", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json", ...authHeaders() },
-      body: "{}"
+    const data = await connectGetConfig();
+    if (data.config?.default_currency) {
+      runtime.defaultCurrency = data.config.default_currency;
+    }
+    if (data.config?.locale) {
+      runtime.locale = data.config.locale;
+    }
+    runtime.readonly = Boolean(data.config?.readonly);
+    runtime.accounts = data.accounts || [];
+    runtime.loaded = true;
+    return runtime;
+  } catch {
+    // Fall back to REST /api/config below.
+  }
+  try {
+    const fallback = await fetch("/api/config", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json", ...authHeaders() }
     });
-    if (res.ok) {
-      const data = (await res.json()) as {
+    if (fallback.ok) {
+      const data = (await fallback.json()) as {
         config?: { default_currency?: string; locale?: string; readonly?: boolean };
         accounts?: string[];
       };
@@ -175,25 +190,6 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       runtime.readonly = Boolean(data.config?.readonly);
       runtime.accounts = data.accounts || [];
       runtime.loaded = true;
-    } else {
-      const fallback = await fetch("/api/config", {
-        headers: { Accept: "application/json", ...authHeaders() }
-      });
-      if (fallback.ok) {
-        const data = (await fallback.json()) as {
-          config?: { default_currency?: string; locale?: string; readonly?: boolean };
-          accounts?: string[];
-        };
-        if (data.config?.default_currency) {
-          runtime.defaultCurrency = data.config.default_currency;
-        }
-        if (data.config?.locale) {
-          runtime.locale = data.config.locale;
-        }
-        runtime.readonly = Boolean(data.config?.readonly);
-        runtime.accounts = data.accounts || [];
-        runtime.loaded = true;
-      }
     }
   } catch {
     // Keep defaults if backend config endpoint is unavailable
@@ -369,19 +365,23 @@ export async function updateConfig(
 ): Promise<{ success: boolean; error?: string }> {
   beginDataLoad();
   try {
-    const res = await fetch("/api/config", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json", ...authHeaders() },
-      body: JSON.stringify(config)
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      return { success: false, error: errText || `${res.status} ${res.statusText}` };
-    }
-    const data = (await res.json()) as { success?: boolean };
+    const data = await connectUpdateConfig(config);
     return { success: Boolean(data.success) };
-  } catch (e) {
-    return { success: false, error: e instanceof Error ? e.message : "Save failed" };
+  } catch (connectErr) {
+    try {
+      const data = await apiPost<{ success?: boolean }>("/api/config", config, {
+        background: true
+      });
+      return { success: Boolean(data.success) };
+    } catch (e) {
+      const msg =
+        e instanceof Error
+          ? e.message
+          : connectErr instanceof Error
+            ? connectErr.message
+            : "Save failed";
+      return { success: false, error: msg };
+    }
   } finally {
     endDataLoad();
   }

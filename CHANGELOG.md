@@ -2,6 +2,7 @@
 
 ### Unreleased — Future changes
 
+- **Typed Connect-RPC client module for `frontend/`** — Added `frontend/src/lib/connect.ts` defining typed `PaisaService` contracts (`GetConfig`, `UpdateConfig`, `GetAccountTree`) and wired `loadRuntimeConfig` and `updateConfig` in `frontend/src/lib/api.ts` to use Connect-RPC with REST fallback.
 - **Split `server.go` routes into domain-grouped registration files** — Extracted `registerWealthRoutes` (`internal/server/routes_wealth.go`), `registerPlanningRoutes` (`internal/server/routes_planning.go`), and `registerImportRoutes` (`internal/server/routes_import.go`) from `internal/server/server.go`.
 - **Extract `ClassicTemplateEditor` and `RecurringTab` components** — Extracted `ClassicTemplateEditor.svelte` from `LedgerImportPanel.svelte` into `frontend/src/lib/components/import/` and `RecurringTab.svelte` from `frontend/src/routes/cash-flow/+page.svelte` into `frontend/src/lib/components/cash-flow/`.
 - **Organize root design & roadmap docs under `docs/design/`** — Moved 16 root-level parser, architecture, and roadmap markdown files into `docs/design/` to keep the repository root clean.
