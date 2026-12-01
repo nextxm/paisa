@@ -17,6 +17,7 @@ var snapshotRefreshLocks = map[snapshotKind]*sync.Mutex{
 	snapshotKindInvestmentIncome: {},
 	snapshotKindNetworth:         {},
 	snapshotKindGain:             {},
+	snapshotKindAllocation:       {},
 }
 
 func snapshotLock(kind snapshotKind) *sync.Mutex {
@@ -32,6 +33,7 @@ const (
 	snapshotKindInvestmentIncome snapshotKind = "investment_income"
 	snapshotKindNetworth         snapshotKind = "networth"
 	snapshotKindGain             snapshotKind = "gain"
+	snapshotKindAllocation       snapshotKind = "allocation"
 )
 
 const (
@@ -40,6 +42,7 @@ const (
 	investmentIncomeSnapshotDirtyKey = "snapshot_dirty_investment_income"
 	networthSnapshotDirtyKey         = "snapshot_dirty_networth"
 	gainSnapshotDirtyKey             = "snapshot_dirty_gain"
+	allocationSnapshotDirtyKey       = "snapshot_dirty_allocation"
 )
 
 func parseSnapshotKind(raw string) snapshotKind {
@@ -54,6 +57,8 @@ func parseSnapshotKind(raw string) snapshotKind {
 		return snapshotKindNetworth
 	case string(snapshotKindGain):
 		return snapshotKindGain
+	case string(snapshotKindAllocation):
+		return snapshotKindAllocation
 	default:
 		return ""
 	}
@@ -71,6 +76,8 @@ func snapshotDirtyKey(kind snapshotKind) string {
 		return networthSnapshotDirtyKey
 	case snapshotKindGain:
 		return gainSnapshotDirtyKey
+	case snapshotKindAllocation:
+		return allocationSnapshotDirtyKey
 	default:
 		return ""
 	}
@@ -108,6 +115,7 @@ func markAllSnapshotsDirty(db *gorm.DB) error {
 		snapshotKindInvestmentIncome,
 		snapshotKindNetworth,
 		snapshotKindGain,
+		snapshotKindAllocation,
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, kind := range kinds {
@@ -132,6 +140,8 @@ func refreshSnapshotByKind(db *gorm.DB, kind snapshotKind) error {
 		err = RefreshNetworthSnapshot(db)
 	case snapshotKindGain:
 		err = RefreshGainSnapshot(db)
+	case snapshotKindAllocation:
+		err = RefreshAllocationSnapshot(db)
 	default:
 		return nil
 	}

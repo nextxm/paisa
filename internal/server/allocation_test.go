@@ -225,3 +225,24 @@ func TestComputeUnallocated(t *testing.T) {
 	assert.True(t, unallocated.Accounts[1].MarketAmount.Equal(decimal.NewFromInt(2000)))
 	assert.True(t, unallocated.Accounts[1].Current.Equal(decimal.NewFromInt(20)))
 }
+
+func TestAllocationSnapshot_PopulateAndInvalidate(t *testing.T) {
+	db := openTestDB(t)
+
+	payload, ok := getAllocationSnapshotPayload(db)
+	require.True(t, ok)
+	assert.True(t, json.Valid(payload))
+
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal(payload, &decoded))
+	assert.Contains(t, decoded, "aggregates")
+	assert.Contains(t, decoded, "aggregates_timeline")
+
+	require.NoError(t, setSnapshotDirty(db, snapshotKindAllocation, true))
+	assert.True(t, isSnapshotDirty(db, snapshotKindAllocation))
+
+	payload2, ok := getAllocationSnapshotPayload(db)
+	require.True(t, ok)
+	assert.True(t, json.Valid(payload2))
+	assert.False(t, isSnapshotDirty(db, snapshotKindAllocation))
+}

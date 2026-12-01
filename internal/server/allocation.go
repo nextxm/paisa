@@ -11,6 +11,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -88,7 +89,7 @@ func GetAllocation(db *gorm.DB) gin.H {
 		p.MarketAmount = service.GetMarketPrice(db, p, now)
 		return p
 	})
-	aggregates := computeAggregate(db, postings, now)
+	aggregates := computeAggregate(postings, now)
 	aggregates_timeline := computeAggregateTimeline(db, postings)
 	allocation_targets := computeAllocationTargets(db, postings)
 	res := gin.H{"aggregates": aggregates, "aggregates_timeline": aggregates_timeline, "allocation_targets": allocation_targets}
@@ -133,7 +134,8 @@ func computeAggregateTimeline(db *gorm.DB, postings []posting.Posting) []map[str
 
 		}
 
-		result := make(map[string]Aggregate)
+		dayPrices := make(map[string]price.Price)
+		result := make(map[string]Aggregate, len(accumulator))
 
 		for account, rsByAccount := range accumulator {
 			marketAmount := decimal.Zero
@@ -142,9 +144,13 @@ func computeAggregateTimeline(db *gorm.DB, postings []posting.Posting) []map[str
 				if utils.IsCurrency(commodity) {
 					marketAmount = marketAmount.Add(rs.cost)
 				} else {
-					price := service.GetUnitPrice(db, commodity, start)
-					if !price.Value.Equal(decimal.Zero) {
-						marketAmount = marketAmount.Add(rs.units.Mul(price.Value))
+					unitPrice, ok := dayPrices[commodity]
+					if !ok {
+						unitPrice = service.GetUnitPrice(db, commodity, start)
+						dayPrices[commodity] = unitPrice
+					}
+					if !unitPrice.Value.Equal(decimal.Zero) {
+						marketAmount = marketAmount.Add(rs.units.Mul(unitPrice.Value))
 					} else {
 						marketAmount = marketAmount.Add(rs.cost)
 					}
@@ -256,7 +262,7 @@ func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocation
 	date := utils.EndOfToday()
 	filteredPostings := filterAllocationPostings(postings, allocationTargetConfig)
 
-	aggregates := computeAggregate(db, filteredPostings, date)
+	aggregates := computeAggregate(filteredPostings, date)
 	currentTotal := accounting.CurrentBalance(filteredPostings)
 	current := decimal.Zero
 	if !total.IsZero() {
@@ -291,7 +297,7 @@ func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocation
 	}
 }
 
-func computeAggregate(db *gorm.DB, postings []posting.Posting, date time.Time) map[string]Aggregate {
+func computeAggregate(postings []posting.Posting, date time.Time) map[string]Aggregate {
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
 	result := make(map[string]Aggregate)
 	for account, ps := range byAccount {
@@ -302,7 +308,7 @@ func computeAggregate(db *gorm.DB, postings []posting.Posting, date time.Time) m
 			result[parent] = Aggregate{Account: parent}
 		}
 
-		marketAmount := accounting.CurrentBalanceOn(db, ps, date)
+		marketAmount := accounting.CurrentBalance(ps)
 		result[account] = Aggregate{Date: date, Account: account, MarketAmount: marketAmount}
 
 	}
@@ -487,7 +493,7 @@ func RebalanceHandler(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
-func SaveAllocationTargetsHandler() gin.HandlerFunc {
+func SaveAllocationTargetsHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var targets []config.AllocationTarget
 		if err := c.ShouldBindJSON(&targets); err != nil {
@@ -511,6 +517,9 @@ func SaveAllocationTargetsHandler() gin.HandlerFunc {
 		if err := config.SaveConfigObject(cfg); err != nil {
 			c.JSON(500, gin.H{"error": "failed to save configuration: " + err.Error()})
 			return
+		}
+		if db != nil {
+			_ = setSnapshotDirty(db, snapshotKindAllocation, true)
 		}
 
 		c.JSON(200, gin.H{"success": true})

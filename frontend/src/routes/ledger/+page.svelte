@@ -3,6 +3,8 @@
   import { ArrowUpRight, CheckCircle2, FileCode2, Search } from "lucide-svelte";
   import LedgerEditorPanel from "$lib/components/LedgerEditorPanel.svelte";
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
+  import TabLoading from "$lib/components/TabLoading.svelte";
+  import { readTabParam, setTabParam } from "$lib/tab_url";
   import { apiGet, authHeaders } from "$lib/api";
   import {
     formatEvidenceLabel,
@@ -23,16 +25,15 @@
     dismissed_count: number;
   }
 
-  let activeTab = $state<LedgerTab>("import");
+  const ledgerTabs: readonly LedgerTab[] = ["health", "editor", "import", "sheets"];
+
+  let activeTab = $state<LedgerTab>(readTabParam($page.url, ledgerTabs, "import"));
   let editorTargetFile = $state("");
   let editorTargetLine = $state(0);
   let editorJumpSeq = $state(0);
 
   $effect(() => {
-    const tab = $page.url.searchParams.get("tab");
-    if (tab === "health" || tab === "editor" || tab === "import" || tab === "sheets") {
-      activeTab = tab;
-    }
+    activeTab = readTabParam($page.url, ledgerTabs, "import");
     const file = $page.url.searchParams.get("file");
     const lineParam = $page.url.searchParams.get("line");
     if (file) {
@@ -43,11 +44,16 @@
     }
   });
 
+  function selectTab(tab: LedgerTab) {
+    activeTab = tab;
+    setTabParam($page.url, tab, "import");
+  }
+
   function openInEditor(fileName: string, lineNumber = 0) {
     editorTargetFile = fileName;
     editorTargetLine = lineNumber;
     editorJumpSeq += 1;
-    activeTab = "editor";
+    selectTab("editor");
   }
   let healthFilter = $state<HealthFilter>("fix");
   let search = $state("");
@@ -166,7 +172,7 @@
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => (activeTab = tab.id as LedgerTab)}
+        onclick={() => selectTab(tab.id as LedgerTab)}
       >
         {tab.label}
       </button>
@@ -174,9 +180,7 @@
   </div>
 
   {#if loading}
-    <div
-      class="h-64 rounded-xl bg-[var(--surface)] border border-[var(--border)] animate-pulse"
-    ></div>
+    <TabLoading />
   {:else if error}
     <div class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 p-4 text-sm">
       <p class="font-medium text-[var(--loss)]">Failed to load tools</p>

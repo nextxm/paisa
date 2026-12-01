@@ -9,6 +9,8 @@
   } from "$lib/components/ProjectionChart.svelte";
   import PlanningSubtools from "$lib/components/PlanningSubtools.svelte";
   import MonthYearSelect from "$lib/components/MonthYearSelect.svelte";
+  import TabLoading from "$lib/components/TabLoading.svelte";
+  import { readTabParam, setTabParam } from "$lib/tab_url";
   import { apiGet, appPath, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
   import {
     buildGoalOutflowsByMonth,
@@ -72,35 +74,23 @@
     targetDate: string;
   }
 
-  let activeTab = $state<PlanningTab>("projection");
+  const planningTabs: readonly PlanningTab[] = ["projection", "goals", "whatif", "drawdown", "tax"];
+
+  let activeTab = $state<PlanningTab>(readTabParam($page.url, planningTabs, "projection"));
   $effect(() => {
-    const tab = $page.url.searchParams.get("tab");
-    if (
-      tab === "projection" ||
-      tab === "goals" ||
-      tab === "whatif" ||
-      tab === "drawdown" ||
-      tab === "tax"
-    ) {
-      activeTab = tab;
-    }
+    activeTab = readTabParam($page.url, planningTabs, "projection");
   });
-  $effect(() => {
-    const tab = $page.url.searchParams.get("tab");
-    if (
-      tab === "projection" ||
-      tab === "goals" ||
-      tab === "whatif" ||
-      tab === "drawdown" ||
-      tab === "tax"
-    ) {
-      activeTab = tab;
-    }
-  });
+
+  function selectTab(tab: PlanningTab) {
+    activeTab = tab;
+    setTabParam($page.url, tab, "projection");
+  }
   let mode = $state<ProjectionMode>("simple");
   let activeScenario = $state<ScenarioKey>("expected");
 
   let loading = $state(true);
+  let projectionLoading = $state(false);
+  let goalsLoading = $state(false);
   let error = $state<string | null>(null);
   let dna = $state<FinancialProfile | null>(null);
   let base = $state<BaseProjectionResponse | null>(null);
@@ -196,12 +186,35 @@
       }
     };
 
+    const runProjection = async (background: boolean) => {
+      projectionLoading = true;
+      try {
+        await loadProjection(background);
+      } finally {
+        projectionLoading = false;
+      }
+    };
+    const runGoals = async (background: boolean) => {
+      goalsLoading = true;
+      try {
+        await loadGoals(background);
+      } finally {
+        goalsLoading = false;
+      }
+    };
+
     const initialTab = activeTab;
+    if (initialTab === "goals") {
+      projectionLoading = true;
+    } else {
+      goalsLoading = true;
+    }
+
     try {
       if (initialTab === "goals") {
-        await loadGoals(false);
+        await runGoals(false);
       } else {
-        await loadProjection(false);
+        await runProjection(false);
       }
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load planning data";
@@ -212,9 +225,9 @@
     // Prefetch remaining planning data in the background after initial render.
     const backgroundLoads: Array<Promise<void>> = [loadDna(true)];
     if (initialTab === "goals") {
-      backgroundLoads.push(loadProjection(true));
+      backgroundLoads.push(runProjection(true));
     } else {
-      backgroundLoads.push(loadGoals(true));
+      backgroundLoads.push(runGoals(true));
     }
     void Promise.allSettled(backgroundLoads);
   });
@@ -581,7 +594,7 @@
       class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'projection'
         ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
         : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => (activeTab = "projection")}
+      onclick={() => selectTab("projection")}
     >
       Projection
     </button>
@@ -590,7 +603,7 @@
       class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'goals'
         ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
         : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => (activeTab = "goals")}
+      onclick={() => selectTab("goals")}
     >
       Goals ({goals.length})
     </button>
@@ -599,7 +612,7 @@
       class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'whatif'
         ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
         : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => (activeTab = "whatif")}
+      onclick={() => selectTab("whatif")}
     >
       What-If
     </button>
@@ -608,7 +621,7 @@
       class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'drawdown'
         ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
         : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => (activeTab = "drawdown")}
+      onclick={() => selectTab("drawdown")}
     >
       Drawdown
     </button>
@@ -618,17 +631,15 @@
         class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'tax'
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => (activeTab = "tax")}
+        onclick={() => selectTab("tax")}
       >
         Tax
       </button>
     {/if}
   </div>
 
-  {#if loading}
-    <div
-      class="h-64 rounded-xl bg-[var(--surface)] border border-[var(--border)] animate-pulse"
-    ></div>
+  {#if loading || (activeTab === "goals" ? goalsLoading : activeTab === "projection" && projectionLoading)}
+    <TabLoading />
   {:else if error}
     <div class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 p-4 text-sm">
       <p class="font-medium text-[var(--loss)]">Failed to load planning data</p>

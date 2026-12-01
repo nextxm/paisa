@@ -484,12 +484,20 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 		})
 	})
 	router.GET("/api/allocation", func(c *gin.Context) {
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetAllocation(requestDB)
-		})
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if payload, ok := getAllocationSnapshotPayload(requestDB); ok {
+			c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+			telemetry.writeHeaders(c)
+			c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+			return
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetAllocation(requestDB)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 	router.POST("/api/allocation/rebalance", RebalanceHandler(db))
-	writeGroup.POST("/api/allocation/targets", SaveAllocationTargetsHandler())
+	writeGroup.POST("/api/allocation/targets", SaveAllocationTargetsHandler(db))
 	router.GET("/api/currency-exposure", func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetCurrencyExposure(requestDB)

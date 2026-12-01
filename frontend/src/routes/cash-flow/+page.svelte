@@ -6,6 +6,8 @@
   import { buildMonthlyIncomeBarPoints, type TimelineBucket } from "$lib/bar_trend_chart";
   import SankeyChart from "$lib/components/SankeyChart.svelte";
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
+  import TabLoading from "$lib/components/TabLoading.svelte";
+  import { readTabParam, setTabParam } from "$lib/tab_url";
   import { apiGet, formatMoney, runtime, type Posting } from "$lib/api";
 
   type StudioTab =
@@ -72,21 +74,25 @@
     frequency?: string;
   }
 
-  let activeTab = $state<StudioTab>("cashflow");
+  const studioTabs: readonly StudioTab[] = [
+    "cashflow",
+    "statement",
+    "sankey",
+    "income",
+    "expenses",
+    "budget",
+    "recurring"
+  ];
+
+  let activeTab = $state<StudioTab>(readTabParam($page.url, studioTabs, "cashflow"));
   $effect(() => {
-    const tab = $page.url.searchParams.get("tab");
-    if (
-      tab === "cashflow" ||
-      tab === "statement" ||
-      tab === "sankey" ||
-      tab === "income" ||
-      tab === "expenses" ||
-      tab === "budget" ||
-      tab === "recurring"
-    ) {
-      activeTab = tab;
-    }
+    activeTab = readTabParam($page.url, studioTabs, "cashflow");
   });
+
+  function selectTab(tab: StudioTab) {
+    activeTab = tab;
+    setTabParam($page.url, tab, "cashflow");
+  }
   let cfGranularity = $state<CashFlowGranularity>("monthly");
   let expenseView = $state<ExpenseView>("breakdown");
   let sankeyPeriod = $state<SankeyPeriod>("month");
@@ -97,6 +103,15 @@
   let groupDepth = $state<1 | 2>(1);
 
   let loading = $state(true);
+  let tabLoading = $state<Record<StudioTab, boolean>>({
+    cashflow: false,
+    statement: false,
+    sankey: false,
+    income: false,
+    expenses: false,
+    budget: false,
+    recurring: false
+  });
   let error = $state<string | null>(null);
 
   let cashFlows = $state<CashFlowRow[]>([]);
@@ -277,16 +292,6 @@
       }
     };
 
-    const initialTab = activeTab;
-    try {
-      await loaders[initialTab](false);
-    } catch (e) {
-      error = e instanceof Error ? e.message : "Failed to load cash flow data";
-    } finally {
-      loading = false;
-    }
-
-    // Prefetch remaining tabs in the background after initial render.
     const backgroundTabs: StudioTab[] = [
       "cashflow",
       "expenses",
@@ -295,8 +300,34 @@
       "recurring",
       "income"
     ];
+
+    const runTabLoader = async (tab: StudioTab, background: boolean) => {
+      tabLoading[tab] = true;
+      try {
+        await loaders[tab](background);
+      } finally {
+        tabLoading[tab] = false;
+      }
+    };
+
+    const initialTab = activeTab;
+    for (const t of backgroundTabs) {
+      if (t !== initialTab) {
+        tabLoading[t] = true;
+      }
+    }
+
+    try {
+      await runTabLoader(initialTab, false);
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to load cash flow data";
+    } finally {
+      loading = false;
+    }
+
+    // Prefetch remaining tabs in the background after initial render.
     void Promise.allSettled(
-      backgroundTabs.filter((t) => t !== initialTab).map((t) => loaders[t](true))
+      backgroundTabs.filter((t) => t !== initialTab).map((t) => runTabLoader(t, true))
     );
   });
 
@@ -907,17 +938,15 @@
         tab.id
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
-        onclick={() => (activeTab = tab.id as StudioTab)}
+        onclick={() => selectTab(tab.id as StudioTab)}
       >
         {tab.label}
       </button>
     {/each}
   </div>
 
-  {#if loading}
-    <div
-      class="h-64 rounded-xl bg-[var(--surface)] border border-[var(--border)] animate-pulse"
-    ></div>
+  {#if loading || tabLoading[activeTab]}
+    <TabLoading />
   {:else if error}
     <div class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 p-4 text-sm">
       <p class="font-medium text-[var(--loss)]">Failed to load cash flow data</p>

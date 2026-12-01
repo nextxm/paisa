@@ -15,6 +15,9 @@ const (
 
 	gainSnapshotName          = "gain"
 	gainSnapshotSchemaVersion = 1
+
+	allocationSnapshotName          = "allocation"
+	allocationSnapshotSchemaVersion = 1
 )
 
 func RefreshNetworthSnapshot(db *gorm.DB) error {
@@ -37,12 +40,26 @@ func RefreshGainSnapshot(db *gorm.DB) error {
 	})
 }
 
+func RefreshAllocationSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(GetAllocation(db))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, allocationSnapshotName, allocationSnapshotSchemaVersion, payload)
+	})
+}
+
 func getNetworthSnapshotPayload(db *gorm.DB) ([]byte, bool) {
 	return getReportSnapshotPayload(db, snapshotKindNetworth, networthSnapshotName, networthSnapshotSchemaVersion)
 }
 
 func getGainSnapshotPayload(db *gorm.DB) ([]byte, bool) {
 	return getReportSnapshotPayload(db, snapshotKindGain, gainSnapshotName, gainSnapshotSchemaVersion)
+}
+
+func getAllocationSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindAllocation, allocationSnapshotName, allocationSnapshotSchemaVersion)
 }
 
 func isValidReportSnapshot(snapshot report_snapshot.ReportSnapshot, schemaVersion int) bool {

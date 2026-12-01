@@ -5,6 +5,8 @@
   import LineAreaChart from "$lib/components/LineAreaChart.svelte";
   import type { NetworthPoint } from "$lib/networth_chart";
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
+  import TabLoading from "$lib/components/TabLoading.svelte";
+  import { readTabParam, setTabParam } from "$lib/tab_url";
   import {
     apiGet,
     appPath,
@@ -148,21 +150,25 @@
     originalBalances?: Array<{ currency: string; amount: number }>;
   }
 
-  let activeTab = $state<WealthTab>("overview");
+  const wealthTabs: readonly WealthTab[] = [
+    "overview",
+    "assets",
+    "investments",
+    "allocation",
+    "portfolio",
+    "income",
+    "liabilities"
+  ];
+
+  let activeTab = $state<WealthTab>(readTabParam($page.url, wealthTabs, "overview"));
   $effect(() => {
-    const tab = $page.url.searchParams.get("tab");
-    if (
-      tab === "overview" ||
-      tab === "assets" ||
-      tab === "investments" ||
-      tab === "allocation" ||
-      tab === "portfolio" ||
-      tab === "income" ||
-      tab === "liabilities"
-    ) {
-      activeTab = tab;
-    }
+    activeTab = readTabParam($page.url, wealthTabs, "overview");
   });
+
+  function selectTab(tab: WealthTab) {
+    activeTab = tab;
+    setTabParam($page.url, tab, "overview");
+  }
   let yearsWindow = $state<number>(0);
   let showFxImpact = $state(true);
   let search = $state("");
@@ -227,6 +233,15 @@
   >([]);
 
   let loading = $state(true);
+  let tabLoading = $state<Record<WealthTab, boolean>>({
+    overview: false,
+    assets: false,
+    investments: false,
+    allocation: false,
+    portfolio: false,
+    income: false,
+    liabilities: false
+  });
   let error = $state<string | null>(null);
 
   let timeline = $state<NetworthPoint[]>([]);
@@ -444,9 +459,24 @@
       liabilities: loadLiabilities
     };
 
+    const runTabLoader = async (tab: WealthTab, background: boolean) => {
+      tabLoading[tab] = true;
+      try {
+        await loaders[tab](background);
+      } finally {
+        tabLoading[tab] = false;
+      }
+    };
+
     const initialTab = activeTab;
+    for (const t of wealthTabs) {
+      if (t !== initialTab) {
+        tabLoading[t] = true;
+      }
+    }
+
     try {
-      await loaders[initialTab](false);
+      await runTabLoader(initialTab, false);
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load wealth data";
     } finally {
@@ -454,16 +484,9 @@
     }
 
     // Prefetch remaining tabs in the background after initial render.
-    const allTabs: WealthTab[] = [
-      "overview",
-      "assets",
-      "investments",
-      "allocation",
-      "portfolio",
-      "income",
-      "liabilities"
-    ];
-    void Promise.allSettled(allTabs.filter((t) => t !== initialTab).map((t) => loaders[t](true)));
+    void Promise.allSettled(
+      wealthTabs.filter((t) => t !== initialTab).map((t) => runTabLoader(t, true))
+    );
   });
 
   const latestPoint = $derived(timeline.length > 0 ? timeline[timeline.length - 1] : null);
@@ -884,17 +907,15 @@
         tab.id
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
-        onclick={() => (activeTab = tab.id as WealthTab)}
+        onclick={() => selectTab(tab.id as WealthTab)}
       >
         {tab.label}
       </button>
     {/each}
   </div>
 
-  {#if loading}
-    <div
-      class="h-64 rounded-xl bg-[var(--surface)] border border-[var(--border)] animate-pulse"
-    ></div>
+  {#if loading || tabLoading[activeTab]}
+    <TabLoading />
   {:else if error}
     <div class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 p-4 text-sm">
       <p class="font-medium text-[var(--loss)]">Failed to load wealth data</p>

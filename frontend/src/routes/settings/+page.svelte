@@ -6,6 +6,8 @@
   import { apiGet, runtime } from "$lib/api";
   import Logo from "$lib/components/Logo.svelte";
   import ConfigPanel from "$lib/components/ConfigPanel.svelte";
+  import TabLoading from "$lib/components/TabLoading.svelte";
+  import { readTabParam, setTabParam } from "$lib/tab_url";
   import type { JsonSchemaNode } from "$lib/components/ConfigSchemaField.svelte";
 
   type SettingsTab = "config" | "logs" | "about";
@@ -18,13 +20,17 @@
     [key: string]: unknown;
   }
 
-  let activeTab = $state<SettingsTab>("config");
+  const settingsTabs: readonly SettingsTab[] = ["config", "logs", "about"];
+
+  let activeTab = $state<SettingsTab>(readTabParam($page.url, settingsTabs, "config"));
   $effect(() => {
-    const tab = $page.url.searchParams.get("tab");
-    if (tab === "config" || tab === "logs" || tab === "about") {
-      activeTab = tab;
-    }
+    activeTab = readTabParam($page.url, settingsTabs, "config");
   });
+
+  function selectTab(tab: SettingsTab) {
+    activeTab = tab;
+    setTabParam($page.url, tab, "config");
+  }
   let loading = $state(true);
   let configJson = $state<Record<string, unknown> | null>(null);
   let configSchema = $state<JsonSchemaNode | null>(null);
@@ -78,7 +84,7 @@
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => (activeTab = tab.id as SettingsTab)}
+        onclick={() => selectTab(tab.id as SettingsTab)}
       >
         {tab.label}
       </button>
@@ -86,9 +92,7 @@
   </div>
 
   {#if loading}
-    <div
-      class="h-64 rounded-xl bg-[var(--surface)] border border-[var(--border)] animate-pulse"
-    ></div>
+    <TabLoading />
   {:else if activeTab === "config"}
     {#if configJson && configSchema}
       <ConfigPanel

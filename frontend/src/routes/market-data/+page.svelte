@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-svelte";
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
+  import { readTabParam, setTabParam } from "$lib/tab_url";
   import { apiGet, authHeaders, formatShortDate, runtime } from "$lib/api";
 
   type MarketTab = "prices" | "fx";
@@ -22,13 +23,17 @@
     source?: string;
   }
 
-  let activeTab = $state<MarketTab>("prices");
+  const marketTabs: readonly MarketTab[] = ["prices", "fx"];
+
+  let activeTab = $state<MarketTab>(readTabParam($page.url, marketTabs, "prices"));
   $effect(() => {
-    const tab = $page.url.searchParams.get("tab");
-    if (tab === "prices" || tab === "fx") {
-      activeTab = tab;
-    }
+    activeTab = readTabParam($page.url, marketTabs, "prices");
   });
+
+  function selectTab(tab: MarketTab) {
+    activeTab = tab;
+    setTabParam($page.url, tab, "prices");
+  }
   let search = $state("");
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -228,7 +233,7 @@
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => (activeTab = tab.id as MarketTab)}
+        onclick={() => selectTab(tab.id as MarketTab)}
       >
         {tab.label}
       </button>
