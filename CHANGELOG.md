@@ -2,6 +2,7 @@
 
 ### Unreleased — Future changes
 
+- **Extract `ClassicTemplateEditor` and `RecurringTab` components** — Extracted `ClassicTemplateEditor.svelte` from `LedgerImportPanel.svelte` into `frontend/src/lib/components/import/` and `RecurringTab.svelte` from `frontend/src/routes/cash-flow/+page.svelte` into `frontend/src/lib/components/cash-flow/`.
 - **Organize root design & roadmap docs under `docs/design/`** — Moved 16 root-level parser, architecture, and roadmap markdown files into `docs/design/` to keep the repository root clean.
 - **`HttpOnly` cookie session authentication** — Updated `Login` and `Logout` (`internal/server/auth.go`) and `TokenAuthMiddleware` (`internal/server/server.go`) to issue, accept, and clear an `HttpOnly`, `SameSite=Lax` (`paisa_session`) cookie alongside `X-Auth`, updated `frontend/src/lib/api.ts`, `frontend/src/routes/login/+page.svelte`, and `frontend/src/routes/+layout.svelte` to stop storing session tokens in `localStorage`, and added regression tests in `internal/server/auth_test.go`.
 - **Remove `log.Fatal` from `internal/query/posting.go`** — Added error-returning `AllE()`, `GroupSumE()`, and `FirstE()` query methods, replaced `log.Fatal` in `parseDecimal`, `All`, `GroupSum`, `First`, and legacy query paths with error/warning logs, and added regression tests in `internal/query/posting_test.go`.
