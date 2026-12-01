@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import BarTrendChart, { type MonthlyBarPoint } from "$lib/components/BarTrendChart.svelte";
   import { buildMonthlyIncomeBarPoints, type TimelineBucket } from "$lib/bar_trend_chart";
+  import { detectCategoryAnomalies } from "$lib/expense_anomalies";
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import BudgetTab from "$lib/components/cash-flow/BudgetTab.svelte";
@@ -804,6 +805,10 @@
       .map(([name, amount]) => ({ name, amount }))
       .sort((a, b) => b.amount - a.amount);
   });
+
+  const expenseAnomalies = $derived(
+    detectCategoryAnomalies(monthWiseExpenses, selectedMonth, groupDepth)
+  );
 
   const dailyExpenseMap = $derived.by(() => {
     const map = new Map<number, number>();
@@ -1835,10 +1840,21 @@
             {#each groupedExpenseCategories as cat}
               {@const pct =
                 selectedMonthTotal > 0 ? Math.min(100, (cat.amount / selectedMonthTotal) * 100) : 0}
+              {@const anomaly = expenseAnomalies.get(cat.name)}
               <div class="space-y-1">
-                <div class="flex justify-between text-xs">
-                  <span class="font-medium">{cat.name.replace(/^Expenses:/, "")}</span>
-                  <span class="tabular-nums">
+                <div class="flex justify-between text-xs gap-2">
+                  <span class="font-medium flex items-center gap-2 min-w-0">
+                    <span class="truncate">{cat.name.replace(/^Expenses:/, "")}</span>
+                    {#if anomaly?.isAnomaly}
+                      <span
+                        class="px-1.5 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] text-[10px] font-medium shrink-0"
+                        title="Trailing 6m avg: {formatMoney(anomaly.trailingAvg)}"
+                      >
+                        +{anomaly.pctAboveAvg.toFixed(0)}% vs 6m avg
+                      </span>
+                    {/if}
+                  </span>
+                  <span class="tabular-nums shrink-0">
                     <strong>{formatMoney(cat.amount)}</strong>
                     <span class="text-[var(--muted)] ml-1">({pct.toFixed(1)}%)</span>
                   </span>
