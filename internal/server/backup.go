@@ -188,3 +188,49 @@ func HandleExportBackup(c *gin.Context) {
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
 	c.Data(200, "application/zip", zipData)
 }
+
+// BackupPreviewEntry describes a single file included in a backup archive.
+type BackupPreviewEntry struct {
+	Name     string `json:"name"`
+	Size     uint64 `json:"size"`
+	Modified string `json:"modified"`
+}
+
+// InspectBackup builds the backup archive in memory and returns its file manifest.
+func InspectBackup(includeSecrets bool) ([]BackupPreviewEntry, string, uint64, error) {
+	zipData, filename, err := GenerateBackupZip(includeSecrets)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	reader, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
+	if err != nil {
+		return nil, "", 0, fmt.Errorf("failed to inspect backup zip: %w", err)
+	}
+	entries := make([]BackupPreviewEntry, 0, len(reader.File))
+	var totalBytes uint64
+	for _, f := range reader.File {
+		entries = append(entries, BackupPreviewEntry{
+			Name:     f.Name,
+			Size:     f.UncompressedSize64,
+			Modified: f.Modified.Format(time.RFC3339),
+		})
+		totalBytes += f.UncompressedSize64
+	}
+	return entries, filename, totalBytes, nil
+}
+
+// HandlePreviewBackup handles GET /api/backup/preview.
+func HandlePreviewBackup(c *gin.Context) {
+	includeSecrets := c.Query("include_secrets") == "true"
+	entries, filename, totalBytes, err := InspectBackup(includeSecrets)
+	if err != nil {
+		RespondError(c, 500, ErrCodeInternalError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{
+		"filename":    filename,
+		"file_count":  len(entries),
+		"total_bytes": totalBytes,
+		"files":       entries,
+	})
+}

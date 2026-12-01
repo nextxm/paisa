@@ -496,6 +496,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	})
 
 	router.GET("/api/backup/export", HandleExportBackup)
+	router.GET("/api/backup/preview", HandlePreviewBackup)
 
 	router.GET("/api/logs", func(c *gin.Context) {
 		c.JSON(200, GetLogs())

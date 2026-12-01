@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Code2, Download, RotateCcw, Save } from "lucide-svelte";
-  import { apiPost, authHeaders, runtime, triggerSync, updateConfig } from "$lib/api";
+  import { apiGet, apiPost, authHeaders, runtime, triggerSync, updateConfig } from "$lib/api";
   import { ALL_SECTIONS, CONFIG_GROUPS, DEFAULT_SECTION_ID } from "$lib/config_sections";
   import ConfigSchemaField, { type JsonSchemaNode } from "./ConfigSchemaField.svelte";
 
@@ -30,6 +30,13 @@
   let togglingDebug = $state(false);
   let includeSecrets = $state(false);
   let downloadingBackup = $state(false);
+  let previewingBackup = $state(false);
+  let backupPreview = $state<{
+    filename?: string;
+    file_count?: number;
+    total_bytes?: number;
+    files?: Array<{ name: string; size: number; modified: string }>;
+  } | null>(null);
 
   function deepClone<T>(v: T): T {
     return JSON.parse(JSON.stringify(v ?? {})) as T;
@@ -179,6 +186,20 @@
       downloadingBackup = false;
     }
   }
+
+  async function previewBackup() {
+    if (previewingBackup) return;
+    previewingBackup = true;
+    error = null;
+    try {
+      const url = `/api/backup/preview${includeSecrets ? "?include_secrets=true" : ""}`;
+      backupPreview = await apiGet<NonNullable<typeof backupPreview>>(url, { background: true });
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to inspect backup contents";
+    } finally {
+      previewingBackup = false;
+    }
+  }
 </script>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -326,15 +347,51 @@
               <input type="checkbox" bind:checked={includeSecrets} />
               <span>Include password hashes in <code>paisa.yaml</code> (default is sanitized)</span>
             </label>
-            <button
-              type="button"
-              disabled={downloadingBackup}
-              onclick={downloadBackup}
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
-            >
-              <Download class="w-3.5 h-3.5" />
-              <span>{downloadingBackup ? "Preparing…" : "Download Backup (.zip)"}</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={downloadingBackup}
+                onclick={downloadBackup}
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
+              >
+                <Download class="w-3.5 h-3.5" />
+                <span>{downloadingBackup ? "Preparing…" : "Download Backup (.zip)"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={previewingBackup}
+                onclick={previewBackup}
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] cursor-pointer disabled:opacity-50"
+              >
+                <span>{previewingBackup ? "Inspecting…" : "Preview Contents"}</span>
+              </button>
+            </div>
+            {#if backupPreview}
+              <div
+                class="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2"
+              >
+                <div class="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                  <span>
+                    {backupPreview.filename} · {backupPreview.file_count ?? 0} files
+                  </span>
+                  <span class="tabular-nums">
+                    {((backupPreview.total_bytes || 0) / 1024).toFixed(1)} KB uncompressed
+                  </span>
+                </div>
+                <div
+                  class="max-h-44 overflow-y-auto divide-y divide-[var(--border)]/60 font-mono text-[11px]"
+                >
+                  {#each backupPreview.files || [] as f}
+                    <div class="py-1 flex items-center justify-between gap-3">
+                      <span class="truncate">{f.name}</span>
+                      <span class="text-[var(--muted)] shrink-0 tabular-nums">
+                        {(f.size / 1024).toFixed(1)} KB
+                      </span>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           </div>
         {:else}
           {#if activeSectionId === "advanced" && !runtime.readonly}

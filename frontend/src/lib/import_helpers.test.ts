@@ -181,6 +181,30 @@ describe("import_helpers", () => {
       false,
       true
     );
+    expect(invText).toContain("Assets:Equity:NIFTY");
+
+    const splitText = generateLedgerText(
+      [
+        {
+          date: "2026-04-10",
+          payee: "Supermarket",
+          amount: 500,
+          is_debit: true,
+          splits: [
+            { account: "Expenses:Groceries", amount: 350 },
+            { account: "Expenses:Household", amount: 150 }
+          ]
+        }
+      ],
+      "Assets:Bank",
+      "INR",
+      false
+    );
+    expect(splitText).toContain("Expenses:Groceries");
+    expect(splitText).toContain("350.00 INR");
+    expect(splitText).toContain("Expenses:Household");
+    expect(splitText).toContain("150.00 INR");
+    expect(splitText).toContain("-500.00 INR");
     expect(invText).toContain('2026-10-15 ! "Buy NIFTY"');
     expect(invText).toContain("10.5000 NIFTY {245.50 INR}");
   });

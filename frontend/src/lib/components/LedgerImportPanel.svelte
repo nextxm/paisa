@@ -1869,7 +1869,98 @@
                               <Check class="w-3.5 h-3.5" />
                             </button>
                           {/if}
+                          <button
+                            type="button"
+                            title="Split across multiple accounts"
+                            onclick={() => {
+                              if (tx.splits && tx.splits.length > 0) {
+                                tx.splits = undefined;
+                              } else {
+                                const firstAmt = Number((tx.amount || 0).toFixed(2));
+                                tx.splits = [
+                                  {
+                                    account:
+                                      tx.selected_account ||
+                                      tx.suggested_account ||
+                                      "Expenses:Misc",
+                                    amount: firstAmt
+                                  },
+                                  { account: "Expenses:Misc", amount: 0 }
+                                ];
+                                includedStaged[idx] = !tx.is_duplicate;
+                              }
+                            }}
+                            class="px-1.5 py-0.5 rounded border text-[10px] cursor-pointer shrink-0 {tx.splits &&
+                            tx.splits.length > 0
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
+                              : 'border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)]'}"
+                          >
+                            Split
+                          </button>
                         </div>
+                        {#if tx.splits && tx.splits.length > 0}
+                          {@const splitSum = tx.splits.reduce(
+                            (s, sp) => s + (Number(sp.amount) || 0),
+                            0
+                          )}
+                          {@const diff = (tx.amount || 0) - splitSum}
+                          <div class="mt-1.5 pl-2 border-l-2 border-[var(--accent)]/40 space-y-1">
+                            {#each tx.splits as sp, sIdx}
+                              <div class="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  list="all-accounts-datalist"
+                                  bind:value={sp.account}
+                                  placeholder="Account…"
+                                  class="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] outline-none"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  bind:value={sp.amount}
+                                  class="w-20 px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] text-right tabular-nums outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onclick={() => {
+                                    tx.splits = tx.splits?.filter((_, j) => j !== sIdx);
+                                    if (tx.splits && tx.splits.length === 0) tx.splits = undefined;
+                                  }}
+                                  class="text-[var(--muted)] hover:text-[var(--loss)] px-1 cursor-pointer"
+                                  title="Remove split"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            {/each}
+                            <div class="flex items-center justify-between text-[10px]">
+                              <button
+                                type="button"
+                                onclick={() => {
+                                  tx.splits = [
+                                    ...(tx.splits || []),
+                                    {
+                                      account: "Expenses:Misc",
+                                      amount: Math.max(0, Number(diff.toFixed(2)))
+                                    }
+                                  ];
+                                }}
+                                class="text-[var(--accent)] hover:underline cursor-pointer"
+                              >
+                                + Add split
+                              </button>
+                              <span
+                                class="tabular-nums {Math.abs(diff) < 0.01
+                                  ? 'text-[var(--gain)]'
+                                  : 'text-[var(--warning)]'}"
+                              >
+                                {Math.abs(diff) < 0.01
+                                  ? "Balanced"
+                                  : `Remaining: ${diff.toFixed(2)}`}
+                              </span>
+                            </div>
+                          </div>
+                        {/if}
                       </td>
                       <td
                         class="py-2 px-3 text-right font-semibold whitespace-nowrap {tx.is_debit

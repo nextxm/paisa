@@ -38,6 +38,7 @@ export interface StagedTransaction {
   matched_rule_name?: string;
   confidence?: string;
   confidence_score?: number;
+  splits?: Array<{ account: string; amount: number }>;
   is_duplicate?: boolean;
   duplicate_status?: "exact" | "possible" | string;
   duplicate_reason?: string;
@@ -513,21 +514,17 @@ export function generateLedgerText(
       lines.push("");
       return;
     }
-    if (tx.units && tx.units > 0 && tx.commodity) {
-      const unitPrice = tx.price && tx.price > 0 ? tx.price : Number(tx.amount || 0) / tx.units;
-      const isSell = tx.action === "sell" || !tx.is_debit;
-      const acc = (tx.selected_account || "Assets:Investments").padEnd(40);
-      if (isSell) {
-        lines.push(
-          `    ${acc}  -${tx.units.toFixed(4)} ${tx.commodity} {} @ ${unitPrice.toFixed(2)} ${curr}`
-        );
-        lines.push(`    ${baseAccount.padEnd(40)}   ${amtStr}`);
-      } else {
-        lines.push(
-          `    ${acc}   ${tx.units.toFixed(4)} ${tx.commodity} {${unitPrice.toFixed(2)} ${curr}}`
-        );
-        lines.push(`    ${baseAccount.padEnd(40)}  -${amtStr}`);
+    if (tx.splits && tx.splits.length > 0) {
+      const sign = tx.is_debit ? "" : "-";
+      for (const sp of tx.splits) {
+        if (!sp.account?.trim()) continue;
+        const spAmt = `${sign}${Math.abs(Number(sp.amount || 0)).toFixed(2)} ${curr}`;
+        lines.push(`    ${sp.account.trim().padEnd(40)}  ${spAmt}`);
       }
+      lines.push(`    ${baseAccount.padEnd(40)}  ${tx.is_debit ? "-" : ""}${amtStr}`);
+      lines.push(
+        `    ${baseAccount.padEnd(40)}  ${tx.is_debit ? "-" : ""}${amtStr}`
+      );
       lines.push("");
       return;
     }

@@ -96,4 +96,10 @@ user_accounts:
 			assert.Contains(t, string(b), "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
 		}
 	}
+
+	entries, filename, totalBytes, err := InspectBackup(false)
+	require.NoError(t, err)
+	assert.Contains(t, filename, "paisa-backup-")
+	assert.GreaterOrEqual(t, len(entries), 2)
+	assert.Greater(t, totalBytes, uint64(0))
 }
