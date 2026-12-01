@@ -12,6 +12,7 @@ describe("config_sections", () => {
 
     const allKeys = ALL_SECTIONS.flatMap((s) => s.schemaKeys);
     expect(new Set(allKeys).size).toBe(allKeys.length);
+    expect(allKeys).toContain("sync_interval");
   });
 
   test("CONFIG_GROUPS flatten to ALL_SECTIONS", () => {

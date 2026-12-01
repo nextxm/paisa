@@ -22,7 +22,8 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
           "add_journal_path",
           "db_path",
           "sheets_directory",
-          "ledger_cli"
+          "ledger_cli",
+          "sync_interval"
         ],
         description: "Journal paths, ledger engine, and fundamental options"
       },

@@ -200,7 +200,7 @@
   });
 
   const staleCommodityCount = $derived.by(() => {
-    const cutoff = dayjs().subtract(7, "day");
+    const cutoff = dayjs().subtract(2, "day");
     let count = 0;
     for (const [, rows] of priceEntries) {
       const latest = rows[0]?.date;
@@ -214,7 +214,7 @@
   const isPriceSyncStale = $derived.by(() => {
     if (!runtime.lastPriceUpdate) return false;
     const d = dayjs(runtime.lastPriceUpdate);
-    return d.isValid() && dayjs().diff(d, "hour") >= 24;
+    return d.isValid() && dayjs().diff(d, "hour") > 48;
   });
 </script>
 
@@ -237,7 +237,7 @@
           <span
             class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--warning)]/15 text-[var(--warning)]"
           >
-            {staleCommodityCount} stale (&gt;7d)
+            {staleCommodityCount} stale (&gt;2d)
           </span>
         {/if}
       </div>
