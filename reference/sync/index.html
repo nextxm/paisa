@@ -2381,7 +2381,7 @@
 <p>Trigger synchronization anytime from the top-right action bar:</p>
 <ul>
 <li><strong>Sync Journal</strong>: Re-parses your journal files and updates postings and snapshots.</li>
-<li><strong>Update Prices</strong>: Fetches latest quotes from configured <a href="../commodities/">price providers</a>. Use <strong>Force Refresh</strong> on <strong>Ledger → Commodity Prices</strong> (<code>/ledger/price</code>) to pass <code>force_prices: true</code> and rebuild full price history.</li>
+<li><strong>Update Prices</strong>: Fetches latest quotes from configured <a href="../commodities/">price providers</a>. Use <strong>Force Refresh</strong> on <strong>Market Data → Commodity Prices</strong> (<code>/market-data?tab=prices</code>) to pass <code>force_prices: true</code> and rebuild full price history.</li>
 <li><strong>Update Mutual Fund Portfolios</strong>: Updates underlying fund portfolio compositions.</li>
 </ul>
 <h3 id="async-sync-job-tracking">Async Sync &amp; Job Tracking<a class="headerlink" href="#async-sync-job-tracking" title="Permanent link">&para;</a></h3>
@@ -2439,7 +2439,7 @@
 <p class="admonition-title">Labs Feature</p>
 <p>Hidden by default. Enable <code>labs.firefly_reconcile: true</code> in <code>paisa.yaml</code> (or under <strong>Tools → Configuration → Tools → Labs</strong>).</p>
 </div>
-<p>When enabled, <strong>Tools → Reconciliation</strong> (<code>/more/reconciliation</code>; Classic: <strong>More → Reconciliation</strong>) compares your Paisa account balances against Firefly III and highlights discrepancies.</p>
+<p>When enabled, <strong>Tools → Reconciliation</strong> (<code>/v1/more/reconciliation</code> in the legacy v1 UI) compares your Paisa account balances against Firefly III and highlights discrepancies.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">firefly</span><span class="p">:</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://firefly.example.com</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">token</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">your-personal-access-token</span>

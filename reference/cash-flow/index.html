@@ -784,18 +784,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#monthly-cash-flow" class="md-nav__link">
+  <a href="#cash-flow-monthly-yearly" class="md-nav__link">
     <span class="md-ellipsis">
-      Monthly Cash Flow
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#yearly-cash-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      Yearly Cash Flow
+      Cash Flow (Monthly &amp; Yearly)
     </span>
   </a>
   
@@ -820,9 +811,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#related-views" class="md-nav__link">
+  <a href="#related-tabs-views" class="md-nav__link">
     <span class="md-ellipsis">
-      Related Views
+      Related Tabs &amp; Views
     </span>
   </a>
   
@@ -2156,18 +2147,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#monthly-cash-flow" class="md-nav__link">
+  <a href="#cash-flow-monthly-yearly" class="md-nav__link">
     <span class="md-ellipsis">
-      Monthly Cash Flow
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#yearly-cash-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      Yearly Cash Flow
+      Cash Flow (Monthly &amp; Yearly)
     </span>
   </a>
   
@@ -2192,9 +2174,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#related-views" class="md-nav__link">
+  <a href="#related-tabs-views" class="md-nav__link">
     <span class="md-ellipsis">
-      Related Views
+      Related Tabs &amp; Views
     </span>
   </a>
   
@@ -2220,39 +2202,33 @@
 
 
 <h1 id="cash-flow">Cash Flow<a class="headerlink" href="#cash-flow" title="Permanent link">&para;</a></h1>
-<p>The <strong>Cash Flow</strong> section provides a comprehensive view of your inflows, outflows, taxes, and net savings over time, helping you monitor your savings rate and trace how money moves across your accounts.</p>
-<p>In the default <strong>Grouped</strong> navigation layout, these tools live under <strong>Cash Flow → Cash Flow</strong> and <strong>Cash Flow → Flows &amp; Recurring</strong> (and in <strong>Classic</strong> navigation under the top-level <strong>Cash Flow</strong> menu).</p>
-<h2 id="monthly-cash-flow">Monthly Cash Flow<a class="headerlink" href="#monthly-cash-flow" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/cash_flow/monthly</code></p>
-<p>The <strong>Monthly Cash Flow</strong> view combines a multi-year interactive timeline with a currency-accurate monthly ledger breakdown:</p>
+<p>The <strong>Cash Flow</strong> workspace (<code>/cash-flow</code>) provides a comprehensive view of your inflows, outflows, taxes, and net savings over time, helping you monitor your savings rate and trace how money moves across your accounts.</p>
+<h2 id="cash-flow-monthly-yearly">Cash Flow (Monthly &amp; Yearly)<a class="headerlink" href="#cash-flow-monthly-yearly" title="Permanent link">&para;</a></h2>
+<p>Tab: <strong>Cash Flow</strong> (<code>/cash-flow?tab=cashflow</code>)</p>
+<p>The <strong>Cash Flow</strong> tab combines an interactive timeline with a currency-accurate period breakdown:</p>
 <ul>
-<li><strong>Monthly Cash Flow Chart</strong>: Compares monthly Income, Expenses, Investment/Net Cashflow, and Checking Balance across the navbar date range.</li>
+<li><strong>Granularity Toggle</strong>: Switch between <strong>Monthly</strong> and <strong>Yearly</strong> views, and adjust the trailing window (<code>12</code>, <code>24</code>, <code>36</code> months, or <code>All</code>).</li>
+<li><strong>Cash Flow Chart</strong>: Compares Income, Expenses, Investment/Net Cashflow, and Checking Balance over time.</li>
 <li><strong>Monthly Breakdown</strong>: Use the <strong>Month Picker</strong> to inspect any month. Summary cards display <strong>Income</strong>, <strong>Expenses</strong>, <strong>Taxes</strong>, and <strong>Net Flow</strong> using original ledger quantities broken down by native currency (avoiding mark-to-market distortion in multi-currency setups).</li>
 <li><strong>Inflows &amp; Outflows Tables</strong>: Lists per-account Income, Liabilities Inflow, Expenses, and Taxes alongside a <strong>Monthly Net Flow</strong> summary footer.</li>
 </ul>
-<h2 id="yearly-cash-flow">Yearly Cash Flow<a class="headerlink" href="#yearly-cash-flow" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/cash_flow/yearly</code></p>
-<p>The <strong>Yearly Cash Flow</strong> page renders a Sankey flow diagram for the selected financial year using the <strong>Financial Year Picker</strong>:</p>
-<ul>
-<li><strong>Flow Settings</strong> (slider icon in the sub-navigation bar): Adjust <strong>Expenses</strong> and <strong>Income</strong> account depth aggregation independently, and toggle <strong>Show transfers</strong> to include or exclude internal asset transfers (<code>Assets → Assets</code>).</li>
-</ul>
 <h2 id="income-statement">Income Statement<a class="headerlink" href="#income-statement" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/cash_flow/income_statement</code></p>
-<p>The <strong>Income Statement</strong> provides a financial-year breakdown of revenues, expenses, taxes, and net change. It accounts for liabilities and computes starting and ending net worth directly from the balance sheet (assets at market value plus liabilities at book value), mirroring the <a href="../assets/#net-worth-history">Net Worth</a> calculation so liability-funded transactions and foreign-currency mark-to-market movements reconcile cleanly.</p>
+<p>Tab: <strong>Income Statement</strong> (<code>/cash-flow?tab=statement</code>)</p>
+<p>The <strong>Income Statement</strong> tab provides a financial-year breakdown of revenues, expenses, taxes, and net change. It accounts for liabilities and computes starting and ending net worth directly from the balance sheet (assets at market value plus liabilities at book value), mirroring the <a href="../assets/#net-worth-history">Net Worth</a> calculation so liability-funded transactions and foreign-currency mark-to-market movements reconcile cleanly.</p>
 <h2 id="money-flow-sankey">Money Flow (Sankey)<a class="headerlink" href="#money-flow-sankey" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/cash_flow/sankey</code></p>
+<p>Tab: <strong>Money Flow</strong> (<code>/cash-flow?tab=sankey</code>)</p>
 <p><strong>Money Flow</strong> visualizes end-to-end money paths across Income, Assets, Liabilities, and Expenses for a selected period:</p>
 <ul>
-<li><strong>Period Selector</strong>: Switch between <strong>Month</strong>, <strong>Quarter</strong>, or <strong>Year</strong> windows and step forward or backward by period.</li>
-<li><strong>Account Depth &amp; Transfer Filtering</strong>: Collapse sub-accounts to a chosen depth or toggle <strong>Hide asset transfers</strong> to focus strictly on income-to-expense and savings flows.</li>
+<li><strong>Period Selector</strong>: Switch between <strong>Month</strong>, <strong>Quarter</strong>, <strong>Year</strong>, or custom date ranges.</li>
+<li><strong>Account Depth &amp; Expense-Only Filtering</strong>: Collapse sub-accounts to a chosen depth or toggle <strong>Expenses Only</strong> to focus strictly on <code>Expenses:*</code> outflows.</li>
 <li><strong>FX Warnings</strong>: Alerts you if any multi-currency flows cannot be converted due to missing exchange rates.</li>
 </ul>
-<p>For an outflow-only Sankey focused strictly on <code>Expenses:*</code> accounts over the navbar date range, see <a href="../expenses/#expense-breakdown-sankey">Expenses – Expense Breakdown</a>.</p>
-<h2 id="related-views">Related Views<a class="headerlink" href="#related-views" title="Permanent link">&para;</a></h2>
+<h2 id="related-tabs-views">Related Tabs &amp; Views<a class="headerlink" href="#related-tabs-views" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="../expenses/">Expenses</a> — Monthly Expenses (including <strong>Last 30 Days</strong> vs. <strong>Calendar Month</strong> spending trends), Yearly Expenses, Heatmap, MoM, and YoY diagnostics.</li>
-<li><a href="../income/">Income</a> — Income Timeline and TTM Investment Income (dividends, interest, distributions).</li>
-<li><a href="../recurring/">Recurring</a> — Upcoming recurring bills and scheduled transactions.</li>
+<li><a href="../expenses/">Expenses</a> (<code>/cash-flow?tab=expenses</code>) — Monthly/Yearly Expenses Breakdown, Spending Heatmap, and MoM / YoY diagnostics.</li>
+<li><a href="../income/">Income</a> (<code>/cash-flow?tab=income</code> &amp; <code>/wealth?tab=income</code>) — Income Timeline and TTM Investment Income (dividends, interest, distributions).</li>
+<li><a href="../budget/">Budget</a> (<code>/cash-flow?tab=budget</code>) — Monthly envelope budgeting tracker.</li>
+<li><a href="../recurring/">Recurring</a> (<code>/cash-flow?tab=recurring</code>) — Upcoming recurring bills and scheduled transactions.</li>
 <li><a href="../dashboard/">Dashboard</a> — 3-month Cash Flow overview widget.</li>
 </ul>
 

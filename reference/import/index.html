@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="How to import CSV, TXT, OFX, QFX, XLS, XLSX, or PDF statements into Paisa using Smart Ingestion or Handlebars templates">
+        <meta name="description" content="How to import CSV, TSV, TXT, OFX, QFX, XLS, XLSX, or PDF statements into Paisa using Smart Ingestion or Handlebars templates">
       
       
         <meta name="author" content="Anantha Kumaran and nextxm contributors">
@@ -1264,45 +1264,45 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-upload-statement" class="md-nav__link">
+  <a href="#1-upload-statement-multi-file-batching" class="md-nav__link">
     <span class="md-ellipsis">
-      1. Upload Statement
+      1. Upload Statement &amp; Multi-File Batching
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-custom-column-mapping-map-columns" class="md-nav__link">
+  <a href="#2-custom-column-mapping-presets-map-columns" class="md-nav__link">
     <span class="md-ellipsis">
-      2. Custom Column Mapping (Map Columns)
+      2. Custom Column Mapping &amp; Presets (Map Columns)
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-visual-rule-studio-account-suggestions" class="md-nav__link">
+  <a href="#3-visual-rule-studio-confidence-scores-suggestions" class="md-nav__link">
     <span class="md-ellipsis">
-      3. Visual Rule Studio &amp; Account Suggestions
+      3. Visual Rule Studio, Confidence Scores &amp; Suggestions
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-duplicate-detection" class="md-nav__link">
+  <a href="#4-duplicate-transfer-detection" class="md-nav__link">
     <span class="md-ellipsis">
-      4. Duplicate Detection
+      4. Duplicate &amp; Transfer Detection
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-review-commit-to-ledger" class="md-nav__link">
+  <a href="#5-review-commit-undo-pending-review-queue" class="md-nav__link">
     <span class="md-ellipsis">
-      5. Review &amp; Commit to Ledger
+      5. Review, Commit, Undo &amp; Pending Review Queue (!)
     </span>
   </a>
   
@@ -2490,45 +2490,45 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-upload-statement" class="md-nav__link">
+  <a href="#1-upload-statement-multi-file-batching" class="md-nav__link">
     <span class="md-ellipsis">
-      1. Upload Statement
+      1. Upload Statement &amp; Multi-File Batching
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-custom-column-mapping-map-columns" class="md-nav__link">
+  <a href="#2-custom-column-mapping-presets-map-columns" class="md-nav__link">
     <span class="md-ellipsis">
-      2. Custom Column Mapping (Map Columns)
+      2. Custom Column Mapping &amp; Presets (Map Columns)
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-visual-rule-studio-account-suggestions" class="md-nav__link">
+  <a href="#3-visual-rule-studio-confidence-scores-suggestions" class="md-nav__link">
     <span class="md-ellipsis">
-      3. Visual Rule Studio &amp; Account Suggestions
+      3. Visual Rule Studio, Confidence Scores &amp; Suggestions
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-duplicate-detection" class="md-nav__link">
+  <a href="#4-duplicate-transfer-detection" class="md-nav__link">
     <span class="md-ellipsis">
-      4. Duplicate Detection
+      4. Duplicate &amp; Transfer Detection
     </span>
   </a>
   
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-review-commit-to-ledger" class="md-nav__link">
+  <a href="#5-review-commit-undo-pending-review-queue" class="md-nav__link">
     <span class="md-ellipsis">
-      5. Review &amp; Commit to Ledger
+      5. Review, Commit, Undo &amp; Pending Review Queue (!)
     </span>
   </a>
   
@@ -2868,10 +2868,10 @@
 
 
 <h1 id="import">Import<a class="headerlink" href="#import" title="Permanent link">&para;</a></h1>
-<p>Route: <code>/ledger/import</code> (<strong>Ledger → Import</strong>)</p>
-<p>Paisa lets you import bank and credit card statements in <strong>CSV</strong>, <strong>TXT</strong>, <strong>OFX</strong>, <strong>QFX</strong>, <strong>XLS</strong>, <strong>XLSX</strong>, or <strong>PDF</strong> format directly into your journal. The Import page supports two modes:</p>
+<p>Tab: <strong>Ledger → Import</strong> (<code>/ledger?tab=import</code>)</p>
+<p>Paisa lets you import bank, credit card, and broker statements in <strong>CSV</strong>, <strong>TSV</strong>, <strong>TXT</strong>, <strong>OFX</strong>, <strong>QFX</strong>, <strong>XLS</strong>, <strong>XLSX</strong> (including password-protected workbooks), or <strong>PDF</strong> format directly into your journal. The Import tab supports two modes:</p>
 <ol>
-<li><strong>Smart Ingestion &amp; Reconciliation</strong> <em>(default)</em> — automatic column detection, custom column mapping, rule-based and TF-IDF account categorization, duplicate flagging, and direct commit to your journal.</li>
+<li><strong>Smart Ingestion &amp; Reconciliation</strong> <em>(default)</em> — automatic column &amp; header detection (up to 150 leading rows), custom column mapping, reusable presets, rule-based and TF-IDF account categorization, duplicate &amp; transfer detection, review queue (<code>!</code>), and direct commit with undo.</li>
 <li><strong>Classic Template Editor</strong> — Handlebars template-based conversion with live preview and file export.</li>
 </ol>
 <div class="admonition example">
@@ -2880,31 +2880,39 @@
 </div>
 <hr />
 <h2 id="part-1-smart-ingestion-reconciliation-default-mode">Part 1: Smart Ingestion &amp; Reconciliation (Default Mode)<a class="headerlink" href="#part-1-smart-ingestion-reconciliation-default-mode" title="Permanent link">&para;</a></h2>
-<h3 id="1-upload-statement">1. Upload Statement<a class="headerlink" href="#1-upload-statement" title="Permanent link">&para;</a></h3>
-<p>Drag and drop any <code>.csv</code>, <code>.txt</code>, <code>.ofx</code>, <code>.qfx</code>, <code>.xls</code>, <code>.xlsx</code>, or <code>.pdf</code> file into the upload dropzone. Paisa parses the statement (<code>POST /api/import/statement</code>), extracts candidate transactions, and detects the source bank or card account from header/footer text (including built-in hints for accounts matching <code>kotak</code>/<code>811</code>, <code>icici</code>, <code>axis</code>, <code>hdfc</code>, and <code>sbi</code> as well as your existing chart of accounts).</p>
-<h3 id="2-custom-column-mapping-map-columns">2. Custom Column Mapping (<strong>Map Columns</strong>)<a class="headerlink" href="#2-custom-column-mapping-map-columns" title="Permanent link">&para;</a></h3>
+<h3 id="1-upload-statement-multi-file-batching">1. Upload Statement &amp; Multi-File Batching<a class="headerlink" href="#1-upload-statement-multi-file-batching" title="Permanent link">&para;</a></h3>
+<p>Drag and drop one or more <code>.csv</code>, <code>.tsv</code>, <code>.txt</code>, <code>.ofx</code>, <code>.qfx</code>, <code>.xls</code>, <code>.xlsx</code>, or <code>.pdf</code> files into the upload dropzone. Paisa parses the statement (<code>POST /api/import/statement</code>), stitches wrapped multi-line continuation descriptions, extracts candidate transactions (including investment lot fields such as <code>units</code>, <code>price</code>, <code>commodity</code>, and <code>action</code> for broker statements), and auto-guesses the <strong>Source / Bank Account</strong> using built-in hints (<code>kotak</code>/<code>811</code>, <code>icici</code>, <code>axis</code>, <code>hdfc</code>, <code>sbi</code>) and your existing chart of accounts.</p>
+<ul>
+<li><strong>Draft Persistence</strong>: Staged transactions and selections are persisted in <code>localStorage</code> (<code>paisa_smart_import_draft_v1</code>) so accidental page reloads do not lose in-progress categorization.</li>
+<li><strong>Ambiguous Date &amp; Number Formats</strong>: Paisa auto-detects European number formatting (<code>1.234,56</code>) and warns when a file's date order (<code>DD/MM</code> vs. <code>MM/DD</code>) is ambiguous so you can confirm it in <strong>Map Columns</strong> or via a preset.</li>
+<li><strong>Per-Account Date Watermark</strong>: Displays the last-imported date for the selected source account with a quick <strong>Skip ≤ YYYY-MM-DD</strong> filter.</li>
+</ul>
+<h3 id="2-custom-column-mapping-presets-map-columns">2. Custom Column Mapping &amp; Presets (<strong>Map Columns</strong>)<a class="headerlink" href="#2-custom-column-mapping-presets-map-columns" title="Permanent link">&para;</a></h3>
 <p>If a CSV, Excel, or PDF statement uses non-standard column headers or multi-row bank banners:</p>
 <ul>
 <li>Click <strong>Map Columns</strong> (this modal also opens automatically if auto-detection finds zero transactions).</li>
-<li>Select the <strong>Header Row</strong> from the first 12 rows of the file.</li>
-<li>Map <strong>Date Column</strong> (required), <strong>Description / Payee Column</strong>, <strong>Amount Format</strong> (<strong>Separate Debit &amp; Credit columns</strong> or <strong>Single Amount column + optional Dr/Cr indicator</strong>), and optional <strong>Currency Column</strong>.</li>
-<li>Click <strong>Apply &amp; Parse</strong> (or <strong>Reset to Auto-Detect</strong> to clear overrides).</li>
+<li>Select the <strong>Header Row</strong>, <strong>Date Column</strong> (required), <strong>Date Format</strong>, <strong>Number Format</strong>, <strong>Description / Payee Column</strong>, <strong>Amount Format</strong> (<strong>Separate Debit &amp; Credit columns</strong> or <strong>Single Amount column + optional Dr/Cr indicator</strong>), and optional <strong>Currency Column</strong>.</li>
+<li>Optionally save the mapping and default account as a reusable <strong>Preset</strong> (<code>POST /api/import/presets</code>).</li>
 </ul>
-<h3 id="3-visual-rule-studio-account-suggestions">3. Visual Rule Studio &amp; Account Suggestions<a class="headerlink" href="#3-visual-rule-studio-account-suggestions" title="Permanent link">&para;</a></h3>
-<p>Paisa categorizes each staged transaction in order of confidence:</p>
+<h3 id="3-visual-rule-studio-confidence-scores-suggestions">3. Visual Rule Studio, Confidence Scores &amp; Suggestions<a class="headerlink" href="#3-visual-rule-studio-confidence-scores-suggestions" title="Permanent link">&para;</a></h3>
+<p>Paisa categorizes each staged transaction and displays both the suggestion source and a color-coded <strong>confidence score</strong> in the <strong>Rule</strong> column:</p>
 <ol>
-<li><strong>User Classification Rules (<code>Rule Studio</code>)</strong>: Click <strong>Rule Studio</strong> (<code>GET/POST/DELETE /api/rules</code>) to define priority-ordered rules matching payee or memo patterns (<code>contains</code>, <code>exact</code>, or <code>regex</code>) and optional transaction direction (<code>any</code>, <code>debit</code>, <code>credit</code>), assigning a target account, tags, and an optional <strong>Flag for Review</strong> marker. You can also save rules inline from any staged transaction row via <strong>Quick Save Rule</strong>.</li>
-<li><strong>Historical Payee &amp; Merchant Taxonomy</strong>: Matches normalized descriptions against your past ledger postings and a built-in merchant taxonomy.</li>
-<li><strong>TF-IDF Similarity</strong>: Computes cosine similarity in the browser against your existing transactions to suggest the likeliest expense/income/liability account.</li>
+<li><strong>User Classification Rules (<code>Rule Studio</code>, <code>100%</code>)</strong>: Click <strong>Rule Studio</strong> (<code>GET/POST/DELETE /api/rules</code>) to define priority-ordered rules matching payee or memo patterns (<code>contains</code>, <code>exact</code>, or <code>regex</code>) and optional transaction direction (<code>any</code>, <code>debit</code>, <code>credit</code>), assigning a target account, tags, and an optional <strong>Flag for Review</strong> marker. Rule Studio includes <strong>live dry-run &amp; overlap checks</strong> against your staged rows. Clicking a <code>rule: &lt;name&gt;</code> badge on any row opens that rule directly for editing, and manual category overrides offer a 1-click inline prompt to save a new rule.</li>
+<li><strong>Historical Payee (<code>85%</code>) &amp; Merchant Taxonomy (<code>70%</code>)</strong>: Matches cleaned descriptions (stripping UPI/NEFT/bank hashes and falling back to UPI VPA handles) against past ledger postings and a built-in merchant taxonomy.</li>
+<li><strong>Heuristic (<code>55%</code>) &amp; TF-IDF Similarity</strong>: Computes cosine similarity in the browser against existing transactions when confidence meets the threshold, leaving unpredictable categories empty for manual review.</li>
 </ol>
-<h3 id="4-duplicate-detection">4. Duplicate Detection<a class="headerlink" href="#4-duplicate-detection" title="Permanent link">&para;</a></h3>
-<p>During ingestion, staged rows are scored against existing journal postings. Rows scoring <code>70</code> or higher (same amount, close date within 7 days, and matching payee/memo context) are flagged as <strong>Possible Duplicates</strong> and deselected by default so you do not accidentally double-import an already recorded transaction.</p>
-<h3 id="5-review-commit-to-ledger">5. Review &amp; Commit to Ledger<a class="headerlink" href="#5-review-commit-to-ledger" title="Permanent link">&para;</a></h3>
+<h3 id="4-duplicate-transfer-detection">4. Duplicate &amp; Transfer Detection<a class="headerlink" href="#4-duplicate-transfer-detection" title="Permanent link">&para;</a></h3>
+<p>During ingestion, staged rows are scored against existing journal postings within a <code>±7d</code> statement date window and against other rows in the same batch:</p>
+<ul>
+<li><strong>Duplicate Column</strong>: Displays <strong>Full Dup</strong>, <strong>Possible</strong>, <strong>In Batch</strong> (<code>in_batch</code>), <strong>Transfer</strong> (cross-account transfer / CC-payment pairing), or <strong>New</strong>, along with a <strong>Compare</strong> button for side-by-side inspection against the matched ledger transaction.</li>
+<li><strong>Bulk Actions, Filters &amp; Keyboard Shortcuts</strong>: Filter rows using <strong>All</strong>, <strong>Ready</strong>, <strong>Unassigned</strong>, <strong>Duplicate</strong>, <strong>Rule</strong>, and <strong>Suggested</strong> pills; run <strong>Accept ≥ 80%</strong>, <strong>Accept All Suggested</strong>, <strong>Skip All Dups</strong>, or <strong>Clear Staged</strong>; or navigate with <code>j</code>/<code>k</code>, <code>Enter</code> (accept), and <code>s</code> (skip).</li>
+</ul>
+<h3 id="5-review-commit-undo-pending-review-queue">5. Review, Commit, Undo &amp; Pending Review Queue (<code>!</code>)<a class="headerlink" href="#5-review-commit-undo-pending-review-queue" title="Permanent link">&para;</a></h3>
 <ol>
-<li>Select your <strong>Source / Bank Account</strong> (e.g., <code>Assets:Checking:ICICI</code> or <code>Liabilities:CreditCard:Freedom</code>).</li>
-<li>Check or uncheck staged transactions and adjust any target accounts.</li>
-<li>Click <strong>Review &amp; Commit</strong> to open <strong>Review Generated Ledger Entries</strong>, where you can inspect or edit the generated transactions and toggle <strong>Club debits by date</strong> (groups multiple same-day debits into one consolidated multi-posting transaction for Ledger/hledger; skipped automatically for Beancount).</li>
-<li>Click <strong>Confirm &amp; Append to Ledger</strong> (<code>POST /api/import/commit</code>) to append the entries to <code>add_journal_path</code> (falling back to <code>journal_path</code> when <code>add_journal_path</code> is not configured) and validate the journal. Remember to <strong>Sync Journal</strong> afterward so the newly appended transactions appear across reports.</li>
+<li>Select your <strong>Source / Bank Account</strong> (with autocomplete across your accounts).</li>
+<li>Check or uncheck staged transactions, adjust target accounts, and optionally include any extracted <strong>Statement Closing Balance</strong> assertion.</li>
+<li>Click <strong>Review &amp; Commit</strong> to inspect or edit the generated entries, choose the <strong>Target File</strong> (defaults to <code>import.beancount</code>; Paisa warns if the file is not yet <code>include</code>d in your main journal), and toggle <strong>Club debits by date</strong> (for Ledger/hledger; skipped for Beancount) or <strong>Flag for review (<code>!</code>)</strong>.</li>
+<li>Click <strong>Confirm &amp; Append to Ledger</strong> (<code>POST /api/import/commit</code>) — Paisa runs pre-commit validation before writing to disk. You can revert the most recent commit anytime via <strong>Undo Last Import</strong> (<code>POST /api/import/undo</code>), and approve <code>!</code> entries to <code>*</code> in the <strong>Pending Review Queue</strong> (<code>GET /api/import/pending</code>, <code>POST /api/import/approve</code>). Remember to <strong>Sync Journal</strong> afterward so newly committed transactions appear across reports.</li>
 </ol>
 <hr />
 <h2 id="part-2-classic-template-editor">Part 2: Classic Template Editor<a class="headerlink" href="#part-2-classic-template-editor" title="Permanent link">&para;</a></h2>

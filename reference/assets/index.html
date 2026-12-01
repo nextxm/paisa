@@ -894,6 +894,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#net-worth-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      Net Worth Overview
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#asset-balances" class="md-nav__link">
     <span class="md-ellipsis">
       Asset Balances
@@ -903,27 +912,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#net-worth-history" class="md-nav__link">
+  <a href="#investments-performance-xirr" class="md-nav__link">
     <span class="md-ellipsis">
-      Net Worth History
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#holdings-valuation" class="md-nav__link">
-    <span class="md-ellipsis">
-      Holdings &amp; Valuation
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#performance-gain-xirr" class="md-nav__link">
-    <span class="md-ellipsis">
-      Performance &amp; Gain (XIRR)
+      Investments &amp; Performance (XIRR)
     </span>
   </a>
   
@@ -2249,6 +2240,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#net-worth-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      Net Worth Overview
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#asset-balances" class="md-nav__link">
     <span class="md-ellipsis">
       Asset Balances
@@ -2258,27 +2258,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#net-worth-history" class="md-nav__link">
+  <a href="#investments-performance-xirr" class="md-nav__link">
     <span class="md-ellipsis">
-      Net Worth History
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#holdings-valuation" class="md-nav__link">
-    <span class="md-ellipsis">
-      Holdings &amp; Valuation
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#performance-gain-xirr" class="md-nav__link">
-    <span class="md-ellipsis">
-      Performance &amp; Gain (XIRR)
+      Investments &amp; Performance (XIRR)
     </span>
   </a>
   
@@ -2406,10 +2388,18 @@
 
 
 <h1 id="assets-net-worth">Assets &amp; Net Worth<a class="headerlink" href="#assets-net-worth" title="Permanent link">&para;</a></h1>
-<p>The <strong>Net Worth</strong> section (listed as <strong>Assets</strong> in Classic navigation) provides tools to inspect asset balances, track net worth history and FX impact, analyze investment performance, unwrap mutual fund holdings, and target/rebalance your portfolio.</p>
+<p>The <strong>Wealth</strong> workspace (<code>/wealth</code>) provides tools to inspect net worth history and FX impact, asset balances, investment performance, target/rebalance your portfolio, unwrap mutual fund holdings, and track debt &amp; credit cards.</p>
+<h2 id="net-worth-overview">Net Worth Overview<a class="headerlink" href="#net-worth-overview" title="Permanent link">&para;</a></h2>
+<p>Tab: <strong>Wealth → Overview</strong> (<code>/wealth?tab=overview</code>)</p>
+<p>Tracks your portfolio valuation over time with multi-currency attribution and optional range selection (<code>1Y</code>, <code>3Y</code>, <code>5Y</code>, <code>10Y</code>, <code>All</code>):</p>
+<ul>
+<li><strong>Summary Metrics</strong>: Displays <strong>Net worth</strong>, <strong>Net Investment</strong>, <strong>Gain / Loss</strong>, <strong>Contribution</strong>, <strong>Investment Return</strong>, <strong>FX Impact</strong>, and overall <strong>XIRR</strong>.</li>
+<li><strong>FX Impact Decomposition</strong>: Separates cumulative foreign-exchange movements from local investment returns for holdings denominated in non-default currencies, with an FX impact overlay toggle on the chart.</li>
+<li><strong>Report Currency</strong>: Re-value the timeline in another configured currency.</li>
+</ul>
 <h2 id="asset-balances">Asset Balances<a class="headerlink" href="#asset-balances" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/assets/balance</code> (Grouped: <code>Net Worth → Net Worth → Asset Balances</code>; Classic: <code>Assets → Balance</code>)</p>
-<p>The <strong>Asset Balances</strong> page provides a complete breakdown of your asset accounts, units, average cost, market prices, and current valuations:</p>
+<p>Tab: <strong>Wealth → Assets</strong> (<code>/wealth?tab=assets</code>)</p>
+<p>The <strong>Assets</strong> tab provides a complete breakdown of your asset accounts, units, average cost, market prices, and current valuations:</p>
 <ul>
 <li><strong>View as of</strong>: Pick any historical date (<code>as_of_date</code>) to inspect balances as of the end of that day.</li>
 <li><strong>Report Currency</strong>: Switch between your default currency and other configured currencies when multiple currencies exist.</li>
@@ -2417,20 +2407,8 @@
 <li><strong>Filter Inactive &amp; Filter 0</strong>: Hide accounts marked inactive (<code>inactive_accounts</code> / <code>accounts[].inactive</code>) or zero-balance accounts.</li>
 <li><strong>Exports</strong>: Export the current view (respecting hierarchy vs. flat mode) to <strong>CSV</strong> or <strong>Excel</strong>.</li>
 </ul>
-<h2 id="net-worth-history">Net Worth History<a class="headerlink" href="#net-worth-history" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/assets/networth</code> (Grouped: <code>Net Worth → Net Worth → Net Worth History</code>; Classic: <code>Assets → Networth</code>)</p>
-<p>Tracks your portfolio valuation over time with multi-currency attribution and optional forward projection:</p>
-<ul>
-<li><strong>Summary Metrics</strong>: Displays <strong>Net worth</strong>, <strong>Net Investment</strong>, <strong>Gain / Loss</strong>, <strong>Contribution</strong>, <strong>Investment Return</strong>, <strong>FX Impact</strong>, and overall <strong>XIRR</strong>.</li>
-<li><strong>FX Impact Decomposition</strong>: Separates cumulative foreign-exchange movements from local investment returns for holdings denominated in non-default currencies, with a <strong>Show FX impact overlay</strong> toggle on the chart.</li>
-<li><strong>Report Currency</strong>: Re-value the timeline in another configured currency.</li>
-<li><strong>Project Forward</strong>: Toggle <strong>Project Forward</strong> to overlay the conservative/expected/optimistic projection curves and milestone markers directly onto your historical net worth timeline.</li>
-</ul>
-<h2 id="holdings-valuation">Holdings &amp; Valuation<a class="headerlink" href="#holdings-valuation" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/assets/investment</code> (Grouped: <code>Net Worth → Investments &amp; Portfolio → Holdings &amp; Valuation</code>; Classic: <code>Assets → Investment</code>)</p>
-<p>Visualizes monthly and financial-year investment flows and holdings valuations over time, including a <strong>Report Currency</strong> switcher when multiple currencies are configured.</p>
-<h2 id="performance-gain-xirr">Performance &amp; Gain (XIRR)<a class="headerlink" href="#performance-gain-xirr" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/assets/gain</code> (Grouped: <code>Net Worth → Investments &amp; Portfolio → Performance &amp; Gain (XIRR)</code>; Classic: <code>Assets → Gain</code>)</p>
+<h2 id="investments-performance-xirr">Investments &amp; Performance (XIRR)<a class="headerlink" href="#investments-performance-xirr" title="Permanent link">&para;</a></h2>
+<p>Tab: <strong>Wealth → Investments</strong> (<code>/wealth?tab=investments</code>)</p>
 <p>Calculates <strong>Internal Rate of Return (XIRR)</strong>, total investment, unrealized/realized price appreciation, and total return using historical market prices across currencies.</p>
 <p>The gain breakdown table also integrates passive payouts from <a href="../income/#investment-income">Investment Income</a> (<code>Income:Dividend:*</code>, <code>Income:Interest:*</code>, <code>Income:Distribution:*</code>), showing per-account:</p>
 <ul>
@@ -2439,16 +2417,16 @@
 <li><strong>Total Return</strong> (<code>Price Appreciation + Income Received</code>)</li>
 <li><strong>TTM Yield</strong> (trailing 12-month yield)</li>
 </ul>
-<p>Click any account row to drill into <code>/assets/gain/[account]</code> for its detailed timeline and breakdown.</p>
+<p>Click any account row to inspect its detailed timeline and breakdown.</p>
 <h2 id="target-asset-allocation-rebalancing">Target Asset Allocation &amp; Rebalancing<a class="headerlink" href="#target-asset-allocation-rebalancing" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/assets/allocation</code> (Grouped: <code>Net Worth → Investments &amp; Portfolio → Target Asset Allocation</code>; Classic: <code>Assets → Allocation</code>)</p>
+<p>Tab: <strong>Wealth → Allocation</strong> (<code>/wealth?tab=allocation</code>)</p>
 <p>Configure target weights, drift bands, and calculate cash deployment or full buy/sell rebalance plans, plus inspect currency exposure. See <a href="../allocation-targets/">Target Asset Allocation &amp; Rebalancing</a>.</p>
 <h2 id="underlying-portfolio">Underlying Portfolio<a class="headerlink" href="#underlying-portfolio" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/assets/portfolio</code> (Grouped: <code>Net Worth → Investments &amp; Portfolio → Underlying Portfolio</code>; Classic: <code>Assets → Portfolio</code>) <em>(formerly <code>Analysis</code>; <code>/assets/analysis</code> redirects here)</em></p>
-<p>Unwraps commodity containers (such as mutual funds) and categorizes underlying securities by industry and rating. See <a href="../analysis/">Underlying Portfolio</a> for details.</p>
+<p>Tab: <strong>Wealth → Portfolio</strong> (<code>/wealth?tab=portfolio</code>)</p>
+<p>Unwraps commodity containers (such as mutual funds) and categorizes underlying securities by type, industry, and credit rating. See <a href="../analysis/">Underlying Portfolio</a> for details.</p>
 <h2 id="projection-fire">Projection (FIRE)<a class="headerlink" href="#projection-fire" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/planning/projection</code> (Grouped: <code>Planning → Projections &amp; Life Plan → Net Worth Projections</code>; Classic: <code>Planning → Projection</code>)</p>
-<p>The <strong>Net Worth Projections</strong> page maps out your long-term net worth trajectory and calculates key Financial Independence, Retire Early (FIRE) metrics. It simulates future net worth across three scenarios (<strong>Conservative</strong>, <strong>Expected</strong>, and <strong>Optimistic</strong>) using your current net worth, historical savings/investment behavior, and customizable compound growth assumptions. See <a href="../planning/">Financial Planning &amp; Life Projections</a> for the broader planning suite (including Monte Carlo simulations, Milestone Life Goals, What-If scenarios, and Tax-Aware Drawdown).</p>
+<p>Tab: <strong>Planning → Projection</strong> (<code>/planning?tab=projection</code>)</p>
+<p>The <strong>Projection</strong> tab maps out your long-term net worth trajectory and calculates key Financial Independence, Retire Early (FIRE) metrics. It supports both deterministic <strong>Simple</strong> projections (Conservative, Expected, and Optimistic) and stochastic <strong>Monte Carlo</strong> simulations. See <a href="../planning/">Financial Planning &amp; Life Projections</a> for full details.</p>
 <h3 id="key-metrics-calculations">Key Metrics &amp; Calculations<a class="headerlink" href="#key-metrics-calculations" title="Permanent link">&para;</a></h3>
 <h4 id="1-target-corpus-fire-number">1. Target Corpus (FIRE Number)<a class="headerlink" href="#1-target-corpus-fire-number" title="Permanent link">&para;</a></h4>
 <p>The <strong>Target Corpus</strong> is the total asset valuation required to sustain your current living expenses indefinitely, computed using the Safe Withdrawal Rate (SWR):</p>

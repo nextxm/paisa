@@ -1276,18 +1276,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#transaction-filter-bar-saved-searches" class="md-nav__link">
+  <a href="#transaction-filter-bar-drawer-saved-searches" class="md-nav__link">
     <span class="md-ellipsis">
-      Transaction Filter Bar &amp; Saved Searches
+      Transaction Filter Bar, Drawer &amp; Saved Searches
     </span>
   </a>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#bulk-edit-interface" class="md-nav__link">
+  <a href="#bulk-edit-inline-rules" class="md-nav__link">
     <span class="md-ellipsis">
-      Bulk Edit Interface
+      Bulk Edit &amp; Inline Rules
     </span>
   </a>
   
@@ -2180,18 +2180,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#transaction-filter-bar-saved-searches" class="md-nav__link">
+  <a href="#transaction-filter-bar-drawer-saved-searches" class="md-nav__link">
     <span class="md-ellipsis">
-      Transaction Filter Bar &amp; Saved Searches
+      Transaction Filter Bar, Drawer &amp; Saved Searches
     </span>
   </a>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#bulk-edit-interface" class="md-nav__link">
+  <a href="#bulk-edit-inline-rules" class="md-nav__link">
     <span class="md-ellipsis">
-      Bulk Edit Interface
+      Bulk Edit &amp; Inline Rules
     </span>
   </a>
   
@@ -2268,25 +2268,23 @@
 
 
 <h1 id="transactions-filtering-bulk-edit">Transactions, Filtering &amp; Bulk Edit<a class="headerlink" href="#transactions-filtering-bulk-edit" title="Permanent link">&para;</a></h1>
-<p>Open <strong>Ledger → Transactions</strong> (<code>/ledger/transaction</code>) or <strong>Ledger → Postings Register</strong> (Classic: <strong>Ledger → Postings</strong>, <code>/ledger/posting</code>) to inspect, filter, export, and bulk-modify journal entries. You can also press <code>Ctrl+K</code> anywhere and select <strong>Search Transactions</strong> to jump directly to <code>/ledger/transaction</code> with the search bar focused.</p>
-<h2 id="transaction-filter-bar-saved-searches">Transaction Filter Bar &amp; Saved Searches<a class="headerlink" href="#transaction-filter-bar-saved-searches" title="Permanent link">&para;</a></h2>
-<p>Both the Transactions and Postings views include a filter bar with instant filtering and optional advanced filters:</p>
+<p>Open <strong>Transactions</strong> (<code>/transactions</code>) to inspect, filter, export, and bulk-modify journal entries. You can also press <code>Ctrl+K</code> anywhere to jump to <strong>Transactions</strong> or search for an account directly.</p>
+<h2 id="transaction-filter-bar-drawer-saved-searches">Transaction Filter Bar, Drawer &amp; Saved Searches<a class="headerlink" href="#transaction-filter-bar-drawer-saved-searches" title="Permanent link">&para;</a></h2>
+<p>The <strong>Transactions</strong> workspace includes instant filtering and inspection tools:</p>
 <ul>
-<li><strong>Search bar (<code>q</code>)</strong>: Filter by payee or narration text.</li>
-<li><strong>Expandable Filters</strong> (<code>Filters</code> button): Filter by <strong>Min amount</strong> (<code>amount_min</code>), <strong>Max amount</strong> (<code>amount_max</code>), <strong>From/To date</strong> (<code>date_from</code>, <code>date_to</code>), <strong>Account</strong> (<code>account</code>), and <strong>Commodity</strong> (<code>commodity</code>).</li>
-<li><strong>Shareable URL query parameters</strong>: <code>/ledger/transaction</code> reads <code>q</code>, <code>amount_min</code>, <code>amount_max</code>, <code>account</code>, <code>commodity</code>, <code>date_from</code>, and <code>date_to</code> from the URL query string on load.</li>
-<li><strong>Saved Searches</strong> (<code>/ledger/transaction</code>): Click the bookmark icon to save the current filter set under a custom name (stored locally in your browser) and reload saved searches from the dropdown.</li>
+<li><strong>Search bar</strong>: Filter by payee, narration, date, or posting account.</li>
+<li><strong>Filters</strong>: Narrow results by <strong>From/To date</strong>, <strong>Account</strong>, and <strong>Tag</strong>.</li>
+<li><strong>URL query parameters</strong>: <code>/transactions</code> reads <code>account</code> from the URL query string on load.</li>
+<li><strong>Saved Searches</strong>: Click the bookmark icon to save the current filter set under a custom name (stored in <code>localStorage</code> under <code>paisa-v2-saved-searches</code>) and reload saved searches from the dropdown.</li>
+<li><strong>Transaction Drawer</strong>: Click any transaction row to inspect all postings, tags, and metadata, or jump straight to its file and line in <strong>Ledger → Journal Editor</strong>.</li>
+<li><strong>Download CSV</strong>: Exports filtered transactions to CSV (<code>paisa-transactions.csv</code>).</li>
 </ul>
-<p>On <strong>Ledger → Transactions</strong>, the top bar also provides:</p>
-<ul>
-<li><strong>Download</strong>: Exports balanced postings to CSV (<code>paisa-transactions.csv</code>).</li>
-<li><strong>Force Full Sync</strong>: Re-parses the journal and replaces all postings in the database, bypassing incremental-sync caches.</li>
-</ul>
-<h2 id="bulk-edit-interface">Bulk Edit Interface<a class="headerlink" href="#bulk-edit-interface" title="Permanent link">&para;</a></h2>
+<h2 id="bulk-edit-inline-rules">Bulk Edit &amp; Inline Rules<a class="headerlink" href="#bulk-edit-inline-rules" title="Permanent link">&para;</a></h2>
 <p>Paisa's bulk transaction editor helps you review and modify multiple transactions at once:</p>
 <ol>
-<li>Use the Transaction Filter Bar to narrow down the set of transactions you want to change.</li>
-<li>Expand <strong>Bulk Edit</strong> to configure a batch operation and click preview to inspect a side-by-side diff before saving.</li>
+<li>Use the filter bar to narrow down the set of transactions you want to change.</li>
+<li>Open <strong>Bulk Edit</strong> to run a batch <strong>Rename Payee</strong> or <strong>Rename Account</strong> operation across matching transactions.</li>
+<li>Open <strong>Rules</strong> to view, create, or manage payee-to-account classification rules directly from the Transactions workspace.</li>
 </ol>
 <h2 id="search">Search<a class="headerlink" href="#search" title="Permanent link">&para;</a></h2>
 <h4 id="plain">Plain<a class="headerlink" href="#plain" title="Permanent link">&para;</a></h4>

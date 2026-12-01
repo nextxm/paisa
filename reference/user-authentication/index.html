@@ -2251,9 +2251,9 @@
 
 <h1 id="user-authentication">User Authentication<a class="headerlink" href="#user-authentication" title="Permanent link">&para;</a></h1>
 <p>You can setup username and password accounts to restrict access to
-the application. Open <strong>Tools → Configuration → General → Security &amp; Auth</strong>
-(<code>/more/config/security</code>), expand <strong>User Accounts</strong>, and click the
-<span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512m-24-168v-64h-64c-13.3 0-24-10.7-24-24s10.7-24 24-24h64v-64c0-13.3 10.7-24 24-24s24 10.7 24 24v64h64c13.3 0 24 10.7 24 24s-10.7 24-24 24h-64v64c0 13.3-10.7 24-24 24s-24-10.7-24-24"/></svg></span> icon to add a new username and password. Once you save the
+the application. Open <strong>Settings → Configuration → General → Security &amp; Auth</strong>
+(<code>/settings?tab=config</code>), expand <strong>User Accounts</strong>, and click the
+<strong>+</strong> icon to add a new username and password. Once you save the
 configuration, you will be logged out if you had not already signed
 in with an account.</p>
 <p>Authentication guards all protected API routes under <code>/api/*</code> and Connect-RPC endpoints under <code>/connect/*</code> (except <code>/api/ping</code>, <code>/api/auth/login</code>, and <code>/api/auth/logout</code>). If someone has shell or filesystem access to the host directory containing your journal files, <code>paisa.yaml</code>, or <code>paisa.db</code>, they can still read those files directly.</p>
@@ -2322,7 +2322,7 @@ remaining lifetime.</p>
 </tr>
 <tr>
 <td>Exposure via backup archives</td>
-<td><code>.zip</code> downloads from <strong>Tools → Configuration → Tools → Backup &amp; Export</strong> replace <code>user_accounts</code> passwords with <code>[REDACTED]</code> by default unless you explicitly opt in to include secrets</td>
+<td><code>.zip</code> downloads from <strong>Settings → Configuration → Tools → Backup &amp; Export</strong> replace <code>user_accounts</code> passwords with <code>[REDACTED]</code> by default unless you explicitly opt in to include secrets</td>
 </tr>
 <tr>
 <td>Session fixation / forgery</td>

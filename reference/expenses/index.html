@@ -806,27 +806,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#monthly-expenses" class="md-nav__link">
+  <a href="#breakdown-monthly-yearly" class="md-nav__link">
     <span class="md-ellipsis">
-      Monthly Expenses
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#yearly-expenses" class="md-nav__link">
-    <span class="md-ellipsis">
-      Yearly Expenses
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#expense-breakdown-sankey" class="md-nav__link">
-    <span class="md-ellipsis">
-      Expense Breakdown (Sankey)
+      Breakdown (Monthly &amp; Yearly)
     </span>
   </a>
   
@@ -842,18 +824,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#month-over-month-mom" class="md-nav__link">
+  <a href="#mom-yoy-trends" class="md-nav__link">
     <span class="md-ellipsis">
-      Month-over-Month (MoM)
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#year-over-year-yoy" class="md-nav__link">
-    <span class="md-ellipsis">
-      Year-over-Year (YoY)
+      MoM / YoY Trends
     </span>
   </a>
   
@@ -2174,27 +2147,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#monthly-expenses" class="md-nav__link">
+  <a href="#breakdown-monthly-yearly" class="md-nav__link">
     <span class="md-ellipsis">
-      Monthly Expenses
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#yearly-expenses" class="md-nav__link">
-    <span class="md-ellipsis">
-      Yearly Expenses
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#expense-breakdown-sankey" class="md-nav__link">
-    <span class="md-ellipsis">
-      Expense Breakdown (Sankey)
+      Breakdown (Monthly &amp; Yearly)
     </span>
   </a>
   
@@ -2210,18 +2165,9 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#month-over-month-mom" class="md-nav__link">
+  <a href="#mom-yoy-trends" class="md-nav__link">
     <span class="md-ellipsis">
-      Month-over-Month (MoM)
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#year-over-year-yoy" class="md-nav__link">
-    <span class="md-ellipsis">
-      Year-over-Year (YoY)
+      MoM / YoY Trends
     </span>
   </a>
   
@@ -2256,61 +2202,33 @@
 
 
 <h1 id="expenses">Expenses<a class="headerlink" href="#expenses" title="Permanent link">&para;</a></h1>
-<p>Paisa provides multiple dedicated views to track day-to-day spending, spot seasonality, compare month-over-month and year-over-year changes, and trace where outflows go.</p>
-<p>In the default <strong>Grouped</strong> navigation layout, expense tools live under <strong>Cash Flow → Expenses &amp; Budget</strong>. In the <strong>Classic</strong> layout, they appear under the top-level <strong>Expenses</strong> menu.</p>
-<h2 id="monthly-expenses">Monthly Expenses<a class="headerlink" href="#monthly-expenses" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/expense/monthly</code></p>
-<p>The <strong>Monthly Expenses</strong> page combines monthly summary metrics, interactive visualizations, spending trends, and the transaction list for the selected month:</p>
+<p>Paisa provides multiple dedicated views under <strong>Cash Flow → Expenses</strong> (<code>/cash-flow?tab=expenses</code>) to track day-to-day spending, spot seasonality, compare month-over-month and year-over-year changes, and trace where outflows go.</p>
+<p>Switch between the three sub-views using the <strong>Breakdown</strong>, <strong>Heatmap</strong>, and <strong>MoM / YoY</strong> toggle in the tab header.</p>
+<h2 id="breakdown-monthly-yearly">Breakdown (Monthly &amp; Yearly)<a class="headerlink" href="#breakdown-monthly-yearly" title="Permanent link">&para;</a></h2>
+<p>View: <strong>Cash Flow → Expenses → Breakdown</strong> (<code>/cash-flow?tab=expenses</code>)</p>
+<p>The <strong>Breakdown</strong> view combines summary metrics, interactive visualizations, spending trends, and the transaction list for the selected month:</p>
 <ul>
-<li><strong>Summary KPIs</strong>: Displays <strong>Gross Income</strong>, <strong>Tax</strong>, <strong>Net Investment</strong>, and <strong>Expenses</strong> for the selected month (along with net income, tax rate, savings rate, and expense rate percentages).</li>
-<li><strong>Daily Expense Calendar</strong>: Shows daily spending totals and per-category donut rings across the selected calendar month. Hover over any day to inspect individual postings.</li>
-<li><strong>Category Breakdown</strong>: Horizontal bar chart ranking level-2 expense categories (<code>Expenses:&lt;Category&gt;</code>) for the selected month.</li>
-<li><strong>Spending Trends</strong>: Compares category-level spending between two periods and renders a <strong>6-month sparkline</strong> per category (with the latest bar highlighted and a dashed average line). Use the toggle in the top-right corner of the trends box to switch between:</li>
-<li><strong>Last 30 Days</strong> <em>(default)</em> — compares the rolling last 30 days against the preceding 30-day window.</li>
-<li><strong>Calendar Month</strong> — compares the currently selected calendar month (e.g., from the <strong>Month Picker</strong> or by clicking a bar in the monthly timeline) against the immediately preceding calendar month. The active current month is marked <strong>(MTD)</strong>, and each sparkline anchors at the selected month. Your selected comparison mode is saved in browser storage (<code>localStorage</code>).</li>
-<li><strong>Monthly Expenses Timeline</strong>: Stacked monthly bar chart filtered by the navbar date range selector. Clicking any bar selects that month across the calendar, breakdown, expense list, and Calendar Month trends; clicking a legend item filters to a single category.</li>
-<li><strong>Responsive Mobile Layout</strong>: On mobile viewports, the summary KPIs and analytical widgets (calendar, category breakdown, spending trends, and timeline) appear first at the top of the page, followed by the individual list of <strong>Expenses</strong> postings for the selected month.</li>
+<li><strong>Month Selector &amp; KPIs</strong>: Select any month on the <strong>Total Spent</strong> card to inspect <strong>Total Spent</strong> and category-level totals.</li>
+<li><strong>Daily Expense Calendar &amp; Category Breakdown</strong>: Shows daily spending totals and ranks expense categories (supports Level 1, Level 2, or All levels).</li>
+<li><strong>Spending Trends</strong>: Compares category-level spending over time with monthly or yearly granularity.</li>
+<li><strong>Monthly Expenses Timeline</strong>: Stacked monthly bar chart; clicking any bar selects that month across the breakdown and expense list.</li>
 </ul>
 <p><code>Expenses:Tax</code> postings are excluded from expense trend calculations so tax payments do not distort living-cost trends.</p>
-<h2 id="yearly-expenses">Yearly Expenses<a class="headerlink" href="#yearly-expenses" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/expense/yearly</code></p>
-<p>The <strong>Yearly Expenses</strong> view summarizes spending across an entire financial year (selectable via the <strong>Financial Year Picker</strong> in the sub-navigation bar):</p>
-<ul>
-<li>Displays annual <strong>Gross Income</strong>, <strong>Tax</strong>, <strong>Net Investment</strong>, and <strong>Expenses</strong> KPIs.</li>
-<li>Provides a 12-month mini-calendar grid, annual category breakdown bar chart, and stacked multi-year timeline.</li>
-</ul>
-<h2 id="expense-breakdown-sankey">Expense Breakdown (Sankey)<a class="headerlink" href="#expense-breakdown-sankey" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/expense/sankey</code></p>
-<p><strong>Expense Breakdown</strong> renders a Sankey flow diagram restricted exclusively to links that terminate in <code>Expenses:*</code> accounts over the selected navbar date range, along with <strong>Total Inflow</strong> and <strong>Total Outflow</strong> summary figures.</p>
-<p>To analyze full-path flows across Income, Assets, Liabilities, and Expenses (including transfers and account-depth aggregation), see <a href="../cash-flow/#money-flow-sankey">Cash Flow – Money Flow (Sankey)</a>.</p>
+<p>For an outflow-only Sankey focused strictly on <code>Expenses:*</code> accounts, open <strong>Cash Flow → Money Flow</strong> (<code>/cash-flow?tab=sankey</code>) and enable <strong>Expenses Only</strong>.</p>
 <h2 id="spending-heatmap-seasonality">Spending Heatmap &amp; Seasonality<a class="headerlink" href="#spending-heatmap-seasonality" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/expense/heatmap</code></p>
-<p>The <strong>Heatmap</strong> page visualizes daily and seasonal spending patterns using <code>GET /api/expense/daily</code>:</p>
+<p>View: <strong>Cash Flow → Expenses → Heatmap</strong></p>
+<p>The <strong>Heatmap</strong> sub-view visualizes daily and seasonal spending patterns using <code>GET /api/expense/daily</code>:</p>
 <ul>
-<li><strong>Filters</strong>: Choose a calendar <strong>Year</strong>, filter by <strong>Category</strong> (or <strong>All categories</strong>), and switch between <strong>Day-wise</strong> and <strong>Week-wise</strong> intensity grids.</li>
-<li><strong>KPI Cards</strong>: Shows <strong>Total spend</strong>, <strong>Active spend days</strong> (with average spend per calendar day), <strong>Peak day</strong>, and <strong>Strongest pattern</strong> (peak month and weekday average).</li>
-<li><strong>Seasonality Charts</strong>:</li>
-<li><strong>Average spend by weekday</strong> — highlights day-of-week habits (e.g., weekend spikes).</li>
-<li><strong>Seasonality by month</strong> — compares average monthly totals across January–December.</li>
+<li><strong>Filters</strong>: Choose a calendar <strong>Year</strong> and filter by <strong>Category</strong> (or <strong>All categories</strong>).</li>
+<li><strong>KPI Cards</strong>: Shows <strong>Total spend</strong>, <strong>Active spend days</strong> (with average spend per calendar day), <strong>Peak day</strong>, and <strong>Strongest pattern</strong>.</li>
+<li><strong>Seasonality Charts</strong>: Highlights <strong>Average spend by weekday</strong> and <strong>Seasonality by month</strong> across January–December.</li>
 </ul>
-<h2 id="month-over-month-mom">Month-over-Month (MoM)<a class="headerlink" href="#month-over-month-mom" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/expense/mom</code></p>
-<p>The <strong>Month-over-Month (MoM)</strong> diagnostic view analyzes short- and medium-term spending trajectory and drivers:</p>
+<h2 id="mom-yoy-trends">MoM / YoY Trends<a class="headerlink" href="#mom-yoy-trends" title="Permanent link">&para;</a></h2>
+<p>View: <strong>Cash Flow → Expenses → MoM / YoY</strong></p>
+<p>The <strong>MoM / YoY</strong> diagnostic sub-view analyzes short- and medium-term spending trajectory and year-over-year comparisons:</p>
 <ul>
-<li><strong>Controls</strong>: Select an <strong>End month</strong>, rolling <strong>Window</strong> (<strong>6</strong>, <strong>12</strong>, or <strong>24 months</strong>), <strong>Breakdown</strong> dimension (<strong>Category</strong>, <strong>Payee</strong>, or <strong>Account</strong>), <strong>Rows</strong> (<strong>Top 5</strong>, <strong>Top 8</strong>, or <strong>Top 12</strong>), and <strong>Currency</strong> mode (<strong>Default</strong> converted currency vs. <strong>Actual</strong> transaction currency with an optional single-currency filter when multiple currencies appear).</li>
-<li><strong>Charts &amp; Insights</strong>:</li>
-<li><strong>Expense Trajectory</strong>: Monthly spending curve overlaid with a 3-month rolling average.</li>
-<li><strong>Summary Cards</strong>: <strong>Latest Month</strong> vs. previous month, <strong>Range Highlights</strong> (High, Low, Window Average), and <strong>Volatility &amp; Trend</strong> (Coefficient of Variation = StdDev / Mean, flagged as Low <code>&lt;15%</code>, Moderate <code>15–30%</code>, or High <code>&gt;30%</code>).</li>
-<li><strong>Top Movers Variance</strong> and <strong>Distribution Composition</strong> charts for the selected dimension.</li>
-<li><strong>MoM Delta</strong> diverging bar chart plus <strong>Monthly Timeline</strong> and <strong>Breakdown</strong> tables with per-row sparklines.</li>
-</ul>
-<h2 id="year-over-year-yoy">Year-over-Year (YoY)<a class="headerlink" href="#year-over-year-yoy" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/expense/yoy</code></p>
-<p>The <strong>Year-over-Year (YoY)</strong> view compares calendar years side-by-side (legacy <code>/analysis/yoy</code> redirects here):</p>
-<ul>
-<li><strong>Controls</strong>: Compare <strong>2 to 5 years</strong> ending at a chosen <strong>Until year</strong>, and export the comparison table via <strong>Download CSV</strong>.</li>
-<li><strong>KPI Strip</strong>: Summarizes <strong>Spending</strong>, <strong>Income</strong>, <strong>Net savings</strong>, <strong>Savings rate</strong> (with top expense category), <strong>Biggest mover</strong>, and <strong>Efficiency snapshot</strong>.</li>
-<li><strong>Visualizations</strong>: <strong>Spending YoY</strong>, <strong>Income YoY</strong>, and <strong>Category YoY</strong> (with line/bar toggle), alongside <strong>Category Movers</strong> and <strong>Monthly Net Profile</strong> tables.</li>
+<li><strong>Month-over-Month (MoM)</strong>: Inspects rolling spending trajectory, <strong>Latest Month</strong> vs. previous month, range highlights, volatility, top movers, and MoM deltas.</li>
+<li><strong>Year-over-Year (YoY)</strong>: Compares calendar years side-by-side (<strong>Spending YoY</strong>, <strong>Income YoY</strong>, <strong>Category Movers</strong>, and <strong>Monthly Net Profile</strong>) with CSV export.</li>
 </ul>
 <h2 id="related">Related<a class="headerlink" href="#related" title="Permanent link">&para;</a></h2>
 <ul>

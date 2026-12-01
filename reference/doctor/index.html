@@ -2251,7 +2251,7 @@
 
 <h1 id="data-health-doctor">Data Health (Doctor)<a class="headerlink" href="#data-health-doctor" title="Permanent link">&para;</a></h1>
 <p>The <strong>Data Health</strong> system (also known as <strong>Doctor</strong>) continuously evaluates your ledger journal for accounting discrepancies, missing market prices, allocation gaps, and potential anomalies. It categorizes findings by severity, explains why each matters, and links directly to the ledger editor or configuration page for triage.</p>
-<p>Access Data Health via <strong>Tools → Data Health</strong> (<code>/more/doctor</code>) in Grouped navigation (or <strong>More → Data Health</strong> in Classic navigation), or via the numeric badge shown next to <strong>Data Health</strong> when active findings exist (<code>/more/doctor-v2</code> and <code>/more/doctor-v3</code> redirect to <code>/more/doctor</code>).</p>
+<p>Access Data Health via <strong>Ledger → Data Health</strong> (<code>/ledger?tab=health</code>), or via the Data Health alert banner shown on the <a href="../dashboard/">Dashboard</a> when active findings exist.</p>
 <hr />
 <h2 id="1-overview-health-summary">1. Overview &amp; Health Summary<a class="headerlink" href="#1-overview-health-summary" title="Permanent link">&para;</a></h2>
 <p>At the top of the Data Health screen, the <strong>Health Summary</strong> card summarizes ledger hygiene metrics:</p>
@@ -2340,7 +2340,7 @@
 <ul>
 <li><strong>Posting Details</strong>: Date, Payee, Account, and Amount.</li>
 <li><strong>Why It Matters</strong>: Explanation of how the issue affects balances, reports, or projections.</li>
-<li><strong>Direct Deep-Link</strong>: Clicking an evidence entry or <strong>Open in Editor</strong> opens the exact file and line number in the integrated <strong>Ledger Editor</strong> (<code>/ledger/editor/&lt;filename&gt;#&lt;line&gt;</code>).</li>
+<li><strong>Direct Deep-Link</strong>: Clicking an evidence entry or <strong>Open in Editor</strong> opens the exact file and line number in the integrated <strong>Journal Editor</strong> (<code>/ledger?tab=editor&amp;file=&lt;filename&gt;&amp;line=&lt;line&gt;</code>).</li>
 </ul>
 <h3 id="dismiss-memory">Dismiss &amp; Memory<a class="headerlink" href="#dismiss-memory" title="Permanent link">&para;</a></h3>
 <p>If an alert is intentional (such as an annual insurance premium flagged as an outlier, or two valid identical charges within 48 hours):</p>
@@ -2352,7 +2352,10 @@
 <hr />
 <h2 id="4-api-configuration-reference-paisayaml">4. API &amp; Configuration Reference (<code>paisa.yaml</code>)<a class="headerlink" href="#4-api-configuration-reference-paisayaml" title="Permanent link">&para;</a></h2>
 <p>Doctor exposes <code>GET /api/doctor/findings</code>, <code>GET /api/doctor/dismissed</code>, <code>POST /api/doctor/dismiss</code>, and <code>POST /api/doctor/undismiss</code>.</p>
-<p>Diagnostic rules can be enabled, disabled, or scoped in <code>paisa.yaml</code> under <code>doctor:</code> or in the UI under <strong>Tools → Configuration → Tools → Doctor Rules</strong> (<code>/more/config/doctor</code>):</p>
+<ul>
+<li><strong>Asset Allocation</strong>: Map unassigned accounts under <strong>Wealth → Allocation</strong> (<code>/wealth?tab=allocation</code>).</li>
+<li><strong>Configuration</strong>: Diagnostic rules can be enabled, disabled, or scoped in <code>paisa.yaml</code> under <code>doctor:</code> or in the UI under <strong>Settings → Configuration → Tools → Doctor Rules</strong> (<code>/settings?tab=config</code>):</li>
+</ul>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">doctor</span><span class="p">:</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">negative_balance</span><span class="p">:</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;yes&quot;</span>

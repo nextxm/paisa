@@ -2091,8 +2091,8 @@
 
 
 <h1 id="retirement">Retirement<a class="headerlink" href="#retirement" title="Permanent link">&para;</a></h1>
-<p>Paisa helps you plan your retirement and track your progress on <strong>Planning → Financial Goals → Retirement &amp; Savings Goals</strong> (<code>/planning/goals</code>). The first step is determining your target retirement corpus from your expected yearly expenses and Safe Withdrawal Rate (<code>swr</code>).</p>
-<p>Both <code>swr</code> and <code>savings</code> (along with <code>name</code> and <code>icon</code>) are required fields when configuring a retirement goal under <code>goals.retirement</code> in <strong>Tools → Configuration → Planning → Goals</strong> (<code>/more/config/goals</code>) or in <code>paisa.yaml</code>.</p>
+<p>Paisa helps you plan your retirement and track your progress on <strong>Planning → Goals</strong> (<code>/planning?tab=goals</code>). The first step is determining your target retirement corpus from your expected yearly expenses and Safe Withdrawal Rate (<code>swr</code>).</p>
+<p>Both <code>swr</code> and <code>savings</code> (along with <code>name</code> and <code>icon</code>) are required fields when configuring a retirement goal under <code>goals.retirement</code> in <strong>Settings → Configuration → Planning → Goals</strong> (<code>/settings?tab=config</code>) or in <code>paisa.yaml</code>.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">goals</span><span class="p">:</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">retirement</span><span class="p">:</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Retirement</span>
@@ -2121,7 +2121,7 @@
 </span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Assets:Equity:*</span>
 </span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Assets:Debt:*</span>
 </span></code></pre></div>
-<p>Set an optional integer <code>priority</code> to control display ordering — higher-priority goals appear first on the Dashboard <strong>Goals</strong> widget and <code>/planning/goals</code>.</p>
+<p>Set an optional integer <code>priority</code> to control display ordering — higher-priority goals appear first on the Dashboard <strong>Goals</strong> widget and <strong>Planning → Goals</strong>.</p>
 
 
 

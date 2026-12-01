@@ -2091,10 +2091,10 @@
 
 
 <h1 id="budget">Budget<a class="headerlink" href="#budget" title="Permanent link">&para;</a></h1>
-<p>Open <strong>Cash Flow → Expenses &amp; Budget → Budget Tracker</strong> (Classic: <strong>Expenses → Budget</strong>, <code>/expense/budget</code>) to use Paisa's envelope budgeting tracker.</p>
+<p>Open <strong>Cash Flow → Budget</strong> (<code>/cash-flow?tab=budget</code>) to use Paisa's envelope budgeting tracker.</p>
 <div class="admonition note">
 <p class="admonition-title">Ledger engine &amp; checking accounts</p>
-<p>Budgeting relies on periodic (<code>~</code>) transactions, which are supported by <strong>ledger</strong> and <strong>hledger</strong> (not <strong>beancount</strong>; see <a href="../ledger-cli/#beancount">Ledger CLI</a>). If your main spending account is not named <code>Assets:Checking</code>, configure <code>checking_accounts</code> under <strong>Tools → Configuration → Tools → Accounts</strong> so available-to-budget balances are accurate.</p>
+<p>Budgeting relies on periodic (<code>~</code>) transactions, which are supported by <strong>ledger</strong> and <strong>hledger</strong> (not <strong>beancount</strong>; see <a href="../ledger-cli/#beancount">Ledger CLI</a>). If your main spending account is not named <code>Assets:Checking</code>, configure <code>checking_accounts</code> under <strong>Settings → Configuration → Tools → Accounts</strong> so available-to-budget balances are accurate.</p>
 </div>
 <p>Paisa supports a simple budgeting system. Let's say you get 50000 INR
 at the beginning of the month. You want to budget this amount and
@@ -2201,7 +2201,7 @@ you get your salary.</p>
 <hr />
 <ol>
 <li id="fn:1">
-<p>Rollover can be toggled under <strong>Tools → Configuration → Planning → Budget</strong> (<code>/more/config/budget</code>) in <a href="../config/">Configuration</a>. You can also monitor monthly budgets directly from the <strong>Budget</strong> widget on your <a href="../dashboard/">Dashboard</a> (configurable <code>1–20</code> accounts, default <code>10</code>).&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+<p>Rollover can be toggled under <strong>Settings → Configuration → Planning → Budget</strong> (<code>/settings?tab=config</code>) in <a href="../config/">Configuration</a>. You can also monitor monthly budgets directly from the optional <strong>Budget</strong> widget on your <a href="../dashboard/">Dashboard</a>.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
 </li>
 </ol>
 </div>

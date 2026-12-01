@@ -2274,37 +2274,36 @@
 <p>All nine built-in widgets can be reordered, toggled on or off, and customized:</p>
 <h3 id="left-column-default">Left Column (Default)<a class="headerlink" href="#left-column-default" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Assets</strong>: Displays total <strong>Net worth</strong>, <strong>Net Investment</strong>, unrealized <strong>Gain / Loss</strong>, and overall <strong>XIRR</strong> (links to <a href="../assets/">Net Worth History</a>).</li>
-<li><strong>Checking Balance</strong>: Shows current balances for accounts matching <code>checking_accounts</code> in <code>paisa.yaml</code> (default <code>Assets:Checking</code>). Configurable item limit: <code>1–12</code> (default <code>6</code>).</li>
-<li><strong>Investment Income</strong>: Displays trailing 12-month (<strong>TTM Dividend</strong> and <strong>TTM Interest</strong>) figures (links to <a href="../income/#investment-income">Investment Income</a>).</li>
-<li><strong>Cash Flow</strong>: Renders a 3-month income vs. expense bar chart in your default currency (links to <a href="../cash-flow/">Monthly Cash Flow</a>).</li>
-<li><strong>Budget</strong>: Displays compact progress bars for the current month's budget accounts (links to <a href="../budget/">Budget</a>). Configurable account limit: <code>1–20</code> (default <code>10</code>).</li>
-<li><strong>Goals</strong>: Lists configured retirement and savings goals ordered by descending priority (links to <a href="../goals/">Goals</a>). Configurable item limit: <code>1–12</code> (default <code>6</code>).</li>
+<li><strong>Net Worth</strong> <em>(visible by default)</em>: Displays total <strong>Net worth</strong>, <strong>Net Investment</strong>, unrealized <strong>Gain / Loss</strong>, and overall <strong>XIRR</strong> (links to <a href="../assets/#net-worth-history">Wealth Overview</a>).</li>
+<li><strong>Checking Balances</strong> <em>(visible by default)</em>: Shows current balances for accounts matching <code>checking_accounts</code> in <code>paisa.yaml</code> (default <code>Assets:Checking</code>).</li>
+<li><strong>Investment Income (TTM)</strong> <em>(visible by default)</em>: Displays trailing 12-month (<strong>TTM Dividend</strong> and <strong>TTM Interest</strong>) figures (links to <a href="../income/#investment-income">Investment Income</a>).</li>
+<li><strong>Cash Flow</strong> <em>(visible by default)</em>: Renders a 3-month income vs. expense bar chart in your default currency (links to <a href="../cash-flow/">Cash Flow</a>).</li>
+<li><strong>Budget</strong> <em>(optional, off by default)</em>: Displays compact progress bars for the current month's budget accounts (links to <a href="../budget/">Budget</a>).</li>
+<li><strong>Goals</strong> <em>(optional, off by default)</em>: Lists configured retirement and savings goals (links to <a href="../goals/">Goals</a>).</li>
 </ul>
 <h3 id="right-column-default">Right Column (Default)<a class="headerlink" href="#right-column-default" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Expenses</strong>: Shows total expenses for the selected month along with an interactive <strong>3-month switcher</strong> and a category breakdown bar chart (links to <a href="../expenses/#monthly-expenses">Monthly Expenses</a>).</li>
-<li><strong>Recurring</strong>: Displays upcoming and due recurring bill cards (links to <a href="../recurring/">Recurring</a>). Configurable item limit: <code>1–30</code> (default <code>16</code>).</li>
-<li><strong>Recent Transactions</strong>: Displays compact cards for your latest journal transactions (links to <a href="../bulk-edit/">Transactions</a>). Configurable item limit: <code>1–30</code> (default <code>10</code>).</li>
+<li><strong>Monthly Expenses</strong> <em>(visible by default)</em>: Shows total expenses for the selected month along with an interactive <strong>3-month switcher</strong> and a category breakdown bar chart (links to <a href="../expenses/#monthly-expenses">Monthly Expenses</a>).</li>
+<li><strong>Recurring</strong> <em>(optional, off by default)</em>: Displays upcoming and due recurring bill cards (links to <a href="../recurring/">Recurring</a>).</li>
+<li><strong>Recent Transactions</strong> <em>(visible by default)</em>: Displays compact cards for your latest journal transactions (links to <a href="../bulk-edit/">Transactions</a>).</li>
 </ul>
 <p>The backing <code>GET /api/transaction</code> endpoint also supports optional <code>limit</code> (up to <code>500</code>), <code>offset</code>, <code>q</code>, <code>account</code>, <code>commodity</code>, <code>amount_min</code>, <code>amount_max</code>, <code>date_from</code>, and <code>date_to</code> query parameters.</p>
 <h2 id="customizing-the-dashboard">Customizing the Dashboard<a class="headerlink" href="#customizing-the-dashboard" title="Permanent link">&para;</a></h2>
-<p>Click the <strong>Customize</strong> (gear) button at the top right of the Dashboard to open the layout editor:</p>
+<p>Click the <strong>Customize</strong> button at the top right of the Dashboard to open the layout editor:</p>
 <ul>
-<li><strong>Built-in Presets</strong>: Switch quickly between <strong>Overview</strong> (all 9 widgets), <strong>Cash Flow &amp; Budget</strong>, <strong>Investor</strong>, and <strong>Minimal</strong> presets, or click <strong>Reset to default</strong>.</li>
-<li><strong>Drag-and-Drop Reordering</strong>: Drag widgets within the Left or Right column to change their display order.</li>
-<li><strong>Visibility &amp; Item Limits</strong>: Toggle any widget on/off and configure item counts (Checking Balance, Budget accounts, Goals, Recurring items, Recent Transactions).</li>
-<li><strong>Persistence</strong>: Preferences are saved automatically in browser storage (<code>localStorage</code> key <code>dashboard-layout</code>).</li>
+<li><strong>Visibility Toggles</strong>: Toggle any of the 9 widgets on or off.</li>
+<li><strong>Drag-and-Drop Reordering</strong>: Drag widgets within or between the Left and Right columns to change their display order, or click <strong>Reset</strong> to restore defaults.</li>
+<li><strong>Persistence</strong>: Preferences are saved automatically in browser storage (<code>localStorage</code> keys <code>paisa-v2-dashboard-widgets</code> and <code>paisa-v2-dashboard-layout</code>).</li>
 </ul>
 <h2 id="account-drill-down">Account Drill-Down<a class="headerlink" href="#account-drill-down" title="Permanent link">&para;</a></h2>
-<p>Clicking on any account balance card on the Dashboard (such as in <strong>Checking Balance</strong>) opens <code>/accounts/[name]/transactions</code>, displaying a filtered transaction history and any saved account note for that account and its sub-accounts. See <a href="../accounts/#account-level-transaction-history">Accounts</a> for details.</p>
+<p>Clicking on any account balance card on the Dashboard (such as in <strong>Checking Balances</strong>) opens <code>/accounts/[name]</code>, displaying a filtered transaction history, net flow summary, and any saved account note for that account and its sub-accounts. See <a href="../accounts/#account-level-transaction-history">Accounts</a> for details.</p>
 <h2 id="global-navigation-top-action-bar">Global Navigation &amp; Top Action Bar<a class="headerlink" href="#global-navigation-top-action-bar" title="Permanent link">&para;</a></h2>
-<p>Across the Dashboard and every page, the top bar provides quick productivity tools:</p>
+<p>Across the Dashboard and every page, the top horizontal navigation bar provides quick access to all workspaces and productivity tools:</p>
 <ul>
-<li><strong>Navigation Layout Switcher</strong>: Toggle between <strong>Grouped</strong> (default: <code>Cash Flow</code>, <code>Net Worth</code>, <code>Planning</code>, <code>Ledger</code>, <code>Tools</code>) and <strong>Classic</strong> (<code>Cash Flow</code>, <code>Expenses</code>, <code>Assets</code>, <code>Liabilities</code>, <code>Income</code>, <code>Planning</code>, <code>Ledger</code>, <code>More</code>) menus.</li>
-<li><strong>Command Palette (<span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-k">K</kbd></span> / <span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-k">K</kbd></span>)</strong>: Search and jump to any page, currency FX view, transaction search, or Quick Add action.</li>
-<li><strong>Quick Add (<code>+</code>)</strong>: Create transactions manually or via <a href="../parser/">Natural Language Quick Add</a>.</li>
-<li><strong>Sync Controls &amp; Freshness Indicators</strong>: Open <strong>Sync History</strong>, trigger <strong>Sync Journal</strong> (amber when external disk edits are detected), <strong>Update Prices</strong> (amber after 24h, red after 48h), and <strong>Update Mutual Fund Portfolios</strong>. See <a href="../sync/">Data Synchronization</a>.</li>
+<li><strong>Workspaces</strong>: <strong>Dashboard</strong> (<code>/</code>), <strong>Transactions</strong> (<code>/transactions</code>), <strong>Cash Flow</strong> (<code>/cash-flow</code>), <strong>Wealth</strong> (<code>/wealth</code>), <strong>Planning</strong> (<code>/planning</code>), <strong>Ledger</strong> (<code>/ledger</code>), <strong>Market Data</strong> (<code>/market-data</code>), and <strong>Settings</strong> (<code>/settings</code>). <em>(The legacy v1 interface remains accessible under <code>/v1</code>.)</em></li>
+<li><strong>Command Palette (<span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-k">K</kbd></span> / <span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-k">K</kbd></span>)</strong>: Search and jump to any workspace, sub-tab, or account.</li>
+<li><strong>Quick Add (<span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-a">A</kbd></span> / <code>+ Quick Add</code>)</strong>: Create transactions manually or via <a href="../parser/">Natural Language Quick Add</a>.</li>
+<li><strong>Sync Controls &amp; Background Jobs</strong>: Trigger <strong>Sync Journal</strong>, <strong>Sync Prices</strong>, or <strong>Sync Portfolios</strong> from the sync menu, and inspect live progress or clear completed jobs in the background jobs panel. See <a href="../sync/">Data Synchronization</a>.</li>
 <li><strong>Theme &amp; Privacy Mode</strong>: Switch between light and dark themes or click the eye icon to obscure monetary figures on screen.</li>
 </ul>
 <h2 id="forward-projections">Forward Projections<a class="headerlink" href="#forward-projections" title="Permanent link">&para;</a></h2>

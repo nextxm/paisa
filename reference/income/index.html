@@ -2184,26 +2184,25 @@
 
 
 <h1 id="income">Income<a class="headerlink" href="#income" title="Permanent link">&para;</a></h1>
-<p>The <strong>Income</strong> section tracks your earnings over time and separates passive investment payouts (dividends, interest, and distributions) from earned income.</p>
-<p>In the default <strong>Grouped</strong> navigation layout, these views are under <strong>Cash Flow → Income &amp; Returns</strong>. In the <strong>Classic</strong> layout, they appear under the top-level <strong>Income</strong> menu.</p>
+<p>The <strong>Income</strong> views track your earnings over time and separate passive investment payouts (dividends, interest, and distributions) from earned income.</p>
 <h2 id="income-timeline">Income Timeline<a class="headerlink" href="#income-timeline" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/income</code></p>
-<p>The <strong>Income Timeline</strong> page shows:</p>
+<p>Tab: <strong>Cash Flow → Income Timeline</strong> (<code>/cash-flow?tab=income</code>)</p>
+<p>The <strong>Income Timeline</strong> tab shows:</p>
 <ul>
 <li><strong>Summary KPIs</strong>: <strong>Gross Income</strong>, <strong>Net Tax</strong> (<code>Expenses:Tax:*</code>), and <strong>TTM Investment Income</strong> (trailing 12 months).</li>
-<li><strong>Monthly Income Timeline</strong>: Stacked monthly bar chart across all <code>Income:*</code> accounts.</li>
+<li><strong>Monthly Income Timeline</strong>: Interactive bar chart across all <code>Income:*</code> accounts with range selectors (<code>1Y</code>, <code>3Y</code>, <code>5Y</code>, <code>10Y</code>, <code>All</code>) and hover tooltips.</li>
 <li><strong>Financial Year Income Timeline</strong>: Side-by-side yearly totals for total income, net income (after taxes), and net taxes.</li>
 </ul>
 <h2 id="investment-income">Investment Income<a class="headerlink" href="#investment-income" title="Permanent link">&para;</a></h2>
-<p>Route: <code>/income/investment</code></p>
-<p>The <strong>Investment Income</strong> page (backed by <code>GET /api/income/investment</code>) analyzes passive returns by holding and income category:</p>
+<p>Tab: <strong>Wealth → Inv. Income</strong> (<code>/wealth?tab=income</code>)</p>
+<p>The <strong>Investment Income</strong> tab (backed by <code>GET /api/income/investment</code>) analyzes passive returns by holding and income category:</p>
 <ul>
 <li><strong>Financial Year Picker</strong>: View trailing 12-month (TTM) metrics as of the current date or the end of a historical financial year.</li>
 <li><strong>KPI Strip</strong>: Displays <strong>TTM Investment Income</strong>, <strong>Dividend (TTM)</strong>, <strong>Interest (TTM)</strong>, and <strong>Distribution (TTM)</strong>.</li>
-<li><strong>Per-Holding Breakdown Table</strong>: Lists each holding and payout type along with <strong>Total Income</strong>, <strong>TTM Income</strong>, <strong>Current Balance</strong>, <strong>TTM Yield</strong> (<code>TTM Income / Current Balance</code>), and a <strong>Dividend Growth</strong> sparkline.</li>
+<li><strong>Per-Holding Breakdown Table</strong>: Lists each holding and payout type along with <strong>Total Income</strong>, <strong>TTM Income</strong>, <strong>Current Balance</strong>, <strong>TTM Yield</strong> (<code>TTM Income / Current Balance</code>), and yearly income history.</li>
 <li><strong>Monthly Timeline</strong>: Visualizes investment income payouts over time.</li>
 </ul>
-<p>A compact <strong>Investment Income</strong> widget (showing <strong>TTM Dividend</strong> and <strong>TTM Interest</strong>) is also available on the <a href="../dashboard/">Dashboard</a>.</p>
+<p>A compact <strong>Investment Income (TTM)</strong> widget (showing <strong>TTM Dividend</strong> and <strong>TTM Interest</strong>) is also available on the <a href="../dashboard/">Dashboard</a>.</p>
 <h2 id="account-naming-conventions">Account Naming Conventions<a class="headerlink" href="#account-naming-conventions" title="Permanent link">&para;</a></h2>
 <p>Paisa classifies investment income automatically from standard account prefixes (see <a href="../accounts/">Accounts</a>):</p>
 <ul>
@@ -2211,7 +2210,7 @@
 <li><code>Income:Interest:*</code> — savings, fixed deposit, EPF, or bond interest</li>
 <li><code>Income:Distribution:*</code> or <code>Income:Distributions:*</code> — REIT/fund distributions</li>
 </ul>
-<p>Investment income also feeds into <strong>Assets → Gain</strong> (<code>/assets/gain</code>) to compute <strong>Income Received</strong>, <strong>Total Return</strong> (<code>Price Appreciation + Income Received</code>), and per-account <strong>TTM Yield</strong>.</p>
+<p>Investment income also feeds into <strong>Wealth → Investments</strong> (<code>/wealth?tab=investments</code>) to compute <strong>Income Received</strong>, <strong>Total Return</strong> (<code>Price Appreciation + Income Received</code>), and per-account <strong>TTM Yield</strong>.</p>
 
 
 

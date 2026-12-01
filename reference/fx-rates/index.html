@@ -2166,7 +2166,7 @@
 
 
 <h1 id="fx-rates">FX Rates<a class="headerlink" href="#fx-rates" title="Permanent link">&para;</a></h1>
-<p>Open <strong>Ledger → FX Rates</strong> (<code>/ledger/fx-rates</code>) in either Grouped or Classic navigation to track foreign currency exchange rates and inspect your portfolio's currency exposure.</p>
+<p>Open <strong>Market Data → FX Rates</strong> (<code>/market-data?tab=fx</code>) to track foreign currency exchange rates and inspect your portfolio's currency exposure.</p>
 <p>Paisa supports tracking multiple currencies and calculating the value of foreign assets in your default currency.</p>
 <h2 id="features">Features<a class="headerlink" href="#features" title="Permanent link">&para;</a></h2>
 <ul>
@@ -2177,13 +2177,13 @@
 <li><strong>Reporting Currency &amp; FX Impact</strong>: Across Balance, Net Worth, Expenses, and Prices views, <code>report_currency</code> selectors let you re-denominate reports, while <a href="../assets/#net-worth">Net Worth History</a> breaks changes down into organic asset movement vs. FX rate movement (<strong>FX Impact Decomposition</strong>).</li>
 </ul>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
-<p>To ensure Paisa treats commodities as currencies rather than securities (such as mutual funds or stocks), add them to the <code>currencies</code> list under <strong>Tools → Configuration → General → Display &amp; Format</strong> (<code>/more/config/display-format</code>) or in <code>paisa.yaml</code>:</p>
+<p>To ensure Paisa treats commodities as currencies rather than securities (such as mutual funds or stocks), add them to the <code>currencies</code> list under <strong>Settings → Configuration → General → Display &amp; Format</strong> (<code>/settings?tab=config</code>) or in <code>paisa.yaml</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">default_currency</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">INR</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">currencies</span><span class="p">:</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">USD</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">EUR</span>
 </span></code></pre></div>
-<p>Once configured, price entries and multi-currency postings populate the FX Rates page and convert foreign balances into your default currency. If you need to fall back to single-currency price matching only, enable <code>disable_multi_currency_prices: true</code> under <strong>Tools → Configuration → Tools → Advanced</strong> (<code>/more/config/advanced</code>).</p>
+<p>Once configured, price entries and multi-currency postings populate the FX Rates page and convert foreign balances into your default currency. If you need to fall back to single-currency price matching only, enable <code>disable_multi_currency_prices: true</code> under <strong>Settings → Configuration → Tools → Advanced</strong> (<code>/settings?tab=config</code>).</p>
 
 
 

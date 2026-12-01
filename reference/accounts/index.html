@@ -2471,7 +2471,7 @@ second-level accounts under each type (using 3<sup>rd</sup>-level sub-accounts s
 <h2 id="income">Income<a class="headerlink" href="#income" title="Permanent link">&para;</a></h2>
 <p>All your income should come from <code class="language-ledger highlight"><span class="s">Income:</span></code>, such as <code class="language-ledger highlight"><span class="s">Income:Salary:{company}</span></code>.</p>
 <h3 id="investment-income-dividend-interest-distribution">Investment Income (Dividend, Interest, Distribution)<a class="headerlink" href="#investment-income-dividend-interest-distribution" title="Permanent link">&para;</a></h3>
-<p>Paisa recognizes passive income prefixes to power <a href="../income/#investment-income">Investment Income</a>, the Dashboard <strong>Investment Income</strong> widget, and total-return metrics on <strong>Assets → Gain</strong>:</p>
+<p>Paisa recognizes passive income prefixes to power <a href="../income/#investment-income">Investment Income</a>, the Dashboard <strong>Investment Income (TTM)</strong> widget, and total-return metrics on <strong>Wealth → Investments</strong> (<code>/wealth?tab=investments</code>):</p>
 <ul>
 <li><code class="language-ledger highlight"><span class="s">Income:Dividend:{name}</span></code> – stock and mutual fund dividends</li>
 <li><code class="language-ledger highlight"><span class="s">Income:Interest:{name}</span></code> – savings, FD, EPF, or bond interest (also used to compute debt/FD returns)</li>
@@ -2498,7 +2498,7 @@ second-level accounts under each type (using 3<sup>rd</sup>-level sub-accounts s
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="s">    Equity:OpeningBalance</span>
 </span></code></pre></div>
 <h2 id="icons">Icons<a class="headerlink" href="#icons" title="Permanent link">&para;</a></h2>
-<p>Each account is paired with an icon across tables, cards, and charts. Customize icons in <strong>Tools → Configuration → Tools → Accounts</strong> (<code>/more/config/accounts</code>). Paisa bundles four icon sets:</p>
+<p>Each account is paired with an icon across tables, cards, and charts. Customize icons in <strong>Settings → Configuration → Tools → Accounts</strong> (<code>/settings?tab=config</code>). Paisa bundles four icon sets:</p>
 <ul>
 <li><a href="https://arcticons.onnno.nl/">Arcticons</a></li>
 <li><a href="https://fontawesome.com/search?o=r&amp;m=free&amp;s=solid">Font Awesome Regular, Solid and Brands</a></li>
@@ -2508,11 +2508,10 @@ second-level accounts under each type (using 3<sup>rd</sup>-level sub-accounts s
 <h2 id="account-notes">Account Notes<a class="headerlink" href="#account-notes" title="Permanent link">&para;</a></h2>
 <p>You can attach a free-text note to any account (e.g., <code>"Emergency fund"</code>, <code>"Company 401k"</code>) without modifying your ledger files. Notes are stored in SQLite (<code>GET /api/account_notes</code>, <code>GET /api/account_notes/:account</code>, <code>POST /api/account_notes/upsert</code>, <code>POST /api/account_notes/delete</code>):</p>
 <ul>
-<li>Navigate to <code>/accounts/[name]</code> to compose, edit, or delete the account's note.</li>
-<li>On <strong>Accounts → [name] → Transactions</strong> (<code>/accounts/[name]/transactions</code>), existing notes appear inline in the header with a <strong>Notes</strong> button to edit them.</li>
+<li>Navigate to <code>/accounts/[name]</code> to compose, edit, or delete the account's note directly in the Account Note card.</li>
 </ul>
 <h2 id="account-level-transaction-history">Account-Level Transaction History<a class="headerlink" href="#account-level-transaction-history" title="Permanent link">&para;</a></h2>
-<p>Clicking any account balance card on the Dashboard or an account row in Asset Balances opens <code>/accounts/[name]/transactions</code>, showing a filtered transaction history (with local date-range selector) for that account and any sub-accounts below it.</p>
+<p>Clicking any account balance card on the <a href="../dashboard/">Dashboard</a> or <strong>Wealth → Assets</strong> opens <code>/accounts/[name]</code>, showing the account's net flow summary, saved note, and a filtered transaction history for that account and any sub-accounts below it.</p>
 <p><em>(If you use Firefly III alongside Paisa, experimental balance comparison against Firefly III is available under Labs — see <a href="../sync/#firefly-iii-reconciliation-labs">Data Synchronization</a>.)</em></p>
 
 
