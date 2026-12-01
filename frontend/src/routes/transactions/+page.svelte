@@ -2,6 +2,7 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { Bookmark, Download, Pencil, Search, SlidersHorizontal, Trash2, X } from "lucide-svelte";
+  import AutocompleteInput from "$lib/components/AutocompleteInput.svelte";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
   import {
     apiGet,
@@ -427,12 +428,24 @@
           <option value="rename_payee">Rename Payee / Text</option>
           <option value="rename_account">Rename Account</option>
         </select>
-        <input
-          type="text"
-          bind:value={bulkFrom}
-          placeholder="Find exact text…"
-          class="flex-1 min-w-40 px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
-        />
+        {#if bulkAction === "rename_account"}
+          <div class="flex-1 min-w-40">
+            <AutocompleteInput
+              value={bulkFrom}
+              suggestions={allAccounts}
+              placeholder="Find exact text…"
+              inputClass="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+              onChange={(next) => (bulkFrom = next)}
+            />
+          </div>
+        {:else}
+          <input
+            type="text"
+            bind:value={bulkFrom}
+            placeholder="Find exact text…"
+            class="flex-1 min-w-40 px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+          />
+        {/if}
         <input
           type="text"
           bind:value={bulkTo}
