@@ -358,19 +358,21 @@ func parseDecimal(value string) decimal.Decimal {
 	}
 	d, err := decimal.NewFromString(value)
 	if err != nil {
-		log.Fatal(err)
+		log.WithError(err).WithField("value", value).Warn("failed to parse decimal in posting query")
+		return decimal.Zero
 	}
 	return d
 }
 
-func (q *Query) GroupSum() []AccountCommoditySum {
+// GroupSumE returns grouped posting sums or an error if the query fails.
+func (q *Query) GroupSumE() ([]AccountCommoditySum, error) {
 	if q.useLegacy {
-		return q.legacyGroupSum()
+		return q.legacyGroupSumE()
 	}
 
 	rows, err := dbutil.Queries(q.context).GroupPostingSums(context.Background(), q.groupParams())
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
 	return lo.Map(rows, func(row sqlcdb.GroupPostingSumsRow, _ int) AccountCommoditySum {
 		return AccountCommoditySum{
@@ -379,12 +381,22 @@ func (q *Query) GroupSum() []AccountCommoditySum {
 			Amount:    parseDecimal(row.Amount),
 			Quantity:  parseDecimal(row.Quantity),
 		}
-	})
+	}), nil
 }
 
-func (q *Query) All() []posting.Posting {
+func (q *Query) GroupSum() []AccountCommoditySum {
+	sums, err := q.GroupSumE()
+	if err != nil {
+		log.WithError(err).Error("posting query GroupSum failed")
+		return nil
+	}
+	return sums
+}
+
+// AllE returns matching postings or an error if the query fails.
+func (q *Query) AllE() ([]posting.Posting, error) {
 	if q.useLegacy {
-		return q.legacyAll()
+		return q.legacyAllE()
 	}
 
 	queries := dbutil.Queries(q.context)
@@ -399,27 +411,49 @@ func (q *Query) All() []posting.Posting {
 		rows, err = queries.ListPostingsAsc(context.Background(), ascParams)
 	}
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
-	return lo.Map(rows, func(row sqlcdb.Posting, _ int) posting.Posting { return mapPosting(row) })
+	return lo.Map(rows, func(row sqlcdb.Posting, _ int) posting.Posting { return mapPosting(row) }), nil
 }
 
-func (q *Query) First() *posting.Posting {
+func (q *Query) All() []posting.Posting {
+	postings, err := q.AllE()
+	if err != nil {
+		log.WithError(err).Error("posting query All failed")
+		return nil
+	}
+	return postings
+}
+
+// FirstE returns the first matching posting or an error if the query fails.
+func (q *Query) FirstE() (*posting.Posting, error) {
 	if q.useLegacy {
-		return q.legacyFirst()
+		return q.legacyFirstE()
 	}
 
 	clone := q.Clone()
 	clone.limit = 1
 	clone.offset = 0
-	postings := clone.All()
-	if len(postings) == 0 {
-		return nil
+	postings, err := clone.AllE()
+	if err != nil {
+		return nil, err
 	}
-	return &postings[0]
+	if len(postings) == 0 {
+		return nil, nil
+	}
+	return &postings[0], nil
 }
 
-func (q *Query) legacyGroupSum() []AccountCommoditySum {
+func (q *Query) First() *posting.Posting {
+	p, err := q.FirstE()
+	if err != nil {
+		log.WithError(err).Error("posting query First failed")
+		return nil
+	}
+	return p
+}
+
+func (q *Query) legacyGroupSumE() ([]AccountCommoditySum, error) {
 	var sums []AccountCommoditySum
 	q.context = q.context.Where("forecast = ?", q.includeForecast)
 	result := q.context.Model(&posting.Posting{}).
@@ -427,38 +461,38 @@ func (q *Query) legacyGroupSum() []AccountCommoditySum {
 		Group("account, commodity").
 		Scan(&sums)
 	if result.Error != nil {
-		log.Fatal(result.Error)
+		return nil, result.Error
 	}
-	return sums
+	return sums, nil
 }
 
-func (q *Query) legacyAll() []posting.Posting {
+func (q *Query) legacyAllE() ([]posting.Posting, error) {
 	var postings []posting.Posting
 
 	q.context = q.context.Where("forecast = ?", q.includeForecast)
 	result := q.context.Order("date " + q.order + ", amount desc, account asc").Find(&postings)
 	if result.Error != nil {
-		log.Fatal(result.Error)
+		return nil, result.Error
 	}
 	return lo.Map(postings, func(p posting.Posting, _ int) posting.Posting {
 		p.Date = utils.ToDate(p.Date)
 		p.PreserveOriginalAmount()
 		return p
-	})
+	}), nil
 }
 
-func (q *Query) legacyFirst() *posting.Posting {
+func (q *Query) legacyFirstE() (*posting.Posting, error) {
 	var posting posting.Posting
 	q.context = q.context.Where("forecast = ?", q.includeForecast)
 	result := q.context.Order("date " + q.order + ", amount desc, account asc").First(&posting)
 
 	if result.Error != nil {
 		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return nil
+			return nil, nil
 		}
-		log.Fatal(result.Error)
+		return nil, result.Error
 	}
 	posting.Date = utils.ToDate(posting.Date)
 	posting.PreserveOriginalAmount()
-	return &posting
+	return &posting, nil
 }
