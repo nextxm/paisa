@@ -124,6 +124,7 @@ export interface RuntimeState {
   locale: string;
   readonly: boolean;
   accounts: string[];
+  lastPriceUpdate: string;
   obscure: boolean;
   loaded: boolean;
 }
@@ -133,6 +134,7 @@ export const runtime: RuntimeState = {
   locale: "en-IN",
   readonly: false,
   accounts: [],
+  lastPriceUpdate: "",
   obscure: false,
   loaded: false
 };
@@ -166,6 +168,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     }
     runtime.readonly = Boolean(data.config?.readonly);
     runtime.accounts = data.accounts || [];
+    runtime.lastPriceUpdate = data.last_price_update || "";
     runtime.loaded = true;
     return runtime;
   } catch {
@@ -180,6 +183,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       const data = (await fallback.json()) as {
         config?: { default_currency?: string; locale?: string; readonly?: boolean };
         accounts?: string[];
+        last_price_update?: string;
       };
       if (data.config?.default_currency) {
         runtime.defaultCurrency = data.config.default_currency;
@@ -189,6 +193,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       }
       runtime.readonly = Boolean(data.config?.readonly);
       runtime.accounts = data.accounts || [];
+      runtime.lastPriceUpdate = data.last_price_update || "";
       runtime.loaded = true;
     }
   } catch {

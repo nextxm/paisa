@@ -1,12 +1,72 @@
 package server
 
 import (
+	"context"
+	"strings"
+	"time"
+
 	"github.com/ananthakumaran/paisa/internal/cache"
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model"
 	"github.com/ananthakumaran/paisa/internal/service"
+	"github.com/ananthakumaran/paisa/internal/service/worker"
 	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
+
+const minScheduledSyncInterval = time.Minute
+
+func parseSyncInterval(raw string) (time.Duration, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, false
+	}
+	d, err := time.ParseDuration(trimmed)
+	if err != nil || d < minScheduledSyncInterval {
+		return 0, false
+	}
+	return d, true
+}
+
+// StartScheduledSync runs a background ticker when sync_interval is configured
+// in paisa.yaml, submitting deduplicated journal + price sync jobs until ctx
+// is cancelled.
+func StartScheduledSync(ctx context.Context, registry *worker.Registry) {
+	if registry == nil || config.GetConfig().Readonly {
+		return
+	}
+	interval, ok := parseSyncInterval(config.GetConfig().SyncInterval)
+	if !ok {
+		if strings.TrimSpace(config.GetConfig().SyncInterval) != "" {
+			log.WithField("sync_interval", config.GetConfig().SyncInterval).Warn("ignoring invalid or too-short sync_interval (minimum 1m)")
+		}
+		return
+	}
+	log.WithField("interval", interval.String()).Info("Scheduled background sync enabled")
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if _, active := registry.FindActiveByType("sync"); active {
+					continue
+				}
+				req := SyncRequest{Journal: true, Prices: true}
+				if _, err := registry.SubmitRecoverable(ctx, "sync", req, map[string]any{
+					"journal":   true,
+					"prices":    true,
+					"scheduled": true,
+				}); err != nil {
+					log.WithError(err).Warn("scheduled sync submission failed")
+				}
+			}
+		}
+	}()
+}
 
 type SyncRequest struct {
 	Journal      bool `json:"journal"`

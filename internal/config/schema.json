@@ -26,6 +26,10 @@
       "description": "Run in readonly mode.",
       "ui:widget": "hidden"
     },
+    "sync_interval": {
+      "type": "string",
+      "description": "Optional background sync interval (e.g. 6h, 12h, 24h; minimum 1m). Leave empty to disable automatic background sync."
+    },
     "ledger_cli": {
       "type": "string",
       "description": "The ledger client to use",

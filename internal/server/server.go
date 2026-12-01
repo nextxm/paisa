@@ -33,6 +33,11 @@ import (
 )
 
 func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
+	router, _ := buildWithRegistry(db, enableCompression)
+	return router
+}
+
+func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worker.Registry) {
 	gin.SetMode(gin.ReleaseMode)
 
 	registry := worker.NewRegistry(db)
@@ -513,11 +518,11 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(web.Index))
 	})
 
-	return router
+	return router, registry
 }
 
 func Listen(db *gorm.DB, host string, port int) {
-	router := Build(db, true)
+	router, registry := buildWithRegistry(db, true)
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 
 	switch host {
@@ -536,6 +541,8 @@ func Listen(db *gorm.DB, host string, port int) {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	StartScheduledSync(ctx, registry)
 
 	go func() {
 		<-ctx.Done()

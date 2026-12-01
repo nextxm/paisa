@@ -308,3 +308,18 @@ func TestSync_DetailsReturnedOnSuccess(t *testing.T) {
 	// Nil and empty slices are semantically identical for "no details".
 	assert.Empty(t, details, "no details expected when no sync stages were requested")
 }
+
+func TestParseSyncInterval(t *testing.T) {
+	_, ok := parseSyncInterval("")
+	assert.False(t, ok)
+
+	_, ok = parseSyncInterval("not-a-duration")
+	assert.False(t, ok)
+
+	_, ok = parseSyncInterval("30s")
+	assert.False(t, ok, "intervals below 1m should be rejected")
+
+	d, ok := parseSyncInterval("6h")
+	assert.True(t, ok)
+	assert.Equal(t, 6*time.Hour, d)
+}

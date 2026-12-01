@@ -198,12 +198,49 @@
       })
       .sort(([a], [b]) => a.localeCompare(b));
   });
+
+  const staleCommodityCount = $derived.by(() => {
+    const cutoff = dayjs().subtract(7, "day");
+    let count = 0;
+    for (const [, rows] of priceEntries) {
+      const latest = rows[0]?.date;
+      if (latest && dayjs(latest).isValid() && dayjs(latest).isBefore(cutoff, "day")) {
+        count += 1;
+      }
+    }
+    return count;
+  });
+
+  const isPriceSyncStale = $derived.by(() => {
+    if (!runtime.lastPriceUpdate) return false;
+    const d = dayjs(runtime.lastPriceUpdate);
+    return d.isValid() && dayjs().diff(d, "hour") >= 24;
+  });
 </script>
 
 <div class="space-y-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h1 class="text-xl font-semibold tracking-tight">Market Data</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-xl font-semibold tracking-tight">Market Data</h1>
+        {#if runtime.lastPriceUpdate}
+          <span
+            class="px-2 py-0.5 rounded-full text-[11px] font-medium border {isPriceSyncStale
+              ? 'border-[var(--warning)]/40 bg-[var(--warning)]/15 text-[var(--warning)]'
+              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'}"
+          >
+            Last sync: {formatShortDate(runtime.lastPriceUpdate)}
+            {isPriceSyncStale ? " · Stale" : ""}
+          </span>
+        {/if}
+        {#if staleCommodityCount > 0}
+          <span
+            class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--warning)]/15 text-[var(--warning)]"
+          >
+            {staleCommodityCount} stale (&gt;7d)
+          </span>
+        {/if}
+      </div>
       <p class="text-xs text-[var(--muted)] mt-0.5">
         Commodity market prices, historical returns, price providers, and foreign exchange rates
       </p>

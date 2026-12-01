@@ -2,6 +2,7 @@
 
 ### Unreleased — Future changes
 
+- **Scheduled background sync & stale-price indicators** — Added optional `sync_interval` configuration (`internal/config/config.go`, `internal/config/schema.json`) and `StartScheduledSync` (`internal/server/sync.go`, `internal/server/server.go`, tested in `internal/server/sync_test.go`), plus last-sync and >7-day stale-price badges in `frontend/src/routes/market-data/+page.svelte` via `runtime.lastPriceUpdate` (`frontend/src/lib/api.ts`).
 - **Typed Connect-RPC client module for `frontend/`** — Added `frontend/src/lib/connect.ts` defining typed `PaisaService` contracts (`GetConfig`, `UpdateConfig`, `GetAccountTree`) and wired `loadRuntimeConfig` and `updateConfig` in `frontend/src/lib/api.ts` to use Connect-RPC with REST fallback.
 - **Split `server.go` routes into domain-grouped registration files** — Extracted `registerWealthRoutes` (`internal/server/routes_wealth.go`), `registerPlanningRoutes` (`internal/server/routes_planning.go`), and `registerImportRoutes` (`internal/server/routes_import.go`) from `internal/server/server.go`.
 - **Extract `ClassicTemplateEditor` and `RecurringTab` components** — Extracted `ClassicTemplateEditor.svelte` from `LedgerImportPanel.svelte` into `frontend/src/lib/components/import/` and `RecurringTab.svelte` from `frontend/src/routes/cash-flow/+page.svelte` into `frontend/src/lib/components/cash-flow/`.
