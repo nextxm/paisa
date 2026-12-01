@@ -6,7 +6,7 @@ description: "Data Health (Doctor) diagnoses accounting discrepancies, missing p
 
 The **Data Health** system (also known as **Doctor**) continuously evaluates your ledger journal for accounting discrepancies, missing market prices, allocation gaps, and potential anomalies. It categorizes findings by severity, explains why each matters, and links directly to the ledger editor or configuration page for triage.
 
-Access Data Health via **Tools → Data Health** (`/more/doctor`) in Grouped navigation (or **More → Data Health** in Classic navigation), or via the numeric badge shown next to **Data Health** when active findings exist (`/more/doctor-v2` and `/more/doctor-v3` redirect to `/more/doctor`).
+Access Data Health via **Ledger → Data Health** (`/ledger?tab=health`), or via the Data Health alert banner shown on the [Dashboard](./dashboard.md) when active findings exist.
 
 ---
 
@@ -46,7 +46,7 @@ Each finding card provides structured evidence and actions:
 ### Contextual Evidence
 - **Posting Details**: Date, Payee, Account, and Amount.
 - **Why It Matters**: Explanation of how the issue affects balances, reports, or projections.
-- **Direct Deep-Link**: Clicking an evidence entry or **Open in Editor** opens the exact file and line number in the integrated **Ledger Editor** (`/ledger/editor/<filename>#<line>`).
+- **Direct Deep-Link**: Clicking an evidence entry or **Open in Editor** opens the exact file and line number in the integrated **Journal Editor** (`/ledger?tab=editor&file=<filename>&line=<line>`).
 
 ### Dismiss & Memory
 If an alert is intentional (such as an annual insurance premium flagged as an outlier, or two valid identical charges within 48 hours):
@@ -61,7 +61,8 @@ If an alert is intentional (such as an annual insurance premium flagged as an ou
 
 Doctor exposes `GET /api/doctor/findings`, `GET /api/doctor/dismissed`, `POST /api/doctor/dismiss`, and `POST /api/doctor/undismiss`.
 
-Diagnostic rules can be enabled, disabled, or scoped in `paisa.yaml` under `doctor:` or in the UI under **Tools → Configuration → Tools → Doctor Rules** (`/more/config/doctor`):
+- **Asset Allocation**: Map unassigned accounts under **Wealth → Allocation** (`/wealth?tab=allocation`).
+- **Configuration**: Diagnostic rules can be enabled, disabled, or scoped in `paisa.yaml` under `doctor:` or in the UI under **Settings → Configuration → Tools → Doctor Rules** (`/settings?tab=config`):
 
 ```yaml
 doctor:

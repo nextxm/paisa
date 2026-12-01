@@ -4,7 +4,7 @@ description: "Keyboard shortcuts supported by Paisa's Editor"
 
 # Editor
 
-Open **Ledger → Editor** (`/ledger/editor`) to edit your main journal and any included files in the same directory tree (or jump straight to a specific transaction line with `/ledger/editor/<file>#<line>` from the Transactions and Postings views).
+Open **Ledger → Journal Editor** (`/ledger?tab=editor`) to edit your main journal and any included files in the same directory tree (or jump straight to a specific transaction line with `/ledger?tab=editor&file=<file>&line=<line>` from the Transactions drawer or Data Health findings).
 
 Paisa uses [CodeMirror](https://codemirror.net/) and supports the [standard keymap](https://codemirror.net/docs/ref/#commands.standardKeymap) along with Paisa-specific features and layout controls:
 

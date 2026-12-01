@@ -28,7 +28,7 @@ flowchart LR
 
 You do not need to edit text files or write YAML regex. You can manage your entire asset allocation visually:
 
-1. Navigate to **Net Worth** $\rightarrow$ **Investments & Portfolio** $\rightarrow$ **Target Asset Allocation** (`/assets/allocation`) from the top navigation bar (or **Assets** $\rightarrow$ **Allocation** in Classic navigation).
+1. Navigate to **Wealth → Allocation** (`/wealth?tab=allocation`) from the top navigation bar.
 2. In the **Target Asset Allocation** card:
    * If you have no targets configured yet, click **Set Up Asset Targets**.
    * If you already have targets, click **Manage Targets** (⚙ icon) at the top right.

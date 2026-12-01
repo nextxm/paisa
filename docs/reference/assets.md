@@ -4,13 +4,23 @@ description: "Managing and analyzing your net worth, balances, investments, gain
 
 # Assets & Net Worth
 
-The **Net Worth** section (listed as **Assets** in Classic navigation) provides tools to inspect asset balances, track net worth history and FX impact, analyze investment performance, unwrap mutual fund holdings, and target/rebalance your portfolio.
+The **Wealth** workspace (`/wealth`) provides tools to inspect net worth history and FX impact, asset balances, investment performance, target/rebalance your portfolio, unwrap mutual fund holdings, and track debt & credit cards.
+
+## Net Worth Overview
+
+Tab: **Wealth → Overview** (`/wealth?tab=overview`)
+
+Tracks your portfolio valuation over time with multi-currency attribution and optional range selection (`1Y`, `3Y`, `5Y`, `10Y`, `All`):
+
+- **Summary Metrics**: Displays **Net worth**, **Net Investment**, **Gain / Loss**, **Contribution**, **Investment Return**, **FX Impact**, and overall **XIRR**.
+- **FX Impact Decomposition**: Separates cumulative foreign-exchange movements from local investment returns for holdings denominated in non-default currencies, with an FX impact overlay toggle on the chart.
+- **Report Currency**: Re-value the timeline in another configured currency.
 
 ## Asset Balances
 
-Route: `/assets/balance` (Grouped: `Net Worth → Net Worth → Asset Balances`; Classic: `Assets → Balance`)
+Tab: **Wealth → Assets** (`/wealth?tab=assets`)
 
-The **Asset Balances** page provides a complete breakdown of your asset accounts, units, average cost, market prices, and current valuations:
+The **Assets** tab provides a complete breakdown of your asset accounts, units, average cost, market prices, and current valuations:
 
 - **View as of**: Pick any historical date (`as_of_date`) to inspect balances as of the end of that day.
 - **Report Currency**: Switch between your default currency and other configured currencies when multiple currencies exist.
@@ -18,26 +28,9 @@ The **Asset Balances** page provides a complete breakdown of your asset accounts
 - **Filter Inactive & Filter 0**: Hide accounts marked inactive (`inactive_accounts` / `accounts[].inactive`) or zero-balance accounts.
 - **Exports**: Export the current view (respecting hierarchy vs. flat mode) to **CSV** or **Excel**.
 
-## Net Worth History
+## Investments & Performance (XIRR)
 
-Route: `/assets/networth` (Grouped: `Net Worth → Net Worth → Net Worth History`; Classic: `Assets → Networth`)
-
-Tracks your portfolio valuation over time with multi-currency attribution and optional forward projection:
-
-- **Summary Metrics**: Displays **Net worth**, **Net Investment**, **Gain / Loss**, **Contribution**, **Investment Return**, **FX Impact**, and overall **XIRR**.
-- **FX Impact Decomposition**: Separates cumulative foreign-exchange movements from local investment returns for holdings denominated in non-default currencies, with a **Show FX impact overlay** toggle on the chart.
-- **Report Currency**: Re-value the timeline in another configured currency.
-- **Project Forward**: Toggle **Project Forward** to overlay the conservative/expected/optimistic projection curves and milestone markers directly onto your historical net worth timeline.
-
-## Holdings & Valuation
-
-Route: `/assets/investment` (Grouped: `Net Worth → Investments & Portfolio → Holdings & Valuation`; Classic: `Assets → Investment`)
-
-Visualizes monthly and financial-year investment flows and holdings valuations over time, including a **Report Currency** switcher when multiple currencies are configured.
-
-## Performance & Gain (XIRR)
-
-Route: `/assets/gain` (Grouped: `Net Worth → Investments & Portfolio → Performance & Gain (XIRR)`; Classic: `Assets → Gain`)
+Tab: **Wealth → Investments** (`/wealth?tab=investments`)
 
 Calculates **Internal Rate of Return (XIRR)**, total investment, unrealized/realized price appreciation, and total return using historical market prices across currencies.
 
@@ -48,25 +41,25 @@ The gain breakdown table also integrates passive payouts from [Investment Income
 - **Total Return** (`Price Appreciation + Income Received`)
 - **TTM Yield** (trailing 12-month yield)
 
-Click any account row to drill into `/assets/gain/[account]` for its detailed timeline and breakdown.
+Click any account row to inspect its detailed timeline and breakdown.
 
 ## Target Asset Allocation & Rebalancing
 
-Route: `/assets/allocation` (Grouped: `Net Worth → Investments & Portfolio → Target Asset Allocation`; Classic: `Assets → Allocation`)
+Tab: **Wealth → Allocation** (`/wealth?tab=allocation`)
 
 Configure target weights, drift bands, and calculate cash deployment or full buy/sell rebalance plans, plus inspect currency exposure. See [Target Asset Allocation & Rebalancing](./allocation-targets.md).
 
 ## Underlying Portfolio
 
-Route: `/assets/portfolio` (Grouped: `Net Worth → Investments & Portfolio → Underlying Portfolio`; Classic: `Assets → Portfolio`) *(formerly `Analysis`; `/assets/analysis` redirects here)*
+Tab: **Wealth → Portfolio** (`/wealth?tab=portfolio`)
 
-Unwraps commodity containers (such as mutual funds) and categorizes underlying securities by industry and rating. See [Underlying Portfolio](./analysis.md) for details.
+Unwraps commodity containers (such as mutual funds) and categorizes underlying securities by type, industry, and credit rating. See [Underlying Portfolio](./analysis.md) for details.
 
 ## Projection (FIRE)
 
-Route: `/planning/projection` (Grouped: `Planning → Projections & Life Plan → Net Worth Projections`; Classic: `Planning → Projection`)
+Tab: **Planning → Projection** (`/planning?tab=projection`)
 
-The **Net Worth Projections** page maps out your long-term net worth trajectory and calculates key Financial Independence, Retire Early (FIRE) metrics. It simulates future net worth across three scenarios (**Conservative**, **Expected**, and **Optimistic**) using your current net worth, historical savings/investment behavior, and customizable compound growth assumptions. See [Financial Planning & Life Projections](./planning.md) for the broader planning suite (including Monte Carlo simulations, Milestone Life Goals, What-If scenarios, and Tax-Aware Drawdown).
+The **Projection** tab maps out your long-term net worth trajectory and calculates key Financial Independence, Retire Early (FIRE) metrics. It supports both deterministic **Simple** projections (Conservative, Expected, and Optimistic) and stochastic **Monte Carlo** simulations. See [Financial Planning & Life Projections](./planning.md) for full details.
 
 ### Key Metrics & Calculations
 

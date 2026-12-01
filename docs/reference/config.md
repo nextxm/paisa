@@ -4,12 +4,12 @@ description: "Full list of configuration options supported by Paisa along with t
 
 # Configuration
 
-All configuration for Paisa is stored in a YAML file named `paisa.yaml`. You can edit settings through **Tools → Configuration** (`/more/config`; Classic: **More → Configuration**), which organizes options into four sidebar groups:
+All configuration for Paisa is stored in a YAML file named `paisa.yaml`. You can edit settings through **Settings → Configuration** (`/settings?tab=config`), which organizes options into four sidebar groups:
 
 - **General**: Core Setup, Display & Format, Security & Auth
 - **Finance**: Commodities & Prices, Allocation Targets, Credit Cards, Schedule AL
 - **Planning**: Goals, Budget
-- **Tools**: Import Templates, Accounts, Doctor Rules, Backup & Export, Firefly III, Labs, Advanced
+- **Tools**: Import Templates, Accounts, Doctor Rules, Backup & Export, Labs, Advanced (including `use_legacy_ui` to redirect `/` to the legacy `/v1` interface)
 
 On mobile viewports, the configuration sidebar automatically collapses when a section is selected.
 
@@ -236,12 +236,11 @@ commodities:
     # REQUIRED ENUM: mutualfund, stock, nps, metal, unknown
     type: mutualfund
     price:
-      # REQUIRED ENUM: in-mfapi, com-yahoo, com-purifiedbytes-nps,
-      # com-purifiedbytes-metal, co-alphavantage
+      # REQUIRED ENUM: in-mfapi, com-yahoo, com-finbodhi-nps, com-finbodhi-metal, com-finbodhi-sif, com-finbodhi-stock, com-finbodhi-mutualfund, co-alphavantage
       provider: in-mfapi
       code: 145552
     harvest: 1095
-    # OPTIONAL ENUM: "", debt, equity, equity65, equity35, unlisted_equity
+    # OPTIONAL ENUM: "", debt, listed_debt, equity, equity65, equity35, unlisted_equity
     tax_category: debt
   - name: NIFTY
     type: mutualfund
@@ -260,7 +259,7 @@ commodities:
   - name: GOLD
     type: metal
     price:
-      provider: com-purifiedbytes-metal
+      provider: com-finbodhi-metal
       code: gold-999
 
 ## Import Templates
@@ -358,7 +357,7 @@ doctor:
 
 ## Backup & Export
 
-Export a full `.zip` archive of your financial data via **Tools → Configuration → Tools → Backup & Export** (`/more/config/backup`, `GET /api/backup/export`):
+Export a full `.zip` archive of your financial data via **Settings → Configuration → Tools → Backup & Export** (`/settings?tab=config`, `GET /api/backup/export`):
 
 - Includes your main and `include`d journal files (plus `add_journal_path`), `paisa.yaml`, and `.sheet`/`.json`/`.csv` files from `sheets_directory`.
 - Excludes `paisa.db` (which is rebuilt from journals on sync).

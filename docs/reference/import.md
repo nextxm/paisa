@@ -1,14 +1,14 @@
 ---
-description: "How to import CSV, TXT, OFX, QFX, XLS, XLSX, or PDF statements into Paisa using Smart Ingestion or Handlebars templates"
+description: "How to import CSV, TSV, TXT, OFX, QFX, XLS, XLSX, or PDF statements into Paisa using Smart Ingestion or Handlebars templates"
 ---
 
 # Import
 
-Route: `/ledger/import` (**Ledger → Import**)
+Tab: **Ledger → Import** (`/ledger?tab=import`)
 
-Paisa lets you import bank and credit card statements in **CSV**, **TXT**, **OFX**, **QFX**, **XLS**, **XLSX**, or **PDF** format directly into your journal. The Import page supports two modes:
+Paisa lets you import bank, credit card, and broker statements in **CSV**, **TSV**, **TXT**, **OFX**, **QFX**, **XLS**, **XLSX** (including password-protected workbooks), or **PDF** format directly into your journal. The Import tab supports two modes:
 
-1. **Smart Ingestion & Reconciliation** *(default)* — automatic column detection, custom column mapping, rule-based and TF-IDF account categorization, duplicate flagging, and direct commit to your journal.
+1. **Smart Ingestion & Reconciliation** *(default)* — automatic column & header detection (up to 150 leading rows), custom column mapping, reusable presets, rule-based and TF-IDF account categorization, duplicate & transfer detection, review queue (`!`), and direct commit with undo.
 2. **Classic Template Editor** — Handlebars template-based conversion with live preview and file export.
 
 !!! example "Experimental"
@@ -18,37 +18,43 @@ Paisa lets you import bank and credit card statements in **CSV**, **TXT**, **OFX
 
 ## Part 1: Smart Ingestion & Reconciliation (Default Mode)
 
-### 1. Upload Statement
+### 1. Upload Statement & Multi-File Batching
 
-Drag and drop any `.csv`, `.txt`, `.ofx`, `.qfx`, `.xls`, `.xlsx`, or `.pdf` file into the upload dropzone. Paisa parses the statement (`POST /api/import/statement`), extracts candidate transactions, and detects the source bank or card account from header/footer text (including built-in hints for accounts matching `kotak`/`811`, `icici`, `axis`, `hdfc`, and `sbi` as well as your existing chart of accounts).
+Drag and drop one or more `.csv`, `.tsv`, `.txt`, `.ofx`, `.qfx`, `.xls`, `.xlsx`, or `.pdf` files into the upload dropzone. Paisa parses the statement (`POST /api/import/statement`), stitches wrapped multi-line continuation descriptions, extracts candidate transactions (including investment lot fields such as `units`, `price`, `commodity`, and `action` for broker statements), and auto-guesses the **Source / Bank Account** using built-in hints (`kotak`/`811`, `icici`, `axis`, `hdfc`, `sbi`) and your existing chart of accounts.
 
-### 2. Custom Column Mapping (**Map Columns**)
+- **Draft Persistence**: Staged transactions and selections are persisted in `localStorage` (`paisa_smart_import_draft_v1`) so accidental page reloads do not lose in-progress categorization.
+- **Ambiguous Date & Number Formats**: Paisa auto-detects European number formatting (`1.234,56`) and warns when a file's date order (`DD/MM` vs. `MM/DD`) is ambiguous so you can confirm it in **Map Columns** or via a preset.
+- **Per-Account Date Watermark**: Displays the last-imported date for the selected source account with a quick **Skip ≤ YYYY-MM-DD** filter.
+
+### 2. Custom Column Mapping & Presets (**Map Columns**)
 
 If a CSV, Excel, or PDF statement uses non-standard column headers or multi-row bank banners:
 
 - Click **Map Columns** (this modal also opens automatically if auto-detection finds zero transactions).
-- Select the **Header Row** from the first 12 rows of the file.
-- Map **Date Column** (required), **Description / Payee Column**, **Amount Format** (**Separate Debit & Credit columns** or **Single Amount column + optional Dr/Cr indicator**), and optional **Currency Column**.
-- Click **Apply & Parse** (or **Reset to Auto-Detect** to clear overrides).
+- Select the **Header Row**, **Date Column** (required), **Date Format**, **Number Format**, **Description / Payee Column**, **Amount Format** (**Separate Debit & Credit columns** or **Single Amount column + optional Dr/Cr indicator**), and optional **Currency Column**.
+- Optionally save the mapping and default account as a reusable **Preset** (`POST /api/import/presets`).
 
-### 3. Visual Rule Studio & Account Suggestions
+### 3. Visual Rule Studio, Confidence Scores & Suggestions
 
-Paisa categorizes each staged transaction in order of confidence:
+Paisa categorizes each staged transaction and displays both the suggestion source and a color-coded **confidence score** in the **Rule** column:
 
-1. **User Classification Rules (`Rule Studio`)**: Click **Rule Studio** (`GET/POST/DELETE /api/rules`) to define priority-ordered rules matching payee or memo patterns (`contains`, `exact`, or `regex`) and optional transaction direction (`any`, `debit`, `credit`), assigning a target account, tags, and an optional **Flag for Review** marker. You can also save rules inline from any staged transaction row via **Quick Save Rule**.
-2. **Historical Payee & Merchant Taxonomy**: Matches normalized descriptions against your past ledger postings and a built-in merchant taxonomy.
-3. **TF-IDF Similarity**: Computes cosine similarity in the browser against your existing transactions to suggest the likeliest expense/income/liability account.
+1. **User Classification Rules (`Rule Studio`, `100%`)**: Click **Rule Studio** (`GET/POST/DELETE /api/rules`) to define priority-ordered rules matching payee or memo patterns (`contains`, `exact`, or `regex`) and optional transaction direction (`any`, `debit`, `credit`), assigning a target account, tags, and an optional **Flag for Review** marker. Rule Studio includes **live dry-run & overlap checks** against your staged rows. Clicking a `rule: <name>` badge on any row opens that rule directly for editing, and manual category overrides offer a 1-click inline prompt to save a new rule.
+2. **Historical Payee (`85%`) & Merchant Taxonomy (`70%`)**: Matches cleaned descriptions (stripping UPI/NEFT/bank hashes and falling back to UPI VPA handles) against past ledger postings and a built-in merchant taxonomy.
+3. **Heuristic (`55%`) & TF-IDF Similarity**: Computes cosine similarity in the browser against existing transactions when confidence meets the threshold, leaving unpredictable categories empty for manual review.
 
-### 4. Duplicate Detection
+### 4. Duplicate & Transfer Detection
 
-During ingestion, staged rows are scored against existing journal postings. Rows scoring `70` or higher (same amount, close date within 7 days, and matching payee/memo context) are flagged as **Possible Duplicates** and deselected by default so you do not accidentally double-import an already recorded transaction.
+During ingestion, staged rows are scored against existing journal postings within a `±7d` statement date window and against other rows in the same batch:
 
-### 5. Review & Commit to Ledger
+- **Duplicate Column**: Displays **Full Dup**, **Possible**, **In Batch** (`in_batch`), **Transfer** (cross-account transfer / CC-payment pairing), or **New**, along with a **Compare** button for side-by-side inspection against the matched ledger transaction.
+- **Bulk Actions, Filters & Keyboard Shortcuts**: Filter rows using **All**, **Ready**, **Unassigned**, **Duplicate**, **Rule**, and **Suggested** pills; run **Accept ≥ 80%**, **Accept All Suggested**, **Skip All Dups**, or **Clear Staged**; or navigate with `j`/`k`, `Enter` (accept), and `s` (skip).
 
-1. Select your **Source / Bank Account** (e.g., `Assets:Checking:ICICI` or `Liabilities:CreditCard:Freedom`).
-2. Check or uncheck staged transactions and adjust any target accounts.
-3. Click **Review & Commit** to open **Review Generated Ledger Entries**, where you can inspect or edit the generated transactions and toggle **Club debits by date** (groups multiple same-day debits into one consolidated multi-posting transaction for Ledger/hledger; skipped automatically for Beancount).
-4. Click **Confirm & Append to Ledger** (`POST /api/import/commit`) to append the entries to `add_journal_path` (falling back to `journal_path` when `add_journal_path` is not configured) and validate the journal. Remember to **Sync Journal** afterward so the newly appended transactions appear across reports.
+### 5. Review, Commit, Undo & Pending Review Queue (`!`)
+
+1. Select your **Source / Bank Account** (with autocomplete across your accounts).
+2. Check or uncheck staged transactions, adjust target accounts, and optionally include any extracted **Statement Closing Balance** assertion.
+3. Click **Review & Commit** to inspect or edit the generated entries, choose the **Target File** (defaults to `import.beancount`; Paisa warns if the file is not yet `include`d in your main journal), and toggle **Club debits by date** (for Ledger/hledger; skipped for Beancount) or **Flag for review (`!`)**.
+4. Click **Confirm & Append to Ledger** (`POST /api/import/commit`) — Paisa runs pre-commit validation before writing to disk. You can revert the most recent commit anytime via **Undo Last Import** (`POST /api/import/undo`), and approve `!` entries to `*` in the **Pending Review Queue** (`GET /api/import/pending`, `POST /api/import/approve`). Remember to **Sync Journal** afterward so newly committed transactions appear across reports.
 
 ---
 

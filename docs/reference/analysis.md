@@ -4,7 +4,7 @@ description: "The Underlying Portfolio page unwraps container commodities such a
 
 # Underlying Portfolio
 
-Route: `/assets/portfolio` (Grouped: `Net Worth → Investments & Portfolio → Underlying Portfolio`; Classic: `Assets → Portfolio`) *(formerly `Analysis`; `/assets/analysis` redirects here with HTTP 301)*
+Tab: **Wealth → Portfolio** (`/wealth?tab=portfolio`)
 
 Ledger represents everything except currency as commodities. A commodity can represent a physical asset like gold or a security like a stock or bond. Container commodities such as mutual funds hold baskets of underlying securities. When you own a mutual fund unit, you indirectly own those underlying holdings.
 
@@ -16,7 +16,6 @@ The **Underlying Portfolio** page unwraps supported container commodities and sh
 
 ## Looking for YoY or MoM Expense Analysis?
 
-The **Year-over-Year (YoY)** and **Month-over-Month (MoM)** analysis pages were moved under **Expenses**:
+The **Year-over-Year (YoY)** and **Month-over-Month (MoM)** analysis views live under **Cash Flow → Expenses**:
 
-- [Expenses – Year-over-Year (YoY)](./expenses.md#year-over-year-yoy) (`/expense/yoy`; legacy `/analysis/yoy` redirects here)
-- [Expenses – Month-over-Month (MoM)](./expenses.md#month-over-month-mom) (`/expense/mom`; legacy `/analysis/mom` redirects here)
+- [Expenses – MoM / YoY Trends](./expenses.md#mom-yoy-trends) (`/cash-flow?tab=expenses`)

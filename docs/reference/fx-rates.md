@@ -1,6 +1,6 @@
 # FX Rates
 
-Open **Ledger → FX Rates** (`/ledger/fx-rates`) in either Grouped or Classic navigation to track foreign currency exchange rates and inspect your portfolio's currency exposure.
+Open **Market Data → FX Rates** (`/market-data?tab=fx`) to track foreign currency exchange rates and inspect your portfolio's currency exposure.
 
 Paisa supports tracking multiple currencies and calculating the value of foreign assets in your default currency.
 
@@ -14,7 +14,7 @@ Paisa supports tracking multiple currencies and calculating the value of foreign
 
 ## Configuration
 
-To ensure Paisa treats commodities as currencies rather than securities (such as mutual funds or stocks), add them to the `currencies` list under **Tools → Configuration → General → Display & Format** (`/more/config/display-format`) or in `paisa.yaml`:
+To ensure Paisa treats commodities as currencies rather than securities (such as mutual funds or stocks), add them to the `currencies` list under **Settings → Configuration → General → Display & Format** (`/settings?tab=config`) or in `paisa.yaml`:
 
 ```yaml
 default_currency: INR
@@ -23,4 +23,4 @@ currencies:
   - EUR
 ```
 
-Once configured, price entries and multi-currency postings populate the FX Rates page and convert foreign balances into your default currency. If you need to fall back to single-currency price matching only, enable `disable_multi_currency_prices: true` under **Tools → Configuration → Tools → Advanced** (`/more/config/advanced`).
+Once configured, price entries and multi-currency postings populate the FX Rates page and convert foreign balances into your default currency. If you need to fall back to single-currency price matching only, enable `disable_multi_currency_prices: true` under **Settings → Configuration → Tools → Advanced** (`/settings?tab=config`).

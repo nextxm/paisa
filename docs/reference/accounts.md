@@ -64,7 +64,7 @@ All your income should come from `#!ledger Income:`, such as `#!ledger Income:Sa
 
 ### Investment Income (Dividend, Interest, Distribution)
 
-Paisa recognizes passive income prefixes to power [Investment Income](./income.md#investment-income), the Dashboard **Investment Income** widget, and total-return metrics on **Assets → Gain**:
+Paisa recognizes passive income prefixes to power [Investment Income](./income.md#investment-income), the Dashboard **Investment Income (TTM)** widget, and total-return metrics on **Wealth → Investments** (`/wealth?tab=investments`):
 
 - `#!ledger Income:Dividend:{name}` – stock and mutual fund dividends
 - `#!ledger Income:Interest:{name}` – savings, FD, EPF, or bond interest (also used to compute debt/FD returns)
@@ -107,7 +107,7 @@ Equity is used to record opening balances or balance adjustments where money did
 
 ## Icons
 
-Each account is paired with an icon across tables, cards, and charts. Customize icons in **Tools → Configuration → Tools → Accounts** (`/more/config/accounts`). Paisa bundles four icon sets:
+Each account is paired with an icon across tables, cards, and charts. Customize icons in **Settings → Configuration → Tools → Accounts** (`/settings?tab=config`). Paisa bundles four icon sets:
 
 * [Arcticons](https://arcticons.onnno.nl/)
 * [Font Awesome Regular, Solid and Brands](https://fontawesome.com/search?o=r&m=free&s=solid)
@@ -118,11 +118,10 @@ Each account is paired with an icon across tables, cards, and charts. Customize 
 
 You can attach a free-text note to any account (e.g., `"Emergency fund"`, `"Company 401k"`) without modifying your ledger files. Notes are stored in SQLite (`GET /api/account_notes`, `GET /api/account_notes/:account`, `POST /api/account_notes/upsert`, `POST /api/account_notes/delete`):
 
-- Navigate to `/accounts/[name]` to compose, edit, or delete the account's note.
-- On **Accounts → [name] → Transactions** (`/accounts/[name]/transactions`), existing notes appear inline in the header with a **Notes** button to edit them.
+- Navigate to `/accounts/[name]` to compose, edit, or delete the account's note directly in the Account Note card.
 
 ## Account-Level Transaction History
 
-Clicking any account balance card on the Dashboard or an account row in Asset Balances opens `/accounts/[name]/transactions`, showing a filtered transaction history (with local date-range selector) for that account and any sub-accounts below it.
+Clicking any account balance card on the [Dashboard](./dashboard.md) or **Wealth → Assets** opens `/accounts/[name]`, showing the account's net flow summary, saved note, and a filtered transaction history for that account and any sub-accounts below it.
 
 *(If you use Firefly III alongside Paisa, experimental balance comparison against Firefly III is available under Labs — see [Data Synchronization](./sync.md#firefly-iii-reconciliation-labs).)*

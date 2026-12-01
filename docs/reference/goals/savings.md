@@ -5,7 +5,7 @@ description: "How to configure your savings goal in Paisa"
 # Savings
 
 Savings represents a financial objective that you want to
-achieve, such as buying a car or house, funding a vacation, or building an emergency fund. View configured savings goals under **Planning → Financial Goals → Retirement & Savings Goals** (`/planning/goals`; Classic: **Planning → Goals**) and configure them in **Tools → Configuration → Planning → Goals** (`/more/config/goals`) or `paisa.yaml`.
+achieve, such as buying a car or house, funding a vacation, or building an emergency fund. View configured savings goals under **Planning → Goals** (`/planning?tab=goals`) and configure them in **Settings → Configuration → Planning → Goals** (`/settings?tab=config`) or `paisa.yaml`.
 
 ```yaml
 goals:

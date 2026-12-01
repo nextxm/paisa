@@ -1,13 +1,13 @@
 # Tax Harvesting
 
-Open **Planning → Tax → Tax Harvesting** (Classic: **Planning → Tax → Harvest**, `/planning/tax/harvest`; shown when `default_currency` is `INR`) to view holdings eligible for tax-loss or tax-gain harvesting.
+Open **Planning → Tax → Tax Harvesting** (`/planning?tab=tax`; shown when `default_currency` is `INR`) to view holdings eligible for tax-loss or tax-gain harvesting.
 
 Gains from asset types like Mutual Funds and Stocks are subject to capital
 gains tax. The taxation rate differs based on holding period, whether
 the asset is debt or equity, and annual exemption limits, and exit loads may also apply.
 
 Paisa takes a flexible approach and lets you configure when each commodity is
-eligible to harvest under **Tools → Configuration → Finance → Commodities & Prices** (`/more/config/commodities`) or in `paisa.yaml`:
+eligible to harvest under **Settings → Configuration → Finance → Commodities & Prices** (`/settings?tab=config`) or in `paisa.yaml`:
 
 1. `harvest` - specifies the number of holding days after which a lot is
    eligible for tax harvesting (for example, based on exit load and LTCG period).
@@ -23,7 +23,9 @@ eligible to harvest under **Tools → Configuration → Finance → Commodities 
 
     4. `debt` - Debt mutual funds and fixed-income instruments.
 
-    5. `unlisted_equity` - Unlisted foreign or Indian equity.
+    5. `listed_debt` - Listed debt securities / bonds.
+
+    6. `unlisted_equity` - Unlisted foreign or Indian equity.
 
 ```yaml
 commodities:

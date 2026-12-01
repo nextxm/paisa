@@ -1,6 +1,6 @@
 # Schedule AL
 
-Open **Planning → Tax → Schedule AL** (`/planning/tax/schedule_al`; shown when `default_currency` is `INR`) to compute your end-of-year asset and liability totals by Schedule AL category. Use the financial year selector in the top navbar to switch between years.
+Open **Planning → Tax → Schedule AL** (`/planning?tab=tax`; shown when `default_currency` is `INR`) to compute your end-of-year asset and liability totals by Schedule AL category. Use the financial year selector to switch between years.
 
 As per Indian Income Tax rules, individuals with total income above ₹50
 lakh are required to report Assets and Liabilities under Schedule AL. Paisa computes these totals using your configured account mappings.
@@ -20,7 +20,7 @@ lakh are required to report Assets and Liabilities under Schedule AL. Paisa comp
 
 
 All you need to do is map your ledger accounts to each
-section under **Tools → Configuration → Finance → Schedule AL** (`/more/config/schedule-al`) or directly in `paisa.yaml`. Paisa computes the total as of the last day of the
+section under **Settings → Configuration → Finance → Schedule AL** (`/settings?tab=config`) or directly in `paisa.yaml`. Paisa computes the total as of the last day of the
 selected financial year.
 
 

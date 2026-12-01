@@ -35,7 +35,7 @@ journal. For example, when you enter the second NPS transaction on
 `#!ledger 2019/02/21`, the valuation of your existing holdings will be
 adjusted based on the new purchase price.
 
-To link a commodity with a price provider, open **Tools → Configuration → Finance → Commodities & Prices** (`/more/config/commodities`), click the :fontawesome-solid-circle-plus: icon to add an entry, set the commodity name, and choose the price provider details. Save your configuration and click **Sync → Sync Commodity Prices** from the top-right action strip. Once synced, you can inspect valuations under **Net Worth → Net Worth → Asset Balances** (Classic: **Assets → Balance**, `/assets/balance`) and browse full price history under **Ledger → Commodity Prices** (Classic: **Ledger → Price**, `/ledger/price`).
+To link a commodity with a price provider, open **Settings → Configuration → Finance → Commodities & Prices** (`/settings?tab=config`), click the **+** icon to add an entry, set the commodity name, and choose the price provider details. Save your configuration and click **Sync Prices** from the top-right sync menu. Once synced, you can inspect valuations under **Wealth → Assets** (`/wealth?tab=assets`) and browse full price history under **Market Data → Commodity Prices** (`/market-data?tab=prices`).
 
 ## MF API Mutual Fund <sub>:flag_in:</sub>
 
@@ -119,7 +119,7 @@ commodities:
   - name: NPS_HDFC_E # (1)!
     type: nps # (2)!
     price:
-        provider: com-purifiedbytes-nps # (3)!
+        provider: com-finbodhi-nps # (3)!
         code: SM008002 # (4)!
 ```
 
@@ -142,7 +142,7 @@ commodities:
   - name: GOLD # (1)!
     type: metal # (2)!
     price:
-        provider: com-purifiedbytes-metal # (3)!
+        provider: com-finbodhi-metal # (3)!
         code: gold-999 # (4)!
 ```
 
@@ -298,7 +298,7 @@ menu in the top-right action strip or via the `paisa update` command. Make
 sure to update prices after making changes to your journal or when you
 want to fetch the latest valuations.
 
-On **Ledger → Commodity Prices** (Classic: **Ledger → Price**, `/ledger/price`), you can filter rows by **Base** (`base`), **Quote** (`quote`), **Source** (`source`), convert values into a chosen **Report Currency** (`report_currency`), toggle between **latest** and **all** history modes, or use the top controls:
+On **Market Data → Commodity Prices** (`/market-data?tab=prices`), you can filter rows by **Base** (`base`), **Quote** (`quote`), **Source** (`source`), convert values into a chosen **Report Currency** (`report_currency`), toggle between **latest** and **all** history modes, or use the top controls:
 
 - **Clear Price Cache**: Removes cached prices from the database.
 - **Force Refresh**: Discards incremental sync state and triggers a full price sync from scratch.

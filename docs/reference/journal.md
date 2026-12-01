@@ -32,7 +32,7 @@ Paisa tries its best to keep your journal safe. Every time you save in the edito
 your journal file with a `.backup.{timestamp}`
 extension so you can revert to older versions or delete old backups directly from the editor. When editing journals outside Paisa, `JournalWatcher` automatically monitors your files and flags the navbar **Sync** indicator if a change needs to be re-synced.
 
-You can also download a complete `.zip` archive of your journal files, `paisa.yaml` (with account password hashes redacted by default), and `.sheet` files from **Tools → Configuration → Tools → Backup & Export** (`/more/config/backup`).
+You can also download a complete `.zip` archive of your journal files, `paisa.yaml` (with account password hashes redacted by default), and `.sheet` files from **Settings → Configuration → Tools → Backup & Export** (`/settings?tab=config`).
 
 !!! warning
 

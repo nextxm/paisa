@@ -4,71 +4,55 @@ description: "Comprehensive financial planning in Paisa: Financial DNA profiling
 
 # Financial Planning & Life Projections
 
-Paisa features a **Planning** suite that turns your historical double-entry accounting records into deterministic projections, stochastic Monte Carlo life simulations, life-goal tracking, scenario stress-testing, and tax-aware drawdown strategies.
+Paisa features a **Planning** workspace (`/planning`) that turns your historical double-entry accounting records into deterministic projections, stochastic Monte Carlo life simulations, life-goal tracking, scenario stress-testing, and tax-aware drawdown strategies.
 
-In the default **Grouped** navigation layout, Planning contains **Projections & Life Plan**, **Financial Goals**, and (when `default_currency` is `INR`) **Tax**.
+The Planning workspace contains five tabs (with **Tax** shown when `default_currency` is `INR`):
 
-The planning modules include:
-
-1. **Life Plan & Financial DNA (`/planning/life`)** — Personal financial profiling, goal markers, and Monte Carlo net worth simulation.
-2. **Net Worth Projections (`/planning/projection`)** — Multi-scenario deterministic curves (Conservative, Expected, Optimistic) with precision inputs, Financial DNA calibration, year-by-year breakdown tables, and CSV export.
-3. **What-If Scenarios (`/planning/life/whatif`)** — Comparative Monte Carlo stress testing against your baseline plan.
-4. **Tax-Aware Drawdown Strategy (`/planning/life/drawdown`)** — Priority-bucketed withdrawal ordering and capital-gains tax optimization over FIFO lots.
-5. **Milestone Life Goals (`/planning/life/goals`)** — One-off `milestone` and `recurring` goals integrated directly into life simulations.
-6. **Retirement & Savings Goals (`/planning/goals`)** — Config-backed target trackers (see [Goals](./goals/index.md)).
+1. **Projection** (`/planning?tab=projection`) — Unified **Simple** (Conservative, Expected, Optimistic) and **Monte Carlo** projection workspace with Financial DNA calibration, FIRE Year drawdown, Real CAGR / Actual Return toggle, life-goal outflow integration, and year-by-year breakdown tables.
+2. **Goals** (`/planning?tab=goals`) — Config-backed Retirement & Savings goal trackers (see [Goals](./goals/index.md)) alongside an interactive **Milestone & Recurring Life Goals** editor (`goals.life[]`).
+3. **What-If** (`/planning?tab=whatif`) — Comparative Monte Carlo stress testing against your baseline plan.
+4. **Drawdown** (`/planning?tab=drawdown`) — Priority-bucketed withdrawal ordering and capital-gains tax optimization over FIFO lots.
+5. **Tax** (`/planning?tab=tax`, when `default_currency` is `INR`) — **Tax Harvesting**, **Capital Gains**, and **Schedule AL** (see [Tax](./tax/index.md)).
 
 ---
 
-## 1. Financial DNA Extraction & Monte Carlo Simulation
+## 1. Projection (Simple & Monte Carlo)
 
-Navigating to **Planning → Life Plan & DNA** (`/planning/life`; Classic: **Planning → Life Plan**) extracts your **Financial DNA** (`GET /api/projection/dna`) from historical ledger data:
+Tab: **Planning → Projection** (`/planning?tab=projection`)
 
-- **Annual Income & Income Growth Rate**: Derived from historical `Income:*` postings.
-- **Annual Expenses & Expense Growth Rate**: Trailing living costs (excluding `Expenses:Tax`).
-- **Savings Rate & Monthly Contribution**: Derived from actual historical net investments vs. net income.
-- **Historical Return & Volatility ($\sigma$)**: Calculated across your portfolio price history.
+Use the **Simple / Monte Carlo** toggle in the tab header to switch between deterministic multi-curve projections and stochastic Monte Carlo simulations (`POST /api/projection/simulate`):
 
-### Interactive Simulation Parameters
+### Financial DNA Calibration
 
-Adjust slider controls to run stochastic simulations (`POST /api/projection/simulate`):
+Paisa extracts your **Financial DNA** (`GET /api/projection/dna`) from historical ledger data (annual income & growth rate, trailing living expenses excluding `Expenses:Tax`, savings rate, monthly contribution, and historical return/volatility $\sigma$). Expand **Your Financial DNA** and click **Apply to Sliders** (or **Calibrate**) to populate the projection levers from your ledger history. A trailing 12-month ledger baseline strip summarizes your historical baseline.
 
-- **Projection Years**: `5` to `50` years (default `30`).
-- **Expected Return (%)**: `0` to `30%`.
-- **Volatility (Risk %)**: `0` to `40%`.
-- **Monthly Contribution**: Ongoing monthly savings additions.
-- **Contribution Growth (%)**: `0` to `20%` annual increment rate.
-- **Inflation Rate (%)**: `0` to `15%`.
-- **Safe Withdrawal Rate (SWR %)**: `2` to `8%`.
-- **Iterations**: `100` to `10,000` stochastic Monte Carlo paths (step `100`, default `1,000`).
+### Core Levers & Assumptions
 
-Simulation results are cached in memory by normalized configuration and automatically invalidated whenever a journal or price sync completes.
+- **Horizon (Years)**: Projection window (`1` to `40+` years).
+- **Monthly Contribution**: Ongoing monthly savings additions (clamped to $\ge 0$ when initializing from negative baselines).
+- **Monthly Expenses**: Living expenses baseline used to compute **Target Corpus** (`Annual Expenses / (SWR / 100)`).
+- **FIRE Year** *(Simple mode)*: Year after which monthly contributions stop and **Living Withdrawn** (yearly expenses) begins drawing down from the portfolio.
+- **Expected Return (%)** & **Real CAGR / Actual Return** *(Simple mode)*: Toggle between **Real CAGR** (inflation-adjusted today's money) and **Actual Return** (nominal returns with expenses and life goals growing at the configured inflation rate).
+- **Assumptions** *(collapsible)*: Configure **SWR (%)**, **Inflation Rate (%)**, **CAGR Spread (%)**, and **Volatility (%)** / **Iterations** (`Monte Carlo` mode, cached in memory and invalidated on sync).
 
-### Monte Carlo Fan Chart, Goals & FIRE Timeline
+### Year-by-Year Table, Life Goals & CSV Export
 
-The chart plots percentile bands (**P10**, **P25**, **P50 (Median)**, **P75**, and **P90**) alongside configured **Milestone Life Goals** as timeline markers and probability cards showing each goal's funding likelihood.
+- Configured `goals.life[]` milestone and recurring outflows are automatically factored into Simple-mode projections alongside yearly expenses.
+- The **Year-by-Year Projection** table displays **Year**, **Starting**, **Contribution**, **Return**, **Yearly Expenses**, **Living Withdrawn**, **Goal Expenses**, **Ending**, and **FIRE** status, with an **Export CSV** button.
+- In **Monte Carlo** mode, the fan chart plots **P10**, **P25**, **P50 (Median)**, **P75**, and **P90** percentile bands alongside configured goal markers and funding probabilities.
 
 ---
 
-## 2. Deterministic Net Worth Projections
+## 2. Milestone & Recurring Life Goals
 
-Under **Planning → Projections & Life Plan → Net Worth Projections** (`/planning/projection`), Paisa computes **Conservative** (6% default), **Expected** (9% default), and **Optimistic** (12% default) trajectories alongside **Current Net Worth**, **Monthly Contribution**, **Annual Expenses**, **Target Corpus**, **Years to FIRE**, and **FIRE Progress**:
+Tab: **Planning → Goals** (`/planning?tab=goals`)
 
-- Every parameter includes both a slider and a precision numeric input box for exact values or horizons beyond the slider range.
-- **Your Financial DNA** displays extracted income/expense growth, savings rate, and historical return/volatility, with an **Apply to Sliders** button to calibrate the projection from your ledger history.
-- **Year-by-Year Projection Tables** list **Year**, **Starting Corpus**, **Annual Contribution**, **Return**, **Ending Corpus**, and **Inflated Expenses** for all three scenarios, with an **Export CSV** button for each scenario.
-
-See [Assets – Projection (FIRE)](./assets.md#projection-fire) for the exact formulas.
-
----
-
-## 3. Milestone & Recurring Life Goals
-
-Under **Planning → Financial Goals → Milestone Life Goals** (`/planning/life/goals`), you can create and prioritize life goals stored under `goals.life[]` in `paisa.yaml`:
+On the **Goals** tab, you can track Retirement & Savings goals and add, edit, reorder, or remove life goals stored under `goals.life[]` in `paisa.yaml`:
 
 - **Goal Types** (two supported types):
-  - **`milestone`**: One-time lump-sum outflow requiring **Target Amount** and **Target Month** (`YYYY-MM`).
-  - **`recurring`**: Repeated outflow requiring **Start Month** (`YYYY-MM`), **End Month** (`YYYY-MM`), **Frequency** (`monthly`, `quarterly`, or `yearly`), and **Allocation Per Occurrence** (`monthly_allocation`).
-- **Additional Parameters**: **Name**, **Icon**, **Inflation Override (%)** (optional per-goal override), **Priority** (assigned from list order; higher-priority goals are funded first), and **Funded By** accounts.
+  - **`milestone`**: One-time lump-sum outflow requiring **Target Amount** (in today's money) and **Target Month/Year** (`YYYY-MM`).
+  - **`recurring`**: Repeated outflow requiring **Start Month/Year** (`YYYY-MM`), **End Month/Year** (`YYYY-MM`), **Frequency** (`monthly`, `quarterly`, or `yearly`), and **Amount Per Occurrence** (`monthly_allocation`).
+- **Additional Parameters**: **Name**, **Icon**, optional per-goal **Inflation %** override (defaults to the global inflation rate), **Priority** (list order), and **Funded By** accounts.
 
 ```yaml
 goals:
@@ -96,18 +80,22 @@ goals:
 
 ---
 
-## 4. What-If Scenario Stress Testing
+## 3. What-If Scenario Stress Testing
 
-The **What-If Scenarios** workspace (`/planning/life/whatif`, backed by `POST /api/projection/whatif`) runs your baseline plan side-by-side against up to **five** alternate scenarios using the same goal-aware Monte Carlo engine.
+Tab: **Planning → What-If** (`/planning?tab=whatif`, backed by `POST /api/projection/whatif`)
 
-- **Prebuilt Templates**: **Increase SIP by 10k**, **Job loss for 6 months**, and **Early retirement**, plus **Add Custom Scenario**.
-- **Summary Cards & Overlay Chart**: Displays **Baseline FIRE (%)**, **Target Corpus**, **Median FIRE Year** (`fire_year_p50`), and **Active Goals**, alongside interactive scenario toggles overlaid on the Baseline P25–P75 fan band and a comparison table.
+The **What-If** tab runs your baseline plan side-by-side against up to **five** alternate scenarios using the same goal-aware Monte Carlo engine.
+
+- **Prebuilt Templates**: **Increase SIP (+10k)**, **Job Loss / Pause**, and custom scenarios.
+- **Summary Cards & Overlay Chart**: Displays **Baseline FIRE (%)**, **Target Corpus**, **Median FIRE Year** (`fire_year_p50`), and **Active Goals**, alongside interactive scenario toggles overlaid on the Baseline fan chart and a comparison table.
 
 ---
 
-## 5. Tax-Aware Drawdown Strategy
+## 4. Tax-Aware Drawdown Strategy
 
-The **Tax-Aware Drawdown** module (`/planning/life/drawdown`, backed by `POST /api/projection/drawdown`) ranks which asset lots to liquidate first to meet a target withdrawal amount while minimizing estimated capital gains tax.
+Tab: **Planning → Drawdown** (`/planning?tab=drawdown`, backed by `POST /api/projection/drawdown`)
+
+The **Drawdown** tab ranks which asset lots to liquidate first to meet a target withdrawal amount while minimizing estimated capital gains tax.
 
 Only asset accounts holding commodities configured with a supported `tax_category` (`equity`, `equity65`, `equity35`, `debt`, `unlisted_equity`) appear in the eligible assets pool.
 

@@ -28,6 +28,6 @@ credit_cards:
 6. The last 4 digits of the card number
 7. The expiration date of the card
 
-Configure cards in **Tools → Configuration → Finance → Credit Cards** (`/more/config/credit-cards`) by clicking the :fontawesome-solid-circle-plus: icon, or add them directly under `credit_cards:` in `paisa.yaml`.
+Configure cards in **Settings → Configuration → Finance → Credit Cards** (`/settings?tab=config`) by clicking the **+** icon, or add them directly under `credit_cards:` in `paisa.yaml`.
 
-Once configured, your cards appear on **Net Worth → Liabilities & Debt → Credit Cards** (Classic: **Liabilities → Credit Cards**, `/liabilities/credit_cards`), displaying amount due, payment due date, and credit limit utilization. Select any card to open its drill-down page (`/liabilities/credit_cards/[slug]`) for available credit, statement cycle history, bill payment status, and a year-wise spend chart.
+Once configured, your cards appear on **Wealth → Debt & Cards** (`/wealth?tab=liabilities`), displaying amount due, payment due date, credit limit utilization, available credit, statement cycle history, bill payment status, and liability trends.

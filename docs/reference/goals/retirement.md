@@ -4,9 +4,9 @@ description: "How to configure your retirement goal in Paisa"
 
 # Retirement
 
-Paisa helps you plan your retirement and track your progress on **Planning → Financial Goals → Retirement & Savings Goals** (`/planning/goals`). The first step is determining your target retirement corpus from your expected yearly expenses and Safe Withdrawal Rate (`swr`).
+Paisa helps you plan your retirement and track your progress on **Planning → Goals** (`/planning?tab=goals`). The first step is determining your target retirement corpus from your expected yearly expenses and Safe Withdrawal Rate (`swr`).
 
-Both `swr` and `savings` (along with `name` and `icon`) are required fields when configuring a retirement goal under `goals.retirement` in **Tools → Configuration → Planning → Goals** (`/more/config/goals`) or in `paisa.yaml`.
+Both `swr` and `savings` (along with `name` and `icon`) are required fields when configuring a retirement goal under `goals.retirement` in **Settings → Configuration → Planning → Goals** (`/settings?tab=config`) or in `paisa.yaml`.
 
 ```yaml
 goals:
@@ -41,4 +41,4 @@ goals:
         - Assets:Debt:*
 ```
 
-Set an optional integer `priority` to control display ordering — higher-priority goals appear first on the Dashboard **Goals** widget and `/planning/goals`.
+Set an optional integer `priority` to control display ordering — higher-priority goals appear first on the Dashboard **Goals** widget and **Planning → Goals**.

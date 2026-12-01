@@ -11,7 +11,7 @@ Paisa keeps its SQLite read model synchronized with your plain-text journal file
 Trigger synchronization anytime from the top-right action bar:
 
 - **Sync Journal**: Re-parses your journal files and updates postings and snapshots.
-- **Update Prices**: Fetches latest quotes from configured [price providers](./commodities.md). Use **Force Refresh** on **Ledger → Commodity Prices** (`/ledger/price`) to pass `force_prices: true` and rebuild full price history.
+- **Update Prices**: Fetches latest quotes from configured [price providers](./commodities.md). Use **Force Refresh** on **Market Data → Commodity Prices** (`/market-data?tab=prices`) to pass `force_prices: true` and rebuild full price history.
 - **Update Mutual Fund Portfolios**: Updates underlying fund portfolio compositions.
 
 ### Async Sync & Job Tracking
@@ -83,7 +83,7 @@ Paisa can receive transaction webhooks from [Firefly III](https://www.firefly-ii
 !!! example "Labs Feature"
     Hidden by default. Enable `labs.firefly_reconcile: true` in `paisa.yaml` (or under **Tools → Configuration → Tools → Labs**).
 
-When enabled, **Tools → Reconciliation** (`/more/reconciliation`; Classic: **More → Reconciliation**) compares your Paisa account balances against Firefly III and highlights discrepancies.
+When enabled, **Tools → Reconciliation** (`/v1/more/reconciliation` in the legacy v1 UI) compares your Paisa account balances against Firefly III and highlights discrepancies.
 
 ```yaml
 firefly:

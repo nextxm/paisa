@@ -5,9 +5,9 @@ description: "How to secure Paisa by adding user account"
 # User Authentication
 
 You can setup username and password accounts to restrict access to
-the application. Open **Tools → Configuration → General → Security & Auth**
-(`/more/config/security`), expand **User Accounts**, and click the
-:fontawesome-solid-circle-plus: icon to add a new username and password. Once you save the
+the application. Open **Settings → Configuration → General → Security & Auth**
+(`/settings?tab=config`), expand **User Accounts**, and click the
+**+** icon to add a new username and password. Once you save the
 configuration, you will be logged out if you had not already signed
 in with an account.
 
@@ -46,7 +46,7 @@ remaining lifetime.
 | Invalid token / failed auth probing | Failed authentication attempts on protected `/api/*` and `/connect/*` endpoints are throttled by `TokenAuthMiddleware` (6 requests per minute, burst 3). Note that `POST /api/auth/login` itself is not rate-limited by Paisa — configure rate limiting at your reverse proxy for internet-facing deployments. |
 | Token theft over the network | Tokens must only ever be transmitted over HTTPS (see warning above) |
 | Token theft from config file | Tokens are **not** stored in `paisa.yaml`; only password hashes are |
-| Exposure via backup archives | `.zip` downloads from **Tools → Configuration → Tools → Backup & Export** replace `user_accounts` passwords with `[REDACTED]` by default unless you explicitly opt in to include secrets |
+| Exposure via backup archives | `.zip` downloads from **Settings → Configuration → Tools → Backup & Export** replace `user_accounts` passwords with `[REDACTED]` by default unless you explicitly opt in to include secrets |
 | Session fixation / forgery | Tokens are cryptographically random UUIDs issued only after a successful login |
 | Persistent access after logout | Logout deletes the token from the database immediately |
 | Offline password cracking (stolen config file) | Passwords are hashed with SHA-256. While this prevents casual inspection, a determined attacker with access to `paisa.yaml` could attempt offline brute-force. Use a long, randomly-generated password and restrict file-system access to `paisa.yaml` to limit this risk. |

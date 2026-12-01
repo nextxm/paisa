@@ -5,7 +5,7 @@ status: new
 
 # Sheets
 
-Open **Tools → Sheets** (Classic: **More → Sheets**, `/more/sheets`) to launch Paisa's interactive financial notepad calculator. Sheet files are stored in `sheets_directory` (configurable under **Tools → Configuration → General → Core Setup**) and are automatically included in `.zip` archives created via **Backup & Export**.
+Open **Ledger → Sheets** (`/ledger?tab=sheets`) to launch Paisa's interactive financial notepad calculator. Sheet files are stored in `sheets_directory` (configurable under **Settings → Configuration → General → Core Setup**) and are automatically included in `.zip` archives created via **Settings → Configuration → Tools → Backup & Export**.
 
 ## Introduction
 
