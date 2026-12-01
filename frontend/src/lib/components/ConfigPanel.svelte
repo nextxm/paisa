@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Code2, Download, RotateCcw, Save } from "lucide-svelte";
-  import { authHeaders, runtime, triggerSync, updateConfig } from "$lib/api";
+  import { apiPost, authHeaders, runtime, triggerSync, updateConfig } from "$lib/api";
   import { ALL_SECTIONS, CONFIG_GROUPS, DEFAULT_SECTION_ID } from "$lib/config_sections";
   import ConfigSchemaField, { type JsonSchemaNode } from "./ConfigSchemaField.svelte";
 
@@ -143,18 +143,12 @@
     togglingDebug = true;
     error = null;
     try {
-      const res = await fetch("/api/config/provider-debug-http", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ enabled })
-      });
-      if (res.ok) {
-        draft = { ...draft, provider_debug_http: enabled };
-        savedSnapshot = { ...savedSnapshot, provider_debug_http: enabled };
-        message = `Provider HTTP debug logging ${enabled ? "enabled" : "disabled"}.`;
-      } else {
-        error = "Failed to toggle provider debug logging.";
-      }
+      await apiPost("/api/config/provider-debug-http", { enabled }, { background: true });
+      draft = { ...draft, provider_debug_http: enabled };
+      savedSnapshot = { ...savedSnapshot, provider_debug_http: enabled };
+      message = `Provider HTTP debug logging ${enabled ? "enabled" : "disabled"}.`;
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to toggle provider debug logging.";
     } finally {
       togglingDebug = false;
     }

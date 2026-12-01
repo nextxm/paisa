@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import {
+  apiDelete,
   apiGet,
+  apiPatch,
+  apiPost,
+  apiPut,
   appPath,
   authHeaders,
   formatMoney,
@@ -142,7 +146,42 @@ describe("frontend api helpers", () => {
     globalThis.fetch = mock(
       async () => new Response("Server Error", { status: 500, statusText: "Internal Server Error" })
     ) as unknown as typeof fetch;
-    await expect(apiGet("/api/ping")).rejects.toThrow("500 Internal Server Error");
+    await expect(apiGet("/api/ping")).rejects.toThrow("Server Error");
+
+    globalThis.fetch = mock(
+      async () =>
+        new Response(JSON.stringify({ error: { code: "READONLY", message: "readonly mode" } }), {
+          status: 403,
+          statusText: "Forbidden"
+        })
+    ) as unknown as typeof fetch;
+    await expect(apiPost("/api/config", { a: 1 })).rejects.toThrow("readonly mode");
+  });
+
+  test("apiPost, apiPut, apiPatch, and apiDelete send JSON bodies and X-Auth", async () => {
+    localStorage.setItem("token", "mut-tok");
+    const calls: Array<{ method: string; body: string | undefined; auth: string | undefined }> = [];
+    globalThis.fetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      calls.push({
+        method: init?.method || "GET",
+        body: init?.body as string | undefined,
+        auth: headers["X-Auth"]
+      });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await apiPost("/api/a", { x: 1 });
+    await apiPut("/api/b", { y: 2 });
+    await apiPatch("/api/c", { z: 3 });
+    await apiDelete("/api/d");
+
+    expect(calls).toEqual([
+      { method: "POST", body: '{"x":1}', auth: "mut-tok" },
+      { method: "PUT", body: '{"y":2}', auth: "mut-tok" },
+      { method: "PATCH", body: '{"z":3}', auth: "mut-tok" },
+      { method: "DELETE", body: undefined, auth: "mut-tok" }
+    ]);
   });
 
   test("triggerSync polls job status until completed or failed", async () => {

@@ -48,8 +48,9 @@ sqlc-generate:
 
 lint:
 	$(MAKE) sqlc-generate
-	./node_modules/.bin/prettier --check src
+	./node_modules/.bin/prettier --check src frontend/src
 	npm run check
+	npm --prefix frontend run check
 	test -z "$$(gofmt -l .)"
 
 regen:
@@ -58,6 +59,7 @@ regen:
 
 jstest:
 	bun test --preload ./src/happydom.ts src
+	cd frontend && bun test --preload ./src/happydom.ts src
 	go build $(LDFLAGS)
 	unset PAISA_CONFIG && TZ=UTC bun test tests
 

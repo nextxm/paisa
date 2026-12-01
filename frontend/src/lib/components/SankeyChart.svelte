@@ -36,8 +36,14 @@
       targets.set(l.target, (targets.get(l.target) || 0) + l.value);
     }
 
-    const totalSrc = Math.max(1, Array.from(sources.values()).reduce((a, b) => a + b, 0));
-    const totalTgt = Math.max(1, Array.from(targets.values()).reduce((a, b) => a + b, 0));
+    const totalSrc = Math.max(
+      1,
+      Array.from(sources.values()).reduce((a, b) => a + b, 0)
+    );
+    const totalTgt = Math.max(
+      1,
+      Array.from(targets.values()).reduce((a, b) => a + b, 0)
+    );
     const height = Math.max(260, Math.max(sources.size, targets.size) * 34);
     const padY = 12;
     const usableH = height - padY * 2;

@@ -17,16 +17,23 @@
   let fxBases = $state<string[]>([]);
   let fxQuotes = $state<string[]>([]);
   let fxRates = $state<
-    Array<{ date?: string; base?: string; quote?: string; rate?: number; price?: number; source?: string }>
+    Array<{
+      date?: string;
+      base?: string;
+      quote?: string;
+      rate?: number;
+      price?: number;
+      source?: string;
+    }>
   >([]);
   let fxLoading = $state(false);
 
   async function loadFxFiltersAndRates() {
     fxLoading = true;
     try {
-      const filters = await apiGet<{ bases?: string[]; quotes?: string[] }>("/api/price/filters").catch(
-        () => ({ bases: [] as string[], quotes: [] as string[] })
-      );
+      const filters = await apiGet<{ bases?: string[]; quotes?: string[] }>(
+        "/api/price/filters"
+      ).catch(() => ({ bases: [] as string[], quotes: [] as string[] }));
       fxBases = filters.bases || [];
       fxQuotes = filters.quotes || [];
       await fetchFxRates();
@@ -67,9 +74,9 @@
   let sheetMessage = $state<string | null>(null);
 
   async function loadSheets() {
-    const res = await apiGet<{ files?: Array<{ name: string; content: string }> }>("/api/sheets/files").catch(
-      () => ({ files: [] })
-    );
+    const res = await apiGet<{ files?: Array<{ name: string; content: string }> }>(
+      "/api/sheets/files"
+    ).catch(() => ({ files: [] }));
     sheets = res.files || [];
     if (sheets.length > 0 && !selectedSheetName) {
       selectedSheetName = sheets[0].name;
@@ -97,7 +104,9 @@
       const data = (await res.json()) as { saved?: boolean; message?: string };
       sheetMessage = data.saved ? `Saved ${selectedSheetName}` : data.message || "Save failed";
       if (data.saved) {
-        sheets = sheets.map((s) => (s.name === selectedSheetName ? { ...s, content: sheetDraft } : s));
+        sheets = sheets.map((s) =>
+          s.name === selectedSheetName ? { ...s, content: sheetDraft } : s
+        );
       }
     } finally {
       sheetSaving = false;
@@ -138,7 +147,9 @@
   <LedgerImportPanel />
 {:else if mode === "fx"}
   <div class="space-y-4">
-    <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex flex-wrap items-end gap-3 text-xs">
+    <div
+      class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex flex-wrap items-end gap-3 text-xs"
+    >
       <div>
         <label class="block text-[var(--muted)] mb-1" for="fx-base">Base</label>
         <select
@@ -197,7 +208,9 @@
         </div>
       {:else}
         <table class="w-full text-sm text-left">
-          <thead class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50">
+          <thead
+            class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+          >
             <tr>
               <th class="py-2.5 px-4 font-medium">Date</th>
               <th class="py-2.5 px-4 font-medium">Pair</th>
@@ -211,8 +224,12 @@
                 <td class="py-2 px-4 text-xs text-[var(--muted)]">
                   {r.date ? formatShortDate(r.date) : "—"}
                 </td>
-                <td class="py-2 px-4 font-medium">{r.base || fxBase} / {r.quote || fxQuote || runtime.defaultCurrency}</td>
-                <td class="py-2 px-4 text-right font-semibold">{(r.rate ?? r.price ?? 0).toFixed(4)}</td>
+                <td class="py-2 px-4 font-medium"
+                  >{r.base || fxBase} / {r.quote || fxQuote || runtime.defaultCurrency}</td
+                >
+                <td class="py-2 px-4 text-right font-semibold"
+                  >{(r.rate ?? r.price ?? 0).toFixed(4)}</td
+                >
                 <td class="py-2 px-4 text-xs text-[var(--muted)]">{r.source || "—"}</td>
               </tr>
             {/each}
@@ -223,7 +240,9 @@
   </div>
 {:else}
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-    <div class="lg:col-span-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
+    <div
+      class="lg:col-span-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3"
+    >
       <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
         Ledger Sheets ({sheets.length})
       </h3>
@@ -249,7 +268,8 @@
           <button
             type="button"
             onclick={() => selectSheet(s.name)}
-            class="w-full text-left px-2.5 py-1.5 rounded-md cursor-pointer truncate {selectedSheetName === s.name
+            class="w-full text-left px-2.5 py-1.5 rounded-md cursor-pointer truncate {selectedSheetName ===
+            s.name
               ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-semibold'
               : 'hover:bg-[var(--surface-elevated)]'}"
           >
@@ -259,7 +279,9 @@
       </div>
     </div>
 
-    <div class="lg:col-span-9 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
+    <div
+      class="lg:col-span-9 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-sm font-semibold">{selectedSheetName || "Select a sheet"}</span>
         {#if !runtime.readonly && selectedSheetName}

@@ -370,10 +370,10 @@ export function renderTemplatePreview(
       args.length === 0
         ? Object.values((opts.data?.root?.ROW as Record<string, unknown>) || {}).join(" ")
         : args
-          .map((a) =>
-            typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
-          )
-          .join(" ");
+            .map((a) =>
+              typeof a === "object" && a !== null ? Object.values(a).join(" ") : String(a ?? "")
+            )
+            .join(" ");
     const prefix = String(opts?.hash?.prefix || "");
     const matches = findMatch(query, accountTfIdf);
     const found = matches.find(([acc]) => acc.startsWith(prefix));
@@ -518,10 +518,14 @@ export function generateLedgerText(
       const isSell = tx.action === "sell" || !tx.is_debit;
       const acc = (tx.selected_account || "Assets:Investments").padEnd(40);
       if (isSell) {
-        lines.push(`    ${acc}  -${tx.units.toFixed(4)} ${tx.commodity} {} @ ${unitPrice.toFixed(2)} ${curr}`);
+        lines.push(
+          `    ${acc}  -${tx.units.toFixed(4)} ${tx.commodity} {} @ ${unitPrice.toFixed(2)} ${curr}`
+        );
         lines.push(`    ${baseAccount.padEnd(40)}   ${amtStr}`);
       } else {
-        lines.push(`    ${acc}   ${tx.units.toFixed(4)} ${tx.commodity} {${unitPrice.toFixed(2)} ${curr}}`);
+        lines.push(
+          `    ${acc}   ${tx.units.toFixed(4)} ${tx.commodity} {${unitPrice.toFixed(2)} ${curr}}`
+        );
         lines.push(`    ${baseAccount.padEnd(40)}  -${amtStr}`);
       }
       lines.push("");
@@ -719,7 +723,9 @@ export function ruleMatchesCandidate(rule: ImportRule, tx: StagedTransaction): b
   if (!rule.payee_pattern?.trim() && !rule.memo_pattern?.trim()) return false;
   if (rule.tx_type === "debit" && !tx.is_debit) return false;
   if (rule.tx_type === "credit" && tx.is_debit) return false;
-  if (!matchPattern(rule.payee_pattern || "", rule.payee_match_type || "contains", tx.payee || "")) {
+  if (
+    !matchPattern(rule.payee_pattern || "", rule.payee_match_type || "contains", tx.payee || "")
+  ) {
     return false;
   }
   if (!matchPattern(rule.memo_pattern || "", rule.memo_match_type || "contains", tx.memo || "")) {

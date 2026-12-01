@@ -1,6 +1,14 @@
 <script lang="ts">
   import { Plus, Trash2, X } from "lucide-svelte";
-  import { formatMoney, formatShortDate, runtime, triggerSync, type Transaction } from "$lib/api";
+  import {
+    apiGet,
+    apiPost,
+    formatMoney,
+    formatShortDate,
+    runtime,
+    triggerSync,
+    type Transaction
+  } from "$lib/api";
 
   let {
     transaction = $bindable<Transaction | null>(null),
@@ -26,9 +34,9 @@
   const canEdit = $derived(
     Boolean(
       !runtime.readonly &&
-        transaction?.fileName &&
-        transaction?.beginLine !== undefined &&
-        transaction?.endLine !== undefined
+      transaction?.fileName &&
+      transaction?.beginLine !== undefined &&
+      transaction?.endLine !== undefined
     )
   );
 
@@ -58,11 +66,11 @@
         begin_line: String(transaction.beginLine ?? 0),
         end_line: String(transaction.endLine ?? 0)
       });
-      const res = await fetch(`/api/transaction/raw?${params.toString()}`);
-      if (res.ok) {
-        const data = (await res.json()) as { raw?: string; content?: string };
-        rawText = data.raw ?? data.content ?? "";
-      }
+      const data = await apiGet<{ raw?: string; content?: string }>(
+        `/api/transaction/raw?${params.toString()}`,
+        { background: true }
+      );
+      rawText = data.raw ?? data.content ?? "";
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load raw transaction";
     } finally {
@@ -83,26 +91,21 @@
     saving = true;
     error = null;
     const content =
-      action === "delete"
-        ? ""
-        : tab === "structured"
-          ? serializeStructured()
-          : rawText;
+      action === "delete" ? "" : tab === "structured" ? serializeStructured() : rawText;
 
     try {
-      const res = await fetch("/api/transaction/patch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await apiPost<{ saved?: boolean; message?: string }>(
+        "/api/transaction/patch",
+        {
           file_name: transaction.fileName,
           begin_line: transaction.beginLine,
           end_line: transaction.endLine,
           action,
           content
-        })
-      });
-      const data = (await res.json()) as { saved?: boolean; message?: string };
-      if (!res.ok || data.saved === false) {
+        },
+        { background: true }
+      );
+      if (data.saved === false) {
         error = data.message || "Failed to update transaction";
         return;
       }

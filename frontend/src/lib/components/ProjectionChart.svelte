@@ -83,7 +83,8 @@
   function linePath(pts: ProjectionPoint[]): string {
     return pts
       .map(
-        (p, i) => `${i === 0 ? "M" : "L"}${xPos(i, pts.length).toFixed(1)},${yPos(p.balance).toFixed(1)}`
+        (p, i) =>
+          `${i === 0 ? "M" : "L"}${xPos(i, pts.length).toFixed(1)},${yPos(p.balance).toFixed(1)}`
       )
       .join(" ");
   }
@@ -128,14 +129,7 @@
       <g transform="translate({margin.left},{margin.top})">
         {#each ticks as tick}
           {@const y = yPos(tick)}
-          <line
-            x1="0"
-            x2={plotWidth}
-            y1={y}
-            y2={y}
-            stroke="var(--border)"
-            stroke-dasharray="3 3"
-          />
+          <line x1="0" x2={plotWidth} y1={y} y2={y} stroke="var(--border)" stroke-dasharray="3 3" />
           <text
             x="-8"
             y={y + 4}

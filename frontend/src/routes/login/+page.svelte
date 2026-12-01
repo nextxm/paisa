@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { appPath } from "$lib/api";
+  import { apiPost, appPath } from "$lib/api";
   import Logo from "$lib/components/Logo.svelte";
 
   let username = $state("");
@@ -13,16 +13,11 @@
     loading = true;
     error = null;
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
-      });
-      if (!res.ok) {
-        error = "Invalid credentials";
-        return;
-      }
-      const data = (await res.json()) as { token?: string };
+      const data = await apiPost<{ token?: string }>(
+        "/api/auth/login",
+        { username, password },
+        { background: true, skipAuthRedirect: true }
+      );
       if (data.token) {
         try {
           localStorage.setItem("token", data.token);

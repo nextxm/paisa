@@ -1,7 +1,7 @@
 <script lang="ts">
   import dayjs from "dayjs";
   import { Plus, Sparkles, Trash2, X } from "lucide-svelte";
-  import { authHeaders, runtime, triggerSync } from "$lib/api";
+  import { apiPost, runtime, triggerSync } from "$lib/api";
 
   let {
     open = $bindable(false),
@@ -48,16 +48,7 @@
     parsing = true;
     error = null;
     try {
-      const res = await fetch("/api/parser/parse", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ text: parserText.trim() })
-      });
-      if (!res.ok) {
-        error = "Could not parse text";
-        return;
-      }
-      const data = (await res.json()) as {
+      const data = await apiPost<{
         result?: {
           date?: string;
           payee?: string;
@@ -78,7 +69,7 @@
         from_account?: string;
         to_account?: string;
         warnings?: string[];
-      };
+      }>("/api/parser/parse", { text: parserText.trim() }, { background: true });
       const parsed = data.result ?? data;
       if (parsed.date && dayjs(parsed.date).isValid()) {
         date = dayjs(parsed.date).format("YYYY-MM-DD");
@@ -104,7 +95,10 @@
   }
 
   function addSplit() {
-    splits = [...splits, { account: "", amount: "", commodity: commodity || runtime.defaultCurrency }];
+    splits = [
+      ...splits,
+      { account: "", amount: "", commodity: commodity || runtime.defaultCurrency }
+    ];
   }
 
   function removeSplit(index: number) {
@@ -170,13 +164,12 @@
     saving = true;
     error = null;
     try {
-      const res = await fetch("/api/transaction/add", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify(payload)
-      });
-      const data = (await res.json()) as { success?: boolean; message?: string; error?: string };
-      if (!res.ok || data.success === false) {
+      const data = await apiPost<{ success?: boolean; message?: string; error?: string }>(
+        "/api/transaction/add",
+        payload,
+        { background: true }
+      );
+      if (data.success === false) {
         error = data.message || data.error || "Failed to add transaction";
         return;
       }
@@ -222,7 +215,9 @@
 
       <form class="p-5 space-y-4 text-sm overflow-y-auto" onsubmit={submit}>
         {#if error}
-          <div class="rounded-lg bg-[var(--loss)]/10 border border-[var(--loss)]/30 px-3 py-2 text-xs text-[var(--loss)]">
+          <div
+            class="rounded-lg bg-[var(--loss)]/10 border border-[var(--loss)]/30 px-3 py-2 text-xs text-[var(--loss)]"
+          >
             {error}
           </div>
         {/if}

@@ -2,7 +2,15 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { ArrowLeft, StickyNote, Trash2 } from "lucide-svelte";
-  import { apiGet, appPath, authHeaders, formatMoney, formatShortDate, runtime, type Transaction } from "$lib/api";
+  import {
+    apiGet,
+    apiPost,
+    appPath,
+    formatMoney,
+    formatShortDate,
+    runtime,
+    type Transaction
+  } from "$lib/api";
 
   const accountName = $derived(decodeURIComponent($page.params.name || ""));
 
@@ -48,12 +56,14 @@
     noteSaving = true;
     noteStatus = null;
     try {
-      const res = await fetch("/api/account_notes/upsert", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ account: accountName, note: noteText })
-      });
-      noteStatus = res.ok ? "Note saved." : "Failed to save note.";
+      await apiPost(
+        "/api/account_notes/upsert",
+        { account: accountName, note: noteText },
+        { background: true }
+      );
+      noteStatus = "Note saved.";
+    } catch {
+      noteStatus = "Failed to save note.";
     } finally {
       noteSaving = false;
     }
@@ -63,15 +73,11 @@
     noteSaving = true;
     noteStatus = null;
     try {
-      const res = await fetch("/api/account_notes/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ account: accountName })
-      });
-      if (res.ok) {
-        noteText = "";
-        noteStatus = "Note deleted.";
-      }
+      await apiPost("/api/account_notes/delete", { account: accountName }, { background: true });
+      noteText = "";
+      noteStatus = "Note deleted.";
+    } catch {
+      noteStatus = "Failed to delete note.";
     } finally {
       noteSaving = false;
     }
@@ -122,7 +128,9 @@
 
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          <span
+            class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
+          >
             <StickyNote class="w-3.5 h-3.5" />
             Account Note
           </span>
@@ -160,17 +168,23 @@
       </div>
     </div>
 
-    <div class="lg:col-span-8 rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+    <div
+      class="lg:col-span-8 rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden"
+    >
       {#if loading}
         <div class="h-48 animate-pulse"></div>
       {:else if error}
         <div class="p-6 text-sm text-[var(--loss)]">{error}</div>
       {:else if transactions.length === 0}
-        <div class="p-8 text-center text-sm text-[var(--muted)]">No transactions for this account.</div>
+        <div class="p-8 text-center text-sm text-[var(--muted)]">
+          No transactions for this account.
+        </div>
       {:else}
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
-            <thead class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50">
+            <thead
+              class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+            >
               <tr>
                 <th class="py-2.5 px-4 font-medium">Date</th>
                 <th class="py-2.5 px-4 font-medium">Payee / Narration</th>
@@ -179,7 +193,8 @@
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
               {#each transactions.slice(0, 100) as tx}
-                {@const amt = (tx.postings || []).find((p) => p.account === accountName)?.amount || 0}
+                {@const amt =
+                  (tx.postings || []).find((p) => p.account === accountName)?.amount || 0}
                 <tr class="hover:bg-[var(--surface-elevated)]/50">
                   <td class="py-2 px-4 text-xs text-[var(--muted)] whitespace-nowrap">
                     {formatShortDate(tx.date)}

@@ -5,7 +5,7 @@
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { apiGet, authHeaders } from "$lib/api";
+  import { apiGet, apiPost } from "$lib/api";
   import {
     formatEvidenceLabel,
     getEvidenceEditorLocation,
@@ -115,20 +115,16 @@
   });
 
   async function dismissFinding(finding: DoctorFinding) {
-    await fetch("/api/doctor/dismiss", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ fingerprint: finding.id, rule_id: finding.rule_id })
-    });
+    await apiPost(
+      "/api/doctor/dismiss",
+      { fingerprint: finding.id, rule_id: finding.rule_id },
+      { background: true }
+    );
     await loadHealth();
   }
 
   async function undismissFinding(finding: DoctorFinding) {
-    await fetch("/api/doctor/undismiss", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ fingerprint: finding.id })
-    });
+    await apiPost("/api/doctor/undismiss", { fingerprint: finding.id }, { background: true });
     await loadHealth();
   }
 

@@ -226,16 +226,62 @@ export async function logout(): Promise<void> {
   }
 }
 
-export async function apiGet<T>(path: string, options?: { background?: boolean }): Promise<T> {
-  const background = options?.background === true;
+export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+  background?: boolean;
+  skipAuthRedirect?: boolean;
+}
+
+async function extractErrorMessage(res: Response): Promise<string> {
+  const fallback = `${res.status} ${res.statusText}`.trim();
+  const text = await res.text().catch(() => "");
+  if (!text) return fallback;
+  try {
+    const parsed = JSON.parse(text) as {
+      error?: string | { message?: string };
+      message?: string;
+    };
+    if (typeof parsed.error === "string" && parsed.error) return parsed.error;
+    if (parsed.error && typeof parsed.error === "object" && parsed.error.message) {
+      return parsed.error.message;
+    }
+    if (typeof parsed.message === "string" && parsed.message) return parsed.message;
+  } catch {
+    // Plain text response; use it directly below.
+  }
+  return text || fallback;
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const { background = false, skipAuthRedirect = false, body, headers, ...rest } = options;
   if (!background) {
     beginDataLoad();
   }
   try {
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+    const serializedBody =
+      body === undefined
+        ? undefined
+        : isFormData || typeof body === "string"
+          ? (body as BodyInit)
+          : JSON.stringify(body);
+
+    const mergedHeaders: Record<string, string> = {
+      Accept: "application/json",
+      ...authHeaders(),
+      ...(headers as Record<string, string> | undefined)
+    };
+    if (serializedBody !== undefined && !isFormData && !mergedHeaders["Content-Type"]) {
+      mergedHeaders["Content-Type"] = "application/json";
+    }
+
     const res = await fetch(path, {
-      headers: { Accept: "application/json", ...authHeaders() }
+      ...rest,
+      headers: mergedHeaders,
+      body: serializedBody
     });
     if (
+      !skipAuthRedirect &&
       res.status === 401 &&
       typeof window !== "undefined" &&
       !window.location.pathname.endsWith("/login")
@@ -244,14 +290,54 @@ export async function apiGet<T>(path: string, options?: { background?: boolean }
       throw new Error("Unauthorized");
     }
     if (!res.ok) {
-      throw new Error(`${res.status} ${res.statusText}`);
+      throw new Error(await extractErrorMessage(res));
     }
-    return (await res.json()) as T;
+    if (res.status === 204) {
+      return undefined as T;
+    }
+    const text = await res.text();
+    return (text ? JSON.parse(text) : {}) as T;
   } finally {
     if (!background) {
       endDataLoad();
     }
   }
+}
+
+export function apiGet<T>(path: string, options?: { background?: boolean }): Promise<T> {
+  return apiRequest<T>(path, { method: "GET", background: options?.background });
+}
+
+export function apiPost<T>(
+  path: string,
+  body?: unknown,
+  options?: Omit<ApiRequestOptions, "method" | "body">
+): Promise<T> {
+  return apiRequest<T>(path, { ...options, method: "POST", body });
+}
+
+export function apiPut<T>(
+  path: string,
+  body?: unknown,
+  options?: Omit<ApiRequestOptions, "method" | "body">
+): Promise<T> {
+  return apiRequest<T>(path, { ...options, method: "PUT", body });
+}
+
+export function apiPatch<T>(
+  path: string,
+  body?: unknown,
+  options?: Omit<ApiRequestOptions, "method" | "body">
+): Promise<T> {
+  return apiRequest<T>(path, { ...options, method: "PATCH", body });
+}
+
+export function apiDelete<T>(
+  path: string,
+  body?: unknown,
+  options?: Omit<ApiRequestOptions, "method" | "body">
+): Promise<T> {
+  return apiRequest<T>(path, { ...options, method: "DELETE", body });
 }
 
 export async function getFullConfig(options?: {
