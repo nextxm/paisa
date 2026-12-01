@@ -1564,12 +1564,18 @@
         </h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {#each allocationTargets as t}
+            {@const currentPct = t.current || 0}
+            {@const targetPct = t.target || 0}
+            {@const isOver = currentPct > targetPct}
             {@const targetProgressPct =
-              (t.target || 0) > 0
-                ? Math.min(100, Math.max(0, ((t.current || 0) / t.target) * 100))
-                : (t.current || 0) > 0
+              targetPct > 0
+                ? Math.min(100, Math.max(0, (currentPct / targetPct) * 100))
+                : currentPct > 0
                   ? 100
                   : 0}
+            {@const baseSharePct =
+              isOver && currentPct > 0 ? (targetPct / currentPct) * 100 : targetProgressPct}
+            {@const overSharePct = isOver && currentPct > 0 ? 100 - baseSharePct : 0}
             <div
               class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3 space-y-1.5 text-xs"
             >
@@ -1577,7 +1583,12 @@
                 <span class="font-semibold truncate">{t.name}</span>
                 {#if t.status}
                   <span
-                    class="px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] capitalize text-[10px]"
+                    class="px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] capitalize text-[10px] {t.status ===
+                    'overweight'
+                      ? 'text-[var(--loss)] border-[var(--loss)]/30'
+                      : t.status === 'underweight'
+                        ? 'text-[var(--warning)] border-[var(--warning)]/30'
+                        : 'text-[var(--gain)] border-[var(--gain)]/30'}"
                   >
                     {t.status.replaceAll("_", " ")}
                   </span>
@@ -1585,11 +1596,10 @@
               </div>
               <div class="flex justify-between tabular-nums text-[var(--muted)]">
                 <span
-                  >Current: <strong class="text-[var(--text)]"
-                    >{(t.current || 0).toFixed(1)}%</strong
+                  >Current: <strong class="text-[var(--text)]">{currentPct.toFixed(1)}%</strong
                   ></span
                 >
-                <span>Target: {(t.target || 0).toFixed(1)}%</span>
+                <span>Target: {targetPct.toFixed(1)}%</span>
               </div>
               <div class="flex justify-between tabular-nums text-[11px] text-[var(--muted)]">
                 <span class="font-medium text-[var(--text)]"
@@ -1597,11 +1607,28 @@
                 >
                 <span>{formatMoney(t.target_amount || 0)}</span>
               </div>
-              <div class="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden">
-                <div
-                  class="h-full rounded-full bg-[var(--accent)]"
-                  style="width: {targetProgressPct}%"
-                ></div>
+              <div
+                class="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden flex"
+                title={isOver
+                  ? `Over target by ${(currentPct - targetPct).toFixed(1)}%`
+                  : `${targetProgressPct.toFixed(0)}% of target`}
+              >
+                {#if isOver}
+                  {#if baseSharePct > 0}
+                    <div class="h-full bg-[var(--accent)]" style="width: {baseSharePct}%"></div>
+                  {/if}
+                  <div
+                    class="h-full {t.status === 'overweight'
+                      ? 'bg-[var(--loss)]'
+                      : 'bg-[var(--warning)]'}"
+                    style="width: {overSharePct}%"
+                  ></div>
+                {:else}
+                  <div
+                    class="h-full rounded-full bg-[var(--accent)]"
+                    style="width: {targetProgressPct}%"
+                  ></div>
+                {/if}
               </div>
             </div>
           {/each}
