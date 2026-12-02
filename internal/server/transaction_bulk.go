@@ -1,0 +1,243 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
+
+type BulkTriageItem struct {
+	FileName  string `json:"file_name" binding:"required"`
+	BeginLine int    `json:"begin_line" binding:"required"`
+	EndLine   int    `json:"end_line" binding:"required"`
+}
+
+type BulkTriageRequest struct {
+	Items       []BulkTriageItem `json:"items" binding:"required"`
+	Action      string           `json:"action" binding:"required"` // "set_status", "add_tag", "remove_tag", "replace_account"
+	Status      string           `json:"status"`                    // "*" or "!"
+	Tag         string           `json:"tag"`
+	FromAccount string           `json:"from_account"`
+	ToAccount   string           `json:"to_account"`
+}
+
+var headerStatusPattern = regexp.MustCompile(`^(\s*\d{4}[-/]\d{2}[-/]\d{2})(\s+)([*!])(\s+.*)$`)
+var headerNoStatusPattern = regexp.MustCompile(`^(\s*\d{4}[-/]\d{2}[-/]\d{2})(\s+)(.*)$`)
+
+func setStatusOnHeaderLine(line string, targetStatus string) (string, bool) {
+	if targetStatus != "*" && targetStatus != "!" {
+		return line, false
+	}
+	if m := headerStatusPattern.FindStringSubmatch(line); m != nil {
+		if m[3] == targetStatus {
+			return line, false
+		}
+		return m[1] + m[2] + targetStatus + m[4], true
+	}
+	if m := headerNoStatusPattern.FindStringSubmatch(line); m != nil {
+		return m[1] + m[2] + targetStatus + " " + m[3], true
+	}
+	return line, false
+}
+
+func normalizeTagName(tag string) string {
+	return strings.TrimPrefix(strings.TrimSpace(tag), "#")
+}
+
+func addTagToHeaderLine(line string, tag string) (string, bool) {
+	clean := normalizeTagName(tag)
+	if clean == "" {
+		return line, false
+	}
+	token := "#" + clean
+	for _, field := range strings.Fields(line) {
+		if field == token {
+			return line, false
+		}
+	}
+	if idx := strings.Index(line, ";"); idx >= 0 {
+		before := strings.TrimRight(line[:idx], " \t")
+		comment := line[idx:]
+		return before + " " + token + "  " + comment, true
+	}
+	return strings.TrimRight(line, " \t") + " " + token, true
+}
+
+func removeTagFromLine(line string, tag string) (string, bool) {
+	clean := normalizeTagName(tag)
+	if clean == "" {
+		return line, false
+	}
+	token := "#" + clean
+	re := regexp.MustCompile(`(^|\s)` + regexp.QuoteMeta(token) + `(\s|$)`)
+	if !re.MatchString(line) {
+		return line, false
+	}
+	updated := re.ReplaceAllStringFunc(line, func(match string) string {
+		if strings.HasPrefix(match, " ") && strings.HasSuffix(match, " ") {
+			return " "
+		}
+		return ""
+	})
+	updated = strings.TrimRight(updated, " \t")
+	return updated, updated != line
+}
+
+func replaceAccountOnPostingLine(line string, fromAccount, toAccount string) (string, bool) {
+	trimmed := strings.TrimLeft(line, " \t")
+	if trimmed == "" || strings.HasPrefix(trimmed, ";") {
+		return line, false
+	}
+	indentLen := len(line) - len(trimmed)
+	if indentLen == 0 {
+		// Header line, not a posting line
+		return line, false
+	}
+	if !strings.HasPrefix(trimmed, fromAccount) {
+		return line, false
+	}
+	rest := trimmed[len(fromAccount):]
+	if rest != "" && rest[0] != ' ' && rest[0] != '\t' {
+		return line, false
+	}
+	return line[:indentLen] + toAccount + rest, true
+}
+
+func applyBulkTriageToLines(lines []string, items []BulkTriageItem, req BulkTriageRequest) (int, bool, error) {
+	updatedCount := 0
+	changed := false
+
+	// Deduplicate by beginLine and process in descending order
+	seen := make(map[int]bool)
+	sorted := make([]BulkTriageItem, 0, len(items))
+	for _, it := range items {
+		if seen[it.BeginLine] {
+			continue
+		}
+		seen[it.BeginLine] = true
+		sorted = append(sorted, it)
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].BeginLine > sorted[j].BeginLine
+	})
+
+	for _, it := range sorted {
+		endLine := clampEndLine(it.BeginLine, it.EndLine, len(lines))
+		if it.BeginLine < 1 || endLine < it.BeginLine || endLine > len(lines) {
+			continue
+		}
+		itemChanged := false
+		switch req.Action {
+		case "set_status":
+			if updated, ok := setStatusOnHeaderLine(lines[it.BeginLine-1], req.Status); ok {
+				lines[it.BeginLine-1] = updated
+				itemChanged = true
+			}
+		case "add_tag":
+			if updated, ok := addTagToHeaderLine(lines[it.BeginLine-1], req.Tag); ok {
+				lines[it.BeginLine-1] = updated
+				itemChanged = true
+			}
+		case "remove_tag":
+			for ln := it.BeginLine; ln <= endLine; ln++ {
+				if updated, ok := removeTagFromLine(lines[ln-1], req.Tag); ok {
+					lines[ln-1] = updated
+					itemChanged = true
+				}
+			}
+		case "replace_account":
+			fromAcc := strings.TrimSpace(req.FromAccount)
+			toAcc := strings.TrimSpace(req.ToAccount)
+			if fromAcc == "" || toAcc == "" {
+				return updatedCount, changed, fmt.Errorf("from_account and to_account are required")
+			}
+			for ln := it.BeginLine + 1; ln <= endLine; ln++ {
+				if updated, ok := replaceAccountOnPostingLine(lines[ln-1], fromAcc, toAcc); ok {
+					lines[ln-1] = updated
+					itemChanged = true
+				}
+			}
+		default:
+			return updatedCount, changed, fmt.Errorf("unsupported bulk triage action %q", req.Action)
+		}
+		if itemChanged {
+			updatedCount++
+			changed = true
+		}
+	}
+
+	return updatedCount, changed, nil
+}
+
+// BulkTriageHandler applies status, tag, or account changes to a selected list of transactions.
+func BulkTriageHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req BulkTriageRequest
+		if !BindJSONOrError(c, &req) {
+			return
+		}
+		if len(req.Items) == 0 {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "no transactions selected")
+			return
+		}
+
+		byFile := make(map[string][]BulkTriageItem)
+		for _, it := range req.Items {
+			if it.BeginLine < 1 || it.EndLine < it.BeginLine {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "invalid line range")
+				return
+			}
+			byFile[it.FileName] = append(byFile[it.FileName], it)
+		}
+
+		totalUpdated := 0
+		anyFileChanged := false
+		for fileName, items := range byFile {
+			fullPath, err := resolveJournalSubPath(fileName)
+			if err != nil {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+				return
+			}
+			rawBytes, err := os.ReadFile(fullPath)
+			if err != nil {
+				RespondError(c, http.StatusNotFound, ErrCodeInvalidRequest, fmt.Sprintf("failed to read %s", fileName))
+				return
+			}
+
+			rawStr := string(rawBytes)
+			useCRLF := strings.Contains(rawStr, "\r\n")
+			lines := splitNormalizedLines(rawStr)
+			count, changed, err := applyBulkTriageToLines(lines, items, req)
+			if err != nil {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+				return
+			}
+			if changed {
+				sep := "\n"
+				if useCRLF {
+					sep = "\r\n"
+				}
+				if err := os.WriteFile(fullPath, []byte(strings.Join(lines, sep)), 0644); err != nil {
+					RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to write updated journal")
+					return
+				}
+				totalUpdated += count
+				anyFileChanged = true
+			}
+		}
+
+		if anyFileChanged {
+			invalidateJournalDirtyCache()
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"success":       true,
+			"updated_count": totalUpdated,
+		})
+	}
+}

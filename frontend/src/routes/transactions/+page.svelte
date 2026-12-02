@@ -57,6 +57,14 @@
   let error = $state<string | null>(null);
   let selectedTransaction = $state<Transaction | null>(null);
 
+  let selectedIds = $state<Record<string, boolean>>({});
+  let triageTag = $state("");
+  let triageFromAccount = $state("");
+  let triageToAccount = $state("");
+  let triageMode = $state<"tag" | "account">("tag");
+  let triageRunning = $state(false);
+  let triageStatus = $state<string | null>(null);
+
   async function loadTransactions() {
     loading = true;
     error = null;
@@ -223,6 +231,56 @@
     link.download = "paisa-transactions.json";
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  const selectedVisibleTxs = $derived(
+    visible.filter((tx) => selectedIds[String(tx.id)] && tx.fileName && tx.beginLine && tx.endLine)
+  );
+
+  const allVisibleSelected = $derived(
+    visible.length > 0 && visible.every((tx) => Boolean(selectedIds[String(tx.id)]))
+  );
+
+  function toggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      selectedIds = {};
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    for (const tx of visible) {
+      if (tx.fileName && tx.beginLine && tx.endLine) {
+        next[String(tx.id)] = true;
+      }
+    }
+    selectedIds = next;
+  }
+
+  async function runBulkTriage(
+    action: "set_status" | "add_tag" | "remove_tag" | "replace_account",
+    extra: { status?: string; tag?: string; from_account?: string; to_account?: string } = {}
+  ) {
+    if (selectedVisibleTxs.length === 0) return;
+    triageRunning = true;
+    triageStatus = null;
+    try {
+      const res = await apiPost<{ updated_count?: number }>("/api/transaction/bulk-triage", {
+        items: selectedVisibleTxs.map((tx) => ({
+          file_name: tx.fileName!,
+          begin_line: tx.beginLine!,
+          end_line: tx.endLine!
+        })),
+        action,
+        ...extra
+      });
+      triageStatus = `Updated ${res.updated_count ?? 0} transaction(s).`;
+      selectedIds = {};
+      await triggerSync();
+      await loadTransactions();
+    } catch (e) {
+      triageStatus = e instanceof Error ? e.message : "Bulk triage failed.";
+    } finally {
+      triageRunning = false;
+    }
   }
 </script>
 
@@ -637,6 +695,106 @@
       </div>
     </div>
   {:else}
+    {#if !runtime.readonly && (selectedVisibleTxs.length > 0 || triageStatus)}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--accent)]/40 p-3 flex flex-wrap items-center gap-2.5 text-xs"
+      >
+        <span class="font-semibold text-[var(--accent)]">
+          {selectedVisibleTxs.length} selected
+        </span>
+        {#if selectedVisibleTxs.length > 0}
+          <button
+            type="button"
+            disabled={triageRunning}
+            onclick={() => runBulkTriage("set_status", { status: "*" })}
+            class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--accent)] cursor-pointer disabled:opacity-50"
+          >
+            Mark Cleared (*)
+          </button>
+          <button
+            type="button"
+            disabled={triageRunning}
+            onclick={() => runBulkTriage("set_status", { status: "!" })}
+            class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--accent)] cursor-pointer disabled:opacity-50"
+          >
+            Mark Pending (!)
+          </button>
+          <select
+            bind:value={triageMode}
+            class="px-2 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)]"
+          >
+            <option value="tag">Tag</option>
+            <option value="account">Move Account</option>
+          </select>
+          {#if triageMode === "tag"}
+            <input
+              type="text"
+              bind:value={triageTag}
+              placeholder="#tag"
+              class="w-28 px-2 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)]"
+            />
+            <button
+              type="button"
+              disabled={triageRunning || !triageTag.trim()}
+              onclick={() => runBulkTriage("add_tag", { tag: triageTag })}
+              class="px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
+            >
+              Add Tag
+            </button>
+            <button
+              type="button"
+              disabled={triageRunning || !triageTag.trim()}
+              onclick={() => runBulkTriage("remove_tag", { tag: triageTag })}
+              class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--loss)] text-[var(--loss)] cursor-pointer disabled:opacity-50"
+            >
+              Remove Tag
+            </button>
+          {:else}
+            <div class="w-44">
+              <AutocompleteInput
+                value={triageFromAccount}
+                suggestions={allAccounts}
+                placeholder="From account…"
+                inputClass="w-full px-2 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+                onChange={(next) => (triageFromAccount = next)}
+              />
+            </div>
+            <div class="w-44">
+              <AutocompleteInput
+                value={triageToAccount}
+                suggestions={allAccounts}
+                placeholder="To account…"
+                inputClass="w-full px-2 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+                onChange={(next) => (triageToAccount = next)}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={triageRunning || !triageFromAccount.trim() || !triageToAccount.trim()}
+              onclick={() =>
+                runBulkTriage("replace_account", {
+                  from_account: triageFromAccount,
+                  to_account: triageToAccount
+                })}
+              class="px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
+            >
+              Move
+            </button>
+          {/if}
+          <button
+            type="button"
+            onclick={() => (selectedIds = {})}
+            class="ml-auto text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+          >
+            Clear selection
+          </button>
+        {/if}
+        {#if triageStatus}
+          <span class="text-[var(--muted)] ml-auto">{triageStatus}</span>
+        {/if}
+      </div>
+    {/if}
+
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-sm text-left">
@@ -644,6 +802,16 @@
             class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
           >
             <tr>
+              {#if !runtime.readonly}
+                <th class="py-2.5 px-3 w-8">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onchange={toggleSelectAllVisible}
+                    aria-label="Select all visible transactions"
+                  />
+                </th>
+              {/if}
               <th class="py-2.5 px-4 font-medium">Date</th>
               <th class="py-2.5 px-4 font-medium">Payee / Narration</th>
               <th class="py-2.5 px-4 font-medium">Postings (Debit / Credit)</th>
@@ -658,6 +826,28 @@
                 class="hover:bg-[var(--surface-elevated)]/50 transition-colors cursor-pointer align-top"
                 onclick={() => (selectedTransaction = tx)}
               >
+                {#if !runtime.readonly}
+                  <td
+                    class="py-2.5 px-3"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                    }}
+                  >
+                    {#if tx.fileName && tx.beginLine && tx.endLine}
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedIds[String(tx.id)])}
+                        onchange={(e) => {
+                          selectedIds = {
+                            ...selectedIds,
+                            [String(tx.id)]: e.currentTarget.checked
+                          };
+                        }}
+                        aria-label={`Select ${tx.payee || tx.date}`}
+                      />
+                    {/if}
+                  </td>
+                {/if}
                 <td class="py-2.5 px-4 text-xs text-[var(--muted)] whitespace-nowrap">
                   {formatShortDate(tx.date)}
                 </td>

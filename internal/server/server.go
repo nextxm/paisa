@@ -438,6 +438,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	})
 	router.GET("/api/transaction/raw", GetRawTransactionHandler())
 	writeGroup.POST("/api/transaction/patch", PatchTransactionHandler(db))
+	writeGroup.POST("/api/transaction/bulk-triage", BulkTriageHandler())
 	router.POST("/api/parser/parse", ParseTransactionHandler(db))
 	writeGroup.POST("/api/parser/create-transaction", CreateParsedTransactionHandler(db))
 	writeGroup.POST("/api/transaction/add", AddTransactionHandler(db))
