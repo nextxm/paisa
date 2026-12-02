@@ -154,6 +154,8 @@
   let recurringView = $state<"list" | "calendar">("calendar");
   let budgetsByMonth = $state<Record<string, BudgetMonth>>({});
   let availableForBudgeting = $state(0);
+  let budgetTargets = $state<Array<{ account: string; amount: number }>>([]);
+  let reloadBudgetFn = $state<(() => Promise<void>) | null>(null);
   let recurringItems = $state<RecurringItem[]>([]);
   let yearlyIncomeCards = $state<
     Array<{
@@ -238,13 +240,17 @@
       const budgetRes = await apiGet<{
         budgetsByMonth?: Record<string, BudgetMonth>;
         availableForBudgeting?: number;
+        targets?: Array<{ account: string; amount: number }>;
       }>("/api/budget", { background }).catch(() => ({
         budgetsByMonth: {},
-        availableForBudgeting: 0
+        availableForBudgeting: 0,
+        targets: []
       }));
       budgetsByMonth = budgetRes.budgetsByMonth || {};
       availableForBudgeting = budgetRes.availableForBudgeting || 0;
+      budgetTargets = budgetRes.targets || [];
     };
+    reloadBudgetFn = () => loadBudget(false);
 
     const loadRecurring = async (background = false) => {
       const recRes = await apiGet<{ transaction_sequences?: RecurringItem[] }>("/api/recurring", {
@@ -2080,7 +2086,13 @@
       {/if}
     </div>
   {:else if activeTab === "budget"}
-    <BudgetTab {availableForBudgeting} {currentBudgetAccounts} {selectedMonth} />
+    <BudgetTab
+      {availableForBudgeting}
+      {currentBudgetAccounts}
+      {selectedMonth}
+      configuredTargets={budgetTargets}
+      onSaved={() => reloadBudgetFn?.()}
+    />
   {:else}
     <RecurringTab {recurringItems} bind:recurringView />
   {/if}

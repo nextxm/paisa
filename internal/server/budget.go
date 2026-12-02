@@ -1,30 +1,139 @@
 package server
 
 import (
+	"net/http"
+	"strings"
+	"time"
+
 	"github.com/ananthakumaran/paisa/internal/budget"
+	"github.com/ananthakumaran/paisa/internal/config"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
+
+func mergeConfiguredBudgetTargets(forecastPostings []posting.Posting, expenses []posting.Posting, targets []config.BudgetTarget, endMonth time.Time) []posting.Posting {
+	if len(targets) == 0 {
+		return forecastPostings
+	}
+
+	// Build target map
+	targetMap := make(map[string]decimal.Decimal, len(targets))
+	for _, t := range targets {
+		acc := strings.TrimSpace(t.Account)
+		if acc == "" || t.Amount < 0 {
+			continue
+		}
+		targetMap[acc] = decimal.NewFromFloat(t.Amount)
+	}
+	if len(targetMap) == 0 {
+		return forecastPostings
+	}
+
+	// Determine first and last month to cover
+	firstMonth := utils.BeginningOfMonth(utils.Now())
+	if len(forecastPostings) > 0 && forecastPostings[0].Date.Before(firstMonth) {
+		firstMonth = utils.BeginningOfMonth(forecastPostings[0].Date)
+	}
+	if len(expenses) > 0 {
+		expFirst := utils.BeginningOfMonth(expenses[0].Date)
+		if expFirst.Before(firstMonth) {
+			firstMonth = expFirst
+		}
+	}
+	lastMonth := utils.BeginningOfMonth(endMonth)
+	if lastMonth.Before(firstMonth) {
+		lastMonth = firstMonth
+	}
+
+	// Keep existing forecast postings for accounts NOT overridden by targetMap,
+	// and replace/seed monthly forecast postings for accounts in targetMap.
+	merged := make([]posting.Posting, 0, len(forecastPostings)+len(targetMap)*12)
+	for _, p := range forecastPostings {
+		if _, overridden := targetMap[p.Account]; !overridden {
+			merged = append(merged, p)
+		}
+	}
+
+	for m := firstMonth; !m.After(lastMonth); m = m.AddDate(0, 1, 0) {
+		for acc, amt := range targetMap {
+			merged = append(merged, posting.Posting{
+				Date:     m,
+				Account:  acc,
+				Amount:   amt,
+				Forecast: true,
+			})
+		}
+	}
+
+	return merged
+}
 
 func GetBudget(db *gorm.DB) gin.H {
 	forecastPostings := query.Init(db).Like("Expenses:%").Forecast().All()
 	expenses := query.Init(db).Like("Expenses:%").All()
+	targets := config.GetConfig().Budget.Targets
+	endMonth := utils.EndOfMonth(utils.Now())
+	if len(expenses) > 0 && expenses[len(expenses)-1].Date.After(endMonth) {
+		endMonth = utils.EndOfMonth(expenses[len(expenses)-1].Date)
+	}
+	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, endMonth)
 	result := budget.Compute(db, forecastPostings, expenses)
 	return gin.H{
 		"budgetsByMonth":        result.BudgetsByMonth,
 		"checkingBalance":       result.CheckingBalance,
 		"availableForBudgeting": result.AvailableForBudgeting,
+		"targets":               targets,
 	}
 }
 
 func GetCurrentBudget(db *gorm.DB) gin.H {
 	forecastPostings := query.Init(db).Like("Expenses:%").Forecast().UntilThisMonthEnd().All()
 	expenses := query.Init(db).Like("Expenses:%").UntilThisMonthEnd().All()
+	targets := config.GetConfig().Budget.Targets
+	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, utils.EndOfMonth(utils.Now()))
 	result := budget.Compute(db, forecastPostings, expenses)
 	return gin.H{
 		"budgetsByMonth":        result.BudgetsByMonth,
 		"checkingBalance":       result.CheckingBalance,
 		"availableForBudgeting": result.AvailableForBudgeting,
+		"targets":               targets,
+	}
+}
+
+// SaveBudgetTargetsHandler persists budget.targets to paisa.yaml.
+func SaveBudgetTargetsHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var targets []config.BudgetTarget
+		if err := c.ShouldBindJSON(&targets); err != nil {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "invalid budget targets: "+err.Error())
+			return
+		}
+
+		cleaned := make([]config.BudgetTarget, 0, len(targets))
+		for _, t := range targets {
+			acc := strings.TrimSpace(t.Account)
+			if acc == "" {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "account cannot be empty")
+				return
+			}
+			if t.Amount < 0 {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "budget amount cannot be negative")
+				return
+			}
+			cleaned = append(cleaned, config.BudgetTarget{Account: acc, Amount: t.Amount})
+		}
+
+		cfg := config.GetConfig()
+		cfg.Budget.Targets = cleaned
+		if err := config.SaveConfigObject(cfg); err != nil {
+			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to save configuration: "+err.Error())
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"success": true, "targets": cleaned})
 	}
 }

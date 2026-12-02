@@ -1,6 +1,6 @@
 <script lang="ts">
   import dayjs from "dayjs";
-  import { formatMoney } from "$lib/api";
+  import { apiPost, formatMoney, runtime } from "$lib/api";
   import { evaluateBudgetPace, getMonthProgress } from "$lib/budget_helpers";
 
   export interface BudgetAccount {
@@ -11,15 +11,78 @@
     available: number;
   }
 
+  export interface BudgetTarget {
+    account: string;
+    amount: number;
+  }
+
   let {
     availableForBudgeting,
     currentBudgetAccounts,
-    selectedMonth
+    selectedMonth,
+    configuredTargets = [],
+    onSaved
   }: {
     availableForBudgeting: number;
     currentBudgetAccounts: BudgetAccount[];
     selectedMonth: string;
+    configuredTargets?: BudgetTarget[];
+    onSaved?: () => void | Promise<void>;
   } = $props();
+
+  let editing = $state(false);
+  let draftTargets = $state<BudgetTarget[]>([]);
+  let newAccount = $state("Expenses:");
+  let newAmount = $state<number>(0);
+  let saving = $state(false);
+  let saveError = $state<string | null>(null);
+
+  function openEditor() {
+    const byAcc = new Map<string, number>();
+    for (const b of currentBudgetAccounts) {
+      byAcc.set(b.account, Number(b.forecast) || 0);
+    }
+    for (const t of configuredTargets) {
+      byAcc.set(t.account, Number(t.amount) || 0);
+    }
+    draftTargets = Array.from(byAcc.entries())
+      .map(([account, amount]) => ({ account, amount }))
+      .sort((a, b) => a.account.localeCompare(b.account));
+    saveError = null;
+    editing = true;
+  }
+
+  function addDraftTarget() {
+    const acc = newAccount.trim();
+    if (!acc) return;
+    const amt = Math.max(0, Number(newAmount) || 0);
+    const existing = draftTargets.find((t) => t.account === acc);
+    if (existing) {
+      draftTargets = draftTargets.map((t) => (t.account === acc ? { ...t, amount: amt } : t));
+    } else {
+      draftTargets = [...draftTargets, { account: acc, amount: amt }];
+    }
+    newAccount = "Expenses:";
+    newAmount = 0;
+  }
+
+  function removeDraftTarget(account: string) {
+    draftTargets = draftTargets.filter((t) => t.account !== account);
+  }
+
+  async function saveTargets() {
+    saving = true;
+    saveError = null;
+    try {
+      await apiPost("/api/budget/targets", draftTargets);
+      editing = false;
+      await onSaved?.();
+    } catch (e) {
+      saveError = e instanceof Error ? e.message : "Failed to save budget targets.";
+    } finally {
+      saving = false;
+    }
+  }
 
   const monthProgress = $derived(getMonthProgress(selectedMonth));
 
@@ -104,6 +167,101 @@
       </div>
     </div>
   </div>
+
+  {#if !runtime.readonly}
+    <div class="flex items-center justify-end">
+      <button
+        type="button"
+        onclick={() => (editing ? (editing = false) : openEditor())}
+        class="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer {editing
+          ? 'border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]'
+          : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]'}"
+      >
+        {editing ? "Close Editor" : "Edit Budgets"}
+      </button>
+    </div>
+  {/if}
+
+  {#if editing && !runtime.readonly}
+    <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-semibold">Monthly Category Budgets</h3>
+          <p class="text-[var(--muted)]">
+            Set monthly budget targets for <code>Expenses:*</code> accounts.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={saving}
+          onclick={saveTargets}
+          class="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "Save Budgets"}
+        </button>
+      </div>
+
+      {#if draftTargets.length > 0}
+        <div class="divide-y divide-[var(--border)]">
+          {#each draftTargets as item, idx}
+            <div class="py-2 flex items-center justify-between gap-3">
+              <span class="font-medium truncate">{item.account}</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <input
+                  type="number"
+                  min="0"
+                  step="100"
+                  value={item.amount}
+                  oninput={(e) => {
+                    const val = Math.max(0, Number(e.currentTarget.value) || 0);
+                    draftTargets = draftTargets.map((t, i) =>
+                      i === idx ? { ...t, amount: val } : t
+                    );
+                  }}
+                  class="w-32 px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums text-right"
+                />
+                <button
+                  type="button"
+                  onclick={() => removeDraftTarget(item.account)}
+                  class="text-[var(--loss)] hover:underline cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="pt-2 border-t border-[var(--border)] flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          bind:value={newAccount}
+          placeholder="Expenses:Category"
+          class="flex-1 min-w-48 px-2.5 py-1.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)]"
+        />
+        <input
+          type="number"
+          min="0"
+          step="100"
+          bind:value={newAmount}
+          placeholder="Monthly amount"
+          class="w-32 px-2.5 py-1.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums text-right"
+        />
+        <button
+          type="button"
+          onclick={addDraftTarget}
+          class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--accent)] font-medium cursor-pointer"
+        >
+          Add Category
+        </button>
+      </div>
+
+      {#if saveError}
+        <p class="text-[var(--loss)]">{saveError}</p>
+      {/if}
+    </div>
+  {/if}
 
   {#if currentBudgetAccounts.length === 0}
     <div

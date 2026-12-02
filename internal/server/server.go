@@ -343,6 +343,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetBudget(requestDB)
 		})
 	})
+	writeGroup.POST("/api/budget/targets", SaveBudgetTargetsHandler())
 
 	router.GET("/api/cash_flow", func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {

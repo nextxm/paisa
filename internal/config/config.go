@@ -124,8 +124,14 @@ type ScheduleAL struct {
 	Accounts []string `json:"accounts" yaml:"accounts"`
 }
 
+type BudgetTarget struct {
+	Account string  `json:"account" yaml:"account"`
+	Amount  float64 `json:"amount" yaml:"amount"`
+}
+
 type Budget struct {
-	Rollover BoolType `json:"rollover" yaml:"rollover"`
+	Rollover BoolType       `json:"rollover" yaml:"rollover"`
+	Targets  []BudgetTarget `json:"targets,omitempty" yaml:"targets,omitempty"`
 }
 
 type DoctorRuleConfig struct {
