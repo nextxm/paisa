@@ -2,6 +2,7 @@
 
 ### Unreleased — Future changes
 
+- **Table view for Cash Rebalance Calculator** — Updated the Allocation tab in `frontend/src/routes/wealth/+page.svelte` (with `normalizeRebalancePlan` and `formatRebalanceMode` in `frontend/src/lib/rebalance_helpers.ts`, unit-tested in `frontend/src/lib/rebalance_helpers.test.ts`) to render `/api/allocation/rebalance` results as a summary strip and structured table (`Asset Class`, `Current`, `Target`, `Action`, `Amount`, `After`) instead of raw JSON.
 - **Expose `sync_interval` in Settings (Core Setup)** — Added `"sync_interval"` to the `core-setup` section in `frontend/src/lib/config_sections.ts` (and `frontend/src/lib/config_sections.test.ts`) so it can be edited directly in the Settings UI.
 - **Backup archive preview & Smart Ingestion split-posting editor** — Added `InspectBackup` / `GET /api/backup/preview` (`internal/server/backup.go`, `internal/server/server.go`, tested in `internal/server/backup_test.go`) and a **Preview Contents** manifest viewer in `ConfigPanel.svelte`, plus inline multi-account `splits` editing in `LedgerImportPanel.svelte` and `generateLedgerText` (`frontend/src/lib/import_helpers.ts`).
 - **Spending anomaly highlights in Cash Flow Expenses** — Added `detectCategoryAnomalies` (`frontend/src/lib/expense_anomalies.ts`, unit-tested in `frontend/src/lib/expense_anomalies.test.ts`) comparing current-month category spend against trailing 6-month averages and standard deviation, and surfaced `+% vs 6m avg` badges in `frontend/src/routes/cash-flow/+page.svelte`.

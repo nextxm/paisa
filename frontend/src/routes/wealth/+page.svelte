@@ -7,6 +7,11 @@
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import PortfolioTab from "$lib/components/wealth/PortfolioTab.svelte";
+  import {
+    formatRebalanceMode,
+    normalizeRebalancePlan,
+    type RawRebalancePlan
+  } from "$lib/rebalance_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import {
     apiGet,
@@ -197,16 +202,8 @@
   let targetsMessage = $state<string | null>(null);
 
   let rebalanceCash = $state(50000);
-  let rebalanceResult = $state<{
-    suggestions?: Array<{
-      name?: string;
-      account?: string;
-      amount: number;
-      target?: number;
-      current?: number;
-    }>;
-    allocations?: Array<{ name?: string; amount: number }>;
-  } | null>(null);
+  let rebalanceResult = $state<RawRebalancePlan | null>(null);
+  let rebalancePlan = $derived(normalizeRebalancePlan(rebalanceResult));
   let rebalanceLoading = $state(false);
 
   let selectedHolding = $state<string | null>(null);
@@ -1631,26 +1628,100 @@
           </button>
         </div>
       </div>
-      {#if rebalanceResult}
-        {@const items = rebalanceResult.suggestions || rebalanceResult.allocations || []}
-        {#if items.length > 0}
-          <div class="divide-y divide-[var(--border)] text-sm tabular-nums">
-            {#each items as item}
-              <div class="py-2 flex justify-between gap-2">
-                <span class="font-medium">{item.name || "Asset"}</span>
-                <span class="font-semibold text-[var(--accent)]"
-                  >{formatMoney(item.amount || 0)}</span
-                >
-              </div>
-            {/each}
+      {#if rebalancePlan}
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3 py-2 text-xs tabular-nums"
+        >
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md font-medium bg-[var(--accent)]/12 text-[var(--accent)]"
+          >
+            {formatRebalanceMode(rebalancePlan.mode)}
+          </span>
+          <div class="flex flex-wrap items-center gap-4 text-[var(--muted)]">
+            <span
+              >Cash: <strong class="text-[var(--text)]"
+                >{formatMoney(rebalancePlan.cashAmount)}</strong
+              ></span
+            >
+            <span
+              >Before: <strong class="text-[var(--text)]"
+                >{formatMoney(rebalancePlan.totalBefore)}</strong
+              ></span
+            >
+            <span
+              >After: <strong class="text-[var(--text)]"
+                >{formatMoney(rebalancePlan.totalAfter)}</strong
+              ></span
+            >
+          </div>
+        </div>
+
+        {#if rebalancePlan.items.length > 0}
+          <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+            <table class="w-full text-sm text-left">
+              <thead
+                class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+              >
+                <tr>
+                  <th class="py-2.5 px-4 font-medium">Asset Class</th>
+                  <th class="py-2.5 px-4 text-right font-medium">Current</th>
+                  <th class="py-2.5 px-4 text-right font-medium">Target</th>
+                  <th class="py-2.5 px-4 text-center font-medium">Action</th>
+                  <th class="py-2.5 px-4 text-right font-medium">Amount</th>
+                  <th class="py-2.5 px-4 text-right font-medium">After</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)] tabular-nums">
+                {#each rebalancePlan.items as item}
+                  <tr class="hover:bg-[var(--surface-elevated)]/50">
+                    <td class="py-2 px-4 font-medium">{item.name}</td>
+                    <td class="py-2 px-4 text-right">
+                      <span>{formatMoney(item.marketAmount)}</span>
+                      <span class="text-xs text-[var(--muted)] ml-1"
+                        >({item.current.toFixed(1)}%)</span
+                      >
+                    </td>
+                    <td class="py-2 px-4 text-right">
+                      <span>{item.target.toFixed(1)}%</span>
+                      {#if item.targetAmount > 0}
+                        <span class="text-xs text-[var(--muted)] ml-1"
+                          >({formatMoney(item.targetAmount)})</span
+                        >
+                      {/if}
+                    </td>
+                    <td class="py-2 px-4 text-center">
+                      <span
+                        class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold {item.action ===
+                        'BUY'
+                          ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+                          : item.action === 'SELL'
+                            ? 'bg-[var(--loss)]/12 text-[var(--loss)]'
+                            : 'bg-[var(--surface-elevated)] text-[var(--muted)]'}"
+                      >
+                        {item.action}
+                      </span>
+                    </td>
+                    <td
+                      class="py-2 px-4 text-right font-semibold {item.action === 'BUY'
+                        ? 'text-[var(--gain)]'
+                        : item.action === 'SELL'
+                          ? 'text-[var(--loss)]'
+                          : 'text-[var(--muted)]'}"
+                    >
+                      {item.action === "HOLD" ? "—" : formatMoney(item.amount)}
+                    </td>
+                    <td class="py-2 px-4 text-right text-[var(--muted)]">
+                      {item.newPercent.toFixed(1)}%
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
           </div>
         {:else}
-          <pre
-            class="text-xs font-mono bg-[var(--surface-elevated)] p-3 rounded-lg overflow-x-auto">{JSON.stringify(
-              rebalanceResult,
-              null,
-              2
-            )}</pre>
+          <p class="text-xs text-[var(--muted)] py-2">
+            No allocation targets configured to rebalance.
+          </p>
         {/if}
       {/if}
     </div>
