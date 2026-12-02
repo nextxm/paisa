@@ -65,6 +65,36 @@
   let triageRunning = $state(false);
   let triageStatus = $state<string | null>(null);
 
+  let openAccountOpen = $state(false);
+  let newAccountName = $state("");
+  let newAccountDate = $state(new Date().toISOString().slice(0, 10));
+  let newAccountCurrency = $state(runtime.defaultCurrency || "INR");
+  let openingAccount = $state(false);
+  let openAccountStatus = $state<string | null>(null);
+
+  async function submitOpenAccount() {
+    if (!newAccountName.trim()) return;
+    openingAccount = true;
+    openAccountStatus = null;
+    try {
+      const res = await apiPost<{ directive?: string }>("/api/account/lifecycle", {
+        action: "open",
+        account: newAccountName.trim(),
+        date: newAccountDate,
+        currency: newAccountCurrency.trim()
+      });
+      openAccountStatus = `Opened account: ${res.directive || newAccountName.trim()}`;
+      newAccountName = "";
+      openAccountOpen = false;
+      await triggerSync();
+      await loadTransactions();
+    } catch (e) {
+      openAccountStatus = e instanceof Error ? e.message : "Failed to open account.";
+    } finally {
+      openingAccount = false;
+    }
+  }
+
   async function loadTransactions() {
     loading = true;
     error = null;
@@ -328,6 +358,16 @@
         <button
           type="button"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+          onclick={() => {
+            openAccountOpen = !openAccountOpen;
+            openAccountStatus = null;
+          }}
+        >
+          <span>+ New Account</span>
+        </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
           onclick={() => (bulkOpen = !bulkOpen)}
         >
           <Pencil class="w-3.5 h-3.5" />
@@ -390,6 +430,52 @@
       </button>
     </div>
   </div>
+
+  {#if (openAccountOpen && !runtime.readonly) || openAccountStatus}
+    <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">
+      {#if openAccountOpen && !runtime.readonly}
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="flex-1 min-w-52 space-y-1">
+            <span class="block text-[var(--muted)]">Account Name</span>
+            <input
+              type="text"
+              bind:value={newAccountName}
+              placeholder="Assets:Bank:HDFC"
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+            />
+          </label>
+          <label class="space-y-1">
+            <span class="block text-[var(--muted)]">Open Date</span>
+            <input
+              type="date"
+              bind:value={newAccountDate}
+              class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+            />
+          </label>
+          <label class="w-24 space-y-1">
+            <span class="block text-[var(--muted)]">Currency</span>
+            <input
+              type="text"
+              bind:value={newAccountCurrency}
+              placeholder="INR"
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={openingAccount || !newAccountName.trim()}
+            onclick={submitOpenAccount}
+            class="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
+          >
+            {openingAccount ? "Opening…" : "Open Account"}
+          </button>
+        </div>
+      {/if}
+      {#if openAccountStatus}
+        <p class="text-[var(--muted)]">{openAccountStatus}</p>
+      {/if}
+    </div>
+  {/if}
 
   {#if rulesOpen}
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs">

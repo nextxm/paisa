@@ -32,6 +32,32 @@
   let reconcileMessage = $state<string | null>(null);
   let reconcileError = $state<string | null>(null);
 
+  let closeAccountOpen = $state(false);
+  let closeDate = $state(new Date().toISOString().slice(0, 10));
+  let closingAccount = $state(false);
+  let closeMessage = $state<string | null>(null);
+  let closeError = $state<string | null>(null);
+
+  async function submitCloseAccount() {
+    closingAccount = true;
+    closeMessage = null;
+    closeError = null;
+    try {
+      const res = await apiPost<{ directive?: string }>("/api/account/lifecycle", {
+        action: "close",
+        account: accountName,
+        date: closeDate
+      });
+      closeMessage = `Closed account (${res.directive || closeDate}).`;
+      closeAccountOpen = false;
+      await triggerSync();
+    } catch (e) {
+      closeError = e instanceof Error ? e.message : "Failed to close account.";
+    } finally {
+      closingAccount = false;
+    }
+  }
+
   async function loadAccountData() {
     if (!accountName) return;
     loading = true;
@@ -200,6 +226,18 @@
           <CheckCircle2 class="w-3.5 h-3.5" />
           {reconcileOpen ? "Close Reconcile" : "Reconcile"}
         </button>
+        <button
+          type="button"
+          onclick={() => {
+            closeAccountOpen = !closeAccountOpen;
+            closeError = null;
+          }}
+          class="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer {closeAccountOpen
+            ? 'border-[var(--loss)] bg-[var(--loss)]/12 text-[var(--loss)]'
+            : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--loss)] text-[var(--loss)]'}"
+        >
+          {closeAccountOpen ? "Cancel Close" : "Close Account"}
+        </button>
       {/if}
       <a
         href={appPath(`/transactions?account=${encodeURIComponent(accountName)}`)}
@@ -209,6 +247,43 @@
       </a>
     </div>
   </div>
+
+  {#if closeAccountOpen && !runtime.readonly}
+    <div
+      class="rounded-xl bg-[var(--surface)] border border-[var(--loss)]/40 p-4 flex flex-wrap items-end justify-between gap-3 text-xs"
+    >
+      <div>
+        <h2 class="text-sm font-semibold text-[var(--loss)]">Close Account</h2>
+        <p class="text-[var(--muted)]">
+          Appends a <code>close</code> directive for <code>{accountName}</code> to your journal.
+        </p>
+      </div>
+      <div class="flex items-end gap-2">
+        <label class="space-y-1">
+          <span class="block text-[var(--muted)]">Close Date</span>
+          <input
+            type="date"
+            bind:value={closeDate}
+            class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={closingAccount}
+          onclick={submitCloseAccount}
+          class="px-3.5 py-1.5 rounded-lg bg-[var(--loss)] text-white font-medium cursor-pointer disabled:opacity-50"
+        >
+          {closingAccount ? "Closing…" : "Confirm Close"}
+        </button>
+      </div>
+    </div>
+  {/if}
+  {#if closeMessage}
+    <p class="text-xs text-[var(--gain)]">{closeMessage}</p>
+  {/if}
+  {#if closeError}
+    <p class="text-xs text-[var(--loss)]">{closeError}</p>
+  {/if}
 
   {#if reconcileOpen && !runtime.readonly}
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-4">
