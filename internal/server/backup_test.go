@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,6 +15,10 @@ import (
 )
 
 func TestGenerateBackupZip_ContainsExpectedFilesAndExcludesDB(t *testing.T) {
+	orig := config.GetConfig()
+	t.Cleanup(func() {
+		_ = config.LoadConfig(fmt.Appendf(nil, "journal_path: %s\ndb_path: %s\nledger_cli: %s\n", orig.JournalPath, orig.DBPath, orig.LedgerCli), "")
+	})
 	tmpDir := t.TempDir()
 
 	// Prepare mock journal file
