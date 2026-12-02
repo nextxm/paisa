@@ -156,6 +156,7 @@
   let availableForBudgeting = $state(0);
   let budgetTargets = $state<Array<{ account: string; amount: number }>>([]);
   let reloadBudgetFn = $state<(() => Promise<void>) | null>(null);
+  let reloadRecurringFn = $state<(() => Promise<void>) | null>(null);
   let recurringItems = $state<RecurringItem[]>([]);
   let yearlyIncomeCards = $state<
     Array<{
@@ -258,6 +259,7 @@
       }).catch(() => ({ transaction_sequences: [] }));
       recurringItems = recRes.transaction_sequences || [];
     };
+    reloadRecurringFn = () => loadRecurring(false);
 
     const loadIncome = async (background = false) => {
       const [incRes, invIncRes] = await Promise.all([
@@ -2094,6 +2096,6 @@
       onSaved={() => reloadBudgetFn?.()}
     />
   {:else}
-    <RecurringTab {recurringItems} bind:recurringView />
+    <RecurringTab {recurringItems} bind:recurringView onPosted={() => reloadRecurringFn?.()} />
   {/if}
 </div>
