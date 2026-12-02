@@ -579,7 +579,9 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 	dateStr := strings.ReplaceAll(tx.Date, "/", "-")
 	if dialect == "beancount" {
 		sb.WriteString(dateStr)
-		sb.WriteString(" " + flag + " ")
+		sb.WriteByte(' ')
+		sb.WriteString(flag)
+		sb.WriteByte(' ')
 		if shortNote != "" {
 			sb.WriteString(fmt.Sprintf("%q", shortNote))
 		}
@@ -591,7 +593,9 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 		sb.WriteString("\n")
 	} else {
 		sb.WriteString(dateStr)
-		sb.WriteString(" " + flag + " ")
+		sb.WriteByte(' ')
+		sb.WriteString(flag)
+		sb.WriteByte(' ')
 		if shortNote != "" {
 			sb.WriteString(fmt.Sprintf("%q", shortNote))
 		}
@@ -734,7 +738,7 @@ func approveFlagOnLine(line string) (string, bool) {
 }
 
 // HandleApprovePendingImports converts ! flags to * on the specified journal transaction lines.
-func HandleApprovePendingImports(db *gorm.DB) gin.HandlerFunc {
+func HandleApprovePendingImports(_ *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req ApprovePendingRequest
 		if !BindJSONOrError(c, &req) {
