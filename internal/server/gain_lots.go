@@ -1,0 +1,102 @@
+package server
+
+import (
+	"time"
+
+	"github.com/ananthakumaran/paisa/internal/accounting"
+	c "github.com/ananthakumaran/paisa/internal/model/commodity"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/service"
+	"github.com/ananthakumaran/paisa/internal/taxation"
+	"github.com/samber/lo"
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+)
+
+type HoldingLot struct {
+	Commodity         string          `json:"commodity"`
+	PurchaseDate      time.Time       `json:"purchase_date"`
+	HoldingDays       int             `json:"holding_days"`
+	Term              string          `json:"term"`
+	Units             decimal.Decimal `json:"units"`
+	PurchaseUnitPrice decimal.Decimal `json:"purchase_unit_price"`
+	CostBasis         decimal.Decimal `json:"cost_basis"`
+	CurrentUnitPrice  decimal.Decimal `json:"current_unit_price"`
+	MarketValue       decimal.Decimal `json:"market_value"`
+	Tax               taxation.Tax    `json:"tax"`
+	TaxCategory       string          `json:"tax_category"`
+}
+
+func classifyLotTerm(tax taxation.Tax, holdingDays int) string {
+	if !tax.LongTerm.IsZero() {
+		return "LTCG"
+	}
+	if !tax.ShortTerm.IsZero() {
+		return "STCG"
+	}
+	if !tax.Slab.IsZero() {
+		return "SLAB"
+	}
+	if holdingDays >= 365 {
+		return "LONG"
+	}
+	return "SHORT"
+}
+
+// computeHoldingLots computes remaining open FIFO lots and unrealized tax breakdown
+// for the given account's postings as of asOfDate.
+func computeHoldingLots(db *gorm.DB, account string, postings []posting.Posting, asOfDate time.Time) []HoldingLot {
+	assetPostings := lo.Filter(postings, func(p posting.Posting, _ int) bool {
+		return p.Account == account && !p.Quantity.IsZero()
+	})
+	if len(assetPostings) == 0 {
+		return []HoldingLot{}
+	}
+
+	byCommodity := lo.GroupBy(assetPostings, func(p posting.Posting) string {
+		return p.Commodity
+	})
+
+	lots := make([]HoldingLot, 0)
+	for commodityName, commPostings := range byCommodity {
+		available := accounting.FIFO(commPostings)
+		if len(available) == 0 {
+			continue
+		}
+		commodity := c.FindByName(commodityName)
+		currentPrice := service.GetUnitPrice(db, commodityName, asOfDate)
+
+		for _, lot := range available {
+			if lot.Quantity.LessThanOrEqual(decimal.Zero) {
+				continue
+			}
+			unitCost := lot.Price()
+			costBasis := lot.Amount
+			if costBasis.IsZero() && !unitCost.IsZero() {
+				costBasis = unitCost.Mul(lot.Quantity)
+			}
+			marketValue := currentPrice.Value.Mul(lot.Quantity)
+			tax := taxation.Calculate(db, lot.Quantity, commodity, unitCost, lot.Date, currentPrice.Value, asOfDate)
+			holdingDays := int(asOfDate.Sub(lot.Date).Hours() / 24)
+			if holdingDays < 0 {
+				holdingDays = 0
+			}
+
+			lots = append(lots, HoldingLot{
+				Commodity:         commodityName,
+				PurchaseDate:      lot.Date,
+				HoldingDays:       holdingDays,
+				Term:              classifyLotTerm(tax, holdingDays),
+				Units:             lot.Quantity,
+				PurchaseUnitPrice: unitCost,
+				CostBasis:         costBasis,
+				CurrentUnitPrice:  currentPrice.Value,
+				MarketValue:       marketValue,
+				Tax:               tax,
+				TaxCategory:       string(commodity.TaxCategory),
+			})
+		}
+	}
+
+	return lots
+}

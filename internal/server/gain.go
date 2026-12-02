@@ -137,8 +137,14 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time) gin.H {
 	}
 
 	assetBreakdown := assets.ComputeBreakdownAt(db, postings, false, account, asOfDate)
+	lots := computeHoldingLots(db, account, postings, asOfDate)
 
-	return gin.H{"gain_timeline_breakdown": gain, "portfolio_allocation": portfolio_groups, "asset_breakdown": assetBreakdown}
+	return gin.H{
+		"gain_timeline_breakdown": gain,
+		"portfolio_allocation":    portfolio_groups,
+		"asset_breakdown":         assetBreakdown,
+		"lots":                    lots,
+	}
 }
 
 func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate time.Time) (decimal.Decimal, decimal.Decimal) {

@@ -12,6 +12,11 @@
     normalizeRebalancePlan,
     type RawRebalancePlan
   } from "$lib/rebalance_helpers";
+  import {
+    normalizeHoldingLots,
+    simulateFifoSell,
+    type RawHoldingLot
+  } from "$lib/holding_lots_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import {
     apiGet,
@@ -207,7 +212,31 @@
   let rebalanceLoading = $state(false);
 
   let selectedHolding = $state<string | null>(null);
-  let holdingDetail = $state<Record<string, unknown> | null>(null);
+  let holdingDetail = $state<{
+    lots?: RawHoldingLot[];
+    gain_timeline_breakdown?: { xirr?: number; ttm_yield?: number };
+    [key: string]: unknown;
+  } | null>(null);
+  let sellSimAmount = $state<number>(0);
+  let holdingLots = $derived(normalizeHoldingLots(holdingDetail?.lots));
+  let holdingLotSummary = $derived.by(() => {
+    let costBasis = 0;
+    let marketValue = 0;
+    let unrealizedGain = 0;
+    let taxableGain = 0;
+    let ltcg = 0;
+    let stcg = 0;
+    for (const lot of holdingLots) {
+      costBasis += lot.costBasis;
+      marketValue += lot.marketValue;
+      unrealizedGain += lot.unrealizedGain;
+      taxableGain += lot.taxableGain;
+      ltcg += lot.longTermGain;
+      stcg += lot.shortTermGain;
+    }
+    return { costBasis, marketValue, unrealizedGain, taxableGain, ltcg, stcg };
+  });
+  let fifoSellSim = $derived(simulateFifoSell(holdingLots, sellSimAmount));
   let selectedCard = $state<string | null>(null);
   let cardDetail = $state<Record<string, unknown> | null>(null);
   let investmentPostings = $state<Posting[]>([]);
@@ -1169,7 +1198,8 @@
                   class="hover:bg-[var(--surface-elevated)]/50 cursor-pointer"
                   onclick={async () => {
                     selectedHolding = g.account;
-                    holdingDetail = await apiGet<Record<string, unknown>>(
+                    sellSimAmount = 0;
+                    holdingDetail = await apiGet<typeof holdingDetail>(
                       `/api/gain/${encodeURIComponent(g.account)}`
                     ).catch(() => null);
                   }}
@@ -1211,9 +1241,14 @@
     </div>
 
     {#if selectedHolding && holdingDetail}
-      <div class="mt-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-2">
-        <div class="flex items-center justify-between">
-          <h4 class="text-sm font-semibold">Holding Detail: {selectedHolding}</h4>
+      <div class="mt-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-sm font-semibold">Lot-Level Cost Basis &amp; Tax: {selectedHolding}</h4>
+            <p class="text-xs text-[var(--muted)]">
+              Open FIFO lots, holding periods, and simulated sell tax impact
+            </p>
+          </div>
           <button
             type="button"
             onclick={() => (selectedHolding = null)}
@@ -1222,12 +1257,181 @@
             Close
           </button>
         </div>
-        <pre
-          class="text-xs font-mono bg-[var(--surface-elevated)] p-3 rounded-lg overflow-x-auto max-h-60">{JSON.stringify(
-            holdingDetail,
-            null,
-            2
-          )}</pre>
+
+        {#if holdingLots.length > 0}
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs tabular-nums">
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">Cost Basis</div>
+              <div class="font-semibold text-sm mt-0.5">
+                {formatMoney(holdingLotSummary.costBasis)}
+              </div>
+            </div>
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
+                Market Value
+              </div>
+              <div class="font-semibold text-sm mt-0.5">
+                {formatMoney(holdingLotSummary.marketValue)}
+              </div>
+            </div>
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
+                Unrealized Gain
+              </div>
+              <div
+                class="font-semibold text-sm mt-0.5 {holdingLotSummary.unrealizedGain >= 0
+                  ? 'text-[var(--gain)]'
+                  : 'text-[var(--loss)]'}"
+              >
+                {formatMoney(holdingLotSummary.unrealizedGain)}
+              </div>
+            </div>
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
+                LTCG / STCG
+              </div>
+              <div class="font-semibold text-sm mt-0.5">
+                {formatMoney(holdingLotSummary.ltcg)} / {formatMoney(holdingLotSummary.stcg)}
+              </div>
+            </div>
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
+                Taxable Gain
+              </div>
+              <div class="font-semibold text-sm mt-0.5">
+                {formatMoney(holdingLotSummary.taxableGain)}
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+            <table class="w-full text-xs text-left">
+              <thead
+                class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+              >
+                <tr>
+                  <th class="py-2 px-3 font-medium">Purchase Date</th>
+                  <th class="py-2 px-3 text-right font-medium">Age</th>
+                  <th class="py-2 px-3 text-center font-medium">Term</th>
+                  <th class="py-2 px-3 text-right font-medium">Units</th>
+                  <th class="py-2 px-3 text-right font-medium">Buy Price</th>
+                  <th class="py-2 px-3 text-right font-medium">Cost Basis</th>
+                  <th class="py-2 px-3 text-right font-medium">Current Value</th>
+                  <th class="py-2 px-3 text-right font-medium">Unrealized</th>
+                  <th class="py-2 px-3 text-right font-medium">Taxable</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)] tabular-nums">
+                {#each holdingLots as lot}
+                  <tr class="hover:bg-[var(--surface-elevated)]/50">
+                    <td class="py-2 px-3 whitespace-nowrap font-medium">
+                      {formatShortDate(lot.purchaseDate)}
+                    </td>
+                    <td class="py-2 px-3 text-right text-[var(--muted)]">{lot.holdingDays}d</td>
+                    <td class="py-2 px-3 text-center">
+                      <span
+                        class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold {lot.term ===
+                          'LTCG' || lot.term === 'LONG'
+                          ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+                          : lot.term === 'STCG' || lot.term === 'SHORT'
+                            ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
+                            : 'bg-[var(--surface-elevated)] text-[var(--muted)]'}"
+                      >
+                        {lot.term}
+                      </span>
+                    </td>
+                    <td class="py-2 px-3 text-right">{lot.units.toFixed(3)}</td>
+                    <td class="py-2 px-3 text-right text-[var(--muted)]">
+                      {formatMoney(lot.purchaseUnitPrice)}
+                    </td>
+                    <td class="py-2 px-3 text-right">{formatMoney(lot.costBasis)}</td>
+                    <td class="py-2 px-3 text-right font-medium">
+                      {formatMoney(lot.marketValue)}
+                    </td>
+                    <td
+                      class="py-2 px-3 text-right font-semibold {lot.unrealizedGain >= 0
+                        ? 'text-[var(--gain)]'
+                        : 'text-[var(--loss)]'}"
+                    >
+                      {formatMoney(lot.unrealizedGain)}
+                    </td>
+                    <td class="py-2 px-3 text-right text-[var(--muted)]">
+                      {formatMoney(lot.taxableGain)}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+
+          <div
+            class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] p-3.5 space-y-2.5 text-xs"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-semibold uppercase tracking-wider text-[11px] text-[var(--muted)]">
+                FIFO Sell Tax-Impact Simulator
+              </span>
+              <div class="flex items-center gap-2">
+                <span class="text-[var(--muted)]">Sell Amount:</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1000"
+                  bind:value={sellSimAmount}
+                  class="w-32 px-2 py-1 rounded-md bg-[var(--surface)] border border-[var(--border)] tabular-nums"
+                />
+              </div>
+            </div>
+            {#if sellSimAmount > 0}
+              <div class="flex flex-wrap items-center gap-4 tabular-nums">
+                <span class="text-[var(--muted)]"
+                  >Units Sold: <strong class="text-[var(--text)]"
+                    >{fifoSellSim.soldUnits.toFixed(3)}</strong
+                  ></span
+                >
+                <span class="text-[var(--muted)]"
+                  >Cost Basis: <strong class="text-[var(--text)]"
+                    >{formatMoney(fifoSellSim.costBasis)}</strong
+                  ></span
+                >
+                <span class="text-[var(--muted)]"
+                  >Realized Gain: <strong
+                    class={fifoSellSim.realizedGain >= 0
+                      ? "text-[var(--gain)]"
+                      : "text-[var(--loss)]"}>{formatMoney(fifoSellSim.realizedGain)}</strong
+                  ></span
+                >
+                <span class="text-[var(--muted)]"
+                  >LTCG: <strong class="text-[var(--text)]"
+                    >{formatMoney(fifoSellSim.longTermGain)}</strong
+                  ></span
+                >
+                <span class="text-[var(--muted)]"
+                  >STCG: <strong class="text-[var(--text)]"
+                    >{formatMoney(fifoSellSim.shortTermGain)}</strong
+                  ></span
+                >
+                <span class="text-[var(--muted)]"
+                  >Taxable: <strong class="text-[var(--text)]"
+                    >{formatMoney(fifoSellSim.taxableGain)}</strong
+                  ></span
+                >
+              </div>
+            {/if}
+          </div>
+        {:else}
+          <p class="text-xs text-[var(--muted)]">No open unit lots found for this holding.</p>
+        {/if}
       </div>
     {/if}
 
