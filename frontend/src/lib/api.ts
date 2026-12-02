@@ -33,6 +33,7 @@ export interface Posting {
   commodity?: string;
   payee?: string;
   narration?: string;
+  status?: string;
   tags?: string[];
   note?: string;
 }

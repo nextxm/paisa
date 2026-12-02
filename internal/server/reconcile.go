@@ -1,0 +1,168 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/ananthakumaran/paisa/internal/config"
+	"github.com/gin-gonic/gin"
+)
+
+type ReconcileAccountRequest struct {
+	Account                string               `json:"account" binding:"required"`
+	StatementDate          string               `json:"statement_date" binding:"required"`
+	StatementBalance       float64              `json:"statement_balance"`
+	Currency               string               `json:"currency"`
+	ApproveItems           []ApprovePendingItem `json:"approve_items"`
+	AppendBalanceAssertion bool                 `json:"append_balance_assertion"`
+	TargetFile             string               `json:"target_file"`
+}
+
+func formatBalanceAssertion(dialect, dateStr, account string, balance float64, currency string) string {
+	curr := strings.TrimSpace(currency)
+	if curr == "" {
+		curr = config.GetConfig().DefaultCurrency
+		if curr == "" {
+			curr = "INR"
+		}
+	}
+	if strings.EqualFold(dialect, "beancount") {
+		return fmt.Sprintf("%s balance %s %.2f %s\n", dateStr, account, balance, curr)
+	}
+	return fmt.Sprintf("%s * Balance Assertion\n    %s    0 = %.2f %s\n", dateStr, account, balance, curr)
+}
+
+func approvePendingLines(items []ApprovePendingItem) (int, error) {
+	if len(items) == 0 {
+		return 0, nil
+	}
+
+	byFile := make(map[string][]int)
+	for _, it := range items {
+		if it.BeginLine < 1 || strings.TrimSpace(it.FileName) == "" {
+			return 0, fmt.Errorf("invalid approve item: file_name and begin_line >= 1 are required")
+		}
+		byFile[it.FileName] = append(byFile[it.FileName], it.BeginLine)
+	}
+
+	approvedCount := 0
+	for fileName, lineNums := range byFile {
+		fullPath, err := resolveJournalSubPath(fileName)
+		if err != nil {
+			return approvedCount, err
+		}
+		rawBytes, err := os.ReadFile(fullPath)
+		if err != nil {
+			return approvedCount, fmt.Errorf("failed to read %s: %w", fileName, err)
+		}
+
+		rawStr := string(rawBytes)
+		useCRLF := strings.Contains(rawStr, "\r\n")
+		lines := splitNormalizedLines(rawStr)
+		changed := false
+		for _, ln := range lineNums {
+			if ln < 1 || ln > len(lines) {
+				continue
+			}
+			if updated, ok := approveFlagOnLine(lines[ln-1]); ok {
+				lines[ln-1] = updated
+				approvedCount++
+				changed = true
+			}
+		}
+		if changed {
+			sep := "\n"
+			if useCRLF {
+				sep = "\r\n"
+			}
+			if err := os.WriteFile(fullPath, []byte(strings.Join(lines, sep)), 0644); err != nil {
+				return approvedCount, fmt.Errorf("failed to write %s: %w", fileName, err)
+			}
+		}
+	}
+	return approvedCount, nil
+}
+
+// ReconcileAccountHandler clears selected pending transactions (! -> *) and optionally
+// appends a balance assertion at the statement date.
+func ReconcileAccountHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req ReconcileAccountRequest
+		if !BindJSONOrError(c, &req) {
+			return
+		}
+
+		if _, err := time.Parse("2006-01-02", strings.TrimSpace(req.StatementDate)); err != nil {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "statement_date must be YYYY-MM-DD")
+			return
+		}
+
+		approvedCount, err := approvePendingLines(req.ApproveItems)
+		if err != nil {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+			return
+		}
+
+		assertionWritten := false
+		assertionFile := ""
+		if req.AppendBalanceAssertion {
+			journalPath := config.GetJournalPath()
+			if journalPath == "" {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "journal_path is not configured")
+				return
+			}
+			targetPath := journalPath
+			if strings.TrimSpace(req.TargetFile) != "" {
+				resolved, err := resolveJournalSubPath(req.TargetFile)
+				if err != nil {
+					RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+					return
+				}
+				targetPath = resolved
+			}
+
+			rawBytes, err := os.ReadFile(targetPath)
+			if err != nil {
+				RespondError(c, http.StatusNotFound, ErrCodeInvalidRequest, "failed to read target journal file")
+				return
+			}
+			content := string(rawBytes)
+			if content != "" && !strings.HasSuffix(content, "\n") {
+				content += "\n"
+			}
+			if content != "" && !strings.HasSuffix(content, "\n\n") {
+				content += "\n"
+			}
+			assertion := formatBalanceAssertion(
+				config.GetConfig().LedgerCli,
+				strings.TrimSpace(req.StatementDate),
+				strings.TrimSpace(req.Account),
+				req.StatementBalance,
+				req.Currency,
+			)
+			if err := os.WriteFile(targetPath, []byte(content+assertion), 0644); err != nil {
+				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to write balance assertion")
+				return
+			}
+			assertionWritten = true
+			if rel, relErr := filepath.Rel(filepath.Dir(journalPath), targetPath); relErr == nil {
+				assertionFile = filepath.ToSlash(rel)
+			}
+		}
+
+		if approvedCount > 0 || assertionWritten {
+			invalidateJournalDirtyCache()
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"success":           true,
+			"approved_count":    approvedCount,
+			"assertion_written": assertionWritten,
+			"assertion_file":    assertionFile,
+		})
+	}
+}

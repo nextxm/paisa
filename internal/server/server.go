@@ -441,6 +441,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	router.POST("/api/parser/parse", ParseTransactionHandler(db))
 	writeGroup.POST("/api/parser/create-transaction", CreateParsedTransactionHandler(db))
 	writeGroup.POST("/api/transaction/add", AddTransactionHandler(db))
+	writeGroup.POST("/api/account/reconcile", ReconcileAccountHandler())
 	router.GET("/api/diagnosis", func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetDiagnosis(requestDB)
