@@ -144,3 +144,16 @@ export function buildBenchmarkChartPaths(
     maxVal
   };
 }
+
+export function filterNormalizedGains(
+  rows: NormalizedGainRow[],
+  search: string,
+  hideZero = false
+): NormalizedGainRow[] {
+  const q = search.trim().toLowerCase();
+  return rows.filter((row) => {
+    if (hideZero && Math.abs(row.marketAmount) < 1e-6) return false;
+    if (q && !row.account.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}

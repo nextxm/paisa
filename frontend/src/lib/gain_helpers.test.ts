@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildBenchmarkChartPaths, normalizeGainRow } from "./gain_helpers";
+import { buildBenchmarkChartPaths, filterNormalizedGains, normalizeGainRow } from "./gain_helpers";
 
 describe("gain_helpers", () => {
   test("normalizeGainRow extracts nested networth, TWR, FX attribution, and benchmark fields", () => {
@@ -49,5 +49,24 @@ describe("gain_helpers", () => {
     expect(res.benchmarkPath.startsWith("M")).toBe(true);
     expect(res.minVal).toBe(1000);
     expect(res.maxVal).toBe(1350);
+  });
+
+  test("filterNormalizedGains filters by search query and zero market value", () => {
+    const rows = [
+      normalizeGainRow({ account: "Assets:Equity:AAPL", networth: { marketAmount: 5000 } }),
+      normalizeGainRow({ account: "Assets:Equity:NIFTY", networth: { marketAmount: 0 } }),
+      normalizeGainRow({ account: "Assets:Debt:PPF", networth: { marketAmount: 1200 } })
+    ];
+    expect(filterNormalizedGains(rows, "equity", false).map((r) => r.account)).toEqual([
+      "Assets:Equity:AAPL",
+      "Assets:Equity:NIFTY"
+    ]);
+    expect(filterNormalizedGains(rows, "equity", true).map((r) => r.account)).toEqual([
+      "Assets:Equity:AAPL"
+    ]);
+    expect(filterNormalizedGains(rows, "", true).map((r) => r.account)).toEqual([
+      "Assets:Equity:AAPL",
+      "Assets:Debt:PPF"
+    ]);
   });
 });

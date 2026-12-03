@@ -19,6 +19,7 @@
   } from "$lib/holding_lots_helpers";
   import {
     buildBenchmarkChartPaths,
+    filterNormalizedGains,
     normalizeGainRow,
     type BenchmarkPoint,
     type BenchmarkSummary,
@@ -45,6 +46,7 @@
     | "overview"
     | "assets"
     | "investments"
+    | "inv_timeline"
     | "allocation"
     | "portfolio"
     | "income"
@@ -178,6 +180,7 @@
     "overview",
     "assets",
     "investments",
+    "inv_timeline",
     "allocation",
     "portfolio",
     "income",
@@ -296,6 +299,7 @@
     overview: false,
     assets: false,
     investments: false,
+    inv_timeline: false,
     allocation: false,
     portfolio: false,
     income: false,
@@ -308,6 +312,11 @@
   let assetBreakdowns = $state<AssetBreakdown[]>([]);
   let gains = $state<GainRow[]>([]);
   let normalizedGains = $derived(gains.map((g) => normalizeGainRow(g as unknown as RawGainRow)));
+  let holdingSearch = $state("");
+  let hideZeroHoldings = $state(false);
+  let filteredGains = $derived(
+    filterNormalizedGains(normalizedGains, holdingSearch, hideZeroHoldings)
+  );
   let liabilities = $state<LiabilityRow[]>([]);
   let allocationItems = $state<AllocationAggregate[]>([]);
   let allocationTargets = $state<AllocationTargetSummary[]>([]);
@@ -456,7 +465,7 @@
     };
 
     const loadInvestments = async (background = false, asOf = $globalAsOfDate) => {
-      const [gainRes, invRes, filtersRes] = await Promise.all([
+      const [gainRes, filtersRes] = await Promise.all([
         apiGet<{
           gain_breakdown?: GainRow[];
           portfolio_benchmark?: BenchmarkSummary | null;
@@ -465,15 +474,6 @@
         }).catch(() => ({
           gain_breakdown: [] as GainRow[],
           portfolio_benchmark: null
-        })),
-        apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>(
-          appendAsOfParam("/api/investment", asOf),
-          {
-            background
-          }
-        ).catch(() => ({
-          assets: [] as Posting[],
-          yearly_cards: [] as typeof investmentYearly
         })),
         benchmarkOptions.length === 0
           ? apiGet<{ bases?: string[] }>("/api/price/filters", { background: true }).catch(() => ({
@@ -490,6 +490,18 @@
       if (Array.isArray(filtersRes.bases) && filtersRes.bases.length > 0) {
         benchmarkOptions = filtersRes.bases;
       }
+    };
+
+    const loadInvTimeline = async (background = false, asOf = $globalAsOfDate) => {
+      const invRes = await apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>(
+        appendAsOfParam("/api/investment", asOf),
+        {
+          background
+        }
+      ).catch(() => ({
+        assets: [] as Posting[],
+        yearly_cards: [] as typeof investmentYearly
+      }));
       investmentPostings = invRes.assets || [];
       investmentYearly = invRes.yearly_cards || [];
     };
@@ -615,7 +627,8 @@
         loadAllocation(true, asOf),
         loadPortfolio(true, asOf),
         loadLiabilities(true, asOf),
-        loadInvestments(true, asOf)
+        loadInvestments(true, asOf),
+        loadInvTimeline(true, asOf)
       ]);
     };
 
@@ -623,6 +636,7 @@
       overview: loadOverview,
       assets: loadAssets,
       investments: loadInvestments,
+      inv_timeline: loadInvTimeline,
       allocation: loadAllocation,
       portfolio: loadPortfolio,
       income: loadIncome,
@@ -1009,7 +1023,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Assets" }, { id: "investments", label: "Investments" }, { id: "allocation", label: "Allocation" }, { id: "portfolio", label: "Portfolio" }, { id: "income", label: "Inv. Income" }, { id: "liabilities", label: "Debt & Cards" }] as tab}
+    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Assets" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation" }, { id: "portfolio", label: "Portfolio" }, { id: "income", label: "Inv. Income" }, { id: "liabilities", label: "Debt & Cards" }] as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===
@@ -1318,21 +1332,39 @@
     <div
       class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
     >
-      <div class="flex items-center gap-2">
-        <label class="text-[var(--muted)] font-medium" for="wealth-benchmark-select">
-          Benchmark (PME):
+      <div class="flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          bind:value={holdingSearch}
+          placeholder="Filter holdings…"
+          aria-label="Filter holdings"
+          class="px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none focus:border-[var(--accent)] min-w-[12rem]"
+        />
+        <label class="inline-flex items-center gap-1.5 text-[var(--muted)] cursor-pointer">
+          <input type="checkbox" bind:checked={hideZeroHoldings} />
+          Hide 0
         </label>
-        <select
-          id="wealth-benchmark-select"
-          bind:value={benchmark}
-          onchange={() => void reloadGainsForBenchmark()}
-          class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
-        >
-          <option value="">None</option>
-          {#each benchmarkOptions as opt}
-            <option value={opt}>{opt}</option>
-          {/each}
-        </select>
+        <div class="flex items-center gap-2">
+          <label class="text-[var(--muted)] font-medium" for="wealth-benchmark-select">
+            Benchmark (PME):
+          </label>
+          <select
+            id="wealth-benchmark-select"
+            bind:value={benchmark}
+            onchange={() => void reloadGainsForBenchmark()}
+            class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
+          >
+            <option value="">None</option>
+            {#each benchmarkOptions as opt}
+              <option value={opt}>{opt}</option>
+            {/each}
+          </select>
+        </div>
+        <span class="text-[var(--muted)] tabular-nums">
+          {filteredGains.length === normalizedGains.length
+            ? `${normalizedGains.length} holdings`
+            : `${filteredGains.length} of ${normalizedGains.length} holdings`}
+        </span>
       </div>
       {#if portfolioBenchmark}
         <div class="flex flex-wrap items-center gap-4 tabular-nums">
@@ -1363,6 +1395,20 @@
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
       {#if normalizedGains.length === 0}
         <div class="p-8 text-center text-sm text-[var(--muted)]">No investment holdings found.</div>
+      {:else if filteredGains.length === 0}
+        <div class="p-8 text-center text-sm text-[var(--muted)] space-y-2">
+          <p>No holdings matching current filters.</p>
+          <button
+            type="button"
+            onclick={() => {
+              holdingSearch = "";
+              hideZeroHoldings = false;
+            }}
+            class="px-3 py-1 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--text)] cursor-pointer"
+          >
+            Clear filters
+          </button>
+        </div>
       {:else}
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
@@ -1386,7 +1432,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
-              {#each normalizedGains as g}
+              {#each filteredGains as g}
                 <tr
                   class="hover:bg-[var(--surface-elevated)]/50 cursor-pointer"
                   onclick={async () => {
@@ -1739,9 +1785,17 @@
         {/if}
       </div>
     {/if}
+  {:else if activeTab === "inv_timeline"}
+    {#if monthlyInvestmentColumns.length === 0 && investmentYearly.length === 0}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
+      >
+        No investment timeline data found.
+      </div>
+    {/if}
 
     {#if monthlyInvestmentColumns.length > 0}
-      <div class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
+      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
         <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
           Monthly Investment Timeline (Last 24 Months)
         </div>

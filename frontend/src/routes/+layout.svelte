@@ -155,6 +155,13 @@
       keywords: "xirr holdings"
     },
     {
+      label: "Inv. Timeline",
+      parent: "Wealth",
+      href: "/wealth?tab=inv_timeline",
+      icon: Landmark,
+      keywords: "investment timeline monthly yearly"
+    },
+    {
       label: "Allocation",
       parent: "Wealth",
       href: "/wealth?tab=allocation",
