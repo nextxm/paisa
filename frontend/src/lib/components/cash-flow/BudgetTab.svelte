@@ -1,7 +1,14 @@
 <script lang="ts">
   import dayjs from "dayjs";
+  import { ChevronDown, ChevronRight } from "lucide-svelte";
   import { apiPost, formatMoney, runtime } from "$lib/api";
-  import { evaluateBudgetPace, getMonthProgress } from "$lib/budget_helpers";
+  import {
+    buildBudgetTree,
+    evaluateBudgetPace,
+    getMonthProgress,
+    proratedMonthlyAmount,
+    type BudgetCadence
+  } from "$lib/budget_helpers";
 
   export interface BudgetAccount {
     account: string;
@@ -9,11 +16,15 @@
     actual: number;
     rollover: number;
     available: number;
+    cadence?: BudgetCadence;
+    sinking_fund?: boolean;
   }
 
   export interface BudgetTarget {
     account: string;
     amount: number;
+    cadence?: BudgetCadence;
+    sinking_fund?: boolean;
   }
 
   let {
@@ -34,20 +45,31 @@
   let draftTargets = $state<BudgetTarget[]>([]);
   let newAccount = $state("Expenses:");
   let newAmount = $state<number>(0);
+  let newCadence = $state<BudgetCadence>("monthly");
+  let newSinkingFund = $state<boolean>(false);
+  let expandedParents = $state<Record<string, boolean>>({});
   let saving = $state(false);
   let saveError = $state<string | null>(null);
 
   function openEditor() {
-    const byAcc = new Map<string, number>();
+    const byAcc = new Map<string, BudgetTarget>();
     for (const b of currentBudgetAccounts) {
-      byAcc.set(b.account, Number(b.forecast) || 0);
+      byAcc.set(b.account, {
+        account: b.account,
+        amount: Number(b.forecast) || 0,
+        cadence: b.cadence || "monthly",
+        sinking_fund: Boolean(b.sinking_fund)
+      });
     }
     for (const t of configuredTargets) {
-      byAcc.set(t.account, Number(t.amount) || 0);
+      byAcc.set(t.account, {
+        account: t.account,
+        amount: Number(t.amount) || 0,
+        cadence: t.cadence || "monthly",
+        sinking_fund: Boolean(t.sinking_fund)
+      });
     }
-    draftTargets = Array.from(byAcc.entries())
-      .map(([account, amount]) => ({ account, amount }))
-      .sort((a, b) => a.account.localeCompare(b.account));
+    draftTargets = Array.from(byAcc.values()).sort((a, b) => a.account.localeCompare(b.account));
     saveError = null;
     editing = true;
   }
@@ -56,14 +78,22 @@
     const acc = newAccount.trim();
     if (!acc) return;
     const amt = Math.max(0, Number(newAmount) || 0);
+    const next: BudgetTarget = {
+      account: acc,
+      amount: amt,
+      cadence: newCadence,
+      sinking_fund: newSinkingFund
+    };
     const existing = draftTargets.find((t) => t.account === acc);
     if (existing) {
-      draftTargets = draftTargets.map((t) => (t.account === acc ? { ...t, amount: amt } : t));
+      draftTargets = draftTargets.map((t) => (t.account === acc ? next : t));
     } else {
-      draftTargets = [...draftTargets, { account: acc, amount: amt }];
+      draftTargets = [...draftTargets, next];
     }
     newAccount = "Expenses:";
     newAmount = 0;
+    newCadence = "monthly";
+    newSinkingFund = false;
   }
 
   function removeDraftTarget(account: string) {
@@ -92,6 +122,19 @@
       pace: evaluateBudgetPace(b, monthProgress)
     }))
   );
+
+  const budgetTree = $derived(buildBudgetTree(evaluatedAccounts));
+
+  function toggleParent(account: string) {
+    expandedParents = {
+      ...expandedParents,
+      [account]: expandedParents[account] === false ? true : false
+    };
+  }
+
+  function isExpanded(account: string): boolean {
+    return expandedParents[account] !== false;
+  }
 
   const summary = $derived.by(() => {
     let totalForecast = 0;
@@ -204,9 +247,45 @@
       {#if draftTargets.length > 0}
         <div class="divide-y divide-[var(--border)]">
           {#each draftTargets as item, idx}
-            <div class="py-2 flex items-center justify-between gap-3">
-              <span class="font-medium truncate">{item.account}</span>
-              <div class="flex items-center gap-2 shrink-0">
+            <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+              <span class="font-medium truncate min-w-40">{item.account}</span>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  value={item.cadence || "monthly"}
+                  onchange={(e) => {
+                    const cad = (e.currentTarget as HTMLSelectElement).value as BudgetCadence;
+                    draftTargets = draftTargets.map((t, i) =>
+                      i === idx
+                        ? {
+                            ...t,
+                            cadence: cad,
+                            sinking_fund: cad !== "monthly" ? true : t.sinking_fund
+                          }
+                        : t
+                    );
+                  }}
+                  class="px-2 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+                  aria-label="Budget cadence"
+                >
+                  <option value="monthly">Monthly</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="annual">Annual</option>
+                </select>
+                <label
+                  class="inline-flex items-center gap-1 text-[11px] text-[var(--muted)] cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.sinking_fund)}
+                    onchange={(e) => {
+                      const checked = (e.currentTarget as HTMLInputElement).checked;
+                      draftTargets = draftTargets.map((t, i) =>
+                        i === idx ? { ...t, sinking_fund: checked } : t
+                      );
+                    }}
+                  />
+                  <span>Sinking</span>
+                </label>
                 <input
                   type="number"
                   min="0"
@@ -218,8 +297,13 @@
                       i === idx ? { ...t, amount: val } : t
                     );
                   }}
-                  class="w-32 px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums text-right"
+                  class="w-28 px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums text-right"
                 />
+                {#if item.cadence === "quarterly" || item.cadence === "annual"}
+                  <span class="text-[11px] text-[var(--muted)] tabular-nums w-20 text-right">
+                    {formatMoney(proratedMonthlyAmount(item.amount, item.cadence))}/mo
+                  </span>
+                {/if}
                 <button
                   type="button"
                   onclick={() => removeDraftTarget(item.account)}
@@ -238,15 +322,33 @@
           type="text"
           bind:value={newAccount}
           placeholder="Expenses:Category"
-          class="flex-1 min-w-48 px-2.5 py-1.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)]"
+          class="flex-1 min-w-44 px-2.5 py-1.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)]"
         />
+        <select
+          bind:value={newCadence}
+          onchange={() => {
+            if (newCadence !== "monthly") newSinkingFund = true;
+          }}
+          class="px-2 py-1.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+          aria-label="New budget cadence"
+        >
+          <option value="monthly">Monthly</option>
+          <option value="quarterly">Quarterly</option>
+          <option value="annual">Annual</option>
+        </select>
+        <label
+          class="inline-flex items-center gap-1 text-[11px] text-[var(--muted)] cursor-pointer"
+        >
+          <input type="checkbox" bind:checked={newSinkingFund} />
+          <span>Sinking</span>
+        </label>
         <input
           type="number"
           min="0"
           step="100"
           bind:value={newAmount}
-          placeholder="Monthly amount"
-          class="w-32 px-2.5 py-1.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums text-right"
+          placeholder="Amount"
+          class="w-28 px-2.5 py-1.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums text-right"
         />
         <button
           type="button"
@@ -271,42 +373,88 @@
     </div>
   {:else}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {#each evaluatedAccounts as b}
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-2.5">
+      {#each budgetTree as node}
+        {@const hasChildren = node.children.length > 0}
+        {@const displayPace = evaluateBudgetPace(
+          {
+            forecast: node.rolledUpForecast,
+            actual: node.rolledUpActual,
+            available: node.rolledUpAvailable,
+            rollover: node.rolledUpRollover,
+            cadence: node.item?.cadence,
+            sinking_fund: node.item?.sinking_fund
+          },
+          monthProgress
+        )}
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-2.5 {hasChildren
+            ? 'md:col-span-2'
+            : ''}"
+        >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
+              {#if hasChildren}
+                <button
+                  type="button"
+                  onclick={() => toggleParent(node.account)}
+                  class="p-0.5 rounded hover:bg-[var(--surface-elevated)] text-[var(--muted)] cursor-pointer"
+                  aria-label="Toggle child categories"
+                >
+                  {#if isExpanded(node.account)}
+                    <ChevronDown class="w-4 h-4" />
+                  {:else}
+                    <ChevronRight class="w-4 h-4" />
+                  {/if}
+                </button>
+              {/if}
               <span class="text-sm font-medium truncate">
-                {b.account.replace(/^Expenses:/, "")}
+                {node.account.replace(/^Expenses:/, "")}
               </span>
+              {#if node.item?.cadence && node.item.cadence !== "monthly"}
+                <span
+                  class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--surface-elevated)] text-[var(--muted)] capitalize shrink-0"
+                >
+                  {node.item.cadence}
+                </span>
+              {/if}
+              {#if node.item?.sinking_fund}
+                <span
+                  class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--accent)]/12 text-[var(--accent)] shrink-0"
+                >
+                  Sinking
+                </span>
+              {/if}
               <span
-                class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 {b.pace.status ===
+                class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 {displayPace.status ===
                 'over'
                   ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
-                  : b.pace.status === 'watch'
+                  : displayPace.status === 'watch'
                     ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
                     : 'bg-[var(--gain)]/15 text-[var(--gain)]'}"
               >
-                {b.pace.label}
+                {displayPace.label}
               </span>
             </div>
             <span
-              class="text-xs font-semibold tabular-nums shrink-0 {b.available >= 0
+              class="text-xs font-semibold tabular-nums shrink-0 {node.rolledUpAvailable >= 0
                 ? 'text-[var(--gain)]'
                 : 'text-[var(--loss)]'}"
             >
-              {b.available >= 0 ? "Left" : "Over"}: {formatMoney(Math.abs(b.available))}
+              {node.rolledUpAvailable >= 0 ? "Left" : "Over"}: {formatMoney(
+                Math.abs(node.rolledUpAvailable)
+              )}
             </span>
           </div>
           <div class="relative h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
             <div
-              class="h-full rounded-full {b.pace.status === 'over'
+              class="h-full rounded-full {displayPace.status === 'over'
                 ? 'bg-[var(--loss)]'
-                : b.pace.status === 'watch'
+                : displayPace.status === 'watch'
                   ? 'bg-[var(--warning)]'
                   : 'bg-[var(--gain)]'}"
-              style="width: {b.pace.barPct}%"
+              style="width: {displayPace.barPct}%"
             ></div>
-            {#if monthProgress.isCurrentMonth && b.forecast > 0}
+            {#if monthProgress.isCurrentMonth && node.rolledUpForecast > 0 && !node.item?.sinking_fund && node.item?.cadence !== "quarterly" && node.item?.cadence !== "annual"}
               <div
                 class="absolute top-0 bottom-0 w-0.5 bg-[var(--text)]/50"
                 style="left: {Math.min(99, monthProgress.elapsedPct)}%"
@@ -316,13 +464,72 @@
           </div>
           <div class="flex justify-between text-xs text-[var(--muted)] tabular-nums">
             <span>
-              Spent: {formatMoney(b.actual)} ({b.pace.spentPct.toFixed(0)}%)
-              {#if monthProgress.isCurrentMonth && b.actual > 0}
-                · Proj: {formatMoney(b.pace.projectedSpend)}
+              Spent: {formatMoney(node.rolledUpActual)} ({displayPace.spentPct.toFixed(0)}%)
+              {#if monthProgress.isCurrentMonth && node.rolledUpActual > 0 && !node.item?.sinking_fund}
+                · Proj: {formatMoney(displayPace.projectedSpend)}
+              {/if}
+              {#if node.rolledUpRollover > 0}
+                · Reserve: {formatMoney(node.rolledUpRollover)}
               {/if}
             </span>
-            <span>Budget: {formatMoney(b.forecast)}</span>
+            <span>Budget: {formatMoney(node.rolledUpForecast)}</span>
           </div>
+
+          {#if hasChildren && isExpanded(node.account)}
+            <div class="pt-2 mt-2 border-t border-[var(--border)] space-y-2 pl-4">
+              {#if node.item && (node.item.forecast > 0 || node.item.actual > 0)}
+                <div
+                  class="flex items-center justify-between text-xs text-[var(--muted)] tabular-nums"
+                >
+                  <span>{node.account.replace(/^Expenses:/, "")} (direct / other)</span>
+                  <span>
+                    {formatMoney(node.item.actual)} / {formatMoney(node.item.forecast)}
+                  </span>
+                </div>
+              {/if}
+              {#each node.children as child}
+                {@const childItem = child.item}
+                {#if childItem}
+                  <div class="rounded-lg bg-[var(--surface-elevated)]/60 p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="font-medium truncate">
+                          {child.account.replace(/^Expenses:/, "")}
+                        </span>
+                        {#if childItem.cadence && childItem.cadence !== "monthly"}
+                          <span
+                            class="px-1.5 py-0.5 rounded bg-[var(--surface)] text-[10px] capitalize"
+                          >
+                            {childItem.cadence}
+                          </span>
+                        {/if}
+                        {#if childItem.sinking_fund}
+                          <span
+                            class="px-1.5 py-0.5 rounded bg-[var(--accent)]/12 text-[var(--accent)] text-[10px]"
+                          >
+                            Sinking
+                          </span>
+                        {/if}
+                        <span
+                          class="px-1.5 py-0.5 rounded text-[10px] font-medium {childItem.pace
+                            .status === 'over'
+                            ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
+                            : childItem.pace.status === 'watch'
+                              ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
+                              : 'bg-[var(--gain)]/15 text-[var(--gain)]'}"
+                        >
+                          {childItem.pace.label}
+                        </span>
+                      </div>
+                      <span class="tabular-nums text-[var(--muted)]">
+                        {formatMoney(childItem.actual)} / {formatMoney(childItem.forecast)}
+                      </span>
+                    </div>
+                  </div>
+                {/if}
+              {/each}
+            </div>
+          {/if}
         </div>
       {/each}
     </div>

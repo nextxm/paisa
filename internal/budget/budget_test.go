@@ -165,3 +165,58 @@ func TestCompute_EmptyPostings(t *testing.T) {
 	assert.True(t, result.CheckingBalance.Equal(decimal.Zero))
 	assert.True(t, result.AvailableForBudgeting.Equal(decimal.Zero))
 }
+
+func TestCompute_DeepestFirstRollupAndSinkingFund(t *testing.T) {
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+budget:
+  rollover: no
+  targets:
+    - account: Expenses:Food
+      amount: 5000
+    - account: Expenses:Food:Dining
+      amount: 2000
+    - account: Expenses:Insurance
+      amount: 12000
+      cadence: annual
+      sinking_fund: true
+`), ""))
+	db := openTestDB(t)
+
+	m1 := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
+	m2 := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+
+	forecasts := []posting.Posting{
+		{Date: m1, Account: "Expenses:Food", Amount: decimal.NewFromInt(5000), Forecast: true},
+		{Date: m1, Account: "Expenses:Food:Dining", Amount: decimal.NewFromInt(2000), Forecast: true},
+		{Date: m1, Account: "Expenses:Insurance", Amount: decimal.NewFromInt(1000), Forecast: true},
+		{Date: m2, Account: "Expenses:Food", Amount: decimal.NewFromInt(5000), Forecast: true},
+		{Date: m2, Account: "Expenses:Food:Dining", Amount: decimal.NewFromInt(2000), Forecast: true},
+		{Date: m2, Account: "Expenses:Insurance", Amount: decimal.NewFromInt(1000), Forecast: true},
+	}
+	expenses := []posting.Posting{
+		{Date: m2, Account: "Expenses:Food:Dining", Amount: decimal.NewFromInt(1200)},
+		{Date: m2, Account: "Expenses:Food:Groceries", Amount: decimal.NewFromInt(2500)},
+	}
+
+	result := Compute(db, forecasts, expenses)
+	dec, ok := result.BudgetsByMonth["2026-12"]
+	require.True(t, ok)
+
+	byAcc := make(map[string]AccountBudget, len(dec.Accounts))
+	for _, a := range dec.Accounts {
+		byAcc[a.Account] = a
+	}
+
+	// Child target claims its own Expenses:Food:Dining (1200); parent claims un-targeted Expenses:Food:Groceries (2500)
+	assert.True(t, byAcc["Expenses:Food:Dining"].Actual.Equal(decimal.NewFromInt(1200)))
+	assert.True(t, byAcc["Expenses:Food"].Actual.Equal(decimal.NewFromInt(2500)))
+
+	// Sinking fund carries forward Nov unspent 1000 into Dec (rollover=1000, available=2000) even with global rollover=no
+	ins := byAcc["Expenses:Insurance"]
+	assert.True(t, ins.SinkingFund)
+	assert.Equal(t, "annual", ins.Cadence)
+	assert.True(t, ins.Rollover.Equal(decimal.NewFromInt(1000)), "expected rollover 1000, got %s", ins.Rollover)
+	assert.True(t, ins.Available.Equal(decimal.NewFromInt(2000)), "expected available 2000, got %s", ins.Available)
+}

@@ -61,6 +61,8 @@
     actual: number;
     rollover: number;
     available: number;
+    cadence?: "monthly" | "quarterly" | "annual";
+    sinking_fund?: boolean;
   }
 
   interface BudgetMonth {
@@ -158,7 +160,14 @@
   let recurringView = $state<"list" | "calendar">("calendar");
   let budgetsByMonth = $state<Record<string, BudgetMonth>>({});
   let availableForBudgeting = $state(0);
-  let budgetTargets = $state<Array<{ account: string; amount: number }>>([]);
+  let budgetTargets = $state<
+    Array<{
+      account: string;
+      amount: number;
+      cadence?: "monthly" | "quarterly" | "annual";
+      sinking_fund?: boolean;
+    }>
+  >([]);
   let reloadBudgetFn = $state<(() => Promise<void>) | null>(null);
   let reloadRecurringFn = $state<(() => Promise<void>) | null>(null);
   let recurringItems = $state<RecurringItem[]>([]);
@@ -272,7 +281,12 @@
       const budgetRes = await apiGet<{
         budgetsByMonth?: Record<string, BudgetMonth>;
         availableForBudgeting?: number;
-        targets?: Array<{ account: string; amount: number }>;
+        targets?: Array<{
+          account: string;
+          amount: number;
+          cadence?: "monthly" | "quarterly" | "annual";
+          sinking_fund?: boolean;
+        }>;
       }>(appendAsOfParam("/api/budget", asOf), { background }).catch(() => ({
         budgetsByMonth: {},
         availableForBudgeting: 0,

@@ -2,6 +2,7 @@ package budget
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
@@ -16,13 +17,15 @@ import (
 
 // AccountBudget holds the budget details for a single account in a given month.
 type AccountBudget struct {
-	Account   string            `json:"account"`
-	Forecast  decimal.Decimal   `json:"forecast"`
-	Actual    decimal.Decimal   `json:"actual"`
-	Rollover  decimal.Decimal   `json:"rollover"`
-	Available decimal.Decimal   `json:"available"`
-	Date      time.Time         `json:"date"`
-	Expenses  []posting.Posting `json:"expenses"`
+	Account     string            `json:"account"`
+	Forecast    decimal.Decimal   `json:"forecast"`
+	Actual      decimal.Decimal   `json:"actual"`
+	Rollover    decimal.Decimal   `json:"rollover"`
+	Available   decimal.Decimal   `json:"available"`
+	Date        time.Time         `json:"date"`
+	Expenses    []posting.Posting `json:"expenses"`
+	Cadence     string            `json:"cadence,omitempty"`
+	SinkingFund bool              `json:"sinking_fund,omitempty"`
 }
 
 // Budget holds the aggregated budget for a single month.
@@ -53,7 +56,24 @@ func Compute(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting) 
 	accounts := lo.Uniq(lo.Map(forecastPostings, func(p posting.Posting, _ int) string {
 		return p.Account
 	}))
-	sort.Strings(accounts)
+	// Process deepest accounts first so child targets claim their own expenses
+	// before parent targets roll up remaining un-targeted child postings.
+	sort.Slice(accounts, func(i, j int) bool {
+		di := strings.Count(accounts[i], ":")
+		dj := strings.Count(accounts[j], ":")
+		if di != dj {
+			return di > dj
+		}
+		return accounts[i] < accounts[j]
+	})
+
+	targetMeta := make(map[string]config.BudgetTarget, len(config.GetConfig().Budget.Targets))
+	for _, t := range config.GetConfig().Budget.Targets {
+		acc := strings.TrimSpace(t.Account)
+		if acc != "" {
+			targetMeta[acc] = t
+		}
+	}
 
 	budgetsByMonth := make(map[string]Budget)
 	balance := make(map[string]decimal.Decimal)
@@ -81,8 +101,9 @@ func Compute(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting) 
 			for _, account := range accounts {
 				fs := forecastsByAccount[account]
 				es := PopExpenses(account, expensesByAccount)
+				meta := targetMeta[account]
 
-				b := BuildAccountBudget(date, account, balance[account], fs, es, date.Before(currentMonth))
+				b := buildAccountBudgetWithOptions(date, account, balance[account], fs, es, date.Before(currentMonth), meta.SinkingFund, meta.Cadence)
 				if b.Available.IsPositive() {
 					balance[account] = b.Available
 				} else {
@@ -91,6 +112,10 @@ func Compute(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting) 
 
 				accountBudgets = append(accountBudgets, b)
 			}
+
+			sort.Slice(accountBudgets, func(i, j int) bool {
+				return accountBudgets[i].Account < accountBudgets[j].Account
+			})
 
 			availableThisMonth := utils.SumBy(
 				accountBudgets, func(b AccountBudget) decimal.Decimal {
@@ -137,6 +162,10 @@ func Compute(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting) 
 // BuildAccountBudget constructs an AccountBudget for the given account,
 // applying rollover logic based on the configuration.
 func BuildAccountBudget(date time.Time, account string, balance decimal.Decimal, forecasts []posting.Posting, expenses []posting.Posting, past bool) AccountBudget {
+	return buildAccountBudgetWithOptions(date, account, balance, forecasts, expenses, past, false, "")
+}
+
+func buildAccountBudgetWithOptions(date time.Time, account string, balance decimal.Decimal, forecasts []posting.Posting, expenses []posting.Posting, past bool, sinkingFund bool, cadence string) AccountBudget {
 	forecast := accounting.CostSum(forecasts)
 	actual := accounting.CostSum(expenses)
 
@@ -145,19 +174,21 @@ func BuildAccountBudget(date time.Time, account string, balance decimal.Decimal,
 	if past {
 		available = decimal.Zero
 	}
-	if config.GetConfig().Budget.Rollover == config.Yes {
+	if config.GetConfig().Budget.Rollover == config.Yes || sinkingFund {
 		rollover = balance
 		available = balance.Add(forecast.Sub(actual))
 	}
 
 	return AccountBudget{
-		Account:   account,
-		Forecast:  forecast,
-		Actual:    actual,
-		Rollover:  rollover,
-		Available: available,
-		Date:      date,
-		Expenses:  expenses,
+		Account:     account,
+		Forecast:    forecast,
+		Actual:      actual,
+		Rollover:    rollover,
+		Available:   available,
+		Date:        date,
+		Expenses:    expenses,
+		Cadence:     cadence,
+		SinkingFund: sinkingFund,
 	}
 }
 

@@ -85,12 +85,12 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 #### Step 4.2: Budgeting — Hierarchy Rollups & Sinking Funds / Annual Targets (#8)
 
-- [ ] **Backend (`internal/budget/budget.go`, `internal/server/budget.go`)**:
-  - [ ] Support hierarchical parent/child account rollups so budgeting `Expenses:Food` aggregates actuals across `Expenses:Food:*` unless overridden by a more specific child target.
-  - [ ] Extend `budget.targets` config (`internal/config/config.go`) to support `cadence` (`monthly` | `quarterly` | `annual`) and `sinking_fund: true` (prorated monthly accrual + carried-forward reserve).
-- [ ] **Frontend (`frontend/src/lib/components/cash-flow/BudgetTab.svelte`)**:
-  - [ ] Render expandable parent/child budget trees showing rolled-up actuals vs. leaf targets.
-  - [ ] Add cadence (`Monthly` / `Quarterly` / `Annual`) and sinking-fund controls in the **Edit Budgets** editor, adjusting `evaluateBudgetPace` so annual bills do not trigger false mid-month overrun alerts.
+- [x] **Backend (`internal/budget/budget.go`, `internal/server/budget.go`)**:
+  - [x] Support hierarchical parent/child account rollups so budgeting `Expenses:Food` aggregates actuals across `Expenses:Food:*` unless overridden by a more specific child target.
+  - [x] Extend `budget.targets` config (`internal/config/config.go`) to support `cadence` (`monthly` | `quarterly` | `annual`) and `sinking_fund: true` (prorated monthly accrual + carried-forward reserve).
+- [x] **Frontend (`frontend/src/lib/components/cash-flow/BudgetTab.svelte`)**:
+  - [x] Render expandable parent/child budget trees showing rolled-up actuals vs. leaf targets.
+  - [x] Add cadence (`Monthly` / `Quarterly` / `Annual`) and sinking-fund controls in the **Edit Budgets** editor, adjusting `evaluateBudgetPace` so annual bills do not trigger false mid-month overrun alerts.
 
 #### Step 4.3: Server-Side Transaction Pagination & Advanced Querying (#7)
 

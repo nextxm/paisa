@@ -125,8 +125,10 @@ type ScheduleAL struct {
 }
 
 type BudgetTarget struct {
-	Account string  `json:"account" yaml:"account"`
-	Amount  float64 `json:"amount" yaml:"amount"`
+	Account     string  `json:"account" yaml:"account"`
+	Amount      float64 `json:"amount" yaml:"amount"`
+	Cadence     string  `json:"cadence,omitempty" yaml:"cadence,omitempty"`
+	SinkingFund bool    `json:"sinking_fund,omitempty" yaml:"sinking_fund,omitempty"`
 }
 
 type Budget struct {

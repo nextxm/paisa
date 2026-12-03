@@ -15,19 +15,31 @@ import (
 	"gorm.io/gorm"
 )
 
+func proratedMonthlyTargetAmount(t config.BudgetTarget) decimal.Decimal {
+	amt := decimal.NewFromFloat(t.Amount)
+	switch strings.ToLower(strings.TrimSpace(t.Cadence)) {
+	case "quarterly":
+		return amt.Div(decimal.NewFromInt(3)).Round(2)
+	case "annual":
+		return amt.Div(decimal.NewFromInt(12)).Round(2)
+	default:
+		return amt
+	}
+}
+
 func mergeConfiguredBudgetTargets(forecastPostings []posting.Posting, expenses []posting.Posting, targets []config.BudgetTarget, endMonth time.Time) []posting.Posting {
 	if len(targets) == 0 {
 		return forecastPostings
 	}
 
-	// Build target map
+	// Build target map (prorating quarterly/annual targets to monthly accruals)
 	targetMap := make(map[string]decimal.Decimal, len(targets))
 	for _, t := range targets {
 		acc := strings.TrimSpace(t.Account)
 		if acc == "" || t.Amount < 0 {
 			continue
 		}
-		targetMap[acc] = decimal.NewFromFloat(t.Amount)
+		targetMap[acc] = proratedMonthlyTargetAmount(t)
 	}
 	if len(targetMap) == 0 {
 		return forecastPostings
@@ -146,7 +158,19 @@ func SaveBudgetTargetsHandler() gin.HandlerFunc {
 				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "budget amount cannot be negative")
 				return
 			}
-			cleaned = append(cleaned, config.BudgetTarget{Account: acc, Amount: t.Amount})
+			cadence := strings.ToLower(strings.TrimSpace(t.Cadence))
+			switch cadence {
+			case "", "monthly", "quarterly", "annual":
+			default:
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "cadence must be monthly, quarterly, or annual")
+				return
+			}
+			cleaned = append(cleaned, config.BudgetTarget{
+				Account:     acc,
+				Amount:      t.Amount,
+				Cadence:     cadence,
+				SinkingFund: t.SinkingFund,
+			})
 		}
 
 		cfg := config.GetConfig()

@@ -1024,6 +1024,21 @@
           "type": "string",
           "description": "Rollover unspent money to next month",
           "enum": ["", "yes", "no"]
+        },
+        "targets": {
+          "type": "array",
+          "description": "Configured category budget targets",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": { "type": "string" },
+              "amount": { "type": "number", "minimum": 0 },
+              "cadence": { "type": "string", "enum": ["", "monthly", "quarterly", "annual"] },
+              "sinking_fund": { "type": "boolean" }
+            },
+            "required": ["account", "amount"],
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

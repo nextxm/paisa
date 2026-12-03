@@ -65,3 +65,21 @@ func TestSaveBudgetTargetsHandler_ValidatesNegativeAmount(t *testing.T) {
 	router.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
+
+func TestMergeConfiguredBudgetTargets_ProratesQuarterlyAndAnnual(t *testing.T) {
+	month := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	targets := []config.BudgetTarget{
+		{Account: "Expenses:Water", Amount: 900, Cadence: "quarterly", SinkingFund: true},
+		{Account: "Expenses:Insurance", Amount: 12000, Cadence: "annual", SinkingFund: true},
+	}
+
+	merged := mergeConfiguredBudgetTargets(nil, nil, targets, month)
+	byAcc := make(map[string]decimal.Decimal)
+	for _, p := range merged {
+		if p.Date.Format("2006-01") == "2026-12" {
+			byAcc[p.Account] = p.Amount
+		}
+	}
+	assert.True(t, byAcc["Expenses:Water"].Equal(decimal.NewFromInt(300)))
+	assert.True(t, byAcc["Expenses:Insurance"].Equal(decimal.NewFromInt(1000)))
+}
