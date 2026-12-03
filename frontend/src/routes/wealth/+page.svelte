@@ -17,6 +17,13 @@
     simulateFifoSell,
     type RawHoldingLot
   } from "$lib/holding_lots_helpers";
+  import {
+    buildBenchmarkChartPaths,
+    normalizeGainRow,
+    type BenchmarkPoint,
+    type BenchmarkSummary,
+    type RawGainRow
+  } from "$lib/gain_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import {
     appendAsOfParam,
@@ -220,9 +227,28 @@
   let selectedHolding = $state<string | null>(null);
   let holdingDetail = $state<{
     lots?: RawHoldingLot[];
-    gain_timeline_breakdown?: { xirr?: number; ttm_yield?: number };
+    gain_timeline_breakdown?: {
+      xirr?: number | string;
+      twr?: number | string;
+      asset_return?: number | string;
+      fx_return?: number | string;
+      ttm_yield?: number | string;
+      benchmark?: {
+        benchmark?: string;
+        benchmark_xirr?: number | string;
+        alpha?: number | string;
+        benchmark_value?: number | string;
+        timeline?: BenchmarkPoint[];
+      } | null;
+    };
     [key: string]: unknown;
   } | null>(null);
+  let benchmark = $state("");
+  let benchmarkOptions = $state<string[]>([]);
+  let portfolioBenchmark = $state<BenchmarkSummary | null>(null);
+  let holdingBenchChart = $derived(
+    buildBenchmarkChartPaths(holdingDetail?.gain_timeline_breakdown?.benchmark?.timeline || [])
+  );
   let sellSimAmount = $state<number>(0);
   let holdingLots = $derived(normalizeHoldingLots(holdingDetail?.lots));
   let holdingLotSummary = $derived.by(() => {
@@ -281,6 +307,7 @@
   let xirr = $state(0);
   let assetBreakdowns = $state<AssetBreakdown[]>([]);
   let gains = $state<GainRow[]>([]);
+  let normalizedGains = $derived(gains.map((g) => normalizeGainRow(g as unknown as RawGainRow)));
   let liabilities = $state<LiabilityRow[]>([]);
   let allocationItems = $state<AllocationAggregate[]>([]);
   let allocationTargets = $state<AllocationTargetSummary[]>([]);
@@ -331,6 +358,39 @@
     }
   }
 
+  function buildGainUrl(base: string, asOf = $globalAsOfDate, bench = benchmark): string {
+    const withAsOf = appendAsOfParam(base, asOf);
+    if (!bench) return withAsOf;
+    const sep = withAsOf.includes("?") ? "&" : "?";
+    return `${withAsOf}${sep}benchmark=${encodeURIComponent(bench)}`;
+  }
+
+  async function loadHoldingDetail(account: string, asOf = $globalAsOfDate, bench = benchmark) {
+    holdingDetail = await apiGet<typeof holdingDetail>(
+      buildGainUrl(`/api/gain/${encodeURIComponent(account)}`, asOf, bench),
+      { background: true }
+    ).catch(() => null);
+  }
+
+  async function reloadGainsForBenchmark() {
+    const gainRes = await apiGet<{
+      gain_breakdown?: GainRow[];
+      portfolio_benchmark?: BenchmarkSummary | null;
+    }>(buildGainUrl("/api/gain"), { background: true }).catch(() => ({
+      gain_breakdown: [] as GainRow[],
+      portfolio_benchmark: null
+    }));
+    gains = (gainRes.gain_breakdown || []).sort(
+      (a, b) =>
+        (Number(b.marketAmount ?? (b as unknown as RawGainRow).networth?.marketAmount) || 0) -
+        (Number(a.marketAmount ?? (a as unknown as RawGainRow).networth?.marketAmount) || 0)
+    );
+    portfolioBenchmark = gainRes.portfolio_benchmark || null;
+    if (selectedHolding) {
+      await loadHoldingDetail(selectedHolding);
+    }
+  }
+
   let lastWealthAsOf = $state<string | null>(null);
   let reloadWealthIncomeFn: ((asOf: string) => Promise<void>) | null = null;
   let reloadWealthExtrasFn: ((asOf: string) => Promise<void>) | null = null;
@@ -347,17 +407,9 @@
           timeline = nwRes.networthTimeline || [];
           xirr = nwRes.xirr || 0;
         }),
-        apiGet<{ gain_breakdown?: GainRow[] }>(appendAsOfParam("/api/gain", g), {
-          background: true
-        })
-          .then((gainRes) => {
-            gains = (gainRes.gain_breakdown || []).sort(
-              (a, b) => (b.marketAmount || 0) - (a.marketAmount || 0)
-            );
-          })
-          .catch(() => {}),
         reloadWealthIncomeFn?.(g) ?? Promise.resolve(),
         reloadWealthExtrasFn?.(g) ?? Promise.resolve(),
+        selectedHolding ? loadHoldingDetail(selectedHolding, g, benchmark) : Promise.resolve(),
         refreshAssets(false)
       ]);
     }
@@ -404,11 +456,15 @@
     };
 
     const loadInvestments = async (background = false, asOf = $globalAsOfDate) => {
-      const [gainRes, invRes] = await Promise.all([
-        apiGet<{ gain_breakdown?: GainRow[] }>(appendAsOfParam("/api/gain", asOf), {
+      const [gainRes, invRes, filtersRes] = await Promise.all([
+        apiGet<{
+          gain_breakdown?: GainRow[];
+          portfolio_benchmark?: BenchmarkSummary | null;
+        }>(buildGainUrl("/api/gain", asOf, benchmark), {
           background
         }).catch(() => ({
-          gain_breakdown: [] as GainRow[]
+          gain_breakdown: [] as GainRow[],
+          portfolio_benchmark: null
         })),
         apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>(
           appendAsOfParam("/api/investment", asOf),
@@ -418,11 +474,22 @@
         ).catch(() => ({
           assets: [] as Posting[],
           yearly_cards: [] as typeof investmentYearly
-        }))
+        })),
+        benchmarkOptions.length === 0
+          ? apiGet<{ bases?: string[] }>("/api/price/filters", { background: true }).catch(() => ({
+              bases: [] as string[]
+            }))
+          : Promise.resolve({ bases: benchmarkOptions })
       ]);
       gains = (gainRes.gain_breakdown || []).sort(
-        (a, b) => (b.marketAmount || 0) - (a.marketAmount || 0)
+        (a, b) =>
+          (Number(b.marketAmount ?? (b as unknown as RawGainRow).networth?.marketAmount) || 0) -
+          (Number(a.marketAmount ?? (a as unknown as RawGainRow).networth?.marketAmount) || 0)
       );
+      portfolioBenchmark = gainRes.portfolio_benchmark || null;
+      if (Array.isArray(filtersRes.bases) && filtersRes.bases.length > 0) {
+        benchmarkOptions = filtersRes.bases;
+      }
       investmentPostings = invRes.assets || [];
       investmentYearly = invRes.yearly_cards || [];
     };
@@ -1248,8 +1315,53 @@
       </div>
     </div>
   {:else if activeTab === "investments"}
+    <div
+      class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+    >
+      <div class="flex items-center gap-2">
+        <label class="text-[var(--muted)] font-medium" for="wealth-benchmark-select">
+          Benchmark (PME):
+        </label>
+        <select
+          id="wealth-benchmark-select"
+          bind:value={benchmark}
+          onchange={() => void reloadGainsForBenchmark()}
+          class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
+        >
+          <option value="">None</option>
+          {#each benchmarkOptions as opt}
+            <option value={opt}>{opt}</option>
+          {/each}
+        </select>
+      </div>
+      {#if portfolioBenchmark}
+        <div class="flex flex-wrap items-center gap-4 tabular-nums">
+          <span>
+            <span class="text-[var(--muted)]">{portfolioBenchmark.benchmark} XIRR:</span>
+            <strong class="ml-1">{Number(portfolioBenchmark.benchmark_xirr).toFixed(2)}%</strong>
+          </span>
+          <span>
+            <span class="text-[var(--muted)]">Portfolio Alpha:</span>
+            <strong
+              class="ml-1 {Number(portfolioBenchmark.alpha) >= 0
+                ? 'text-[var(--gain)]'
+                : 'text-[var(--loss)]'}"
+            >
+              {Number(portfolioBenchmark.alpha) >= 0 ? "+" : ""}{Number(
+                portfolioBenchmark.alpha
+              ).toFixed(2)}%
+            </strong>
+          </span>
+          <span>
+            <span class="text-[var(--muted)]">Simulated Value:</span>
+            <strong class="ml-1">{formatMoney(Number(portfolioBenchmark.benchmark_value))}</strong>
+          </span>
+        </div>
+      {/if}
+    </div>
+
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-      {#if gains.length === 0}
+      {#if normalizedGains.length === 0}
         <div class="p-8 text-center text-sm text-[var(--muted)]">No investment holdings found.</div>
       {:else}
         <div class="overflow-x-auto">
@@ -1261,53 +1373,80 @@
                 <th class="py-2.5 px-4 font-medium">Holding</th>
                 <th class="py-2.5 px-3 text-right font-medium">Invested</th>
                 <th class="py-2.5 px-3 text-right font-medium">Market Value</th>
-                <th class="py-2.5 px-3 text-right font-medium">Price Gain</th>
+                <th class="py-2.5 px-3 text-right font-medium">Asset Return</th>
+                <th class="py-2.5 px-3 text-right font-medium">FX Return</th>
                 <th class="py-2.5 px-3 text-right font-medium">Income</th>
                 <th class="py-2.5 px-3 text-right font-medium">Total Return</th>
                 <th class="py-2.5 px-3 text-right font-medium">TTM Yield</th>
+                <th class="py-2.5 px-3 text-right font-medium">TWR</th>
                 <th class="py-2.5 px-4 text-right font-medium">XIRR</th>
+                {#if benchmark}
+                  <th class="py-2.5 px-4 text-right font-medium">Bench / Alpha</th>
+                {/if}
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
-              {#each gains as g}
+              {#each normalizedGains as g}
                 <tr
                   class="hover:bg-[var(--surface-elevated)]/50 cursor-pointer"
                   onclick={async () => {
                     selectedHolding = g.account;
                     sellSimAmount = 0;
-                    holdingDetail = await apiGet<typeof holdingDetail>(
-                      `/api/gain/${encodeURIComponent(g.account)}`
-                    ).catch(() => null);
+                    await loadHoldingDetail(g.account);
                   }}
                 >
                   <td class="py-2.5 px-4 font-medium">{g.account}</td>
-                  <td class="py-2.5 px-3 text-right">{formatMoney(g.investmentAmount || 0)}</td>
+                  <td class="py-2.5 px-3 text-right">{formatMoney(g.investmentAmount)}</td>
                   <td class="py-2.5 px-3 text-right font-semibold">
-                    {formatMoney(g.marketAmount || 0)}
+                    {formatMoney(g.marketAmount)}
                   </td>
                   <td
-                    class="py-2.5 px-3 text-right {(g.price_appreciation ?? g.gainAmount ?? 0) >= 0
+                    class="py-2.5 px-3 text-right {g.assetReturn >= 0
                       ? 'text-[var(--gain)]'
                       : 'text-[var(--loss)]'}"
                   >
-                    {formatMoney(g.price_appreciation ?? g.gainAmount ?? 0)}
+                    {formatMoney(g.assetReturn)}
+                  </td>
+                  <td
+                    class="py-2.5 px-3 text-right {g.fxReturn === 0
+                      ? 'text-[var(--muted)]'
+                      : g.fxReturn > 0
+                        ? 'text-[var(--gain)]'
+                        : 'text-[var(--loss)]'}"
+                  >
+                    {g.fxReturn === 0 ? "—" : formatMoney(g.fxReturn)}
                   </td>
                   <td class="py-2.5 px-3 text-right text-[var(--gain)]">
-                    {formatMoney(g.income_received || 0)}
+                    {formatMoney(g.incomeReceived)}
                   </td>
                   <td
-                    class="py-2.5 px-3 text-right font-medium {(g.total_return ??
-                      g.gainAmount ??
-                      0) >= 0
+                    class="py-2.5 px-3 text-right font-medium {g.totalReturn >= 0
                       ? 'text-[var(--gain)]'
                       : 'text-[var(--loss)]'}"
                   >
-                    {formatMoney(g.total_return ?? g.gainAmount ?? 0)}
+                    {formatMoney(g.totalReturn)}
                   </td>
                   <td class="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
-                    {g.ttm_yield ? `${(g.ttm_yield * 100).toFixed(2)}%` : "—"}
+                    {g.ttmYield ? `${(g.ttmYield * 100).toFixed(2)}%` : "—"}
                   </td>
-                  <td class="py-2.5 px-4 text-right">{(g.xirr || 0).toFixed(1)}%</td>
+                  <td class="py-2.5 px-3 text-right">{g.twr.toFixed(1)}%</td>
+                  <td class="py-2.5 px-4 text-right">{g.xirr.toFixed(1)}%</td>
+                  {#if benchmark}
+                    <td class="py-2.5 px-4 text-right text-xs">
+                      {#if g.benchmark}
+                        <span>{g.benchmark.benchmark_xirr.toFixed(1)}%</span>
+                        <span
+                          class="ml-1 {g.benchmark.alpha >= 0
+                            ? 'text-[var(--gain)]'
+                            : 'text-[var(--loss)]'}"
+                        >
+                          ({g.benchmark.alpha >= 0 ? "+" : ""}{g.benchmark.alpha.toFixed(1)}%)
+                        </span>
+                      {:else}
+                        <span class="text-[var(--muted)]">—</span>
+                      {/if}
+                    </td>
+                  {/if}
                 </tr>
               {/each}
             </tbody>
@@ -1317,12 +1456,14 @@
     </div>
 
     {#if selectedHolding && holdingDetail}
+      {@const gd = holdingDetail.gain_timeline_breakdown}
       <div class="mt-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 class="text-sm font-semibold">Lot-Level Cost Basis &amp; Tax: {selectedHolding}</h4>
             <p class="text-xs text-[var(--muted)]">
-              Open FIFO lots, holding periods, and simulated sell tax impact
+              Open FIFO lots, holding periods, performance attribution, and simulated sell tax
+              impact
             </p>
           </div>
           <button
@@ -1333,6 +1474,94 @@
             Close
           </button>
         </div>
+
+        {#if gd}
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">XIRR / TWR</div>
+              <div class="font-semibold text-sm mt-0.5">
+                {Number(gd.xirr || 0).toFixed(1)}% / {Number(gd.twr || 0).toFixed(1)}%
+              </div>
+            </div>
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
+                Asset Return
+              </div>
+              <div class="font-semibold text-sm mt-0.5">
+                {formatMoney(Number(gd.asset_return || 0))}
+              </div>
+            </div>
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+            >
+              <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">FX Return</div>
+              <div class="font-semibold text-sm mt-0.5">
+                {formatMoney(Number(gd.fx_return || 0))}
+              </div>
+            </div>
+            {#if gd.benchmark?.benchmark}
+              <div
+                class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+              >
+                <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
+                  vs {gd.benchmark.benchmark}
+                </div>
+                <div class="font-semibold text-sm mt-0.5">
+                  {Number(gd.benchmark.benchmark_xirr || 0).toFixed(1)}% (Alpha {Number(
+                    gd.benchmark.alpha || 0
+                  ) >= 0
+                    ? "+"
+                    : ""}{Number(gd.benchmark.alpha || 0).toFixed(1)}%)
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        {#if (gd?.benchmark?.timeline || []).length > 1}
+          <div
+            class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] p-3 space-y-2"
+          >
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium">
+                Holding vs. {gd?.benchmark?.benchmark} (Simulated PME Value)
+              </span>
+              <div class="flex items-center gap-3 text-[11px]">
+                <span class="inline-flex items-center gap-1">
+                  <span class="w-2.5 h-0.5 bg-[var(--accent)] inline-block"></span>
+                  Holding
+                </span>
+                <span class="inline-flex items-center gap-1 text-[var(--muted)]">
+                  <span class="w-2.5 h-0.5 bg-[var(--warning)] inline-block"></span>
+                  {gd?.benchmark?.benchmark}
+                </span>
+              </div>
+            </div>
+            <svg viewBox="0 0 560 180" class="w-full h-40 overflow-visible">
+              <path
+                d={holdingBenchChart.benchmarkPath}
+                fill="none"
+                stroke="var(--warning)"
+                stroke-width="2"
+                stroke-dasharray="4 3"
+              />
+              <path
+                d={holdingBenchChart.portfolioPath}
+                fill="none"
+                stroke="var(--accent)"
+                stroke-width="2.2"
+              />
+            </svg>
+            <div class="flex justify-between text-[11px] text-[var(--muted)] tabular-nums">
+              <span>Min: {formatMoney(holdingBenchChart.minVal)}</span>
+              <span>Max: {formatMoney(holdingBenchChart.maxVal)}</span>
+            </div>
+          </div>
+        {/if}
 
         {#if holdingLots.length > 0}
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs tabular-nums">

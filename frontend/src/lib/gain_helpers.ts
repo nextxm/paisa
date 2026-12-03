@@ -1,0 +1,146 @@
+export interface BenchmarkSummary {
+  benchmark: string;
+  benchmark_xirr: number;
+  alpha: number;
+  benchmark_value: number;
+}
+
+export interface BenchmarkPoint {
+  date: string;
+  portfolio_value: number;
+  benchmark_value: number;
+}
+
+export interface NormalizedGainRow {
+  account: string;
+  investmentAmount: number;
+  marketAmount: number;
+  gainAmount: number;
+  xirr: number;
+  twr: number;
+  priceAppreciation: number;
+  assetReturn: number;
+  fxReturn: number;
+  incomeReceived: number;
+  totalReturn: number;
+  ttmYield: number;
+  benchmark: BenchmarkSummary | null;
+}
+
+export interface RawGainRow {
+  account: string;
+  investmentAmount?: number | string;
+  marketAmount?: number | string;
+  gainAmount?: number | string;
+  networth?: {
+    investmentAmount?: number | string;
+    marketAmount?: number | string;
+    gainAmount?: number | string;
+    investment_return?: number | string;
+    fx_impact?: number | string;
+  };
+  xirr?: number | string;
+  twr?: number | string;
+  price_appreciation?: number | string;
+  asset_return?: number | string;
+  fx_return?: number | string;
+  income_received?: number | string;
+  total_return?: number | string;
+  ttm_yield?: number | string;
+  benchmark?: {
+    benchmark?: string;
+    benchmark_xirr?: number | string;
+    alpha?: number | string;
+    benchmark_value?: number | string;
+  } | null;
+}
+
+function num(v: number | string | undefined | null, fallback = 0): number {
+  if (v === undefined || v === null || v === "") return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function normalizeGainRow(raw: RawGainRow): NormalizedGainRow {
+  const nw = raw.networth;
+  const investmentAmount = num(raw.investmentAmount ?? nw?.investmentAmount);
+  const marketAmount = num(raw.marketAmount ?? nw?.marketAmount);
+  const gainAmount = num(raw.gainAmount ?? nw?.gainAmount);
+  const priceAppreciation = num(raw.price_appreciation, gainAmount);
+  const assetReturn = num(raw.asset_return ?? nw?.investment_return, priceAppreciation);
+  const fxReturn = num(raw.fx_return ?? nw?.fx_impact, 0);
+  const incomeReceived = num(raw.income_received, 0);
+  const totalReturn = num(raw.total_return, priceAppreciation + incomeReceived);
+
+  return {
+    account: raw.account,
+    investmentAmount,
+    marketAmount,
+    gainAmount,
+    xirr: num(raw.xirr, 0),
+    twr: num(raw.twr, 0),
+    priceAppreciation,
+    assetReturn,
+    fxReturn,
+    incomeReceived,
+    totalReturn,
+    ttmYield: num(raw.ttm_yield, 0),
+    benchmark: raw.benchmark?.benchmark
+      ? {
+          benchmark: raw.benchmark.benchmark,
+          benchmark_xirr: num(raw.benchmark.benchmark_xirr, 0),
+          alpha: num(raw.benchmark.alpha, 0),
+          benchmark_value: num(raw.benchmark.benchmark_value, 0)
+        }
+      : null
+  };
+}
+
+export function buildBenchmarkChartPaths(
+  points: BenchmarkPoint[],
+  width = 560,
+  height = 180
+): {
+  portfolioPath: string;
+  benchmarkPath: string;
+  minVal: number;
+  maxVal: number;
+} {
+  if (points.length === 0) {
+    return { portfolioPath: "", benchmarkPath: "", minVal: 0, maxVal: 0 };
+  }
+
+  let minVal = Infinity;
+  let maxVal = -Infinity;
+  for (const pt of points) {
+    const pv = Number(pt.portfolio_value) || 0;
+    const bv = Number(pt.benchmark_value) || 0;
+    if (pv < minVal) minVal = pv;
+    if (bv < minVal) minVal = bv;
+    if (pv > maxVal) maxVal = pv;
+    if (bv > maxVal) maxVal = bv;
+  }
+  if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
+    return { portfolioPath: "", benchmarkPath: "", minVal: 0, maxVal: 0 };
+  }
+  const span = maxVal - minVal || 1;
+  const pad = 12;
+  const plotW = Math.max(40, width - pad * 2);
+  const plotH = Math.max(40, height - pad * 2);
+
+  const toPath = (getVal: (p: BenchmarkPoint) => number) =>
+    points
+      .map((pt, idx) => {
+        const x = points.length <= 1 ? pad : pad + (idx / (points.length - 1)) * plotW;
+        const y = pad + plotH - ((getVal(pt) - minVal) / span) * plotH;
+        return `${idx === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+
+  return {
+    portfolioPath: toPath((p) => Number(p.portfolio_value) || 0),
+    benchmarkPath: toPath((p) => Number(p.benchmark_value) || 0),
+    minVal,
+    maxVal
+  };
+}

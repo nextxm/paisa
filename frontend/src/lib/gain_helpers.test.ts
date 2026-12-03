@@ -1,0 +1,53 @@
+import { describe, expect, test } from "bun:test";
+import { buildBenchmarkChartPaths, normalizeGainRow } from "./gain_helpers";
+
+describe("gain_helpers", () => {
+  test("normalizeGainRow extracts nested networth, TWR, FX attribution, and benchmark fields", () => {
+    const row = normalizeGainRow({
+      account: "Assets:US:VTI",
+      networth: {
+        investmentAmount: "10000",
+        marketAmount: "13000",
+        gainAmount: "3000",
+        investment_return: "2400",
+        fx_impact: "600"
+      },
+      xirr: "18.5",
+      twr: "16.2",
+      price_appreciation: "3000",
+      asset_return: "2400",
+      fx_return: "600",
+      income_received: "200",
+      total_return: "3200",
+      ttm_yield: "1.5",
+      benchmark: {
+        benchmark: "SPY",
+        benchmark_xirr: "14.0",
+        alpha: "4.5",
+        benchmark_value: "12200"
+      }
+    });
+
+    expect(row.investmentAmount).toBe(10000);
+    expect(row.marketAmount).toBe(13000);
+    expect(row.xirr).toBe(18.5);
+    expect(row.twr).toBe(16.2);
+    expect(row.assetReturn).toBe(2400);
+    expect(row.fxReturn).toBe(600);
+    expect(row.totalReturn).toBe(3200);
+    expect(row.benchmark?.benchmark).toBe("SPY");
+    expect(row.benchmark?.alpha).toBe(4.5);
+  });
+
+  test("buildBenchmarkChartPaths generates SVG paths for portfolio and benchmark series", () => {
+    const res = buildBenchmarkChartPaths([
+      { date: "2024-01-01", portfolio_value: 1000, benchmark_value: 1000 },
+      { date: "2024-06-01", portfolio_value: 1200, benchmark_value: 1100 },
+      { date: "2025-01-01", portfolio_value: 1350, benchmark_value: 1150 }
+    ]);
+    expect(res.portfolioPath.startsWith("M")).toBe(true);
+    expect(res.benchmarkPath.startsWith("M")).toBe(true);
+    expect(res.minVal).toBe(1000);
+    expect(res.maxVal).toBe(1350);
+  });
+});

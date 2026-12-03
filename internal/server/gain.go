@@ -18,32 +18,44 @@ import (
 )
 
 type Gain struct {
-	Account           string            `json:"account"`
-	Networth          Networth          `json:"networth"`
-	XIRR              decimal.Decimal   `json:"xirr"`
-	Postings          []posting.Posting `json:"postings"`
-	IncomeReceived    decimal.Decimal   `json:"income_received"`
-	PriceAppreciation decimal.Decimal   `json:"price_appreciation"`
-	TotalReturn       decimal.Decimal   `json:"total_return"`
-	TTMYield          decimal.Decimal   `json:"ttm_yield"`
+	Account           string               `json:"account"`
+	Networth          Networth             `json:"networth"`
+	XIRR              decimal.Decimal      `json:"xirr"`
+	TWR               decimal.Decimal      `json:"twr"`
+	Postings          []posting.Posting    `json:"postings"`
+	IncomeReceived    decimal.Decimal      `json:"income_received"`
+	PriceAppreciation decimal.Decimal      `json:"price_appreciation"`
+	AssetReturn       decimal.Decimal      `json:"asset_return"`
+	FXReturn          decimal.Decimal      `json:"fx_return"`
+	TotalReturn       decimal.Decimal      `json:"total_return"`
+	TTMYield          decimal.Decimal      `json:"ttm_yield"`
+	Benchmark         *BenchmarkComparison `json:"benchmark,omitempty"`
 }
 
 type AccountGain struct {
-	Account           string            `json:"account"`
-	NetworthTimeline  []Networth        `json:"networthTimeline"`
-	XIRR              decimal.Decimal   `json:"xirr"`
-	Postings          []posting.Posting `json:"postings"`
-	IncomeReceived    decimal.Decimal   `json:"income_received"`
-	PriceAppreciation decimal.Decimal   `json:"price_appreciation"`
-	TotalReturn       decimal.Decimal   `json:"total_return"`
-	TTMYield          decimal.Decimal   `json:"ttm_yield"`
+	Account           string               `json:"account"`
+	NetworthTimeline  []Networth           `json:"networthTimeline"`
+	XIRR              decimal.Decimal      `json:"xirr"`
+	TWR               decimal.Decimal      `json:"twr"`
+	Postings          []posting.Posting    `json:"postings"`
+	IncomeReceived    decimal.Decimal      `json:"income_received"`
+	PriceAppreciation decimal.Decimal      `json:"price_appreciation"`
+	AssetReturn       decimal.Decimal      `json:"asset_return"`
+	FXReturn          decimal.Decimal      `json:"fx_return"`
+	TotalReturn       decimal.Decimal      `json:"total_return"`
+	TTMYield          decimal.Decimal      `json:"ttm_yield"`
+	Benchmark         *BenchmarkComparison `json:"benchmark,omitempty"`
 }
 
 func GetGain(db *gorm.DB) gin.H {
 	return GetGainAsOf(db, utils.ToDate(utils.Now()))
 }
 
-func GetGainAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H {
+	benchmark := ""
+	if len(benchmarkOpt) > 0 {
+		benchmark = strings.TrimSpace(benchmarkOpt[0])
+	}
 	postings := query.Init(db).UntilDate(asOfDate).Like("Assets:%", "Income:CapitalGains:%").NotAccountPrefix("Assets:Checking").All()
 	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string {
@@ -75,7 +87,13 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 
 	for _, account := range utils.SortedKeys(byAccount) {
 		ps := byAccount[account]
-		networth := computeNetworthAsOf(db, ps, asOfDate)
+		timeline := computeNetworthTimeline(db, ps, false, asOfDate)
+		networth := Networth{}
+		if len(timeline) > 0 {
+			networth = timeline[len(timeline)-1]
+		} else {
+			networth = computeNetworthAsOf(db, ps, asOfDate)
+		}
 		sums := incomeByAccount[account]
 		incomeReceived, ttmIncome := sums.total, sums.ttm
 		ttmYield := decimal.Zero
@@ -84,22 +102,44 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 		}
 		priceAppreciation := networth.GainAmount
 		totalReturn := priceAppreciation.Add(incomeReceived)
+		xirrVal := service.XIRRAsOf(db, ps, asOfDate)
+		twrVal := computeTWR(timeline)
+		var benchComp *BenchmarkComparison
+		if benchmark != "" {
+			benchComp = computeBenchmarkPME(db, ps, xirrVal, timeline, benchmark, asOfDate, false)
+		}
 		gains = append(gains, Gain{
 			Account:           account,
-			XIRR:              service.XIRRAsOf(db, ps, asOfDate),
+			XIRR:              xirrVal,
+			TWR:               twrVal,
 			Networth:          networth,
 			Postings:          ps,
 			IncomeReceived:    incomeReceived,
 			PriceAppreciation: priceAppreciation,
+			AssetReturn:       networth.InvestmentReturn,
+			FXReturn:          networth.FXImpact,
 			TotalReturn:       totalReturn,
 			TTMYield:          ttmYield,
+			Benchmark:         benchComp,
 		})
 	}
 
-	return gin.H{"gain_breakdown": gains}
+	res := gin.H{"gain_breakdown": gains}
+	if benchmark != "" && len(postings) > 0 {
+		portfolioTimeline := computeNetworthTimeline(db, postings, false, asOfDate)
+		portfolioXIRR := service.XIRRAsOf(db, postings, asOfDate)
+		if pBench := computeBenchmarkPME(db, postings, portfolioXIRR, portfolioTimeline, benchmark, asOfDate, false); pBench != nil {
+			res["portfolio_benchmark"] = pBench
+		}
+	}
+	return res
 }
 
-func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time) gin.H {
+func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOpt ...string) gin.H {
+	benchmark := ""
+	if len(benchmarkOpt) > 0 {
+		benchmark = strings.TrimSpace(benchmarkOpt[0])
+	}
 	capitalGainsAccount := strings.Replace(account, "Assets", "Income:CapitalGains", 1)
 	postings := query.Init(db).UntilDate(asOfDate).AccountPrefix(account, capitalGainsAccount).All()
 	sort.Slice(postings, func(i, j int) bool {
@@ -121,15 +161,25 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time) gin.H {
 	}
 	priceAppreciation := networth.GainAmount
 	totalReturn := priceAppreciation.Add(incomeReceived)
+	xirrVal := service.XIRRAsOf(db, postings, asOfDate)
+	twrVal := computeTWR(networthTimeline)
+	var benchComp *BenchmarkComparison
+	if benchmark != "" {
+		benchComp = computeBenchmarkPME(db, postings, xirrVal, networthTimeline, benchmark, asOfDate, true)
+	}
 	gain := AccountGain{
 		Account:           account,
-		XIRR:              service.XIRR(db, postings),
+		XIRR:              xirrVal,
+		TWR:               twrVal,
 		NetworthTimeline:  networthTimeline,
 		Postings:          postings,
 		IncomeReceived:    incomeReceived,
 		PriceAppreciation: priceAppreciation,
+		AssetReturn:       networth.InvestmentReturn,
+		FXReturn:          networth.FXImpact,
 		TotalReturn:       totalReturn,
 		TTMYield:          ttmYield,
+		Benchmark:         benchComp,
 	}
 
 	commodities := lo.Uniq(lo.Map(postings, func(p posting.Posting, _ int) string { return p.Commodity }))

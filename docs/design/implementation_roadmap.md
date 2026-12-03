@@ -103,13 +103,13 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 #### Step 4.4: Investment Benchmarking, TWR & FX vs. Price Attribution (#6)
 
-- [ ] **Backend (`internal/server/gain.go`, `internal/xirr/`)**:
-  - [ ] Compute **Time-Weighted Return (TWR)** alongside XIRR on `Gain` and `AccountGain` so returns are measurable independently of deposit/withdrawal timing.
-  - [ ] Add **Benchmark Comparison** (`?benchmark=<commodity>`) using historical prices from `prices` to compute a Public Market Equivalent (PME) XIRR/growth series over the exact same cashflow dates.
-  - [ ] Decompose `GainAmount` into **Asset Price Return** vs. **FX Return** for non-base-currency holdings (`currency_exposure.go` / `gain.go`).
-- [ ] **Frontend (`frontend/src/routes/wealth/+page.svelte`)**:
-  - [ ] Add a benchmark selector (e.g., `NIFTY50`, `SPY`) on the Investments tab and overlay benchmark performance on the account/portfolio chart.
-  - [ ] Display `TWR %` next to `XIRR %` and show FX vs. Price return columns for foreign-currency holdings.
+- [x] **Backend (`internal/server/gain.go`, `internal/xirr/`)**:
+  - [x] Compute **Time-Weighted Return (TWR)** alongside XIRR on `Gain` and `AccountGain` so returns are measurable independently of deposit/withdrawal timing.
+  - [x] Add **Benchmark Comparison** (`?benchmark=<commodity>`) using historical prices from `prices` to compute a Public Market Equivalent (PME) XIRR/growth series over the exact same cashflow dates.
+  - [x] Decompose `GainAmount` into **Asset Price Return** vs. **FX Return** for non-base-currency holdings (`currency_exposure.go` / `gain.go`).
+- [x] **Frontend (`frontend/src/routes/wealth/+page.svelte`)**:
+  - [x] Add a benchmark selector (e.g., `NIFTY50`, `SPY`) on the Investments tab and overlay benchmark performance on the account/portfolio chart.
+  - [x] Display `TWR %` next to `XIRR %` and show FX vs. Price return columns for foreign-currency holdings.
 
 ---
 

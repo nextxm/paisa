@@ -1,0 +1,142 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/ananthakumaran/paisa/internal/config"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/price"
+	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestComputeTWR_IgnoresExternalCashflowTiming(t *testing.T) {
+	d0 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	d1 := time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2025, 1, 3, 0, 0, 0, 0, time.UTC)
+
+	// Day 0: deposit 100, value 100
+	// Day 1: +50% return (value 150), then +150 deposit -> Balance 300, NetInvestment 250
+	// Day 2: +10% return -> Balance 330, NetInvestment 250
+	// True TWR = (1.5 * 1.1 - 1) * 100 = 65.00%
+	timeline := []Networth{
+		{Date: d0, BalanceAmount: decimal.NewFromInt(100), NetInvestmentAmount: decimal.NewFromInt(100)},
+		{Date: d1, BalanceAmount: decimal.NewFromInt(300), NetInvestmentAmount: decimal.NewFromInt(250)},
+		{Date: d2, BalanceAmount: decimal.NewFromInt(330), NetInvestmentAmount: decimal.NewFromInt(250)},
+	}
+
+	twr := computeTWR(timeline)
+	assert.True(t, twr.Equal(decimal.NewFromFloat(65)), "expected TWR 65, got %s", twr)
+}
+
+func TestGainAnalytics_BenchmarkPMEAndTWR(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+commodities:
+  - name: FUND_A
+    type: mutualfund
+    price:
+      provider: in-mfapi
+      code: "100001"
+  - name: NIFTY50
+    type: stock
+    price:
+      provider: com-yahoo
+      code: "^NSEI"
+`), ""))
+	db := openTestDB(t)
+
+	d1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	require.NoError(t, db.Create(&[]price.Price{
+		{CommodityName: "FUND_A", Date: d1, Value: decimal.NewFromInt(100), QuoteCommodity: "INR"},
+		{CommodityName: "FUND_A", Date: d2, Value: decimal.NewFromInt(125), QuoteCommodity: "INR"},
+		{CommodityName: "NIFTY50", Date: d1, Value: decimal.NewFromInt(20000), QuoteCommodity: "INR"},
+		{CommodityName: "NIFTY50", Date: d2, Value: decimal.NewFromInt(22000), QuoteCommodity: "INR"},
+	}).Error)
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{
+			TransactionID: "tx1",
+			Date:          d1,
+			Account:       "Assets:Equity:FundA",
+			Commodity:     "FUND_A",
+			Quantity:      decimal.NewFromInt(10),
+			Amount:        decimal.NewFromInt(1000),
+		},
+		{
+			TransactionID: "tx1",
+			Date:          d1,
+			Account:       "Assets:Checking",
+			Commodity:     "INR",
+			Quantity:      decimal.NewFromInt(-1000),
+			Amount:        decimal.NewFromInt(-1000),
+		},
+	}).Error)
+
+	gin.SetMode(gin.TestMode)
+	router := Build(db, false)
+
+	// 1. Portfolio /api/gain?benchmark=NIFTY50&as_of_date=2025-01-01
+	req := httptest.NewRequest(http.MethodGet, "/api/gain?benchmark=NIFTY50&as_of_date=2025-01-01", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp struct {
+		GainBreakdown []struct {
+			Account   string `json:"account"`
+			XIRR      string `json:"xirr"`
+			TWR       string `json:"twr"`
+			Benchmark *struct {
+				Benchmark      string `json:"benchmark"`
+				BenchmarkXIRR  string `json:"benchmark_xirr"`
+				Alpha          string `json:"alpha"`
+				BenchmarkValue string `json:"benchmark_value"`
+			} `json:"benchmark"`
+		} `json:"gain_breakdown"`
+		PortfolioBenchmark *struct {
+			Benchmark      string `json:"benchmark"`
+			BenchmarkXIRR  string `json:"benchmark_xirr"`
+			Alpha          string `json:"alpha"`
+			BenchmarkValue string `json:"benchmark_value"`
+		} `json:"portfolio_benchmark"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Len(t, resp.GainBreakdown, 1)
+	g := resp.GainBreakdown[0]
+	require.NotNil(t, g.Benchmark)
+	assert.Equal(t, "NIFTY50", g.Benchmark.Benchmark)
+	// 1000 invested in NIFTY50 at 20000 -> 0.05 units -> worth 1100 at 22000 (+10% vs +25% fund)
+	assert.Equal(t, "1100", g.Benchmark.BenchmarkValue)
+	assert.NotNil(t, resp.PortfolioBenchmark)
+
+	// 2. Account drilldown /api/gain/Assets:Equity:FundA?benchmark=NIFTY50&as_of_date=2025-01-01 includes timeline
+	reqAcc := httptest.NewRequest(http.MethodGet, "/api/gain/Assets:Equity:FundA?benchmark=NIFTY50&as_of_date=2025-01-01", nil)
+	wAcc := httptest.NewRecorder()
+	router.ServeHTTP(wAcc, reqAcc)
+	require.Equal(t, http.StatusOK, wAcc.Code)
+
+	var accResp struct {
+		GainTimelineBreakdown struct {
+			TWR       string `json:"twr"`
+			Benchmark *struct {
+				Timeline []BenchmarkPoint `json:"timeline"`
+			} `json:"benchmark"`
+		} `json:"gain_timeline_breakdown"`
+	}
+	require.NoError(t, json.Unmarshal(wAcc.Body.Bytes(), &accResp))
+	require.NotNil(t, accResp.GainTimelineBreakdown.Benchmark)
+	require.NotEmpty(t, accResp.GainTimelineBreakdown.Benchmark.Timeline)
+}

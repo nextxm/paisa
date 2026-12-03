@@ -59,8 +59,9 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
+		benchmark := c.Query("benchmark")
 		requestDB, telemetry := beginRequestTelemetry(db)
-		if c.Query("as_of_date") == "" {
+		if c.Query("as_of_date") == "" && benchmark == "" {
 			if payload, ok := getGainSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
 				telemetry.writeHeaders(c)
@@ -69,7 +70,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			}
 		}
 		c.Header("X-Paisa-Perf-Report-Source", "live")
-		result := GetGainAsOf(requestDB, asOfDate)
+		result := GetGainAsOf(requestDB, asOfDate, benchmark)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})
@@ -80,8 +81,9 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
+		benchmark := c.Query("benchmark")
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetAccountGain(requestDB, account, asOfDate)
+			return GetAccountGain(requestDB, account, asOfDate, benchmark)
 		})
 	})
 
