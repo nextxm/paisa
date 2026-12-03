@@ -86,6 +86,9 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 	}
 
 	for _, account := range utils.SortedKeys(byAccount) {
+		if utils.IsCheckingAccount(account) || utils.IsInactiveAccount(account) {
+			continue
+		}
 		ps := byAccount[account]
 		timeline := computeNetworthTimeline(db, ps, false, asOfDate)
 		networth := Networth{}

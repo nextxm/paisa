@@ -140,3 +140,46 @@ commodities:
 	require.NotNil(t, accResp.GainTimelineBreakdown.Benchmark)
 	require.NotEmpty(t, accResp.GainTimelineBreakdown.Benchmark.Timeline)
 }
+
+func TestGetGainExcludesCheckingAndInactiveAccounts(t *testing.T) {
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+checking_accounts:
+  - Assets:Checking
+  - Assets:Bank
+inactive_accounts:
+  - "regex:^Assets:Old:"
+accounts:
+  - name: Assets:Equity:Closed
+    inactive: true
+`), ""))
+	db := openTestDB(t)
+
+	d1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{TransactionID: "tx1", Date: d1, Account: "Assets:Equity:Active", Commodity: "INR", Quantity: decimal.NewFromInt(1000), Amount: decimal.NewFromInt(1000)},
+		{TransactionID: "tx2", Date: d1, Account: "Assets:Bank:HDFC", Commodity: "INR", Quantity: decimal.NewFromInt(5000), Amount: decimal.NewFromInt(5000)},
+		{TransactionID: "tx3", Date: d1, Account: "Assets:Old:Broker", Commodity: "INR", Quantity: decimal.NewFromInt(200), Amount: decimal.NewFromInt(200)},
+		{TransactionID: "tx4", Date: d1, Account: "Assets:Equity:Closed", Commodity: "INR", Quantity: decimal.NewFromInt(300), Amount: decimal.NewFromInt(300)},
+	}).Error)
+
+	gin.SetMode(gin.TestMode)
+	router := Build(db, false)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/gain?as_of_date=2025-01-01", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp struct {
+		GainBreakdown []struct {
+			Account string `json:"account"`
+		} `json:"gain_breakdown"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Len(t, resp.GainBreakdown, 1)
+	assert.Equal(t, "Assets:Equity:Active", resp.GainBreakdown[0].Account)
+}
