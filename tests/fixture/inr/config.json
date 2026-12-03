@@ -656,7 +656,7 @@
               "properties": {
                 "end_date": {
                   "description": "End month for recurring goals in YYYY-MM format",
-                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
                   "type": "string"
                 },
                 "frequency": {
@@ -664,7 +664,8 @@
                   "enum": [
                     "monthly",
                     "quarterly",
-                    "yearly"
+                    "yearly",
+                    ""
                   ],
                   "type": "string"
                 },
@@ -706,7 +707,7 @@
                 },
                 "start_date": {
                   "description": "Start month for recurring goals in YYYY-MM format",
-                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
                   "type": "string"
                 },
                 "target_amount": {
@@ -716,7 +717,7 @@
                 },
                 "target_date": {
                   "description": "Target month for milestone goals in YYYY-MM format",
-                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
                   "type": "string"
                 },
                 "type": {
