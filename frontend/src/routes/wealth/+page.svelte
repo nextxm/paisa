@@ -18,7 +18,12 @@
     type RawHoldingLot
   } from "$lib/holding_lots_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { appendAsOfParam, globalAsOfDate, setGlobalAsOfDate } from "$lib/as_of_date";
+  import {
+    appendAsOfParam,
+    globalAsOfDate,
+    setGlobalAsOfDate,
+    todayISODate
+  } from "$lib/as_of_date";
   import {
     apiGet,
     apiPost,
@@ -184,7 +189,7 @@
   let yearsWindow = $state<number>(0);
   let showFxImpact = $state(true);
   let search = $state("");
-  let asOfDate = $state(new Date().toISOString().slice(0, 10));
+  let asOfDate = $state(todayISODate());
   let reportCurrency = $state("");
   let availableCurrencies = $state<string[]>([]);
   let assetsRefreshing = $state(false);
@@ -302,7 +307,7 @@
 
   async function refreshAssets(syncGlobal = true) {
     if (syncGlobal) {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayISODate();
       const nextGlobal = asOfDate && asOfDate !== today ? asOfDate : "";
       if (nextGlobal !== $globalAsOfDate) {
         lastWealthAsOf = nextGlobal;
@@ -327,11 +332,12 @@
   }
 
   let lastWealthAsOf = $state<string | null>(null);
+  let reloadWealthIncomeFn: ((asOf: string) => Promise<void>) | null = null;
   $effect(() => {
     const g = $globalAsOfDate;
     if (lastWealthAsOf !== null && g !== lastWealthAsOf) {
       lastWealthAsOf = g;
-      asOfDate = g || new Date().toISOString().slice(0, 10);
+      asOfDate = g || todayISODate();
       void Promise.all([
         apiGet<{ xirr?: number; networthTimeline?: NetworthPoint[] }>(
           appendAsOfParam("/api/networth", g),
@@ -349,6 +355,7 @@
             );
           })
           .catch(() => {}),
+        reloadWealthIncomeFn?.(g) ?? Promise.resolve(),
         refreshAssets(false)
       ]);
     }
@@ -480,13 +487,13 @@
       portfolioIndustry = portRes.industry || [];
     };
 
-    const loadIncome = async (background = false) => {
+    const loadIncome = async (background = false, asOf = $globalAsOfDate) => {
       const incRes = await apiGet<{
         ttm_total?: number;
         holdings?: InvestmentIncomeHolding[];
         timeline?: InvestmentIncomeTimelinePoint[];
         income_by_type?: Record<string, InvestmentIncomeHolding[]>;
-      }>(appendAsOfParam("/api/income/investment", $globalAsOfDate), { background }).catch(() => ({
+      }>(appendAsOfParam("/api/income/investment", asOf), { background }).catch(() => ({
         ttm_total: 0,
         holdings: [] as InvestmentIncomeHolding[],
         timeline: [] as InvestmentIncomeTimelinePoint[],
@@ -500,6 +507,7 @@
       interestTTM = (byType.Interest || []).reduce((s, h) => s + (h.ttm_income || 0), 0);
       distributionTTM = (byType.Distribution || []).reduce((s, h) => s + (h.ttm_income || 0), 0);
     };
+    reloadWealthIncomeFn = (asOf: string) => loadIncome(true, asOf);
 
     const loadLiabilities = async (background = false) => {
       const [liabRes, intRes, repRes] = await Promise.all([

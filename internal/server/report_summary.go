@@ -47,10 +47,10 @@ type ReportCashFlowSummary struct {
 
 // ReportTaxSummary summarizes tax expenses and realized capital gains within a report period.
 type ReportTaxSummary struct {
-	TaxExpenses     decimal.Decimal `json:"tax_expenses"`
-	RealizedSTCG    decimal.Decimal `json:"realized_stcg"`
-	RealizedLTCG    decimal.Decimal `json:"realized_ltcg"`
-	CapitalGainsTax decimal.Decimal `json:"capital_gains_tax"`
+	TaxExpenses         decimal.Decimal `json:"tax_expenses"`
+	RealizedSTCG        decimal.Decimal `json:"realized_stcg"`
+	RealizedLTCG        decimal.Decimal `json:"realized_ltcg"`
+	TaxableCapitalGains decimal.Decimal `json:"taxable_capital_gains"`
 }
 
 // ReportSummary is the consolidated payload returned by GET /api/report/summary.
@@ -240,10 +240,10 @@ func ComputeReportSummary(db *gorm.DB, period string, from time.Time, to time.Ti
 			TopIncome:      sortedCategoryTotals(incomeByCat, 10),
 		},
 		Tax: ReportTaxSummary{
-			TaxExpenses:     sums.tax,
-			RealizedSTCG:    stcg,
-			RealizedLTCG:    ltcg,
-			CapitalGainsTax: cgTax,
+			TaxExpenses:         sums.tax,
+			RealizedSTCG:        stcg,
+			RealizedLTCG:        ltcg,
+			TaxableCapitalGains: cgTax,
 		},
 	}
 }

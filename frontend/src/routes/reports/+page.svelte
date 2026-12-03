@@ -35,7 +35,7 @@
       tax_expenses: number;
       realized_stcg: number;
       realized_ltcg: number;
-      capital_gains_tax: number;
+      taxable_capital_gains: number;
     };
   }
 
@@ -297,7 +297,7 @@
           </div>
           <div class="flex justify-between pt-2 border-t border-[var(--border)] font-semibold">
             <dt>Taxable Capital Gains</dt>
-            <dd class="tabular-nums">{formatMoney(summary.tax.capital_gains_tax, curr)}</dd>
+            <dd class="tabular-nums">{formatMoney(summary.tax.taxable_capital_gains, curr)}</dd>
           </div>
         </dl>
       </section>
