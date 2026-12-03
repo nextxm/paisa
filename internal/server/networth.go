@@ -91,7 +91,7 @@ func GetCurrentNetworth(db *gorm.DB) gin.H {
 func GetCurrentNetworthAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%", "Liabilities:%").UntilDate(asOfDate).All()
 	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
-	networth := computeNetworth(db, postings)
+	networth := computeNetworthAsOf(db, postings, asOfDate)
 	xirr := service.XIRRAsOf(db, postings, asOfDate)
 	return gin.H{"networth": networth, "xirr": xirr}
 }
@@ -198,11 +198,14 @@ func computeNetworthDirect(db *gorm.DB, postings []posting.Posting, asOfDate tim
 }
 
 func computeNetworth(db *gorm.DB, postings []posting.Posting) Networth {
+	return computeNetworthAsOf(db, postings, utils.ToDate(utils.Now()))
+}
+
+func computeNetworthAsOf(db *gorm.DB, postings []posting.Posting, asOfDate time.Time) Networth {
 	if len(postings) == 0 {
 		return Networth{}
 	}
 
-	asOfDate := utils.ToDate(utils.Now())
 	if !hasForeignCommodityExposure(db, postings, asOfDate) {
 		return computeNetworthDirect(db, postings, asOfDate)
 	}

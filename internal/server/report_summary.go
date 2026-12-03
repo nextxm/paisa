@@ -123,7 +123,7 @@ func networthBalanceAt(db *gorm.DB, asOfDate time.Time) decimal.Decimal {
 		return decimal.Zero
 	}
 	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
-	return computeNetworth(db, postings).BalanceAmount
+	return computeNetworthAsOf(db, postings, asOfDate).BalanceAmount
 }
 
 func sortedCategoryTotals(m map[string]decimal.Decimal, limit int) []ReportCategoryTotal {

@@ -75,7 +75,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 
 	for _, account := range utils.SortedKeys(byAccount) {
 		ps := byAccount[account]
-		networth := computeNetworth(db, ps)
+		networth := computeNetworthAsOf(db, ps, asOfDate)
 		sums := incomeByAccount[account]
 		incomeReceived, ttmIncome := sums.total, sums.ttm
 		ttmYield := decimal.Zero
