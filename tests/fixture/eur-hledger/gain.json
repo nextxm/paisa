@@ -7,14 +7,15 @@
         "investmentAmount": 10005.05,
         "withdrawalAmount": 0,
         "gainAmount": 20,
+        "contribution": 10005.05,
+        "investment_return": 20,
+        "fx_impact": 0,
         "balanceAmount": 10025.05,
         "balanceUnits": 0,
-        "netInvestmentAmount": 10005.05,
-        "contribution": 10005.05,
-        "fx_impact": 0,
-        "investment_return": 20
+        "netInvestmentAmount": 10005.05
       },
       "xirr": 2.17,
+      "twr": 0.2,
       "postings": [
         {
           "id": 3,
@@ -39,10 +40,12 @@
           "balance": 0
         }
       ],
-      "income_received": 0.0,
-      "price_appreciation": 20.0,
-      "total_return": 20.0,
-      "ttm_yield": 0.0
+      "income_received": 0,
+      "price_appreciation": 20,
+      "asset_return": 20,
+      "fx_return": 0,
+      "total_return": 20,
+      "ttm_yield": 0
     }
   ]
 }

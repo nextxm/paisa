@@ -218,6 +218,39 @@
             ],
             "type": "string",
             "ui:widget": "boolean"
+          },
+          "targets": {
+            "description": "Configured category budget targets",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "amount": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "cadence": {
+                  "enum": [
+                    "",
+                    "monthly",
+                    "quarterly",
+                    "annual"
+                  ],
+                  "type": "string"
+                },
+                "sinking_fund": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "account",
+                "amount"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "type": "object"

@@ -15,6 +15,7 @@
         "netInvestmentAmount": 0.03440667277056
       },
       "xirr": 0,
+      "twr": 0,
       "postings": [
         {
           "id": 20,
@@ -41,6 +42,8 @@
       ],
       "income_received": 0,
       "price_appreciation": 0,
+      "asset_return": 0,
+      "fx_return": 0,
       "total_return": 0,
       "ttm_yield": 0
     },
@@ -59,6 +62,7 @@
         "netInvestmentAmount": 804.42048
       },
       "xirr": 0,
+      "twr": 0,
       "postings": [
         {
           "id": 18,
@@ -85,6 +89,8 @@
       ],
       "income_received": 0,
       "price_appreciation": 0,
+      "asset_return": 0,
+      "fx_return": 0,
       "total_return": 0,
       "ttm_yield": 0
     },
@@ -103,6 +109,7 @@
         "netInvestmentAmount": -27.3
       },
       "xirr": 170.5,
+      "twr": 0.27,
       "postings": [
         {
           "id": 11,
@@ -173,6 +180,8 @@
       ],
       "income_received": 0,
       "price_appreciation": 27.3,
+      "asset_return": 27.3,
+      "fx_return": 0,
       "total_return": 27.3,
       "ttm_yield": 0
     },
@@ -191,6 +200,7 @@
         "netInvestmentAmount": 8025.3170071296
       },
       "xirr": 0,
+      "twr": 0,
       "postings": [
         {
           "id": 9,
@@ -217,6 +227,8 @@
       ],
       "income_received": 0,
       "price_appreciation": 0,
+      "asset_return": 0,
+      "fx_return": 0,
       "total_return": 0,
       "ttm_yield": 0
     },
@@ -235,6 +247,7 @@
         "netInvestmentAmount": 80000
       },
       "xirr": 3.16,
+      "twr": 0.27,
       "postings": [
         {
           "id": 8,
@@ -261,6 +274,8 @@
       ],
       "income_received": 0,
       "price_appreciation": 218.4,
+      "asset_return": 218.4,
+      "fx_return": 0,
       "total_return": 218.4,
       "ttm_yield": 0
     }

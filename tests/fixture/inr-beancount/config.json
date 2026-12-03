@@ -233,6 +233,39 @@
             ],
             "type": "string",
             "ui:widget": "boolean"
+          },
+          "targets": {
+            "description": "Configured category budget targets",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "amount": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "cadence": {
+                  "enum": [
+                    "",
+                    "monthly",
+                    "quarterly",
+                    "annual"
+                  ],
+                  "type": "string"
+                },
+                "sinking_fund": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "account",
+                "amount"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -1060,6 +1093,10 @@
         "type": "string",
         "ui:widget": "boolean"
       },
+      "sync_interval": {
+        "description": "Optional background sync interval (e.g. 6h, 12h, 24h; minimum 1m). Leave empty to disable automatic background sync.",
+        "type": "string"
+      },
       "time_zone": {
         "description": "The time zone used to parse and format dates. If not set, system time zone will be used.",
         "enum": [
@@ -1719,10 +1756,6 @@
         "maximum": 6,
         "minimum": 0,
         "type": "integer"
-      },
-      "sync_interval": {
-        "description": "Optional background sync interval (e.g. 6h, 12h, 24h; minimum 1m). Leave empty to disable automatic background sync.",
-        "type": "string"
       }
     },
     "required": [

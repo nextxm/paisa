@@ -39,10 +39,13 @@
           "balance": 0
         }
       ],
-      "income_received": 0.0,
-      "price_appreciation": 0.0,
-      "total_return": 0.0,
-      "ttm_yield": 0.0
+      "income_received": 0,
+      "price_appreciation": 0,
+      "total_return": 0,
+      "ttm_yield": 0,
+      "twr": 0,
+      "asset_return": 0,
+      "fx_return": 0
     },
     {
       "account": "Assets:Equity:AAPL",
@@ -127,10 +130,13 @@
           "balance": 0
         }
       ],
-      "income_received": 0.0,
+      "income_received": 0,
       "price_appreciation": 27.3,
       "total_return": 27.3,
-      "ttm_yield": 0.0
+      "ttm_yield": 0,
+      "twr": 0.27,
+      "asset_return": 27.3,
+      "fx_return": 0
     },
     {
       "account": "Assets:Equity:ABNB",
@@ -171,10 +177,13 @@
           "balance": 0
         }
       ],
-      "income_received": 0.0,
-      "price_appreciation": 0.0,
-      "total_return": 0.0,
-      "ttm_yield": 0.0
+      "income_received": 0,
+      "price_appreciation": 0,
+      "total_return": 0,
+      "ttm_yield": 0,
+      "twr": 0,
+      "asset_return": 0,
+      "fx_return": 0
     },
     {
       "account": "Assets:Equity:NIFTY",
@@ -215,10 +224,13 @@
           "balance": 0
         }
       ],
-      "income_received": 0.0,
+      "income_received": 0,
       "price_appreciation": 218.4,
       "total_return": 218.4,
-      "ttm_yield": 0.0
+      "ttm_yield": 0,
+      "twr": 0.27,
+      "asset_return": 218.4,
+      "fx_return": 0
     }
   ]
 }
