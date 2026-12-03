@@ -182,7 +182,11 @@ func GetBalancedPostings(db *gorm.DB) gin.H {
 }
 
 func GetLatestTransactions(db *gorm.DB) []transaction.Transaction {
-	postings := query.Init(db).Desc().Limit(200).All()
+	return GetLatestTransactionsAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetLatestTransactionsAsOf(db *gorm.DB, asOfDate time.Time) []transaction.Transaction {
+	postings := query.Init(db).UntilDate(asOfDate).Desc().Limit(200).All()
 	postings = accounting.PopulateBalance(postings)
 	transactions := transaction.Build(postings)
 	sortTransactionsDesc(transactions)

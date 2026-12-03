@@ -117,12 +117,12 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 #### Step 4.1: Global "As-Of Date" Time Travel & Consolidated Financial Reports (#10)
 
-- [ ] **Backend (`as_of_date` Coverage)**:
-  - [ ] Extend `internal/server/as_of_date.go` usage across `/api/dashboard`, `/api/networth`, `/api/cash_flow`, and `/api/income_statement` (bypassing `report_snapshots` when `as_of_date` is non-today).
-  - [ ] Add `GET /api/report/summary?from=...&to=...` (or `?period=YYYY-MM|YYYY`) returning combined Net Worth, Income Statement, Cash Flow, and Tax Summary for printable/exportable reports.
-- [ ] **Frontend**:
-  - [ ] Add a global **As-Of Date** picker in the top bar / workspace header (persisted in URL/store) wired into Dashboard, `/wealth`, and `/cash-flow`.
-  - [ ] Add a printable / PDF **Monthly & Annual Financial Review** view with clean `@media print` styling.
+- [x] **Backend (`as_of_date` Coverage)**:
+  - [x] Extend `internal/server/as_of_date.go` usage across `/api/dashboard`, `/api/networth`, `/api/cash_flow`, and `/api/income_statement` (bypassing `report_snapshots` when `as_of_date` is non-today).
+  - [x] Add `GET /api/report/summary?from=...&to=...` (or `?period=YYYY-MM|YYYY`) returning combined Net Worth, Income Statement, Cash Flow, and Tax Summary for printable/exportable reports.
+- [x] **Frontend**:
+  - [x] Add a global **As-Of Date** picker in the top bar / workspace header (persisted in URL/store) wired into Dashboard, `/wealth`, and `/cash-flow`.
+  - [x] Add a printable / PDF **Monthly & Annual Financial Review** view with clean `@media print` styling.
 
 #### Step 4.2: Budgeting — Hierarchy Rollups & Sinking Funds / Annual Targets (#8)
 

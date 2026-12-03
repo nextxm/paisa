@@ -35,6 +35,10 @@ func GetCashFlow(db *gorm.DB) gin.H {
 	return gin.H{"cash_flows": computeCashFlow(query.Init(db).NotInactive(), decimal.Zero)}
 }
 
+func GetCashFlowAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	return gin.H{"cash_flows": computeCashFlowAsOf(query.Init(db).NotInactive().UntilDate(asOfDate), decimal.Zero, utils.EndOfDay(asOfDate))}
+}
+
 func isInactiveAccount(account string, conf config.Config) bool {
 	if matchesAnyAccountPrefix(account, conf.InactiveAccounts) {
 		return true
@@ -73,9 +77,13 @@ func accumulateCashFlowBucket(ms *cashFlowMonthlySums, account string, amount de
 	}
 }
 
-func buildCashFlowSeries(firstMonth, lastMonth time.Time, byMonth map[string]*cashFlowMonthlySums, balance decimal.Decimal) []CashFlow {
+func buildCashFlowSeries(firstMonth, lastMonth time.Time, byMonth map[string]*cashFlowMonthlySums, balance decimal.Decimal, endCap ...time.Time) []CashFlow {
 	var cashFlows []CashFlow
-	end := utils.MaxTime(utils.EndOfToday(), lastMonth)
+	capTime := utils.EndOfToday()
+	if len(endCap) > 0 && !endCap[0].IsZero() {
+		capTime = endCap[0]
+	}
+	end := utils.MaxTime(capTime, lastMonth)
 	for start := firstMonth; start.Before(end); start = start.AddDate(0, 1, 0) {
 		cashFlow := CashFlow{Date: start}
 		if ms, ok := byMonth[start.Format("2006-01")]; ok {
@@ -129,14 +137,20 @@ func computeCashFlowFromMonthlyBalances(rows []monthly_account_balance.MonthlyAc
 }
 
 func GetCurrentCashFlow(db *gorm.DB) []CashFlow {
+	return GetCurrentCashFlowAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetCurrentCashFlowAsOf(db *gorm.DB, asOfDate time.Time) []CashFlow {
 	checkingAccounts := config.GetConfig().CheckingAccounts
+	threeMonthsAgo := utils.BeginningOfMonth(asOfDate.AddDate(0, -3, 0))
+	endOfAsOf := utils.EndOfDay(asOfDate)
 	var balance decimal.Decimal
 	if len(checkingAccounts) > 0 {
-		for _, s := range query.Init(db).NotInactive().BeforeNMonths(3).AccountPrefix(checkingAccounts...).GroupSum() {
+		for _, s := range query.Init(db).NotInactive().Where("date < ?", threeMonthsAgo).AccountPrefix(checkingAccounts...).GroupSum() {
 			balance = balance.Add(s.Amount)
 		}
 	}
-	return computeCashFlow(query.Init(db).NotInactive().LastNMonths(3), balance)
+	return computeCashFlowAsOf(query.Init(db).NotInactive().Where("date >= ? AND date <= ?", threeMonthsAgo, endOfAsOf), balance, endOfAsOf)
 }
 
 func isAccountPrefix(account, prefix string) bool {
@@ -153,6 +167,10 @@ func matchesAnyAccountPrefix(account string, prefixes []string) bool {
 }
 
 func computeCashFlow(q *query.Query, balance decimal.Decimal) []CashFlow {
+	return computeCashFlowAsOf(q, balance, utils.EndOfToday())
+}
+
+func computeCashFlowAsOf(q *query.Query, balance decimal.Decimal, endCap time.Time) []CashFlow {
 	postings := q.All()
 	if len(postings) == 0 {
 		return []CashFlow{}
@@ -171,5 +189,5 @@ func computeCashFlow(q *query.Query, balance decimal.Decimal) []CashFlow {
 		accumulateCashFlowBucket(ms, p.Account, p.Amount, checkingAccounts)
 	}
 
-	return buildCashFlowSeries(utils.BeginningOfMonth(postings[0].Date), postings[len(postings)-1].Date, byMonth, balance)
+	return buildCashFlowSeries(utils.BeginningOfMonth(postings[0].Date), postings[len(postings)-1].Date, byMonth, balance, endCap)
 }

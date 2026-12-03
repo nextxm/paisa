@@ -41,11 +41,15 @@ type networthFXState struct {
 }
 
 func GetNetworth(db *gorm.DB, reportCurrency string) gin.H {
-	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%", "Liabilities:%").UntilToday().All()
+	return GetNetworthAsOf(db, reportCurrency, utils.ToDate(utils.Now()))
+}
 
-	postings = service.PopulateMarketPrice(db, postings)
-	networthTimeline := computeNetworthTimeline(db, postings, false, utils.ToDate(utils.Now()))
-	xirr := service.XIRR(db, postings)
+func GetNetworthAsOf(db *gorm.DB, reportCurrency string, asOfDate time.Time) gin.H {
+	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%", "Liabilities:%").UntilDate(asOfDate).All()
+
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
+	networthTimeline := computeNetworthTimeline(db, postings, false, asOfDate)
+	xirr := service.XIRRAsOf(db, postings, asOfDate)
 	if reportCurrency != "" && reportCurrency != config.DefaultCurrency() {
 		networthTimeline = convertNetworthTimelineToReportCurrency(db, networthTimeline, reportCurrency)
 	}
@@ -81,10 +85,14 @@ func convertNetworthTimelineToReportCurrency(db *gorm.DB, timeline []Networth, r
 }
 
 func GetCurrentNetworth(db *gorm.DB) gin.H {
-	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%", "Liabilities:%").UntilToday().All()
-	postings = service.PopulateMarketPrice(db, postings)
+	return GetCurrentNetworthAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetCurrentNetworthAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%", "Liabilities:%").UntilDate(asOfDate).All()
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 	networth := computeNetworth(db, postings)
-	xirr := service.XIRR(db, postings)
+	xirr := service.XIRRAsOf(db, postings, asOfDate)
 	return gin.H{"networth": networth, "xirr": xirr}
 }
 

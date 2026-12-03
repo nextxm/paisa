@@ -152,6 +152,13 @@ func GetCurrentExpense(db *gorm.DB) map[string][]posting.Posting {
 	return utils.GroupByMonth(expenses)
 }
 
+func GetCurrentExpenseAsOf(db *gorm.DB, asOfDate time.Time) map[string][]posting.Posting {
+	from := utils.BeginningOfMonth(asOfDate.AddDate(0, -3, 0))
+	to := utils.EndOfDay(asOfDate)
+	expenses := query.Init(db).Where("date >= ? AND date <= ?", from, to).Like("Expenses:%").NotAccountPrefix("Expenses:Tax").All()
+	return utils.GroupByMonth(expenses)
+}
+
 func parseExpenseDailyRange(c *gin.Context) (time.Time, time.Time, bool) {
 	now := utils.Now()
 	from := utils.ToDate(time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, now.Location()))

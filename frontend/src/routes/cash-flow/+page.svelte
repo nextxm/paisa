@@ -11,6 +11,7 @@
   import RecurringTab from "$lib/components/cash-flow/RecurringTab.svelte";
   import SankeyTab from "$lib/components/cash-flow/SankeyTab.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
+  import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
   import { apiGet, formatMoney, runtime, type Posting } from "$lib/api";
 
   type StudioTab =
@@ -187,9 +188,23 @@
   let ttmInvestmentIncome = $state(0);
   let incomeMonthsWindow = $state<number>(24);
 
+  let lastCashFlowAsOf = $state<string | null>(null);
+  let reloadCashFlowAsOfFn: ((asOf: string) => Promise<void>) | null = null;
+  $effect(() => {
+    const g = $globalAsOfDate;
+    if (lastCashFlowAsOf !== null && g !== lastCashFlowAsOf) {
+      lastCashFlowAsOf = g;
+      void reloadCashFlowAsOfFn?.(g);
+    }
+  });
+
   onMount(async () => {
-    const loadCashflow = async (background = false) => {
-      const cfRes = await apiGet<{ cash_flows?: CashFlowRow[] }>("/api/cash_flow", { background });
+    lastCashFlowAsOf = $globalAsOfDate;
+    const loadCashflow = async (background = false, asOf = $globalAsOfDate) => {
+      const cfRes = await apiGet<{ cash_flows?: CashFlowRow[] }>(
+        appendAsOfParam("/api/cash_flow", asOf),
+        { background }
+      );
       cashFlows = (cfRes.cash_flows || []).map((c) => ({
         ...c,
         income: Math.abs(c.income || 0),
@@ -225,9 +240,9 @@
       }
     };
 
-    const loadStatement = async (background = false) => {
+    const loadStatement = async (background = false, asOf = $globalAsOfDate) => {
       const stmtRes = await apiGet<{ yearly?: Record<string, IncomeStatement> }>(
-        "/api/income_statement",
+        appendAsOfParam("/api/income_statement", asOf),
         { background }
       ).catch(() => ({ yearly: {} }));
       yearlyStatements = stmtRes.yearly || {};
@@ -235,6 +250,9 @@
       if (stmtYears.length > 0) {
         selectedYear = stmtYears[0];
       }
+    };
+    reloadCashFlowAsOfFn = async (asOf: string) => {
+      await Promise.all([loadCashflow(true, asOf), loadStatement(true, asOf)]);
     };
 
     const loadBudget = async (background = false) => {

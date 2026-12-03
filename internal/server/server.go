@@ -275,18 +275,24 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	})
 
 	router.GET("/api/dashboard", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		requestDB, telemetry := beginRequestTelemetry(db)
 		snapshotStart := time.Now()
-		if payload, ok := getDashboardSnapshotPayload(requestDB); ok {
-			c.Header("X-Paisa-Perf-Dashboard-Source", "snapshot")
-			c.Header("X-Paisa-Perf-Dashboard-Snapshot-Ms", strconv.FormatInt(time.Since(snapshotStart).Milliseconds(), 10))
-			telemetry.writeHeaders(c)
-			c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
-			return
+		if c.Query("as_of_date") == "" {
+			if payload, ok := getDashboardSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Dashboard-Source", "snapshot")
+				c.Header("X-Paisa-Perf-Dashboard-Snapshot-Ms", strconv.FormatInt(time.Since(snapshotStart).Milliseconds(), 10))
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
 		}
 		c.Header("X-Paisa-Perf-Dashboard-Source", "live")
 		c.Header("X-Paisa-Perf-Dashboard-Snapshot-Ms", strconv.FormatInt(time.Since(snapshotStart).Milliseconds(), 10))
-		result, timings := buildDashboardWithTimings(requestDB)
+		result, timings := buildDashboardWithTimingsAsOf(requestDB, asOfDate)
 		if encoded := encodeDashboardStageTimings(timings); encoded != "" {
 			c.Header("X-Paisa-Perf-Dashboard-Stages-Ms", encoded)
 		}
@@ -346,15 +352,30 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	writeGroup.POST("/api/budget/targets", SaveBudgetTargetsHandler())
 
 	router.GET("/api/cash_flow", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			if c.Query("as_of_date") != "" {
+				return GetCashFlowAsOf(requestDB, asOfDate)
+			}
 			return GetCashFlow(requestDB)
 		})
 	})
 	router.GET("/api/income_statement", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			if c.Query("as_of_date") != "" {
+				return GetIncomeStatementAsOf(requestDB, asOfDate)
+			}
 			return GetIncomeStatement(requestDB)
 		})
 	})
+	router.GET("/api/report/summary", GetReportSummaryHandler(db))
 	router.GET("/api/recurring", func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetRecurringTransactions(requestDB)

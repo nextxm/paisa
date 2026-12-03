@@ -32,3 +32,15 @@ html[data-theme="dark"] {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .print\:break-inside-avoid {
+    break-inside: avoid;
+  }
+}

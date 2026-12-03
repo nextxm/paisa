@@ -13,9 +13,14 @@ import (
 // credit card, and account note routes.
 func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *gorm.DB) {
 	router.GET("/api/networth", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		requestDB, telemetry := beginRequestTelemetry(db)
 		reportCurrency := c.Query("report_currency")
-		if reportCurrency == "" {
+		hasAsOf := c.Query("as_of_date") != ""
+		if !hasAsOf && reportCurrency == "" {
 			if payload, ok := getNetworthSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
 				telemetry.writeHeaders(c)
@@ -24,7 +29,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			}
 		}
 		c.Header("X-Paisa-Perf-Report-Source", "live")
-		result := GetNetworth(requestDB, reportCurrency)
+		result := GetNetworthAsOf(requestDB, reportCurrency, asOfDate)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})

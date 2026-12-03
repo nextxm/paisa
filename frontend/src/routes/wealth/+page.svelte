@@ -18,6 +18,7 @@
     type RawHoldingLot
   } from "$lib/holding_lots_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
+  import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
   import {
     apiGet,
     apiPost,
@@ -317,12 +318,38 @@
     }
   }
 
+  let lastWealthAsOf = $state<string | null>(null);
+  $effect(() => {
+    const g = $globalAsOfDate;
+    if (lastWealthAsOf !== null && g !== lastWealthAsOf) {
+      lastWealthAsOf = g;
+      asOfDate = g || new Date().toISOString().slice(0, 10);
+      void Promise.all([
+        apiGet<{ xirr?: number; networthTimeline?: NetworthPoint[] }>(
+          appendAsOfParam("/api/networth", g),
+          { background: true }
+        ).then((nwRes) => {
+          timeline = nwRes.networthTimeline || [];
+          xirr = nwRes.xirr || 0;
+        }),
+        refreshAssets()
+      ]);
+    }
+  });
+
   onMount(async () => {
+    lastWealthAsOf = $globalAsOfDate;
+    if ($globalAsOfDate) {
+      asOfDate = $globalAsOfDate;
+    }
     const loadOverview = async (background = false) => {
       const [nwRes, currRes] = await Promise.all([
-        apiGet<{ xirr?: number; networthTimeline?: NetworthPoint[] }>("/api/networth", {
-          background
-        }),
+        apiGet<{ xirr?: number; networthTimeline?: NetworthPoint[] }>(
+          appendAsOfParam("/api/networth", $globalAsOfDate),
+          {
+            background
+          }
+        ),
         apiGet<{ currencies?: string[] }>("/api/price/currencies", { background }).catch(() => ({
           currencies: [] as string[]
         }))

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/cache"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
@@ -18,7 +19,11 @@ import (
 // buildXIRRCashflows constructs the cashflow slice used by both XIRR and
 // WarmXIRRCache so the two functions stay consistent.
 func buildXIRRCashflows(db *gorm.DB, ps []posting.Posting) []xirr.Cashflow {
-	today := utils.EndOfToday()
+	return buildXIRRCashflowsAt(db, ps, utils.EndOfToday())
+}
+
+func buildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) []xirr.Cashflow {
+	endOfAsOf := utils.EndOfDay(asOfDate)
 	marketAmount := utils.SumBy(ps, func(p posting.Posting) decimal.Decimal {
 		if IsCapitalGains(p) || IsInvestmentIncome(p) {
 			return decimal.Zero
@@ -31,12 +36,16 @@ func buildXIRRCashflows(db *gorm.DB, ps []posting.Posting) []xirr.Cashflow {
 		}
 		return xirr.Cashflow{Date: p.Date, Amount: GetMarketPrice(db, p, p.Date).Neg().Round(4).InexactFloat64()}
 	}))
-	cashflows = append(cashflows, xirr.Cashflow{Date: today, Amount: marketAmount.Round(4).InexactFloat64()})
+	cashflows = append(cashflows, xirr.Cashflow{Date: endOfAsOf, Amount: marketAmount.Round(4).InexactFloat64()})
 	return cashflows
 }
 
 func XIRR(db *gorm.DB, ps []posting.Posting) decimal.Decimal {
-	cashflows := buildXIRRCashflows(db, ps)
+	return XIRRAsOf(db, ps, utils.EndOfToday())
+}
+
+func XIRRAsOf(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) decimal.Decimal {
+	cashflows := buildXIRRCashflowsAt(db, ps, asOfDate)
 	return cache.Lookup(db, cashflows, func() decimal.Decimal {
 		return xirr.XIRR(cashflows)
 	})

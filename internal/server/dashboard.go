@@ -17,6 +17,10 @@ import (
 type dashboardStageTimings map[string]int64
 
 func buildDashboardWithTimings(db *gorm.DB) (gin.H, dashboardStageTimings) {
+	return buildDashboardWithTimingsAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func buildDashboardWithTimingsAsOf(db *gorm.DB, asOfDate time.Time) (gin.H, dashboardStageTimings) {
 	timings := dashboardStageTimings{}
 
 	measure := func(name string, fn func() any) any {
@@ -27,17 +31,17 @@ func buildDashboardWithTimings(db *gorm.DB) (gin.H, dashboardStageTimings) {
 	}
 
 	result := gin.H{
-		"checkingBalances": measure("checkingBalances", func() any { return assets.GetCheckingBalance(db, "") }),
-		"networth":         measure("networth", func() any { return GetCurrentNetworth(db) }),
-		"expenses":         measure("expenses", func() any { return GetCurrentExpense(db) }),
-		"cashFlows":        measure("cashFlows", func() any { return GetCurrentCashFlow(db) }),
+		"checkingBalances": measure("checkingBalances", func() any { return assets.GetCheckingBalanceAsOf(db, "", asOfDate) }),
+		"networth":         measure("networth", func() any { return GetCurrentNetworthAsOf(db, asOfDate) }),
+		"expenses":         measure("expenses", func() any { return GetCurrentExpenseAsOf(db, asOfDate) }),
+		"cashFlows":        measure("cashFlows", func() any { return GetCurrentCashFlowAsOf(db, asOfDate) }),
 		"transactionSequences": measure("transactionSequences", func() any {
-			return ComputeRecurringTransactions(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilToday().All())
+			return ComputeRecurringTransactions(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilDate(asOfDate).All())
 		}),
-		"transactions":     measure("transactions", func() any { return GetLatestTransactions(db) }),
+		"transactions":     measure("transactions", func() any { return GetLatestTransactionsAsOf(db, asOfDate) }),
 		"budget":           measure("budget", func() any { return GetCurrentBudget(db) }),
 		"goalSummaries":    measure("goalSummaries", func() any { return goal.GetGoalSummaries(db) }),
-		"investmentIncome": measure("investmentIncome", func() any { return GetInvestmentIncomeSummary(db, utils.Now()) }),
+		"investmentIncome": measure("investmentIncome", func() any { return GetInvestmentIncomeSummary(db, asOfDate) }),
 	}
 
 	return result, timings

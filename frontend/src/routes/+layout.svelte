@@ -6,10 +6,12 @@
     Activity,
     ArrowLeftRight,
     BookOpen,
+    Calendar,
     Coins,
     Compass,
     Eye,
     EyeOff,
+    FileText,
     Home,
     Landmark,
     LogOut,
@@ -19,7 +21,8 @@
     Search,
     Settings,
     Sun,
-    TrendingUp
+    TrendingUp,
+    X
   } from "lucide-svelte";
   import Logo from "$lib/components/Logo.svelte";
   import QuickAddModal from "$lib/components/QuickAddModal.svelte";
@@ -38,6 +41,7 @@
     triggerSync
   } from "$lib/api";
   import { buildCommandPaletteTargets, nextCommandIndex } from "$lib/command_palette";
+  import { globalAsOfDate, setGlobalAsOfDate } from "$lib/as_of_date";
   import { onMount, tick, type Snippet } from "svelte";
 
   let { children }: { children: Snippet } = $props();
@@ -99,6 +103,7 @@
     { label: "Cash Flow", href: "/cash-flow", icon: TrendingUp },
     { label: "Wealth", href: "/wealth", icon: Landmark },
     { label: "Planning", href: "/planning", icon: Compass },
+    { label: "Reports", href: "/reports", icon: FileText },
     { label: "Ledger", href: "/ledger", icon: BookOpen },
     { label: "Market Data", href: "/market-data", icon: Coins },
     { label: "Settings", href: "/settings", icon: Settings }
@@ -396,7 +401,9 @@
 
 <div class="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0">
   <!-- Top Navigation & Context Bar -->
-  <header class="sticky top-0 z-20 bg-[var(--surface)] border-b border-[var(--border)]">
+  <header
+    class="print:hidden sticky top-0 z-20 bg-[var(--surface)] border-b border-[var(--border)]"
+  >
     <div class="w-full h-13 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2 min-w-0">
         <a
@@ -441,6 +448,34 @@
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <div
+          class="hidden xl:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
+            ? 'border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--text)]'
+            : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]'}"
+          title={$globalAsOfDate
+            ? `Time-travel active: viewing data as of ${$globalAsOfDate}`
+            : "Global As-Of Date (leave empty for Today)"}
+        >
+          <Calendar class="w-3.5 h-3.5 shrink-0" />
+          <input
+            type="date"
+            aria-label="Global As-Of Date"
+            value={$globalAsOfDate}
+            onchange={(e) => setGlobalAsOfDate((e.currentTarget as HTMLInputElement).value)}
+            class="bg-transparent text-xs outline-none w-[7.25rem] tabular-nums"
+          />
+          {#if $globalAsOfDate}
+            <button
+              type="button"
+              onclick={() => setGlobalAsOfDate("")}
+              class="p-0.5 rounded hover:bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+              title="Reset As-Of Date to Today"
+              aria-label="Reset As-Of Date"
+            >
+              <X class="w-3 h-3" />
+            </button>
+          {/if}
+        </div>
         <button
           type="button"
           class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
@@ -648,7 +683,7 @@
 
 <!-- Mobile Bottom Navigation -->
 <nav
-  class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 h-14"
+  class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 h-14"
   aria-label="Mobile navigation"
 >
   {#each navItems.slice(0, 5) as item}

@@ -4,6 +4,7 @@
   import { AlertTriangle, ArrowUpRight, GripVertical, SlidersHorizontal, X } from "lucide-svelte";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
   import BarTrendChart from "$lib/components/BarTrendChart.svelte";
+  import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
   import {
     apiGet,
     apiPost,
@@ -76,12 +77,12 @@
     dayjs().subtract(offset, "month").format("YYYY-MM")
   );
 
-  async function loadDashboard() {
+  async function loadDashboard(asOf = $globalAsOfDate) {
     loading = true;
     error = null;
     try {
       const [dash, doctor] = await Promise.all([
-        apiGet<DashboardResponse>("/api/dashboard"),
+        apiGet<DashboardResponse>(appendAsOfParam("/api/dashboard", asOf)),
         apiGet<{ summary?: { fix_count?: number; review_count?: number } }>(
           "/api/doctor/findings"
         ).catch(() => ({ summary: undefined }))
@@ -94,6 +95,15 @@
       loading = false;
     }
   }
+
+  let lastLoadedAsOf = $state<string | null>(null);
+  $effect(() => {
+    const asOf = $globalAsOfDate;
+    if (lastLoadedAsOf !== null && asOf !== lastLoadedAsOf) {
+      lastLoadedAsOf = asOf;
+      void loadDashboard(asOf);
+    }
+  });
 
   onMount(async () => {
     try {
@@ -122,7 +132,8 @@
         }
       }
     } catch {}
-    await loadDashboard();
+    lastLoadedAsOf = $globalAsOfDate;
+    await loadDashboard($globalAsOfDate);
   });
 
   function saveLayout(next: { left: WidgetKey[]; right: WidgetKey[] }) {

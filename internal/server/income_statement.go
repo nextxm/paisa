@@ -30,8 +30,12 @@ type IncomeStatement struct {
 }
 
 func GetIncomeStatement(db *gorm.DB) gin.H {
-	postings := query.Init(db).All()
-	statements := computeStatement(db, postings)
+	return GetIncomeStatementAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetIncomeStatementAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	postings := query.Init(db).UntilDate(asOfDate).All()
+	statements := computeStatementAsOf(db, postings, asOfDate)
 	return gin.H{"yearly": statements}
 }
 
@@ -89,6 +93,10 @@ func advanceBalanceSheet(
 }
 
 func computeStatement(db *gorm.DB, postings []posting.Posting) map[string]IncomeStatement {
+	return computeStatementAsOf(db, postings, utils.ToDate(utils.Now()))
+}
+
+func computeStatementAsOf(db *gorm.DB, postings []posting.Posting, asOfDate time.Time) map[string]IncomeStatement {
 	statements := make(map[string]IncomeStatement)
 
 	grouped := utils.GroupByFY(postings)
@@ -106,9 +114,9 @@ func computeStatement(db *gorm.DB, postings []posting.Posting) map[string]Income
 	}
 	runnings := make(map[string]runningBalance)
 
-	// Cap the effective end of the current (in-progress) FY to today so that
+	// Cap the effective end of the current (in-progress) FY to asOfDate so that
 	// endingBalance and the Pnl snapshot match the Networth page.
-	today := utils.EndOfToday()
+	today := utils.EndOfDay(asOfDate)
 
 	// Pre-filter and sort Assets/Liabilities postings once so startingBalance
 	// and endingBalance are computed in a single chronological pass (O(N log N))
