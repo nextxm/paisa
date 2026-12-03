@@ -61,3 +61,24 @@ goals:
 		t.Fatalf("Round-trip LoadConfig failed: %v", err)
 	}
 }
+
+func TestLifeGoalsAllowEmptyOptionalFieldsOnMilestone(t *testing.T) {
+	err := LoadConfig([]byte(`
+journal_path: /tmp/test.journal
+db_path: /tmp/test.db
+goals:
+  life:
+    - name: New Milestone
+      icon: mdi:flag
+      type: milestone
+      target_amount: 500000
+      target_date: 2029-11
+      start_date: ""
+      end_date: ""
+      frequency: ""
+      priority: 1
+`), "")
+	if err != nil {
+		t.Fatalf("Expected milestone with empty optional fields to validate, got: %v", err)
+	}
+}

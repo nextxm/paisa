@@ -943,22 +943,22 @@
               },
               "target_date": {
                 "type": "string",
-                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
                 "description": "Target month for milestone goals in YYYY-MM format"
               },
               "start_date": {
                 "type": "string",
-                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
                 "description": "Start month for recurring goals in YYYY-MM format"
               },
               "end_date": {
                 "type": "string",
-                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
                 "description": "End month for recurring goals in YYYY-MM format"
               },
               "frequency": {
                 "type": "string",
-                "enum": ["monthly", "quarterly", "yearly"],
+                "enum": ["monthly", "quarterly", "yearly", ""],
                 "description": "Recurring goal cadence"
               },
               "inflation_rate": {
