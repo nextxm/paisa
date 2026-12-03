@@ -52,14 +52,18 @@ func XIRRAsOf(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) decimal.Dec
 }
 
 func APR(db *gorm.DB, ps []posting.Posting) decimal.Decimal {
-	today := utils.EndOfToday()
+	return APRAsOf(db, ps, utils.EndOfToday())
+}
+
+func APRAsOf(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) decimal.Decimal {
+	endOfAsOf := utils.EndOfDay(asOfDate)
 	marketAmount := utils.SumBy(ps, func(p posting.Posting) decimal.Decimal {
 		return p.MarketAmount
 	})
 	cashflows := lo.Map(ps, func(p posting.Posting, _ int) xirr.Cashflow {
 		return xirr.Cashflow{Date: p.Date, Amount: GetMarketPrice(db, p, p.Date).Round(4).InexactFloat64()}
 	})
-	cashflows = append(cashflows, xirr.Cashflow{Date: today, Amount: marketAmount.Neg().Round(4).InexactFloat64()})
+	cashflows = append(cashflows, xirr.Cashflow{Date: endOfAsOf, Amount: marketAmount.Neg().Round(4).InexactFloat64()})
 
 	return cache.Lookup(db, cashflows, func() decimal.Decimal {
 		return xirr.XIRR(cashflows)

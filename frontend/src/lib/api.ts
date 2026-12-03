@@ -173,7 +173,9 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     }
     runtime.readonly = Boolean(data.config?.readonly);
     runtime.accounts = data.accounts || [];
+    runtime.commodities = data.commodities || [];
     runtime.lastPriceUpdate = data.last_price_update || "";
+    runtime.now = data.now ?? null;
     runtime.loaded = true;
     return runtime;
   } catch {

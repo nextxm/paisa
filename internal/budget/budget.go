@@ -47,7 +47,12 @@ type Summary struct {
 // Compute orchestrates the full budget calculation for the given forecast
 // and expense postings.
 func Compute(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting) Summary {
-	checkingBalance := accounting.CostSum(query.Init(db).AccountPrefix("Assets:Checking").All())
+	return ComputeAsOf(db, forecastPostings, expensesPostings, utils.Now())
+}
+
+// ComputeAsOf orchestrates the budget calculation anchored to asOfDate.
+func ComputeAsOf(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting, asOfDate time.Time) Summary {
+	checkingBalance := accounting.CostSum(query.Init(db).UntilDate(asOfDate).AccountPrefix("Assets:Checking").All())
 	availableForBudgeting := checkingBalance
 
 	forecasts := utils.GroupByMonth(forecastPostings)
@@ -78,7 +83,7 @@ func Compute(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting) 
 	budgetsByMonth := make(map[string]Budget)
 	balance := make(map[string]decimal.Decimal)
 
-	currentMonth := lo.Must(time.ParseInLocation("2006-01", utils.Now().Format("2006-01"), config.TimeZone()))
+	currentMonth := lo.Must(time.ParseInLocation("2006-01", asOfDate.Format("2006-01"), config.TimeZone()))
 
 	if len(forecastPostings) > 0 {
 		firstMonth := utils.BeginningOfMonth(forecastPostings[0].Date)

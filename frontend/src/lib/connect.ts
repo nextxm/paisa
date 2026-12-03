@@ -20,6 +20,7 @@ export interface GetConfigResponse {
   };
   schema?: Record<string, unknown>;
   accounts?: string[];
+  commodities?: string[];
   last_price_update?: string;
   is_journal_dirty?: boolean;
   now?: string;

@@ -40,7 +40,7 @@ func GetInterestAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 	for account, ps := range byAccount {
 		es := lo.Filter(expenses, func(e posting.Posting, _ int) bool { return e.RestName(1) == "Interest:"+account })
 		ps = append(ps, es...)
-		interests = append(interests, Interest{Account: "Liabilities:" + account, APR: service.APR(db, ps), OverviewTimeline: computeOverviewTimelineAsOf(db, ps, asOfDate)})
+		interests = append(interests, Interest{Account: "Liabilities:" + account, APR: service.APRAsOf(db, ps, asOfDate), OverviewTimeline: computeOverviewTimelineAsOf(db, ps, asOfDate)})
 	}
 
 	return gin.H{"interest_timeline_breakdown": interests}
