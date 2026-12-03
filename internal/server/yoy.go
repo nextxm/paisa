@@ -32,13 +32,17 @@ func parseYearsParam(raw string) int {
 }
 
 func parseUntilYearParam(raw string) int {
+	return parseUntilYearParamWithDefault(raw, utils.Now().Year())
+}
+
+func parseUntilYearParamWithDefault(raw string, fallbackYear int) int {
 	if raw == "" {
-		return utils.Now().Year()
+		return fallbackYear
 	}
 
 	year, err := strconv.Atoi(raw)
 	if err != nil || year < 1900 {
-		return utils.Now().Year()
+		return fallbackYear
 	}
 
 	return year

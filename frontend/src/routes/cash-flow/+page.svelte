@@ -135,19 +135,22 @@
   let sankeyExpenseOnly = $state(false);
 
   function setSankeyRangeForPeriod(period: SankeyPeriod) {
-    const ref = selectedMonth ? dayjs(`${selectedMonth}-01`) : dayjs();
+    const asOfCap = $globalAsOfDate;
+    const ref = selectedMonth ? dayjs(`${selectedMonth}-01`) : asOfCap ? dayjs(asOfCap) : dayjs();
+    let rawTo: string;
     if (period === "quarter") {
       const qStartMonth = Math.floor(ref.month() / 3) * 3;
       const start = ref.month(qStartMonth).startOf("month");
       sankeyFrom = start.format("YYYY-MM-DD");
-      sankeyTo = start.add(2, "month").endOf("month").format("YYYY-MM-DD");
+      rawTo = start.add(2, "month").endOf("month").format("YYYY-MM-DD");
     } else if (period === "year") {
       sankeyFrom = ref.startOf("year").format("YYYY-MM-DD");
-      sankeyTo = ref.endOf("year").format("YYYY-MM-DD");
+      rawTo = ref.endOf("year").format("YYYY-MM-DD");
     } else {
       sankeyFrom = ref.startOf("month").format("YYYY-MM-DD");
-      sankeyTo = ref.endOf("month").format("YYYY-MM-DD");
+      rawTo = ref.endOf("month").format("YYYY-MM-DD");
     }
+    sankeyTo = asOfCap && rawTo > asOfCap ? asOfCap : rawTo;
     sankeyCustomRange = false;
   }
   let dailyExpenses = $state<Array<{ date: string; amount: number; category?: string }>>([]);
@@ -260,6 +263,9 @@
         loadRecurring(true, asOf),
         loadIncome(true, asOf)
       ]);
+      if (!sankeyCustomRange) {
+        setSankeyRangeForPeriod(sankeyPeriod);
+      }
     };
 
     const loadBudget = async (background = false, asOf = $globalAsOfDate) => {
@@ -394,12 +400,16 @@
     dailyLoading = true;
     try {
       const from = dayjs(`${selectedMonth}-01`).startOf("month").format("YYYY-MM-DD");
-      const to = dayjs(`${selectedMonth}-01`).endOf("month").format("YYYY-MM-DD");
+      const rawTo = dayjs(`${selectedMonth}-01`).endOf("month").format("YYYY-MM-DD");
+      const to = $globalAsOfDate && rawTo > $globalAsOfDate ? $globalAsOfDate : rawTo;
       const res = await apiGet<{
         daily?: Array<{ date: string; amount: number; category?: string }>;
         expenses?: Array<{ date: string; amount: number; category?: string }>;
       }>(
-        `/api/expense/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&group_by=category`
+        appendAsOfParam(
+          `/api/expense/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&group_by=category`,
+          $globalAsOfDate
+        )
       );
       dailyExpenses = res.daily || res.expenses || [];
     } catch {

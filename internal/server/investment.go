@@ -30,12 +30,16 @@ type InvestmentYearlyCard struct {
 }
 
 func GetInvestment(db *gorm.DB, reportCurrency string) gin.H {
-	assets := query.Init(db).Like("Assets:%").NotAccountPrefix("Assets:Checking").
+	return GetInvestmentAsOf(db, reportCurrency, utils.ToDate(utils.Now()))
+}
+
+func GetInvestmentAsOf(db *gorm.DB, reportCurrency string, asOfDate time.Time) gin.H {
+	assets := query.Init(db).UntilDate(asOfDate).Like("Assets:%").NotAccountPrefix("Assets:Checking").
 		Where("transaction_id not in (select transaction_id from postings p where p.account like ? and p.transaction_id = transaction_id)", "Liabilities:%").
 		All()
-	incomes := query.Init(db).Like("Income:%").All()
-	expenses := query.Init(db).Like("Expenses:%").All()
-	p := query.Init(db).First()
+	incomes := query.Init(db).UntilDate(asOfDate).Like("Income:%").All()
+	expenses := query.Init(db).UntilDate(asOfDate).Like("Expenses:%").All()
+	p := query.Init(db).UntilDate(asOfDate).First()
 
 	if p == nil {
 		return gin.H{"assets": []posting.Posting{}, "yearly_cards": []InvestmentYearlyCard{}}
@@ -47,7 +51,7 @@ func GetInvestment(db *gorm.DB, reportCurrency string) gin.H {
 		incomes = convertPostingsToReportCurrency(db, incomes, reportCurrency)
 		expenses = convertPostingsToReportCurrency(db, expenses, reportCurrency)
 	}
-	return gin.H{"assets": assets, "yearly_cards": computeInvestmentYearlyCard(p.Date, assets, expenses, incomes)}
+	return gin.H{"assets": assets, "yearly_cards": computeInvestmentYearlyCardAsOf(p.Date, assets, expenses, incomes, asOfDate)}
 }
 
 // convertPostingsToReportCurrency converts each posting's Amount (and MarketAmount)
@@ -76,6 +80,10 @@ func convertPostingsToReportCurrency(db *gorm.DB, postings []posting.Posting, re
 }
 
 func computeInvestmentYearlyCard(start time.Time, assets []posting.Posting, expenses []posting.Posting, incomes []posting.Posting) []InvestmentYearlyCard {
+	return computeInvestmentYearlyCardAsOf(start, assets, expenses, incomes, utils.ToDate(utils.Now()))
+}
+
+func computeInvestmentYearlyCardAsOf(start time.Time, assets []posting.Posting, expenses []posting.Posting, incomes []posting.Posting, asOfDate time.Time) []InvestmentYearlyCard {
 	var yearlyCards []InvestmentYearlyCard = make([]InvestmentYearlyCard, 0)
 
 	if len(assets) == 0 {
@@ -83,7 +91,7 @@ func computeInvestmentYearlyCard(start time.Time, assets []posting.Posting, expe
 	}
 
 	var p posting.Posting
-	end := utils.EndOfToday()
+	end := utils.EndOfDay(asOfDate)
 	for start = utils.BeginningOfFinancialYear(start); start.Before(end); start = start.AddDate(1, 0, 0) {
 		yearEnd := utils.EndOfFinancialYear(start)
 		var currentYearPostings []posting.Posting = make([]posting.Posting, 0)

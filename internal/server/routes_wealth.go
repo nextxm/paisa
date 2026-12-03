@@ -45,8 +45,12 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 	})
 
 	router.GET("/api/investment", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetInvestment(requestDB, c.Query("report_currency"))
+			return GetInvestmentAsOf(requestDB, c.Query("report_currency"), asOfDate)
 		})
 	})
 

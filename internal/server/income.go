@@ -55,8 +55,8 @@ func GetIncomeAsOf(db *gorm.DB, years, untilYear int, asOfDate time.Time) gin.H 
 
 	return gin.H{
 		"income_timeline": computeIncomeTimelineAsOf(incomePostings, asOfDate),
-		"tax_timeline":    computeTaxTimeline(taxPostings),
-		"yearly_cards":    computeIncomeYearlyCard(p.Date, taxPostings, incomePostings),
+		"tax_timeline":    computeTaxTimelineAsOf(taxPostings, asOfDate),
+		"yearly_cards":    computeIncomeYearlyCardAsOf(p.Date, taxPostings, incomePostings, asOfDate),
 		"multi_year": computeYoYMonthlySeries(
 			incomePostings,
 			requestedYears,
@@ -93,6 +93,10 @@ func computeIncomeTimelineAsOf(postings []posting.Posting, asOfDate time.Time) [
 }
 
 func computeTaxTimeline(postings []posting.Posting) []Tax {
+	return computeTaxTimelineAsOf(postings, utils.ToDate(utils.Now()))
+}
+
+func computeTaxTimelineAsOf(postings []posting.Posting, asOfDate time.Time) []Tax {
 	var taxes []Tax = make([]Tax, 0)
 
 	if len(postings) == 0 {
@@ -100,7 +104,7 @@ func computeTaxTimeline(postings []posting.Posting) []Tax {
 	}
 
 	var p posting.Posting
-	end := utils.EndOfToday()
+	end := utils.EndOfDay(asOfDate)
 	for start := utils.BeginningOfFinancialYear(postings[0].Date); start.Before(end); start = start.AddDate(1, 0, 0) {
 		yearEnd := utils.EndOfFinancialYear(start)
 		var currentMonthPostings []posting.Posting = make([]posting.Posting, 0)
@@ -116,10 +120,14 @@ func computeTaxTimeline(postings []posting.Posting) []Tax {
 }
 
 func computeIncomeYearlyCard(start time.Time, taxes []posting.Posting, incomes []posting.Posting) []IncomeYearlyCard {
+	return computeIncomeYearlyCardAsOf(start, taxes, incomes, utils.ToDate(utils.Now()))
+}
+
+func computeIncomeYearlyCardAsOf(start time.Time, taxes []posting.Posting, incomes []posting.Posting, asOfDate time.Time) []IncomeYearlyCard {
 	var yearlyCards []IncomeYearlyCard = make([]IncomeYearlyCard, 0)
 
 	var p posting.Posting
-	end := utils.EndOfToday()
+	end := utils.EndOfDay(asOfDate)
 	for start = utils.BeginningOfFinancialYear(start); start.Before(end); start = start.AddDate(1, 0, 0) {
 		yearEnd := utils.EndOfFinancialYear(start)
 		var netTax decimal.Decimal = decimal.Zero

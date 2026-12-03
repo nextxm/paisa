@@ -310,7 +310,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return
 		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetIncomeAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParam(c.Query("until_year")), asOfDate)
+			return GetIncomeAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParamWithDefault(c.Query("until_year"), asOfDate.Year()), asOfDate)
 		})
 	})
 	router.GET("/api/income/investment", func(c *gin.Context) {
@@ -339,7 +339,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return
 		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetExpenseAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParam(c.Query("until_year")), c.Query("report_currency"), asOfDate)
+			return GetExpenseAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParamWithDefault(c.Query("until_year"), asOfDate.Year()), c.Query("report_currency"), asOfDate)
 		})
 	})
 	router.GET("/api/expense/daily", func(c *gin.Context) {

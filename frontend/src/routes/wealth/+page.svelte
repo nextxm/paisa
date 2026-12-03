@@ -403,16 +403,19 @@
       creditCards = ccRes.creditCards || [];
     };
 
-    const loadInvestments = async (background = false) => {
+    const loadInvestments = async (background = false, asOf = $globalAsOfDate) => {
       const [gainRes, invRes] = await Promise.all([
-        apiGet<{ gain_breakdown?: GainRow[] }>(appendAsOfParam("/api/gain", $globalAsOfDate), {
+        apiGet<{ gain_breakdown?: GainRow[] }>(appendAsOfParam("/api/gain", asOf), {
           background
         }).catch(() => ({
           gain_breakdown: [] as GainRow[]
         })),
-        apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>("/api/investment", {
-          background
-        }).catch(() => ({
+        apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>(
+          appendAsOfParam("/api/investment", asOf),
+          {
+            background
+          }
+        ).catch(() => ({
           assets: [] as Posting[],
           yearly_cards: [] as typeof investmentYearly
         }))
@@ -544,7 +547,8 @@
       await Promise.all([
         loadAllocation(true, asOf),
         loadPortfolio(true, asOf),
-        loadLiabilities(true, asOf)
+        loadLiabilities(true, asOf),
+        loadInvestments(true, asOf)
       ]);
     };
 
