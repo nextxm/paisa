@@ -82,12 +82,15 @@ func GetBudget(db *gorm.DB) gin.H {
 	}
 	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, endMonth)
 	result := budget.Compute(db, forecastPostings, expenses)
-	return gin.H{
+	res := gin.H{
 		"budgetsByMonth":        result.BudgetsByMonth,
 		"checkingBalance":       result.CheckingBalance,
 		"availableForBudgeting": result.AvailableForBudgeting,
-		"targets":               targets,
 	}
+	if len(targets) > 0 {
+		res["targets"] = targets
+	}
+	return res
 }
 
 func GetCurrentBudget(db *gorm.DB) gin.H {
@@ -96,12 +99,15 @@ func GetCurrentBudget(db *gorm.DB) gin.H {
 	targets := config.GetConfig().Budget.Targets
 	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, utils.EndOfMonth(utils.Now()))
 	result := budget.Compute(db, forecastPostings, expenses)
-	return gin.H{
+	res := gin.H{
 		"budgetsByMonth":        result.BudgetsByMonth,
 		"checkingBalance":       result.CheckingBalance,
 		"availableForBudgeting": result.AvailableForBudgeting,
-		"targets":               targets,
 	}
+	if len(targets) > 0 {
+		res["targets"] = targets
+	}
+	return res
 }
 
 // SaveBudgetTargetsHandler persists budget.targets to paisa.yaml.
