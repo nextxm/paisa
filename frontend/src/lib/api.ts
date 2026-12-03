@@ -125,6 +125,7 @@ export interface RuntimeState {
   locale: string;
   readonly: boolean;
   accounts: string[];
+  commodities: string[];
   lastPriceUpdate: string;
   now: string | null;
   obscure: boolean;
@@ -136,6 +137,7 @@ export const runtime: RuntimeState = {
   locale: "en-IN",
   readonly: false,
   accounts: [],
+  commodities: [],
   lastPriceUpdate: "",
   now: null,
   obscure: false,
@@ -186,6 +188,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       const data = (await fallback.json()) as {
         config?: { default_currency?: string; locale?: string; readonly?: boolean };
         accounts?: string[];
+        commodities?: string[];
         last_price_update?: string;
         now?: string | null;
       };
@@ -197,6 +200,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       }
       runtime.readonly = Boolean(data.config?.readonly);
       runtime.accounts = data.accounts || [];
+      runtime.commodities = data.commodities || [];
       runtime.lastPriceUpdate = data.last_price_update || "";
       runtime.now = data.now ?? null;
       runtime.loaded = true;

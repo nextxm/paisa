@@ -38,11 +38,13 @@ func GetTransactions(db *gorm.DB) gin.H {
 }
 
 // GetTransactionsHandler handles GET /api/transaction with optional query parameters:
-//   - ?q=<text>          – full-text filter on payee and transaction narration
+//   - ?q=<text>          – full-text filter on payee, transaction narration, and account
 //   - ?amount_min=<n>    – minimum absolute posting amount inside a transaction
 //   - ?amount_max=<n>    – maximum absolute posting amount inside a transaction
 //   - ?account=<prefix>  – filter to transactions touching the given account prefix
 //   - ?commodity=<code>  – filter to transactions containing the given commodity
+//   - ?status=<status>   – filter to transactions with matching status (cleared, pending, unmarked)
+//   - ?tag=<name>        – filter to transactions matching a recurring/period tag or #tag in notes
 //   - ?date_from=<date>  – inclusive lower date bound (YYYY-MM-DD)
 //   - ?date_to=<date>    – inclusive upper date bound (YYYY-MM-DD)
 //   - ?limit=<n>         – return at most n transactions (applied after building transactions)
@@ -63,25 +65,27 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 	}
 	if filters.Query != "" {
 		like := "%" + strings.ToLower(filters.Query) + "%"
-		q = q.Where("LOWER(payee) LIKE ? OR LOWER(transaction_note) LIKE ?", like, like)
+		q = q.Where("LOWER(payee) LIKE ? OR LOWER(transaction_note) LIKE ? OR LOWER(account) LIKE ?", like, like, like)
 	}
 	postings := q.All()
 	postings = accounting.PopulateBalance(postings)
 	transactions := transaction.Build(postings)
 
 	sortTransactionsDesc(transactions)
-	if filters.Commodity != "" || filters.AmountMin != nil || filters.AmountMax != nil {
+	if filters.Commodity != "" || filters.AmountMin != nil || filters.AmountMax != nil || filters.Status != "" || filters.Tag != "" {
 		matcher := newTransactionFilterMatcher(filters)
 		transactions = lo.Filter(transactions, func(t transaction.Transaction, _ int) bool {
 			return matcher(t)
 		})
 	}
 
+	totalCount := len(transactions)
+
 	// Apply offset and limit at the transaction level to preserve transaction integrity.
 	if offsetStr := c.Query("offset"); offsetStr != "" {
 		if n, err := strconv.Atoi(offsetStr); err == nil && n > 0 {
 			if n >= len(transactions) {
-				transactions = nil
+				transactions = []transaction.Transaction{}
 			} else {
 				transactions = transactions[n:]
 			}
@@ -92,9 +96,15 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 			transactions = transactions[:n]
 		}
 	}
+	if transactions == nil {
+		transactions = []transaction.Transaction{}
+	}
 
 	telemetry.writeHeaders(c)
-	c.JSON(http.StatusOK, gin.H{"transactions": transactions})
+	c.JSON(http.StatusOK, gin.H{
+		"transactions": transactions,
+		"total_count":  totalCount,
+	})
 }
 
 type transactionFilters struct {
@@ -103,8 +113,23 @@ type transactionFilters struct {
 	AmountMax *float64
 	Account   string
 	Commodity string
+	Status    string
+	Tag       string
 	DateFrom  *time.Time
 	DateTo    *time.Time
+}
+
+func normalizeStatusFilter(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "*":
+		return "cleared"
+	case "!":
+		return "pending"
+	case "cleared", "pending", "unmarked":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return strings.ToLower(strings.TrimSpace(raw))
+	}
 }
 
 func parseTransactionFilters(c *gin.Context) transactionFilters {
@@ -112,6 +137,8 @@ func parseTransactionFilters(c *gin.Context) transactionFilters {
 		Query:     strings.TrimSpace(c.Query("q")),
 		Account:   strings.TrimSpace(c.Query("account")),
 		Commodity: strings.TrimSpace(c.Query("commodity")),
+		Status:    normalizeStatusFilter(c.Query("status")),
+		Tag:       strings.TrimPrefix(strings.TrimSpace(c.Query("tag")), "#"),
 	}
 
 	if v, err := strconv.ParseFloat(c.Query("amount_min"), 64); err == nil {
@@ -169,8 +196,46 @@ func newTransactionFilterMatcher(filters transactionFilters) func(transaction.Tr
 			}
 		}
 
+		if filters.Status != "" {
+			hasStatus := lo.SomeBy(t.Postings, func(p posting.Posting) bool {
+				return strings.EqualFold(p.Status, filters.Status)
+			})
+			if !hasStatus {
+				return false
+			}
+		}
+
+		if filters.Tag != "" {
+			tagLower := strings.ToLower(filters.Tag)
+			hashToken := "#" + tagLower
+			hasTag := strings.EqualFold(t.TagRecurring, filters.Tag) ||
+				strings.EqualFold(t.TagPeriod, filters.Tag) ||
+				containsTagToken(t.Note, hashToken) ||
+				lo.SomeBy(t.Postings, func(p posting.Posting) bool {
+					return strings.EqualFold(p.TagRecurring, filters.Tag) ||
+						strings.EqualFold(p.TagPeriod, filters.Tag) ||
+						containsTagToken(p.Note, hashToken) ||
+						containsTagToken(p.TransactionNote, hashToken)
+				})
+			if !hasTag {
+				return false
+			}
+		}
+
 		return true
 	}
+}
+
+func containsTagToken(note, hashToken string) bool {
+	if note == "" {
+		return false
+	}
+	for _, field := range strings.Fields(strings.ToLower(note)) {
+		if field == hashToken {
+			return true
+		}
+	}
+	return false
 }
 
 func GetBalancedPostings(db *gorm.DB) gin.H {

@@ -22,15 +22,28 @@
     toDate: string;
     accountFilter: string;
     tagFilter: string;
+    amountMin?: string;
+    amountMax?: string;
+    commodityFilter?: string;
+    statusFilter?: string;
   }
 
+  const PAGE_SIZE = 100;
+
   let transactions = $state<Transaction[]>([]);
+  let totalCount = $state(0);
+  let loadingMore = $state(false);
   let query = $state("");
   let fromDate = $state("");
   let toDate = $state("");
   let accountFilter = $state($page.url.searchParams.get("account") || "");
   let tagFilter = $state("");
+  let amountMin = $state("");
+  let amountMax = $state("");
+  let commodityFilter = $state("");
+  let statusFilter = $state("");
   let savedSearches = $state<SavedSearch[]>([]);
+  let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 
   let bulkOpen = $state(false);
   let bulkAction = $state<"rename_account" | "rename_payee">("rename_payee");
@@ -95,25 +108,60 @@
     }
   }
 
-  async function loadTransactions() {
-    loading = true;
+  function buildTransactionQueryParams(offset: number): URLSearchParams {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (fromDate) params.set("date_from", fromDate);
+    if (toDate) params.set("date_to", toDate);
+    if (accountFilter) params.set("account", accountFilter);
+    if (tagFilter) params.set("tag", tagFilter);
+    if (commodityFilter) params.set("commodity", commodityFilter);
+    if (amountMin.trim()) params.set("amount_min", amountMin.trim());
+    if (amountMax.trim()) params.set("amount_max", amountMax.trim());
+    if (statusFilter) params.set("status", statusFilter);
+    params.set("limit", String(PAGE_SIZE));
+    params.set("offset", String(offset));
+    return params;
+  }
+
+  async function loadTransactions(append = false) {
+    if (append) {
+      loadingMore = true;
+    } else {
+      loading = true;
+    }
     error = null;
     try {
-      const res = await apiGet<{ transactions?: Transaction[] }>("/api/transaction");
-      transactions = res.transactions || [];
-      if (!fromDate && !toDate && transactions.length > 0) {
-        const newest = (transactions[0]?.date || "").slice(0, 10);
-        const oldestShown = (
-          transactions[Math.min(transactions.length, 250) - 1]?.date || ""
-        ).slice(0, 10);
-        if (oldestShown) fromDate = oldestShown;
-        if (newest) toDate = newest;
-      }
+      const offset = append ? transactions.length : 0;
+      const params = buildTransactionQueryParams(offset);
+      const res = await apiGet<{ transactions?: Transaction[]; total_count?: number }>(
+        `/api/transaction?${params.toString()}`,
+        append ? { background: true } : undefined
+      );
+      const batch = res.transactions || [];
+      transactions = append ? [...transactions, ...batch] : batch;
+      totalCount = res.total_count ?? transactions.length;
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load transactions";
     } finally {
       loading = false;
+      loadingMore = false;
     }
+  }
+
+  function triggerReload(immediate = false) {
+    if (reloadTimer) {
+      clearTimeout(reloadTimer);
+      reloadTimer = null;
+    }
+    if (immediate) {
+      void loadTransactions(false);
+      return;
+    }
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null;
+      void loadTransactions(false);
+    }, 250);
   }
 
   onMount(() => {
@@ -142,45 +190,52 @@
     return Array.from(set).sort();
   });
 
-  const filtered = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    return transactions.filter((tx) => {
-      const txDate = (tx.date || "").slice(0, 10);
-      if (fromDate && txDate < fromDate) return false;
-      if (toDate && txDate > toDate) return false;
-      if (accountFilter && !tx.postings.some((p) => p.account === accountFilter)) return false;
-      if (tagFilter && !(tx.tags || []).includes(tagFilter)) return false;
-      if (!q) return true;
-      if (tx.payee?.toLowerCase().includes(q)) return true;
-      if (tx.narration?.toLowerCase().includes(q)) return true;
-      if (tx.date?.includes(q)) return true;
-      return tx.postings.some((p) => p.account.toLowerCase().includes(q));
-    });
+  const allCommodities = $derived.by(() => {
+    const set = new Set<string>(runtime.commodities || []);
+    if (runtime.defaultCurrency) set.add(runtime.defaultCurrency);
+    for (const tx of transactions) {
+      for (const p of tx.postings || []) {
+        if (p.commodity) set.add(p.commodity);
+      }
+    }
+    return Array.from(set).sort();
   });
 
+  const filtered = $derived(transactions);
+
   let viewMode = $state<"transactions" | "postings">("transactions");
-  const visible = $derived(filtered.slice(0, 250));
+  const visible = $derived(filtered);
   const visiblePostings = $derived.by(() => {
     const rows: Array<{ tx: Transaction; posting: Transaction["postings"][number] }> = [];
     for (const tx of filtered) {
       for (const p of tx.postings || []) {
-        if (accountFilter && p.account !== accountFilter) continue;
+        if (accountFilter && !p.account.startsWith(accountFilter)) continue;
         rows.push({ tx, posting: p });
-        if (rows.length >= 400) return rows;
       }
     }
     return rows;
   });
 
   function saveCurrentSearch() {
-    const label = query || accountFilter || tagFilter || "Filtered View";
+    const label =
+      query ||
+      accountFilter ||
+      tagFilter ||
+      commodityFilter ||
+      statusFilter ||
+      (amountMin || amountMax ? `${amountMin || "0"}..${amountMax || "∞"}` : "") ||
+      "Filtered View";
     const entry: SavedSearch = {
       name: label,
       query,
       fromDate,
       toDate,
       accountFilter,
-      tagFilter
+      tagFilter,
+      amountMin,
+      amountMax,
+      commodityFilter,
+      statusFilter
     };
     savedSearches = [entry, ...savedSearches.filter((s) => s.name !== label)].slice(0, 8);
     try {
@@ -189,11 +244,16 @@
   }
 
   function applySavedSearch(s: SavedSearch) {
-    query = s.query;
-    fromDate = s.fromDate;
-    toDate = s.toDate;
-    accountFilter = s.accountFilter;
-    tagFilter = s.tagFilter;
+    query = s.query || "";
+    fromDate = s.fromDate || "";
+    toDate = s.toDate || "";
+    accountFilter = s.accountFilter || "";
+    tagFilter = s.tagFilter || "";
+    amountMin = s.amountMin || "";
+    amountMax = s.amountMax || "";
+    commodityFilter = s.commodityFilter || "";
+    statusFilter = s.statusFilter || "";
+    triggerReload(true);
   }
 
   function removeSavedSearch(name: string) {
@@ -320,12 +380,12 @@
       <h1 class="text-xl font-semibold tracking-tight">Transactions &amp; Postings</h1>
       <p class="text-xs text-[var(--muted)] mt-0.5 tabular-nums">
         {#if viewMode === "postings"}
-          Showing {visiblePostings.length.toLocaleString()} postings across {filtered.length.toLocaleString()}
-          matching transactions
-        {:else if filtered.length > visible.length}
-          Showing {visible.length.toLocaleString()} of {filtered.length.toLocaleString()} matching transactions
+          Showing {visiblePostings.length.toLocaleString()} postings across {visible.length.toLocaleString()}
+          of {totalCount.toLocaleString()} matching transactions
+        {:else if totalCount > visible.length}
+          Showing {visible.length.toLocaleString()} of {totalCount.toLocaleString()} matching transactions
         {:else}
-          {filtered.length.toLocaleString()} matching transactions
+          {totalCount.toLocaleString()} matching transactions
         {/if}
       </p>
     </div>
@@ -615,6 +675,7 @@
       <input
         type="search"
         bind:value={query}
+        oninput={() => triggerReload(false)}
         placeholder="Search payee, narration, or account…"
         class="w-full pl-9 pr-3 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
       />
@@ -623,17 +684,20 @@
     <input
       type="date"
       bind:value={fromDate}
+      onchange={() => triggerReload(true)}
       aria-label="From date"
       class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
     />
     <input
       type="date"
       bind:value={toDate}
+      onchange={() => triggerReload(true)}
       aria-label="To date"
       class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
     />
     <select
       bind:value={accountFilter}
+      onchange={() => triggerReload(true)}
       aria-label="Filter by account"
       class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none max-w-48"
     >
@@ -643,9 +707,57 @@
       {/each}
     </select>
 
+    <select
+      bind:value={statusFilter}
+      onchange={() => triggerReload(true)}
+      aria-label="Filter by status"
+      class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+    >
+      <option value="">All statuses</option>
+      <option value="cleared">Cleared (*)</option>
+      <option value="pending">Pending (!)</option>
+      <option value="unmarked">Unmarked</option>
+    </select>
+
+    {#if allCommodities.length > 0}
+      <select
+        bind:value={commodityFilter}
+        onchange={() => triggerReload(true)}
+        aria-label="Filter by commodity"
+        class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+      >
+        <option value="">All commodities</option>
+        {#each allCommodities as comm}
+          <option value={comm}>{comm}</option>
+        {/each}
+      </select>
+    {/if}
+
+    <input
+      type="number"
+      min="0"
+      step="any"
+      bind:value={amountMin}
+      oninput={() => triggerReload(false)}
+      placeholder="Min amt"
+      aria-label="Minimum amount"
+      class="w-24 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none tabular-nums"
+    />
+    <input
+      type="number"
+      min="0"
+      step="any"
+      bind:value={amountMax}
+      oninput={() => triggerReload(false)}
+      placeholder="Max amt"
+      aria-label="Maximum amount"
+      class="w-24 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none tabular-nums"
+    />
+
     {#if allTags.length > 0}
       <select
         bind:value={tagFilter}
+        onchange={() => triggerReload(true)}
         aria-label="Filter by tag"
         class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
       >
@@ -656,7 +768,7 @@
       </select>
     {/if}
 
-    {#if query || fromDate || toDate || accountFilter || tagFilter}
+    {#if query || fromDate || toDate || accountFilter || tagFilter || commodityFilter || amountMin || amountMax || statusFilter}
       <button
         type="button"
         class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
@@ -674,6 +786,11 @@
           toDate = "";
           accountFilter = "";
           tagFilter = "";
+          commodityFilter = "";
+          amountMin = "";
+          amountMax = "";
+          statusFilter = "";
+          triggerReload(true);
         }}
       >
         Clear
@@ -995,6 +1112,26 @@
           </tbody>
         </table>
       </div>
+    </div>
+  {/if}
+
+  {#if !loading && !error && transactions.length < totalCount}
+    <div
+      class="flex items-center justify-between gap-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-3 text-xs"
+    >
+      <span class="text-[var(--muted)] tabular-nums">
+        Loaded {transactions.length.toLocaleString()} of {totalCount.toLocaleString()} matching transactions
+      </span>
+      <button
+        type="button"
+        disabled={loadingMore}
+        onclick={() => void loadTransactions(true)}
+        class="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 cursor-pointer disabled:opacity-50"
+      >
+        {loadingMore
+          ? "Loading…"
+          : `Load next ${Math.min(PAGE_SIZE, totalCount - transactions.length)}`}
+      </button>
     </div>
   {/if}
 </div>

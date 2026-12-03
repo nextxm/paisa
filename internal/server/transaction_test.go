@@ -16,6 +16,7 @@ import (
 )
 
 type transactionListResponse struct {
+	TotalCount   int `json:"total_count"`
 	Transactions []struct {
 		ID       string `json:"id"`
 		Payee    string `json:"payee"`
@@ -297,4 +298,53 @@ func TestGetTransactionsHandler_CombinedFilters(t *testing.T) {
 	body := decodeTransactionResponse(t, rec)
 	require.Len(t, body.Transactions, 1, "expected only one transaction matching all filters")
 	assert.Equal(t, "Amazon Purchase", body.Transactions[0].Payee)
+	assert.Equal(t, 1, body.TotalCount)
+}
+
+func TestGetTransactionsHandler_PaginationStatusAndTag(t *testing.T) {
+	db := openTestDB(t)
+	gin.SetMode(gin.TestMode)
+
+	d1 := time.Date(2024, 1, 10, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2024, 1, 12, 0, 0, 0, 0, time.UTC)
+	d3 := time.Date(2024, 1, 14, 0, 0, 0, 0, time.UTC)
+
+	seedTransactions(t, db, []posting.Posting{
+		{TransactionID: "tx1", Date: d1, Payee: "Rent", Account: "expenses:housing", Status: "cleared", TagRecurring: "rent"},
+		{TransactionID: "tx1", Date: d1, Payee: "Rent", Account: "assets:checking", Status: "cleared", TagRecurring: "rent"},
+		{TransactionID: "tx2", Date: d2, Payee: "Flight", Account: "expenses:travel", Status: "pending", TransactionNote: "Goa #vacation"},
+		{TransactionID: "tx2", Date: d2, Payee: "Flight", Account: "assets:checking", Status: "pending", TransactionNote: "Goa #vacation"},
+		{TransactionID: "tx3", Date: d3, Payee: "Cafe", Account: "expenses:food", Status: "unmarked"},
+		{TransactionID: "tx3", Date: d3, Payee: "Cafe", Account: "assets:checking", Status: "unmarked"},
+	})
+
+	r := buildTransactionRouter(t, db)
+
+	// 1. Pagination returns total_count=3 even with limit=1&offset=1
+	req := httptest.NewRequest(http.MethodGet, "/api/transaction?limit=1&offset=1", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := decodeTransactionResponse(t, rec)
+	assert.Equal(t, 3, body.TotalCount)
+	require.Len(t, body.Transactions, 1)
+	assert.Equal(t, "Flight", body.Transactions[0].Payee)
+
+	// 2. Status filter
+	reqPending := httptest.NewRequest(http.MethodGet, "/api/transaction?status=pending", nil)
+	recPending := httptest.NewRecorder()
+	r.ServeHTTP(recPending, reqPending)
+	require.Equal(t, http.StatusOK, recPending.Code)
+	bodyPending := decodeTransactionResponse(t, recPending)
+	assert.Equal(t, 1, bodyPending.TotalCount)
+	assert.Equal(t, "Flight", bodyPending.Transactions[0].Payee)
+
+	// 3. Tag filter (note #tag and recurring tag)
+	reqTag := httptest.NewRequest(http.MethodGet, "/api/transaction?tag=vacation", nil)
+	recTag := httptest.NewRecorder()
+	r.ServeHTTP(recTag, reqTag)
+	require.Equal(t, http.StatusOK, recTag.Code)
+	bodyTag := decodeTransactionResponse(t, recTag)
+	assert.Equal(t, 1, bodyTag.TotalCount)
+	assert.Equal(t, "Flight", bodyTag.Transactions[0].Payee)
 }

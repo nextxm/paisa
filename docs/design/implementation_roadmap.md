@@ -94,12 +94,12 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 #### Step 4.3: Server-Side Transaction Pagination & Advanced Querying (#7)
 
-- [ ] **Backend (`internal/server/transaction.go`)**:
-  - [ ] Return `total_count` alongside `transactions` in `GET /api/transaction` so the UI knows total matching rows when `limit`/`offset` are passed.
-  - [ ] Add `?status=cleared|pending|unmarked` and `?tag=<name>` filters to `GetTransactionsHandler`.
-- [ ] **Frontend (`frontend/src/routes/transactions/+page.svelte`)**:
-  - [ ] Replace the full-journal fetch + client-side `slice(0, 250)` with server-side paginated queries (`limit`/`offset` or cursor) and explicit "Load more" / page controls.
-  - [ ] Expose `amount_min`, `amount_max`, `commodity`, and `status` filters in the filter bar and persist them in Saved Searches.
+- [x] **Backend (`internal/server/transaction.go`)**:
+  - [x] Return `total_count` alongside `transactions` in `GET /api/transaction` so the UI knows total matching rows when `limit`/`offset` are passed.
+  - [x] Add `?status=cleared|pending|unmarked` and `?tag=<name>` filters to `GetTransactionsHandler`.
+- [x] **Frontend (`frontend/src/routes/transactions/+page.svelte`)**:
+  - [x] Replace the full-journal fetch + client-side `slice(0, 250)` with server-side paginated queries (`limit`/`offset` or cursor) and explicit "Load more" / page controls.
+  - [x] Expose `amount_min`, `amount_max`, `commodity`, and `status` filters in the filter bar and persist them in Saved Searches.
 
 #### Step 4.4: Investment Benchmarking, TWR & FX vs. Price Attribution (#6)
 
