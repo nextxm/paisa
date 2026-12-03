@@ -93,19 +93,31 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 	})
 
 	router.GET("/api/liabilities/interest", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return liabilities.GetInterest(requestDB)
+			return liabilities.GetInterestAsOf(requestDB, asOfDate)
 		})
 	})
 
 	router.GET("/api/liabilities/balance", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return liabilities.GetBalance(requestDB)
+			return liabilities.GetBalanceAsOf(requestDB, asOfDate)
 		})
 	})
 
 	router.GET("/api/liabilities/repayment", func(c *gin.Context) {
-		c.JSON(200, liabilities.GetRepayment(db))
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		c.JSON(200, liabilities.GetRepaymentAsOf(db, asOfDate))
 	})
 
 	router.GET("/api/credit_cards", func(c *gin.Context) {

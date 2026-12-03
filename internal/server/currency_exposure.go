@@ -21,8 +21,12 @@ type CurrencyExposure struct {
 }
 
 func GetCurrencyExposure(db *gorm.DB) gin.H {
-	postings := query.Init(db).Like("Assets:%").UntilToday().All()
-	return gin.H{"currency_exposure": computeCurrencyExposure(db, postings, utils.EndOfToday())}
+	return GetCurrencyExposureAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetCurrencyExposureAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	postings := query.Init(db).Like("Assets:%").UntilDate(asOfDate).All()
+	return gin.H{"currency_exposure": computeCurrencyExposure(db, postings, utils.EndOfDay(asOfDate))}
 }
 
 func computeCurrencyExposure(db *gorm.DB, postings []posting.Posting, asOfDate time.Time) []CurrencyExposure {

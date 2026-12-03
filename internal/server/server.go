@@ -305,8 +305,12 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	registerImportRoutes(router, writeGroup, db)
 
 	router.GET("/api/income", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetIncome(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParam(c.Query("until_year")))
+			return GetIncomeAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParam(c.Query("until_year")), asOfDate)
 		})
 	})
 	router.GET("/api/income/investment", func(c *gin.Context) {
@@ -330,8 +334,12 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.JSON(200, result)
 	})
 	router.GET("/api/expense", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetExpense(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParam(c.Query("until_year")), c.Query("report_currency"))
+			return GetExpenseAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParam(c.Query("until_year")), c.Query("report_currency"), asOfDate)
 		})
 	})
 	router.GET("/api/expense/daily", func(c *gin.Context) {
@@ -339,13 +347,30 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		if !ok {
 			return
 		}
+		if c.Query("as_of_date") != "" && c.Query("to") == "" {
+			asOfDate, okAsOf := parseAsOfDate(c)
+			if !okAsOf {
+				return
+			}
+			to = asOfDate
+			if from.After(to) {
+				from = utils.ToDate(time.Date(to.Year(), time.January, 1, 0, 0, 0, 0, to.Location()))
+			}
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetDailyExpense(requestDB, from, to, c.Query("group_by") == "category")
 		})
 	})
 
 	router.GET("/api/budget", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			if c.Query("as_of_date") != "" {
+				return GetBudgetAsOf(requestDB, asOfDate, false)
+			}
 			return GetBudget(requestDB)
 		})
 	})
@@ -377,33 +402,51 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	})
 	router.GET("/api/report/summary", GetReportSummaryHandler(db))
 	router.GET("/api/recurring", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetRecurringTransactions(requestDB)
+			return GetRecurringTransactionsAsOf(requestDB, asOfDate)
 		})
 	})
 	router.GET("/api/allocation", func(c *gin.Context) {
-		requestDB, telemetry := beginRequestTelemetry(db)
-		if payload, ok := getAllocationSnapshotPayload(requestDB); ok {
-			c.Header("X-Paisa-Perf-Report-Source", "snapshot")
-			telemetry.writeHeaders(c)
-			c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
 			return
 		}
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if c.Query("as_of_date") == "" {
+			if payload, ok := getAllocationSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
 		c.Header("X-Paisa-Perf-Report-Source", "live")
-		result := GetAllocation(requestDB)
+		result := GetAllocationAsOf(requestDB, asOfDate)
 		telemetry.writeHeaders(c)
 		c.JSON(http.StatusOK, result)
 	})
 	router.POST("/api/allocation/rebalance", RebalanceHandler(db))
 	writeGroup.POST("/api/allocation/targets", SaveAllocationTargetsHandler(db))
 	router.GET("/api/currency-exposure", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetCurrencyExposure(requestDB)
+			return GetCurrencyExposureAsOf(requestDB, asOfDate)
 		})
 	})
 	router.GET("/api/portfolio_allocation", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetPortfolioAllocation(requestDB)
+			return GetPortfolioAllocationAsOf(requestDB, asOfDate)
 		})
 	})
 	router.GET("/api/ledger", func(c *gin.Context) {

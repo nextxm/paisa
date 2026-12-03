@@ -215,7 +215,7 @@
       }));
     };
 
-    const loadExpenses = async (background = false) => {
+    const loadExpenses = async (background = false, asOf = $globalAsOfDate) => {
       const expRes = await apiGet<{
         month_wise?: {
           incomes?: Record<string, Posting[]>;
@@ -224,7 +224,7 @@
           taxes?: Record<string, Posting[]>;
           liabilities?: Record<string, Posting[]>;
         };
-      }>("/api/expense", { background });
+      }>(appendAsOfParam("/api/expense", asOf), { background });
       monthWiseExpenses = expRes.month_wise?.expenses || {};
       monthWiseIncomes = expRes.month_wise?.incomes || {};
       monthWiseInvestments = expRes.month_wise?.investments || {};
@@ -252,15 +252,22 @@
       }
     };
     reloadCashFlowAsOfFn = async (asOf: string) => {
-      await Promise.all([loadCashflow(true, asOf), loadStatement(true, asOf)]);
+      await Promise.all([
+        loadCashflow(true, asOf),
+        loadExpenses(true, asOf),
+        loadStatement(true, asOf),
+        loadBudget(true, asOf),
+        loadRecurring(true, asOf),
+        loadIncome(true, asOf)
+      ]);
     };
 
-    const loadBudget = async (background = false) => {
+    const loadBudget = async (background = false, asOf = $globalAsOfDate) => {
       const budgetRes = await apiGet<{
         budgetsByMonth?: Record<string, BudgetMonth>;
         availableForBudgeting?: number;
         targets?: Array<{ account: string; amount: number }>;
-      }>("/api/budget", { background }).catch(() => ({
+      }>(appendAsOfParam("/api/budget", asOf), { background }).catch(() => ({
         budgetsByMonth: {},
         availableForBudgeting: 0,
         targets: []
@@ -271,15 +278,18 @@
     };
     reloadBudgetFn = () => loadBudget(false);
 
-    const loadRecurring = async (background = false) => {
-      const recRes = await apiGet<{ transaction_sequences?: RecurringItem[] }>("/api/recurring", {
-        background
-      }).catch(() => ({ transaction_sequences: [] }));
+    const loadRecurring = async (background = false, asOf = $globalAsOfDate) => {
+      const recRes = await apiGet<{ transaction_sequences?: RecurringItem[] }>(
+        appendAsOfParam("/api/recurring", asOf),
+        {
+          background
+        }
+      ).catch(() => ({ transaction_sequences: [] }));
       recurringItems = recRes.transaction_sequences || [];
     };
     reloadRecurringFn = () => loadRecurring(false);
 
-    const loadIncome = async (background = false) => {
+    const loadIncome = async (background = false, asOf = $globalAsOfDate) => {
       const [incRes, invIncRes] = await Promise.all([
         apiGet<{
           yearly_cards?: Array<{
@@ -292,12 +302,14 @@
           }>;
           income_timeline?: Array<{ date: string; postings?: Posting[] }>;
           tax_timeline?: Array<{ date: string; postings?: Posting[] }>;
-        }>("/api/income", { background }).catch(() => ({
+        }>(appendAsOfParam("/api/income", asOf), { background }).catch(() => ({
           yearly_cards: [],
           income_timeline: [],
           tax_timeline: []
         })),
-        apiGet<{ ttm_total?: number }>("/api/income/investment", { background }).catch(() => ({
+        apiGet<{ ttm_total?: number }>(appendAsOfParam("/api/income/investment", asOf), {
+          background
+        }).catch(() => ({
           ttm_total: 0
         }))
       ]);

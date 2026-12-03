@@ -28,21 +28,29 @@ type Interest struct {
 }
 
 func GetInterest(db *gorm.DB) gin.H {
-	postings := query.Init(db).Like("Liabilities:%").All()
-	expenses := query.Init(db).Like("Expenses:Interest:%").All()
-	postings = service.PopulateMarketPrice(db, postings)
+	return GetInterestAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetInterestAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	postings := query.Init(db).UntilDate(asOfDate).Like("Liabilities:%").All()
+	expenses := query.Init(db).UntilDate(asOfDate).Like("Expenses:Interest:%").All()
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.RestName(1) })
 	var interests []Interest
 	for account, ps := range byAccount {
 		es := lo.Filter(expenses, func(e posting.Posting, _ int) bool { return e.RestName(1) == "Interest:"+account })
 		ps = append(ps, es...)
-		interests = append(interests, Interest{Account: "Liabilities:" + account, APR: service.APR(db, ps), OverviewTimeline: computeOverviewTimeline(db, ps)})
+		interests = append(interests, Interest{Account: "Liabilities:" + account, APR: service.APR(db, ps), OverviewTimeline: computeOverviewTimelineAsOf(db, ps, asOfDate)})
 	}
 
 	return gin.H{"interest_timeline_breakdown": interests}
 }
 
 func computeOverviewTimeline(db *gorm.DB, postings []posting.Posting) []Overview {
+	return computeOverviewTimelineAsOf(db, postings, utils.ToDate(utils.Now()))
+}
+
+func computeOverviewTimelineAsOf(db *gorm.DB, postings []posting.Posting, asOfDate time.Time) []Overview {
 	accounting.SortAsc(postings)
 	netliabilities := []Overview{}
 
@@ -53,7 +61,7 @@ func computeOverviewTimeline(db *gorm.DB, postings []posting.Posting) []Overview
 		return netliabilities
 	}
 
-	end := utils.MaxTime(utils.EndOfToday(), postings[len(postings)-1].Date)
+	end := utils.MaxTime(utils.EndOfDay(asOfDate), postings[len(postings)-1].Date)
 	for start := postings[0].Date; start.Before(end) || start.Equal(end); start = start.AddDate(0, 0, 1) {
 		for len(postings) > 0 && (postings[0].Date.Before(start) || postings[0].Date.Equal(start)) {
 			p, postings = postings[0], postings[1:]

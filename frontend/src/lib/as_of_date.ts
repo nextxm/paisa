@@ -39,8 +39,15 @@ export function setGlobalAsOfDate(value: string): void {
       } else {
         localStorage.removeItem(STORAGE_KEY);
       }
+      const url = new URL(window.location.href);
+      if (clean) {
+        url.searchParams.set("as_of_date", clean);
+      } else {
+        url.searchParams.delete("as_of_date");
+      }
+      window.history.replaceState({}, "", url.toString());
     } catch {
-      // ignore storage errors
+      // ignore storage/history errors
     }
   }
 }

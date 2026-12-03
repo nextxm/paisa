@@ -32,9 +32,13 @@ type Tax struct {
 }
 
 func GetIncome(db *gorm.DB, years, untilYear int) gin.H {
-	incomePostings := query.Init(db).Like("Income:%").All()
-	taxPostings := query.Init(db).AccountPrefix("Expenses:Tax").All()
-	p := query.Init(db).First()
+	return GetIncomeAsOf(db, years, untilYear, utils.ToDate(utils.Now()))
+}
+
+func GetIncomeAsOf(db *gorm.DB, years, untilYear int, asOfDate time.Time) gin.H {
+	incomePostings := query.Init(db).UntilDate(asOfDate).Like("Income:%").All()
+	taxPostings := query.Init(db).UntilDate(asOfDate).AccountPrefix("Expenses:Tax").All()
+	p := query.Init(db).UntilDate(asOfDate).First()
 	requestedYears := years
 	if requestedYears < 1 {
 		requestedYears = 1
@@ -50,7 +54,7 @@ func GetIncome(db *gorm.DB, years, untilYear int) gin.H {
 	}
 
 	return gin.H{
-		"income_timeline": computeIncomeTimeline(incomePostings),
+		"income_timeline": computeIncomeTimelineAsOf(incomePostings, asOfDate),
 		"tax_timeline":    computeTaxTimeline(taxPostings),
 		"yearly_cards":    computeIncomeYearlyCard(p.Date, taxPostings, incomePostings),
 		"multi_year": computeYoYMonthlySeries(
@@ -63,6 +67,10 @@ func GetIncome(db *gorm.DB, years, untilYear int) gin.H {
 }
 
 func computeIncomeTimeline(postings []posting.Posting) []Income {
+	return computeIncomeTimelineAsOf(postings, utils.ToDate(utils.Now()))
+}
+
+func computeIncomeTimelineAsOf(postings []posting.Posting, asOfDate time.Time) []Income {
 	var incomes []Income = make([]Income, 0)
 
 	if len(postings) == 0 {
@@ -70,7 +78,7 @@ func computeIncomeTimeline(postings []posting.Posting) []Income {
 	}
 
 	var p posting.Posting
-	end := utils.EndOfToday()
+	end := utils.EndOfDay(asOfDate)
 	for start := utils.BeginningOfMonth(postings[0].Date); start.Before(end); start = start.AddDate(0, 1, 0) {
 		var currentMonthPostings []posting.Posting = make([]posting.Posting, 0)
 		for len(postings) > 0 && (postings[0].Date.Before(utils.EndOfMonth(start)) || postings[0].Date.Equal(start)) {

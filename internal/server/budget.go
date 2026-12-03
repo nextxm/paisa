@@ -73,11 +73,22 @@ func mergeConfiguredBudgetTargets(forecastPostings []posting.Posting, expenses [
 }
 
 func GetBudget(db *gorm.DB) gin.H {
-	forecastPostings := query.Init(db).Like("Expenses:%").Forecast().All()
-	expenses := query.Init(db).Like("Expenses:%").All()
+	return GetBudgetAsOf(db, utils.Now(), true)
+}
+
+func GetBudgetAsOf(db *gorm.DB, asOfDate time.Time, allowFutureMonths ...bool) gin.H {
+	expandFuture := len(allowFutureMonths) > 0 && allowFutureMonths[0]
+	endMonth := utils.EndOfMonth(asOfDate)
+	forecastQ := query.Init(db).Like("Expenses:%").Forecast()
+	expensesQ := query.Init(db).Like("Expenses:%")
+	if !expandFuture {
+		forecastQ = forecastQ.UntilDate(endMonth)
+		expensesQ = expensesQ.UntilDate(endMonth)
+	}
+	forecastPostings := forecastQ.All()
+	expenses := expensesQ.All()
 	targets := config.GetConfig().Budget.Targets
-	endMonth := utils.EndOfMonth(utils.Now())
-	if len(expenses) > 0 && expenses[len(expenses)-1].Date.After(endMonth) {
+	if expandFuture && len(expenses) > 0 && expenses[len(expenses)-1].Date.After(endMonth) {
 		endMonth = utils.EndOfMonth(expenses[len(expenses)-1].Date)
 	}
 	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, endMonth)

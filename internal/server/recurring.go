@@ -2,6 +2,7 @@ package server
 
 import (
 	"sort"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/transaction"
@@ -13,7 +14,11 @@ import (
 )
 
 func GetRecurringTransactions(db *gorm.DB) gin.H {
-	return gin.H{"transaction_sequences": ComputeRecurringTransactions(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilToday().All())}
+	return GetRecurringTransactionsAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetRecurringTransactionsAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	return gin.H{"transaction_sequences": ComputeRecurringTransactionsAsOf(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilDate(asOfDate).All(), asOfDate)}
 }
 
 type TransactionSequence struct {
@@ -24,7 +29,11 @@ type TransactionSequence struct {
 }
 
 func ComputeRecurringTransactions(postings []posting.Posting) []TransactionSequence {
-	now := utils.EndOfToday()
+	return ComputeRecurringTransactionsAsOf(postings, utils.ToDate(utils.Now()))
+}
+
+func ComputeRecurringTransactionsAsOf(postings []posting.Posting, asOfDate time.Time) []TransactionSequence {
+	now := utils.EndOfDay(asOfDate)
 
 	postings = lo.Filter(postings, func(p posting.Posting, _ int) bool {
 		return p.Date.Before(now)

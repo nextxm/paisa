@@ -333,6 +333,7 @@
 
   let lastWealthAsOf = $state<string | null>(null);
   let reloadWealthIncomeFn: ((asOf: string) => Promise<void>) | null = null;
+  let reloadWealthExtrasFn: ((asOf: string) => Promise<void>) | null = null;
   $effect(() => {
     const g = $globalAsOfDate;
     if (lastWealthAsOf !== null && g !== lastWealthAsOf) {
@@ -356,6 +357,7 @@
           })
           .catch(() => {}),
         reloadWealthIncomeFn?.(g) ?? Promise.resolve(),
+        reloadWealthExtrasFn?.(g) ?? Promise.resolve(),
         refreshAssets(false)
       ]);
     }
@@ -422,7 +424,7 @@
       investmentYearly = invRes.yearly_cards || [];
     };
 
-    const loadAllocation = async (background = false) => {
+    const loadAllocation = async (background = false, asOf = $globalAsOfDate) => {
       const [allocRes, fxExpRes] = await Promise.all([
         apiGet<{
           aggregates?: Record<string, AllocationAggregate>;
@@ -432,7 +434,7 @@
           }>;
           allocation_targets?: AllocationTargetSummary[];
           unallocated?: UnallocatedAllocation;
-        }>("/api/allocation", { background }).catch(() => ({
+        }>(appendAsOfParam("/api/allocation", asOf), { background }).catch(() => ({
           aggregates: {} as Record<string, AllocationAggregate>,
           aggregates_timeline: [] as Array<{
             date?: string;
@@ -441,9 +443,12 @@
           allocation_targets: [] as AllocationTargetSummary[],
           unallocated: undefined
         })),
-        apiGet<{ currency_exposure?: CurrencyExposureItem[] }>("/api/currency-exposure", {
-          background
-        }).catch(() => ({ currency_exposure: [] as CurrencyExposureItem[] }))
+        apiGet<{ currency_exposure?: CurrencyExposureItem[] }>(
+          appendAsOfParam("/api/currency-exposure", asOf),
+          {
+            background
+          }
+        ).catch(() => ({ currency_exposure: [] as CurrencyExposureItem[] }))
       ]);
       allocationItems = Object.values(allocRes.aggregates || {})
         .filter((a) => (a.market_amount || 0) > 0)
@@ -465,14 +470,14 @@
         : [];
     };
 
-    const loadPortfolio = async (background = false) => {
+    const loadPortfolio = async (background = false, asOf = $globalAsOfDate) => {
       const portRes = await apiGet<{
         commodities?: string[];
         name_and_security_type?: PortfolioAggregate[];
         security_type?: PortfolioAggregate[];
         rating?: PortfolioAggregate[];
         industry?: PortfolioAggregate[];
-      }>("/api/portfolio_allocation", { background }).catch(() => ({
+      }>(appendAsOfParam("/api/portfolio_allocation", asOf), { background }).catch(() => ({
         commodities: [] as string[],
         name_and_security_type: [] as PortfolioAggregate[],
         security_type: [] as PortfolioAggregate[],
@@ -509,20 +514,23 @@
     };
     reloadWealthIncomeFn = (asOf: string) => loadIncome(true, asOf);
 
-    const loadLiabilities = async (background = false) => {
+    const loadLiabilities = async (background = false, asOf = $globalAsOfDate) => {
       const [liabRes, intRes, repRes] = await Promise.all([
         apiGet<{ liability_breakdowns?: LiabilityRow[] | Record<string, LiabilityRow> }>(
-          "/api/liabilities/balance",
+          appendAsOfParam("/api/liabilities/balance", asOf),
           { background }
         ).catch(() => ({ liability_breakdowns: [] as LiabilityRow[] })),
         apiGet<{
           interest_timeline_breakdown?: Record<string, InterestAccount> | InterestAccount[];
-        }>("/api/liabilities/interest", { background }).catch(() => ({
+        }>(appendAsOfParam("/api/liabilities/interest", asOf), { background }).catch(() => ({
           interest_timeline_breakdown: [] as InterestAccount[]
         })),
-        apiGet<{ repayments?: RepaymentRow[] }>("/api/liabilities/repayment", {
-          background
-        }).catch(() => ({ repayments: [] as RepaymentRow[] }))
+        apiGet<{ repayments?: RepaymentRow[] }>(
+          appendAsOfParam("/api/liabilities/repayment", asOf),
+          {
+            background
+          }
+        ).catch(() => ({ repayments: [] as RepaymentRow[] }))
       ]);
       liabilities = Array.isArray(liabRes.liability_breakdowns)
         ? liabRes.liability_breakdowns
@@ -531,6 +539,13 @@
         ? intRes.interest_timeline_breakdown
         : Object.values(intRes.interest_timeline_breakdown || {});
       repayments = repRes.repayments || [];
+    };
+    reloadWealthExtrasFn = async (asOf: string) => {
+      await Promise.all([
+        loadAllocation(true, asOf),
+        loadPortfolio(true, asOf),
+        loadLiabilities(true, asOf)
+      ]);
     };
 
     const loaders: Record<WealthTab, (background?: boolean) => Promise<void>> = {

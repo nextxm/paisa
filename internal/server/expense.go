@@ -247,7 +247,11 @@ func GetDailyExpense(db *gorm.DB, from, to time.Time, groupByCategory bool) Dail
 }
 
 func GetExpense(db *gorm.DB, years, untilYear int, reportCurrency string) gin.H {
-	postings := query.Init(db).All()
+	return GetExpenseAsOf(db, years, untilYear, reportCurrency, utils.ToDate(utils.Now()))
+}
+
+func GetExpenseAsOf(db *gorm.DB, years, untilYear int, reportCurrency string, asOfDate time.Time) gin.H {
+	postings := query.Init(db).UntilDate(asOfDate).All()
 	requestedYears := years
 	if requestedYears < 1 {
 		requestedYears = 1
@@ -283,21 +287,18 @@ func GetExpense(db *gorm.DB, years, untilYear int, reportCurrency string) gin.H 
 		liabilities = convertPostingsToReportCurrency(db, liabilities, reportCurrency)
 	}
 
-	trends := ComputeExpenseTrends(db)
-	if reportCurrency != "" && reportCurrency != config.DefaultCurrency() {
-		now := utils.Now()
-		currentEnd := utils.EndOfDay(now)
-		currentStart := utils.ToDate(now.AddDate(0, 0, -30))
-		previousStart := utils.ToDate(now.AddDate(0, 0, -60))
+	now := asOfDate
+	currentEnd := utils.EndOfDay(now)
+	currentStart := utils.ToDate(now.AddDate(0, 0, -30))
+	previousStart := utils.ToDate(now.AddDate(0, 0, -60))
 
-		currentPostings := lo.Filter(expenses, func(p posting.Posting, _ int) bool {
-			return utils.IsWithDate(p.Date, currentStart, currentEnd)
-		})
-		previousPostings := lo.Filter(expenses, func(p posting.Posting, _ int) bool {
-			return (p.Date.Equal(previousStart) || p.Date.After(previousStart)) && p.Date.Before(currentStart)
-		})
-		trends = computeExpenseTrendsForWindows(currentPostings, previousPostings)
-	}
+	currentPostings := lo.Filter(expenses, func(p posting.Posting, _ int) bool {
+		return utils.IsWithDate(p.Date, currentStart, currentEnd)
+	})
+	previousPostings := lo.Filter(expenses, func(p posting.Posting, _ int) bool {
+		return (p.Date.Equal(previousStart) || p.Date.After(previousStart)) && p.Date.Before(currentStart)
+	})
+	trends := computeExpenseTrendsForWindows(currentPostings, previousPostings)
 
 	graph := make(map[string]Graph)
 	for fy, ps := range utils.GroupByFY(postings) {

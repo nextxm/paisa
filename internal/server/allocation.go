@@ -82,15 +82,19 @@ type RebalanceRequest struct {
 }
 
 func GetAllocation(db *gorm.DB) gin.H {
-	postings := query.Init(db).Like("Assets:%").All()
+	return GetAllocationAsOf(db, utils.ToDate(utils.Now()))
+}
 
-	now := utils.EndOfToday()
+func GetAllocationAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	postings := query.Init(db).UntilDate(asOfDate).Like("Assets:%").All()
+
+	endOfAsOf := utils.EndOfDay(asOfDate)
 	postings = lo.Map(postings, func(p posting.Posting, _ int) posting.Posting {
-		p.MarketAmount = service.GetMarketPrice(db, p, now)
+		p.MarketAmount = service.GetMarketPrice(db, p, endOfAsOf)
 		return p
 	})
-	aggregates := computeAggregate(postings, now)
-	aggregates_timeline := computeAggregateTimeline(db, postings)
+	aggregates := computeAggregate(postings, endOfAsOf)
+	aggregates_timeline := computeAggregateTimelineAsOf(db, postings, asOfDate)
 	allocation_targets := computeAllocationTargets(db, postings)
 	res := gin.H{"aggregates": aggregates, "aggregates_timeline": aggregates_timeline, "allocation_targets": allocation_targets}
 	if len(allocation_targets) > 0 {
@@ -101,6 +105,10 @@ func GetAllocation(db *gorm.DB) gin.H {
 }
 
 func computeAggregateTimeline(db *gorm.DB, postings []posting.Posting) []map[string]Aggregate {
+	return computeAggregateTimelineAsOf(db, postings, utils.ToDate(utils.Now()))
+}
+
+func computeAggregateTimelineAsOf(db *gorm.DB, postings []posting.Posting, asOfDate time.Time) []map[string]Aggregate {
 	var timeline []map[string]Aggregate
 
 	var p posting.Posting
@@ -116,7 +124,7 @@ func computeAggregateTimeline(db *gorm.DB, postings []posting.Posting) []map[str
 		return timeline
 	}
 
-	end := utils.EndOfToday()
+	end := utils.EndOfDay(asOfDate)
 	for start := utils.ToDate(postings[0].Date); start.Before(end); start = start.AddDate(0, 0, 1) {
 		for len(postings) > 0 && (utils.ToDate(postings[0].Date).Before(start) || utils.ToDate(postings[0].Date).Equal(start)) {
 			p, postings = postings[0], postings[1:]

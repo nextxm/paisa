@@ -7,6 +7,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"sort"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
@@ -58,7 +59,11 @@ type PortfolioAllocationGroups struct {
 }
 
 func GetPortfolioAllocation(db *gorm.DB) gin.H {
-	groups := GetAccountPortfolioAllocation(db, "Assets")
+	return GetPortfolioAllocationAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetPortfolioAllocationAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	groups := GetAccountPortfolioAllocationAsOf(db, "Assets", asOfDate)
 	return gin.H{
 		"commodities":            groups.Commomdities,
 		"name_and_security_type": groups.NameAndSecurityType,
@@ -69,10 +74,14 @@ func GetPortfolioAllocation(db *gorm.DB) gin.H {
 }
 
 func GetAccountPortfolioAllocation(db *gorm.DB, account string) PortfolioAllocationGroups {
+	return GetAccountPortfolioAllocationAsOf(db, account, utils.ToDate(utils.Now()))
+}
+
+func GetAccountPortfolioAllocationAsOf(db *gorm.DB, account string, asOfDate time.Time) PortfolioAllocationGroups {
 	commoditieCodes := portfolio.GetAllParentCommodityIDs(db)
 	commodities := lo.Map(commoditieCodes, func(code string, _ int) config.Commodity { return commodity.FindByCode(code) })
-	postings := query.Init(db).AccountPrefix(account).Commodities(commodities).All()
-	postings = service.PopulateMarketPrice(db, postings)
+	postings := query.Init(db).UntilDate(asOfDate).AccountPrefix(account).Commodities(commodities).All()
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 	byCommodity := lo.GroupBy(postings, func(p posting.Posting) string { return p.Commodity })
 
 	supportedCommodities := lo.Keys(byCommodity)

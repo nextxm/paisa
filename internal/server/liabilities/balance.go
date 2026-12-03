@@ -3,6 +3,7 @@ package liabilities
 import (
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/samber/lo"
 	"github.com/shopspring/decimal"
@@ -34,9 +35,13 @@ type AssetBreakdown struct {
 }
 
 func GetBalance(db *gorm.DB) gin.H {
-	postings := query.Init(db).Like("Liabilities:%").All()
-	expenses := query.Init(db).Like("Expenses:Interest:%").All()
-	postings = service.PopulateMarketPrice(db, postings)
+	return GetBalanceAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetBalanceAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	postings := query.Init(db).UntilDate(asOfDate).Like("Liabilities:%").All()
+	expenses := query.Init(db).UntilDate(asOfDate).Like("Expenses:Interest:%").All()
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 	breakdowns := computeBreakdown(db, postings, expenses)
 	return gin.H{"liability_breakdowns": breakdowns}
 }
