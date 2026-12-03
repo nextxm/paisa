@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { get } from "svelte/store";
-import { appendAsOfParam, globalAsOfDate, setGlobalAsOfDate } from "./as_of_date";
+import { appendAsOfParam, globalAsOfDate, setGlobalAsOfDate, todayISODate } from "./as_of_date";
 
 describe("as_of_date helpers", () => {
   test("appendAsOfParam appends query parameter when valid YYYY-MM-DD", () => {
@@ -17,9 +17,11 @@ describe("as_of_date helpers", () => {
     expect(appendAsOfParam("/api/dashboard", "2025-1-1")).toBe("/api/dashboard");
   });
 
-  test("setGlobalAsOfDate updates store and clears invalid dates", () => {
+  test("setGlobalAsOfDate updates store and normalizes today or invalid dates to empty", () => {
     setGlobalAsOfDate("2025-03-15");
     expect(get(globalAsOfDate)).toBe("2025-03-15");
+    setGlobalAsOfDate(todayISODate());
+    expect(get(globalAsOfDate)).toBe("");
     setGlobalAsOfDate("");
     expect(get(globalAsOfDate)).toBe("");
   });

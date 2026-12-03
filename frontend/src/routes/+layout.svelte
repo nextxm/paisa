@@ -41,7 +41,7 @@
     triggerSync
   } from "$lib/api";
   import { buildCommandPaletteTargets, nextCommandIndex } from "$lib/command_palette";
-  import { globalAsOfDate, setGlobalAsOfDate } from "$lib/as_of_date";
+  import { globalAsOfDate, setGlobalAsOfDate, todayISODate } from "$lib/as_of_date";
   import { onMount, tick, type Snippet } from "svelte";
 
   let { children }: { children: Snippet } = $props();
@@ -460,7 +460,8 @@
           <input
             type="date"
             aria-label="Global As-Of Date"
-            value={$globalAsOfDate}
+            value={$globalAsOfDate || todayISODate()}
+            max={todayISODate()}
             onchange={(e) => setGlobalAsOfDate((e.currentTarget as HTMLInputElement).value)}
             class="bg-transparent text-xs outline-none w-[7.25rem] tabular-nums"
           />
