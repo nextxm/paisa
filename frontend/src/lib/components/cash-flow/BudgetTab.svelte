@@ -465,7 +465,7 @@
           <div class="flex justify-between text-xs text-[var(--muted)] tabular-nums">
             <span>
               Spent: {formatMoney(node.rolledUpActual)} ({displayPace.spentPct.toFixed(0)}%)
-              {#if monthProgress.isCurrentMonth && node.rolledUpActual > 0 && !node.item?.sinking_fund}
+              {#if monthProgress.isCurrentMonth && node.rolledUpActual > 0 && !node.item?.sinking_fund && node.item?.cadence !== "quarterly" && node.item?.cadence !== "annual"}
                 · Proj: {formatMoney(displayPace.projectedSpend)}
               {/if}
               {#if node.rolledUpRollover > 0}
@@ -476,6 +476,64 @@
           </div>
 
           {#if hasChildren && isExpanded(node.account)}
+            {#snippet renderBudgetChildren(children: typeof node.children, depth: number)}
+              {#each children as child}
+                {@const childItem = child.item}
+                {@const childPace = evaluateBudgetPace(
+                  {
+                    forecast: child.rolledUpForecast,
+                    actual: child.rolledUpActual,
+                    available: child.rolledUpAvailable,
+                    rollover: child.rolledUpRollover,
+                    cadence: childItem?.cadence,
+                    sinking_fund: childItem?.sinking_fund
+                  },
+                  monthProgress
+                )}
+                <div
+                  class="rounded-lg bg-[var(--surface-elevated)]/60 p-2.5 space-y-1.5"
+                  style="margin-left: {depth * 14}px"
+                >
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="font-medium truncate">
+                        {child.account.replace(/^Expenses:/, "")}
+                      </span>
+                      {#if childItem?.cadence && childItem.cadence !== "monthly"}
+                        <span
+                          class="px-1.5 py-0.5 rounded bg-[var(--surface)] text-[10px] capitalize"
+                        >
+                          {childItem.cadence}
+                        </span>
+                      {/if}
+                      {#if childItem?.sinking_fund}
+                        <span
+                          class="px-1.5 py-0.5 rounded bg-[var(--accent)]/12 text-[var(--accent)] text-[10px]"
+                        >
+                          Sinking
+                        </span>
+                      {/if}
+                      <span
+                        class="px-1.5 py-0.5 rounded text-[10px] font-medium {childPace.status ===
+                        'over'
+                          ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
+                          : childPace.status === 'watch'
+                            ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
+                            : 'bg-[var(--gain)]/15 text-[var(--gain)]'}"
+                      >
+                        {childPace.label}
+                      </span>
+                    </div>
+                    <span class="tabular-nums text-[var(--muted)]">
+                      {formatMoney(child.rolledUpActual)} / {formatMoney(child.rolledUpForecast)}
+                    </span>
+                  </div>
+                </div>
+                {#if child.children.length > 0}
+                  {@render renderBudgetChildren(child.children, depth + 1)}
+                {/if}
+              {/each}
+            {/snippet}
             <div class="pt-2 mt-2 border-t border-[var(--border)] space-y-2 pl-4">
               {#if node.item && (node.item.forecast > 0 || node.item.actual > 0)}
                 <div
@@ -487,47 +545,7 @@
                   </span>
                 </div>
               {/if}
-              {#each node.children as child}
-                {@const childItem = child.item}
-                {#if childItem}
-                  <div class="rounded-lg bg-[var(--surface-elevated)]/60 p-2.5 space-y-1.5">
-                    <div class="flex items-center justify-between gap-2 text-xs">
-                      <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="font-medium truncate">
-                          {child.account.replace(/^Expenses:/, "")}
-                        </span>
-                        {#if childItem.cadence && childItem.cadence !== "monthly"}
-                          <span
-                            class="px-1.5 py-0.5 rounded bg-[var(--surface)] text-[10px] capitalize"
-                          >
-                            {childItem.cadence}
-                          </span>
-                        {/if}
-                        {#if childItem.sinking_fund}
-                          <span
-                            class="px-1.5 py-0.5 rounded bg-[var(--accent)]/12 text-[var(--accent)] text-[10px]"
-                          >
-                            Sinking
-                          </span>
-                        {/if}
-                        <span
-                          class="px-1.5 py-0.5 rounded text-[10px] font-medium {childItem.pace
-                            .status === 'over'
-                            ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
-                            : childItem.pace.status === 'watch'
-                              ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
-                              : 'bg-[var(--gain)]/15 text-[var(--gain)]'}"
-                        >
-                          {childItem.pace.label}
-                        </span>
-                      </div>
-                      <span class="tabular-nums text-[var(--muted)]">
-                        {formatMoney(childItem.actual)} / {formatMoney(childItem.forecast)}
-                      </span>
-                    </div>
-                  </div>
-                {/if}
-              {/each}
+              {@render renderBudgetChildren(node.children, 0)}
             </div>
           {/if}
         </div>
