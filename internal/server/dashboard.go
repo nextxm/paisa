@@ -39,7 +39,7 @@ func buildDashboardWithTimingsAsOf(db *gorm.DB, asOfDate time.Time) (gin.H, dash
 			return ComputeRecurringTransactions(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilDate(asOfDate).All())
 		}),
 		"transactions":     measure("transactions", func() any { return GetLatestTransactionsAsOf(db, asOfDate) }),
-		"budget":           measure("budget", func() any { return GetCurrentBudget(db) }),
+		"budget":           measure("budget", func() any { return GetCurrentBudgetAsOf(db, asOfDate) }),
 		"goalSummaries":    measure("goalSummaries", func() any { return goal.GetGoalSummaries(db) }),
 		"investmentIncome": measure("investmentIncome", func() any { return GetInvestmentIncomeSummary(db, asOfDate) }),
 	}

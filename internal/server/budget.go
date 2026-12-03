@@ -94,10 +94,15 @@ func GetBudget(db *gorm.DB) gin.H {
 }
 
 func GetCurrentBudget(db *gorm.DB) gin.H {
-	forecastPostings := query.Init(db).Like("Expenses:%").Forecast().UntilThisMonthEnd().All()
-	expenses := query.Init(db).Like("Expenses:%").UntilThisMonthEnd().All()
+	return GetCurrentBudgetAsOf(db, utils.Now())
+}
+
+func GetCurrentBudgetAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	monthEnd := utils.EndOfMonth(asOfDate)
+	forecastPostings := query.Init(db).Like("Expenses:%").Forecast().UntilDate(monthEnd).All()
+	expenses := query.Init(db).Like("Expenses:%").UntilDate(monthEnd).All()
 	targets := config.GetConfig().Budget.Targets
-	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, utils.EndOfMonth(utils.Now()))
+	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, monthEnd)
 	result := budget.Compute(db, forecastPostings, expenses)
 	res := gin.H{
 		"budgetsByMonth":        result.BudgetsByMonth,

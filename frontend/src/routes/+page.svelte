@@ -71,11 +71,17 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
   let selectedTransaction = $state<Transaction | null>(null);
-  let selectedMonth = $state(dayjs().format("YYYY-MM"));
-
-  const last3Months = [2, 1, 0].map((offset) =>
-    dayjs().subtract(offset, "month").format("YYYY-MM")
+  const asOfAnchor = $derived($globalAsOfDate ? dayjs($globalAsOfDate) : dayjs());
+  const last3Months = $derived(
+    [2, 1, 0].map((offset) => asOfAnchor.subtract(offset, "month").format("YYYY-MM"))
   );
+  let selectedMonth = $state(dayjs($globalAsOfDate || undefined).format("YYYY-MM"));
+  $effect(() => {
+    const targetMonth = asOfAnchor.format("YYYY-MM");
+    if (!last3Months.includes(selectedMonth)) {
+      selectedMonth = targetMonth;
+    }
+  });
 
   async function loadDashboard(asOf = $globalAsOfDate) {
     loading = true;

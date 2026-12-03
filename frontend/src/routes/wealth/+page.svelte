@@ -18,7 +18,7 @@
     type RawHoldingLot
   } from "$lib/holding_lots_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
+  import { appendAsOfParam, globalAsOfDate, setGlobalAsOfDate } from "$lib/as_of_date";
   import {
     apiGet,
     apiPost,
@@ -300,7 +300,15 @@
   let interestAccounts = $state<InterestAccount[]>([]);
   let repayments = $state<RepaymentRow[]>([]);
 
-  async function refreshAssets() {
+  async function refreshAssets(syncGlobal = true) {
+    if (syncGlobal) {
+      const today = new Date().toISOString().slice(0, 10);
+      const nextGlobal = asOfDate && asOfDate !== today ? asOfDate : "";
+      if (nextGlobal !== $globalAsOfDate) {
+        lastWealthAsOf = nextGlobal;
+        setGlobalAsOfDate(nextGlobal);
+      }
+    }
     assetsRefreshing = true;
     try {
       const params = new URLSearchParams();
@@ -332,7 +340,16 @@
           timeline = nwRes.networthTimeline || [];
           xirr = nwRes.xirr || 0;
         }),
-        refreshAssets()
+        apiGet<{ gain_breakdown?: GainRow[] }>(appendAsOfParam("/api/gain", g), {
+          background: true
+        })
+          .then((gainRes) => {
+            gains = (gainRes.gain_breakdown || []).sort(
+              (a, b) => (b.marketAmount || 0) - (a.marketAmount || 0)
+            );
+          })
+          .catch(() => {}),
+        refreshAssets(false)
       ]);
     }
   });
@@ -361,9 +378,12 @@
 
     const loadAssets = async (background = false) => {
       const [balRes, ccRes] = await Promise.all([
-        apiGet<{ asset_breakdowns?: Record<string, AssetBreakdown> }>("/api/assets/balance", {
-          background
-        }).catch(() => ({ asset_breakdowns: {} as Record<string, AssetBreakdown> })),
+        apiGet<{ asset_breakdowns?: Record<string, AssetBreakdown> }>(
+          appendAsOfParam("/api/assets/balance", $globalAsOfDate),
+          {
+            background
+          }
+        ).catch(() => ({ asset_breakdowns: {} as Record<string, AssetBreakdown> })),
         apiGet<{ creditCards?: CreditCardSummary[] }>("/api/credit_cards", { background }).catch(
           () => ({ creditCards: [] as CreditCardSummary[] })
         )
@@ -376,7 +396,9 @@
 
     const loadInvestments = async (background = false) => {
       const [gainRes, invRes] = await Promise.all([
-        apiGet<{ gain_breakdown?: GainRow[] }>("/api/gain", { background }).catch(() => ({
+        apiGet<{ gain_breakdown?: GainRow[] }>(appendAsOfParam("/api/gain", $globalAsOfDate), {
+          background
+        }).catch(() => ({
           gain_breakdown: [] as GainRow[]
         })),
         apiGet<{ assets?: Posting[]; yearly_cards?: typeof investmentYearly }>("/api/investment", {
@@ -464,7 +486,7 @@
         holdings?: InvestmentIncomeHolding[];
         timeline?: InvestmentIncomeTimelinePoint[];
         income_by_type?: Record<string, InvestmentIncomeHolding[]>;
-      }>("/api/income/investment", { background }).catch(() => ({
+      }>(appendAsOfParam("/api/income/investment", $globalAsOfDate), { background }).catch(() => ({
         ttm_total: 0,
         holdings: [] as InvestmentIncomeHolding[],
         timeline: [] as InvestmentIncomeTimelinePoint[],
@@ -840,13 +862,13 @@
         <input
           type="date"
           bind:value={asOfDate}
-          onchange={refreshAssets}
+          onchange={() => void refreshAssets(true)}
           class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)] tabular-nums"
         />
         {#if availableCurrencies.length > 1}
           <select
             bind:value={reportCurrency}
-            onchange={refreshAssets}
+            onchange={() => void refreshAssets(false)}
             class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
           >
             <option value="">Default Currency</option>

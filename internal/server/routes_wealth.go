@@ -51,15 +51,21 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 	})
 
 	router.GET("/api/gain", func(c *gin.Context) {
-		requestDB, telemetry := beginRequestTelemetry(db)
-		if payload, ok := getGainSnapshotPayload(requestDB); ok {
-			c.Header("X-Paisa-Perf-Report-Source", "snapshot")
-			telemetry.writeHeaders(c)
-			c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
 			return
 		}
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if c.Query("as_of_date") == "" {
+			if payload, ok := getGainSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
 		c.Header("X-Paisa-Perf-Report-Source", "live")
-		result := GetGain(requestDB)
+		result := GetGainAsOf(requestDB, asOfDate)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})

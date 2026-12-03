@@ -40,8 +40,12 @@ type AccountGain struct {
 }
 
 func GetGain(db *gorm.DB) gin.H {
-	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%").NotAccountPrefix("Assets:Checking").All()
-	postings = service.PopulateMarketPrice(db, postings)
+	return GetGainAsOf(db, utils.ToDate(utils.Now()))
+}
+
+func GetGainAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
+	postings := query.Init(db).UntilDate(asOfDate).Like("Assets:%", "Income:CapitalGains:%").NotAccountPrefix("Assets:Checking").All()
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string {
 		if service.IsCapitalGains(p) {
 			return service.CapitalGainsSourceAccount(p.Account)
@@ -49,7 +53,6 @@ func GetGain(db *gorm.DB) gin.H {
 		return p.Account
 	})
 	var gains []Gain
-	asOfDate := utils.ToDate(utils.Now())
 
 	incomePostings := query.Init(db).UntilDate(asOfDate).Like(investmentIncomeLikePatterns()...).All()
 	ttmStart := trailing12MonthsStart(asOfDate)
@@ -83,7 +86,7 @@ func GetGain(db *gorm.DB) gin.H {
 		totalReturn := priceAppreciation.Add(incomeReceived)
 		gains = append(gains, Gain{
 			Account:           account,
-			XIRR:              service.XIRR(db, ps),
+			XIRR:              service.XIRRAsOf(db, ps, asOfDate),
 			Networth:          networth,
 			Postings:          ps,
 			IncomeReceived:    incomeReceived,

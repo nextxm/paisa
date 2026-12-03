@@ -95,4 +95,10 @@ func TestReportSummaryAndAsOfDateEndpoints(t *testing.T) {
 	require.NoError(t, json.Unmarshal(wCF.Body.Bytes(), &cfResp))
 	require.Len(t, cfResp.CashFlows, 1)
 	require.True(t, cfResp.CashFlows[0].Income.Equal(decimal.NewFromInt(100000)))
+
+	// 5. /api/gain?as_of_date=2025-01-31 should succeed
+	reqGain := httptest.NewRequest(http.MethodGet, "/api/gain?as_of_date=2025-01-31", nil)
+	wGain := httptest.NewRecorder()
+	router.ServeHTTP(wGain, reqGain)
+	require.Equal(t, http.StatusOK, wGain.Code)
 }

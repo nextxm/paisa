@@ -153,7 +153,7 @@ func GetCurrentExpense(db *gorm.DB) map[string][]posting.Posting {
 }
 
 func GetCurrentExpenseAsOf(db *gorm.DB, asOfDate time.Time) map[string][]posting.Posting {
-	from := utils.BeginningOfMonth(asOfDate.AddDate(0, -3, 0))
+	from := utils.BeginningOfMonth(asOfDate).AddDate(0, -2, 0)
 	to := utils.EndOfDay(asOfDate)
 	expenses := query.Init(db).Where("date >= ? AND date <= ?", from, to).Like("Expenses:%").NotAccountPrefix("Expenses:Tax").All()
 	return utils.GroupByMonth(expenses)

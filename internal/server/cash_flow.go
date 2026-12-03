@@ -142,7 +142,7 @@ func GetCurrentCashFlow(db *gorm.DB) []CashFlow {
 
 func GetCurrentCashFlowAsOf(db *gorm.DB, asOfDate time.Time) []CashFlow {
 	checkingAccounts := config.GetConfig().CheckingAccounts
-	threeMonthsAgo := utils.BeginningOfMonth(asOfDate.AddDate(0, -3, 0))
+	threeMonthsAgo := utils.BeginningOfMonth(asOfDate).AddDate(0, -2, 0)
 	endOfAsOf := utils.EndOfDay(asOfDate)
 	var balance decimal.Decimal
 	if len(checkingAccounts) > 0 {

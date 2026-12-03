@@ -449,7 +449,7 @@
 
       <div class="flex items-center gap-1.5 shrink-0">
         <div
-          class="hidden xl:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
+          class="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
             ? 'border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--text)]'
             : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]'}"
           title={$globalAsOfDate
@@ -655,6 +655,27 @@
       </div>
     </div>
   </header>
+
+  {#if $globalAsOfDate}
+    <div
+      class="print:hidden bg-[var(--warning)]/12 border-b border-[var(--warning)]/30 px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-2 text-xs"
+    >
+      <div class="flex items-center gap-2">
+        <Calendar class="w-3.5 h-3.5 text-[var(--warning)] shrink-0" />
+        <span>
+          Time-travel active: viewing data as of
+          <strong class="tabular-nums">{$globalAsOfDate}</strong>
+        </span>
+      </div>
+      <button
+        type="button"
+        onclick={() => setGlobalAsOfDate("")}
+        class="px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] font-medium cursor-pointer"
+      >
+        Reset to Today
+      </button>
+    </div>
+  {/if}
 
   <main
     class="relative flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 transition-opacity duration-150 {showLoadingSpinner
