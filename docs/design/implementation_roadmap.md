@@ -4,77 +4,41 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 ---
 
-## ⚡ Phase 1: High-Performance Sync & Responsiveness
+## ⚡ Phase 1: High-Performance Sync & Responsiveness ✅
 
 **Focus**: Performance optimization and non-blocking user experience.
 
-### Step 1.1: Incremental File Hashing (Sync Optimization)
+### Step 1.1: Incremental File Hashing (Sync Optimization) ✅
 
-- [ ] **Core Utility**: Create `internal/utils/hash.go` with a `SHA256File(path string) (string, error)` helper.
-- [ ] **Data Model**:
-  - [ ] Define a `Metadata` struct in `internal/model/model.go` (Key: string, Value: string).
-  - [ ] Run migration for the `metadata` table.
-- [ ] **Persistence Layer**:
-  - [ ] Implement `GetMetadata(db, key)` and `SetMetadata(db, key, value)`.
-- [ ] **Sync Logics**:
-  - [ ] Update `SyncJournal` to fetch the cached hash from the database.
-  - [ ] Skip the Ledger CLI validation and parsing if the file hash matches.
-  - [ ] Only update the stored hash in SQLite _after_ a successful full sync.
+- [x] **Core Utility**: `internal/utils/hash.go` implements `SHA256File` and `SHA256Files`.
+- [x] **Data Model & Persistence**: `internal/model/metadata/metadata.go` + migrations store key/value metadata (`GetOrDefault`, `Set`).
+- [x] **Sync Logic**: `model.SyncJournal` hashes journal files, skips CLI re-parsing when unchanged, and persists the hash only after a successful sync.
 
-### Step 1.2: Asynchronous Task Runner (Go Backend)
+### Step 1.2: Asynchronous Task Runner (Go Backend) ✅
 
-- [ ] **Job Manager**:
-  - [ ] Create `internal/service/worker/` package.
-  - [ ] Define a `Job` state machine (Pending, Running, Completed, Failed).
-  - [ ] Implement a thread-safe `JobRegistry` to store current and historical job states.
-- [ ] **API Refactor**:
-  - [ ] Update `POST /api/sync` in `internal/server/sync.go` to return a `202 Accepted` with a `job_id`.
-  - [ ] Add `GET /api/jobs/:id` for the frontend to poll status.
-- [ ] **Long-Running Process Handling**:
-  - [ ] Wrap XIRR calculations and price scrapers into the new Job system.
+- [x] **Job Manager**: `internal/service/worker/worker.go` implements `Job` state machine and recoverable `Registry`.
+- [x] **API Refactor**: `POST /api/sync` returns `202 Accepted` with `job_id`, paired with `GET /api/jobs/:id` and `GET /api/jobs/stream` (SSE).
+- [x] **Long-Running Process Handling**: `Sync` runs journal sync, price scrapers, and `service.WarmXIRRCache` inside the background worker.
 
-### Step 1.3: Svelte Interactive Progress UI
+### Step 1.3: Svelte Interactive Progress UI ✅
 
-- [ ] **Reactivity**:
-  - [ ] Create `src/lib/stores/jobs.ts` to manage global task state in the frontend.
-  - [ ] Implement a polling mechanism (or SSE client) that starts when a `job_id` is received.
-- [ ] **Components**:
-  - [ ] Design a subtle "Syncing Records..." loader for the main header.
-  - [ ] Implement a "Sync History" or "Log Viewer" overlay to see background job outcomes.
-  - [ ] Add toast notifications for critical failures (e.g., "Ledger Parsing Error at line 142").
+- [x] **Reactivity & Components**: Implemented in `frontend/src/routes/+layout.svelte` and `frontend/src/lib/api.ts` (SSE/polling job tracking, header `v2 · Syncing/Synced` indicator, and Background Jobs popover). _(Legacy `src/lib/stores/jobs.ts` path is no longer relevant since `frontend/` is primary at `/`.)_
 
 ---
 
-## 🔌 Phase 2: Refactoring & Svelte 5 Modernization
+## 🔌 Phase 2: Refactoring & Svelte 5 Modernization ✅ _(Superseded / Completed in `frontend/`)_
 
 **Focus**: Maintenance, extensibility, and modern frontend paradigms.
 
 ### Step 2.1: Scraper Interface & Decoupling
 
-- [ ] **Core Abstraction**:
-  - [ ] Define a `PriceProvider` interface in `internal/scraper/`.
-  - [ ] Refactor existing providers (Google Finance, Yahoo, MFAPI) to strictly implement this interface.
-- [ ] **Plugin System Prototype**:
-  - [ ] Explore a directory-based "adapter" approach for custom CSV/JSON importers.
-  - [ ] Document the "External Provider" JSON format for local custom rates.
+- [x] **Core Abstraction**: `price.PriceProvider` interface (`internal/model/price/provider.go`) implemented by Yahoo, MFAPI, FinBodhi, NPS, SIF, Metal, AlphaVantage, and Local providers (`internal/scraper/scraper.go`).
+- [~] **Plugin System Prototype (Custom CSV/JSON Adapter)**: _Superseded / Not Relevant_ — custom statement parsing is now handled by Smart Ingestion (`frontend/src/lib/statement_parsers.ts`, `import_preset`, `ColumnMapperModal`, `RuleStudioModal`).
 
-### Step 2.2: Design System & Svelte 5 Migration
+### Step 2.2 & 2.3: Design System, Svelte 5 & Store Modernization ✅ _(Completed via `frontend/`)_
 
-- [ ] **Svelte 5 Bridge**:
-  - [ ] Bump `svelte` and `@sveltejs/kit` versions in `package.json`.
-  - [ ] Enable the Svelte 4 compatibility layer for existing components.
-- [ ] **CSS Modernization**:
-  - [ ] Identify and replace Bulma specific classes (e.g., `is-primary`, `level`, `columns`) with **Tailwind/DaisyUI** equivalents.
-  - [ ] Port the `Modal` and `Tab` logic from Bulma JavaScript to pure Svelte 5 Runes.
-- [ ] **Component Refactoring**:
-  - [ ] Rewrite `AccountTree.svelte` to use **Svelte 5 Runes** (`$state`, `$derived`) for hierarchical rendering.
-
-### Step 2.3: Global State (Stores) Modernization
-
-- [ ] **Store Refactor**:
-  - [ ] Migrate `src/store.ts` to a Svelte 5 class-based state manager.
-  - [ ] Replace `writable` and `derived` with native `$state` and `$derived` runes.
-  - [ ] Decouple UI state from persistent configuration state.
+- [x] **Svelte 5 + Tailwind v4**: `frontend/` (`svelte ^5.20.2`, `@tailwindcss/vite ^4.0.9`) is built natively with Svelte 5 Runes (`$state`, `$derived`, `$effect`) and Tailwind CSS with zero Bulma, and is served as the primary UI at `/`.
+- [~] **Legacy `src/` (`/v1`) Migration**: _Not Relevant_ — migrating legacy Bulma components and `src/store.ts` in `/v1` is unnecessary now that `frontend/` is the primary application.
 
 ---
 
@@ -82,15 +46,10 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 **Focus**: Network efficiency and native Go capabilities.
 
-### Step 3.1: Typed API Prototype (Connect/Protobuf)
+### Step 3.1: Typed API Prototype (Connect/Protobuf) _(Partially Done)_
 
-- [ ] **Schema Definition**: Create `proto/api.proto` with messages for `Transaction`, `Posting`, and `AccountBalance`.
-- [ ] **Backend Implementation**:
-  - [ ] Integrate **Connect-Go** into the Gin engine.
-  - [ ] Implement a sample gRPC-compatible endpoint for fetching the `Account Tree`.
-- [ ] **Frontend Client**:
-  - [ ] Use `@bufbuild/connect-web` to generate a typed TypeScript client.
-  - [ ] Replace the manual `fetch()` calls in `src/lib/api.ts` with the typed client.
+- [x] **Schema & Backend & Client Prototype**: `proto/`, `internal/gen/paisa/v1/paisav1connect/`, `internal/server/connect_service.go` (`GetConfig`, `UpdateConfig`, `GetAccountTree`), and `frontend/src/lib/connect.ts` are implemented.
+- [ ] **Remaining Endpoints**: Migrate remaining REST endpoints beyond `Config` and `AccountTree` to Connect-RPC if desired.
 
 ### Step 3.2: Native Parsing & Incremental Logic
 
