@@ -34,6 +34,7 @@ export interface RawGainRow {
   gainAmount?: number | string;
   networth?: {
     investmentAmount?: number | string;
+    balanceAmount?: number | string;
     marketAmount?: number | string;
     gainAmount?: number | string;
     investment_return?: number | string;
@@ -64,7 +65,7 @@ function num(v: number | string | undefined | null, fallback = 0): number {
 export function normalizeGainRow(raw: RawGainRow): NormalizedGainRow {
   const nw = raw.networth;
   const investmentAmount = num(raw.investmentAmount ?? nw?.investmentAmount);
-  const marketAmount = num(raw.marketAmount ?? nw?.marketAmount);
+  const marketAmount = num(raw.marketAmount ?? nw?.balanceAmount ?? nw?.marketAmount);
   const gainAmount = num(raw.gainAmount ?? nw?.gainAmount);
   const priceAppreciation = num(raw.price_appreciation, gainAmount);
   const assetReturn = num(raw.asset_return ?? nw?.investment_return, priceAppreciation);

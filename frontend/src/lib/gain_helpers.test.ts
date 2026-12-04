@@ -33,6 +33,16 @@ describe("gain_helpers", () => {
     expect(row.xirr).toBe(18.5);
     expect(row.twr).toBe(16.2);
     expect(row.assetReturn).toBe(2400);
+
+    const withBalanceAmount = normalizeGainRow({
+      account: "Assets:Equity:NIFTY",
+      networth: {
+        investmentAmount: 80000,
+        balanceAmount: 80218.4,
+        gainAmount: 218.4
+      }
+    });
+    expect(withBalanceAmount.marketAmount).toBe(80218.4);
     expect(row.fxReturn).toBe(600);
     expect(row.totalReturn).toBe(3200);
     expect(row.benchmark?.benchmark).toBe("SPY");

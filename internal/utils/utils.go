@@ -174,6 +174,11 @@ func MatchAccount(account string, pattern string) bool {
 		matched, _ := regexp.MatchString(pattern[6:], account)
 		return matched
 	}
+	if strings.Contains(pattern, "*") {
+		regexPattern := "^" + strings.ReplaceAll(regexp.QuoteMeta(pattern), `\*`, ".*") + "$"
+		matched, _ := regexp.MatchString(regexPattern, account)
+		return matched
+	}
 	return IsSameOrParent(account, pattern)
 }
 

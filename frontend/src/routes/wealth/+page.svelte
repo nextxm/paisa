@@ -483,8 +483,16 @@
       ]);
       gains = (gainRes.gain_breakdown || []).sort(
         (a, b) =>
-          (Number(b.marketAmount ?? (b as unknown as RawGainRow).networth?.marketAmount) || 0) -
-          (Number(a.marketAmount ?? (a as unknown as RawGainRow).networth?.marketAmount) || 0)
+          (Number(
+            b.marketAmount ??
+              (b as unknown as RawGainRow).networth?.balanceAmount ??
+              (b as unknown as RawGainRow).networth?.marketAmount
+          ) || 0) -
+          (Number(
+            a.marketAmount ??
+              (a as unknown as RawGainRow).networth?.balanceAmount ??
+              (a as unknown as RawGainRow).networth?.marketAmount
+          ) || 0)
       );
       portfolioBenchmark = gainRes.portfolio_benchmark || null;
       if (Array.isArray(filtersRes.bases) && filtersRes.bases.length > 0) {
@@ -1473,7 +1481,7 @@
                     {formatMoney(g.totalReturn)}
                   </td>
                   <td class="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
-                    {g.ttmYield ? `${(g.ttmYield * 100).toFixed(2)}%` : "—"}
+                    {g.ttmYield ? `${g.ttmYield.toFixed(2)}%` : "—"}
                   </td>
                   <td class="py-2.5 px-3 text-right">{g.twr.toFixed(1)}%</td>
                   <td class="py-2.5 px-4 text-right">{g.xirr.toFixed(1)}%</td>

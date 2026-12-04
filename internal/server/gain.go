@@ -65,6 +65,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		return p.Account
 	})
 	var gains []Gain
+	var includedPostings []posting.Posting
 
 	incomePostings := query.Init(db).UntilDate(asOfDate).Like(investmentIncomeLikePatterns()...).All()
 	ttmStart := trailing12MonthsStart(asOfDate)
@@ -90,6 +91,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 			continue
 		}
 		ps := byAccount[account]
+		includedPostings = append(includedPostings, ps...)
 		timeline := computeNetworthTimeline(db, ps, false, asOfDate)
 		networth := Networth{}
 		if len(timeline) > 0 {
@@ -128,10 +130,10 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 	}
 
 	res := gin.H{"gain_breakdown": gains}
-	if benchmark != "" && len(postings) > 0 {
-		portfolioTimeline := computeNetworthTimeline(db, postings, false, asOfDate)
-		portfolioXIRR := service.XIRRAsOf(db, postings, asOfDate)
-		if pBench := computeBenchmarkPME(db, postings, portfolioXIRR, portfolioTimeline, benchmark, asOfDate, false); pBench != nil {
+	if benchmark != "" && len(includedPostings) > 0 {
+		portfolioTimeline := computeNetworthTimeline(db, includedPostings, false, asOfDate)
+		portfolioXIRR := service.XIRRAsOf(db, includedPostings, asOfDate)
+		if pBench := computeBenchmarkPME(db, includedPostings, portfolioXIRR, portfolioTimeline, benchmark, asOfDate, false); pBench != nil {
 			res["portfolio_benchmark"] = pBench
 		}
 	}

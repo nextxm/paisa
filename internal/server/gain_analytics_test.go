@@ -149,9 +149,10 @@ time_zone: UTC
 default_currency: INR
 checking_accounts:
   - Assets:Checking
-  - Assets:Bank
+  - Assets:Bank:*
 inactive_accounts:
   - "regex:^Assets:Old:"
+  - Assets:Legacy:*
 accounts:
   - name: Assets:Equity:Closed
     inactive: true
@@ -164,6 +165,7 @@ accounts:
 		{TransactionID: "tx2", Date: d1, Account: "Assets:Bank:HDFC", Commodity: "INR", Quantity: decimal.NewFromInt(5000), Amount: decimal.NewFromInt(5000)},
 		{TransactionID: "tx3", Date: d1, Account: "Assets:Old:Broker", Commodity: "INR", Quantity: decimal.NewFromInt(200), Amount: decimal.NewFromInt(200)},
 		{TransactionID: "tx4", Date: d1, Account: "Assets:Equity:Closed", Commodity: "INR", Quantity: decimal.NewFromInt(300), Amount: decimal.NewFromInt(300)},
+		{TransactionID: "tx5", Date: d1, Account: "Assets:Legacy:FD", Commodity: "INR", Quantity: decimal.NewFromInt(400), Amount: decimal.NewFromInt(400)},
 	}).Error)
 
 	gin.SetMode(gin.TestMode)
