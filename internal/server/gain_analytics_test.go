@@ -185,3 +185,58 @@ accounts:
 	require.Len(t, resp.GainBreakdown, 1)
 	assert.Equal(t, "Assets:Equity:Active", resp.GainBreakdown[0].Account)
 }
+
+func TestGetGainMatchesFlexibleIncomeAccounts(t *testing.T) {
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+checking_accounts:
+  - Assets:Checking
+`), ""))
+	db := openTestDB(t)
+
+	d1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{TransactionID: "buy1", Date: d1, Account: "Assets:Equity:AAPL", Commodity: "INR", Quantity: decimal.NewFromInt(1000), Amount: decimal.NewFromInt(1000)},
+		{TransactionID: "buy2", Date: d1, Account: "Assets:Debt:PPF", Commodity: "INR", Quantity: decimal.NewFromInt(2000), Amount: decimal.NewFromInt(2000)},
+		// Short-form Income:Dividend:AAPL (suffix match)
+		{TransactionID: "div1", Date: d2, Account: "Income:Dividend:AAPL", Commodity: "INR", Quantity: decimal.NewFromInt(-50), Amount: decimal.NewFromInt(-50)},
+		{TransactionID: "div1", Date: d2, Account: "Assets:Checking", Commodity: "INR", Quantity: decimal.NewFromInt(50), Amount: decimal.NewFromInt(50)},
+		// Sub-account Income:Interest:Debt:PPF:FY24 (prefix match)
+		{TransactionID: "int1", Date: d2, Account: "Income:Interest:Debt:PPF:FY24", Commodity: "INR", Quantity: decimal.NewFromInt(-100), Amount: decimal.NewFromInt(-100)},
+		{TransactionID: "int1", Date: d2, Account: "Assets:Debt:PPF", Commodity: "INR", Quantity: decimal.NewFromInt(100), Amount: decimal.NewFromInt(100)},
+	}).Error)
+
+	gin.SetMode(gin.TestMode)
+	router := Build(db, false)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/gain?as_of_date=2025-01-01", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp struct {
+		GainBreakdown []struct {
+			Account        string `json:"account"`
+			IncomeReceived string `json:"income_received"`
+			TTMYield       string `json:"ttm_yield"`
+		} `json:"gain_breakdown"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	byAcc := map[string]struct {
+		income string
+		yield  string
+	}{}
+	for _, g := range resp.GainBreakdown {
+		byAcc[g.Account] = struct {
+			income string
+			yield  string
+		}{g.IncomeReceived, g.TTMYield}
+	}
+	assert.Equal(t, "50", byAcc["Assets:Equity:AAPL"].income)
+	assert.Equal(t, "5", byAcc["Assets:Equity:AAPL"].yield)
+	assert.Equal(t, "100", byAcc["Assets:Debt:PPF"].income)
+}

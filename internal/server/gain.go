@@ -75,8 +75,60 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		ttm   decimal.Decimal
 	}
 	incomeByAccount := make(map[string]incomeSums)
+	activeHoldings := make([]string, 0, len(byAccount))
+	for _, acc := range utils.SortedKeys(byAccount) {
+		if utils.IsCheckingAccount(acc) || utils.IsInactiveAccount(acc) {
+			continue
+		}
+		activeHoldings = append(activeHoldings, acc)
+	}
+	txHoldings := make(map[string][]string)
+	for _, acc := range activeHoldings {
+		for _, p := range byAccount[acc] {
+			if p.TransactionID != "" {
+				txHoldings[p.TransactionID] = append(txHoldings[p.TransactionID], acc)
+			}
+		}
+	}
+	resolveIncomeHolding := func(p posting.Posting) string {
+		mapped := investmentIncomeHoldingAccount(p.Account)
+		if _, ok := byAccount[mapped]; ok {
+			return mapped
+		}
+		// Match sub-accounts under a holding (e.g. Income:Dividend:Equity:AAPL:2024 -> Assets:Equity:AAPL)
+		bestPrefix := ""
+		for _, h := range activeHoldings {
+			if strings.HasPrefix(mapped, h+":") && len(h) > len(bestPrefix) {
+				bestPrefix = h
+			}
+		}
+		if bestPrefix != "" {
+			return bestPrefix
+		}
+		// Match unique suffix (e.g. Income:Dividend:AAPL -> Assets:Equity:AAPL)
+		if strings.HasPrefix(mapped, "Assets:") {
+			suffix := ":" + strings.TrimPrefix(mapped, "Assets:")
+			var suffixMatches []string
+			for _, h := range activeHoldings {
+				if strings.HasSuffix(h, suffix) {
+					suffixMatches = append(suffixMatches, h)
+				}
+			}
+			if len(suffixMatches) == 1 {
+				return suffixMatches[0]
+			}
+		}
+		// Fallback for generic Income:Dividend / Income:Interest in the same transaction as a single holding
+		if len(strings.Split(p.Account, ":")) < 3 && p.TransactionID != "" {
+			candidates := lo.Uniq(txHoldings[p.TransactionID])
+			if len(candidates) == 1 {
+				return candidates[0]
+			}
+		}
+		return mapped
+	}
 	for _, p := range incomePostings {
-		acc := investmentIncomeHoldingAccount(p.Account)
+		acc := resolveIncomeHolding(p)
 		amount := p.Amount.Neg()
 		sums := incomeByAccount[acc]
 		sums.total = sums.total.Add(amount)
