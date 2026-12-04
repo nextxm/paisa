@@ -25,6 +25,7 @@ const (
 	ErrCodeForbidden       ErrorCode = "FORBIDDEN"
 	ErrCodeTooManyRequests ErrorCode = "TOO_MANY_REQUESTS"
 	ErrCodeReadonly        ErrorCode = "READONLY"
+	ErrCodeFeatureDisabled ErrorCode = "FEATURE_DISABLED"
 )
 
 // ErrorDetail is the canonical error payload embedded in every error response.

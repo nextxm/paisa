@@ -1,0 +1,420 @@
+export interface ModuleFeatureConfig {
+  enabled?: boolean;
+  tabs?: Record<string, boolean>;
+}
+
+export type FeatureModuleId =
+  | "cash_flow"
+  | "wealth"
+  | "planning"
+  | "ledger"
+  | "market_data"
+  | "transactions_tools"
+  | "global_ui";
+
+export type FeaturesConfig = Partial<Record<FeatureModuleId, ModuleFeatureConfig>>;
+
+export interface FeatureTabMeta {
+  id: string;
+  label: string;
+  description: string;
+  core?: boolean;
+}
+
+export interface FeatureModuleMeta {
+  id: FeatureModuleId;
+  label: string;
+  route: string;
+  description: string;
+  core?: boolean;
+  tabs: FeatureTabMeta[];
+}
+
+export interface CoreStaticModuleMeta {
+  id: string;
+  label: string;
+  route: string;
+  description: string;
+}
+
+export const CORE_STATIC_MODULES: CoreStaticModuleMeta[] = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    route: "/",
+    description: "Core financial overview and customizable widgets"
+  },
+  {
+    id: "transactions",
+    label: "Transactions",
+    route: "/transactions",
+    description: "Core transaction ledger, search, and account registers"
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    route: "/reports",
+    description: "Consolidated monthly and annual financial review"
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    route: "/settings",
+    description: "Application configuration and system details"
+  }
+];
+
+export const FEATURE_MODULES: FeatureModuleMeta[] = [
+  {
+    id: "cash_flow",
+    label: "Cash Flow",
+    route: "/cash-flow",
+    description: "Income, expenses, P&L statements, budgeting, and recurring transactions",
+    core: true,
+    tabs: [
+      {
+        id: "cashflow",
+        label: "Cash Flow Timeline",
+        description: "Monthly and yearly income vs. expense summary",
+        core: true
+      },
+      {
+        id: "statement",
+        label: "Income Statement",
+        description: "P&L breakdown across income, expenses, and tax"
+      },
+      {
+        id: "sankey",
+        label: "Money Flow (Sankey)",
+        description: "Visual flow diagram from income to spending & savings"
+      },
+      {
+        id: "income",
+        label: "Income Timeline",
+        description: "Historical income breakdown"
+      },
+      {
+        id: "expenses",
+        label: "Expenses & Anomalies",
+        description: "Category breakdown, daily heatmap, and anomaly trends"
+      },
+      {
+        id: "budget",
+        label: "Budgeting",
+        description: "Monthly/annual targets, rollover, and sinking funds"
+      },
+      {
+        id: "recurring",
+        label: "Recurring Transactions",
+        description: "Detected recurring bills and income"
+      }
+    ]
+  },
+  {
+    id: "wealth",
+    label: "Wealth",
+    route: "/wealth",
+    description: "Net worth, investments, asset allocation, portfolio analytics, and debt",
+    core: true,
+    tabs: [
+      {
+        id: "overview",
+        label: "Net Worth Overview",
+        description: "Historical net worth timeline",
+        core: true
+      },
+      {
+        id: "liabilities",
+        label: "Debt & Credit Cards",
+        description: "Loans, interest, repayment, and credit card cycles",
+        core: true
+      },
+      {
+        id: "assets",
+        label: "Assets Breakdown",
+        description: "Tree and flat asset balances"
+      },
+      {
+        id: "investments",
+        label: "Investments & Gains",
+        description: "XIRR, benchmarks, holding lots, and FIFO simulator"
+      },
+      {
+        id: "inv_timeline",
+        label: "Investment Timeline",
+        description: "Monthly/yearly investment contributions"
+      },
+      {
+        id: "allocation",
+        label: "Allocation & Rebalance",
+        description: "Target drift tracking and rebalance calculator"
+      },
+      {
+        id: "portfolio",
+        label: "Portfolio & FX Exposure",
+        description: "Underlying securities, sectors, and currency exposure"
+      },
+      {
+        id: "income",
+        label: "Investment Income",
+        description: "Dividends and interest tracking"
+      }
+    ]
+  },
+  {
+    id: "planning",
+    label: "Planning",
+    route: "/planning",
+    description: "Projections, financial goals, retirement drawdown, and tax tools",
+    tabs: [
+      {
+        id: "projection",
+        label: "Projection & Financial DNA",
+        description: "CAGR & Monte Carlo FIRE projections"
+      },
+      {
+        id: "goals",
+        label: "Goals",
+        description: "Retirement, savings, and life milestone goals"
+      },
+      {
+        id: "whatif",
+        label: "What-If Scenarios",
+        description: "Compare SIP changes, pauses, and return assumptions"
+      },
+      {
+        id: "drawdown",
+        label: "Drawdown",
+        description: "Post-retirement withdrawal simulation"
+      },
+      {
+        id: "capital_gains",
+        label: "Tax: Capital Gains",
+        description: "STCG / LTCG realized gains by financial year"
+      },
+      {
+        id: "harvest",
+        label: "Tax: Loss Harvesting",
+        description: "Tax-loss harvesting opportunities"
+      },
+      {
+        id: "schedule_al",
+        label: "Tax: Schedule AL",
+        description: "Indian Income Tax Schedule AL reporting"
+      }
+    ]
+  },
+  {
+    id: "ledger",
+    label: "Ledger Tools",
+    route: "/ledger",
+    description: "Statement import, raw journal editor, sheets, and data health",
+    tabs: [
+      {
+        id: "import",
+        label: "Import",
+        description: "CSV/statement import, presets, templates, and undo"
+      },
+      {
+        id: "editor",
+        label: "Journal Editor",
+        description: "In-browser .ledger file editor and validator"
+      },
+      {
+        id: "sheets",
+        label: "Sheets",
+        description: "Custom spreadsheet views"
+      },
+      {
+        id: "health",
+        label: "Data Health (Doctor)",
+        description: "Diagnostics, duplicates, and outlier checks"
+      }
+    ]
+  },
+  {
+    id: "market_data",
+    label: "Market Data",
+    route: "/market-data",
+    description: "Commodity price history, providers, and FX rates",
+    tabs: [
+      {
+        id: "prices",
+        label: "Commodity Prices",
+        description: "NAV/stock price history and provider cache"
+      },
+      {
+        id: "fx",
+        label: "FX Rates",
+        description: "Foreign exchange rate explorer"
+      }
+    ]
+  },
+  {
+    id: "transactions_tools",
+    label: "Transactions & Accounts",
+    route: "/transactions",
+    description: "Optional power-user tools on Transactions & Account Register pages",
+    core: true,
+    tabs: [
+      {
+        id: "saved_searches",
+        label: "Saved Searches",
+        description: "Save and reuse transaction filter presets"
+      },
+      {
+        id: "patching",
+        label: "Transaction Editing",
+        description: "Edit postings, payees, and tags from the UI drawer"
+      },
+      {
+        id: "bulk_triage",
+        label: "Bulk Triage & Rename",
+        description: "Multi-select tagging and bulk payee/account rename"
+      },
+      {
+        id: "rules",
+        label: "Auto-Categorization Rules",
+        description: "Payee-to-account matching rules"
+      },
+      {
+        id: "reconcile",
+        label: "Account Reconciliation",
+        description: "Statement balance reconciliation & assertions"
+      },
+      {
+        id: "lifecycle",
+        label: "Account Open/Close",
+        description: "Create open/close directives from UI"
+      },
+      {
+        id: "notes",
+        label: "Account Notes",
+        description: "Persistent notes per account"
+      }
+    ]
+  },
+  {
+    id: "global_ui",
+    label: "Global UI & System",
+    route: "Header / Settings",
+    description: "Cross-cutting shortcuts, privacy, and system utilities",
+    core: true,
+    tabs: [
+      {
+        id: "quick_add",
+        label: "Quick Add (+)",
+        description: "Global modal & natural-language transaction parser"
+      },
+      {
+        id: "as_of_date",
+        label: "As-Of Date (Time Travel)",
+        description: "Global historical date picker in header"
+      },
+      {
+        id: "obscure_mode",
+        label: "Obscure Mode",
+        description: "Privacy toggle to mask monetary amounts"
+      },
+      {
+        id: "command_palette",
+        label: "Command Palette (Cmd+K)",
+        description: "Keyboard quick-jump across pages and accounts"
+      },
+      {
+        id: "backup",
+        label: "Backup & Export",
+        description: "Zip export and preview in Settings"
+      },
+      {
+        id: "logs",
+        label: "System Logs",
+        description: "Log viewer tab in Settings"
+      }
+    ]
+  }
+];
+
+export function isCoreModule(moduleId: FeatureModuleId): boolean {
+  const mod = FEATURE_MODULES.find((m) => m.id === moduleId);
+  return Boolean(mod?.core);
+}
+
+export function isCoreTab(moduleId: FeatureModuleId, tabId: string): boolean {
+  const mod = FEATURE_MODULES.find((m) => m.id === moduleId);
+  return Boolean(mod?.tabs.find((t) => t.id === tabId)?.core);
+}
+
+export function isModuleEnabled(
+  features: FeaturesConfig | undefined,
+  moduleId: FeatureModuleId
+): boolean {
+  if (isCoreModule(moduleId)) return true;
+  const mc = features?.[moduleId];
+  if (!mc) return true;
+  if (mc.enabled === false) return false;
+  return true;
+}
+
+export function isFeatureEnabled(
+  features: FeaturesConfig | undefined,
+  moduleId: FeatureModuleId,
+  tabId?: string
+): boolean {
+  if (tabId && isCoreTab(moduleId, tabId)) return true;
+  if (!isModuleEnabled(features, moduleId)) return false;
+  if (!tabId) return true;
+  const val = features?.[moduleId]?.tabs?.[tabId];
+  return val !== false;
+}
+
+export function isAnyFeatureEnabled(
+  features: FeaturesConfig | undefined,
+  checks: Array<[FeatureModuleId, string]>
+): boolean {
+  return checks.some(([mod, tab]) => isFeatureEnabled(features, mod, tab));
+}
+
+export function getFirstEnabledTab<T extends string>(
+  features: FeaturesConfig | undefined,
+  moduleId: FeatureModuleId,
+  orderedTabs: readonly T[]
+): T | null {
+  for (const tab of orderedTabs) {
+    if (isFeatureEnabled(features, moduleId, tab)) {
+      return tab;
+    }
+  }
+  return null;
+}
+
+/**
+ * Normalizes a FeaturesConfig object for saving to paisa.yaml:
+ * strips core module/tab flags and omits redundant `true` defaults.
+ */
+export function normalizeFeaturesForSave(features: FeaturesConfig): FeaturesConfig {
+  const out: FeaturesConfig = {};
+  for (const mod of FEATURE_MODULES) {
+    const mc = features[mod.id];
+    if (!mc) continue;
+    const nextMod: ModuleFeatureConfig = {};
+    if (!mod.core && mc.enabled === false) {
+      nextMod.enabled = false;
+    }
+    if (mc.tabs) {
+      const disabledTabs: Record<string, boolean> = {};
+      for (const tab of mod.tabs) {
+        if (!tab.core && mc.tabs[tab.id] === false) {
+          disabledTabs[tab.id] = false;
+        }
+      }
+      if (Object.keys(disabledTabs).length > 0) {
+        nextMod.tabs = disabledTabs;
+      }
+    }
+    if (nextMod.enabled === false || (nextMod.tabs && Object.keys(nextMod.tabs).length > 0)) {
+      out[mod.id] = nextMod;
+    }
+  }
+  return out;
+}

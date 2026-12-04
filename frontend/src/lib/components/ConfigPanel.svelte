@@ -1,8 +1,18 @@
 <script lang="ts">
   import { Code2, Download, RotateCcw, Save } from "lucide-svelte";
-  import { apiGet, apiPost, authHeaders, runtime, triggerSync, updateConfig } from "$lib/api";
+  import {
+    apiGet,
+    apiPost,
+    authHeaders,
+    featuresStore,
+    runtime,
+    triggerSync,
+    updateConfig
+  } from "$lib/api";
   import { ALL_SECTIONS, CONFIG_GROUPS, DEFAULT_SECTION_ID } from "$lib/config_sections";
+  import { isFeatureEnabled, normalizeFeaturesForSave, type FeaturesConfig } from "$lib/features";
   import ConfigSchemaField, { type JsonSchemaNode } from "./ConfigSchemaField.svelte";
+  import FeaturesConfigSection from "./FeaturesConfigSection.svelte";
 
   let {
     initialConfig,
@@ -84,6 +94,14 @@
         }
         return g;
       });
+    }
+    if (cfg.features && typeof cfg.features === "object") {
+      const normalized = normalizeFeaturesForSave(cfg.features as FeaturesConfig);
+      if (Object.keys(normalized).length === 0) {
+        delete cfg.features;
+      } else {
+        cfg.features = normalized;
+      }
     }
     return cfg;
   }
@@ -212,7 +230,7 @@
         <div class="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           {group.label}
         </div>
-        {#each group.sections as sec}
+        {#each group.sections.filter((sec) => sec.id !== "backup" || isFeatureEnabled($featuresStore, "global_ui", "backup")) as sec}
           <button
             type="button"
             onclick={() => {
@@ -334,6 +352,15 @@
             spellcheck="false"
             class="w-full p-4 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono text-xs outline-none focus:border-[var(--accent)]"
           ></textarea>
+        {:else if activeSectionId === "features"}
+          <FeaturesConfigSection
+            features={(draft.features as FeaturesConfig) || {}}
+            readonly={runtime.readonly}
+            onChange={(next) => {
+              draft = { ...draft, features: next };
+              rawJsonText = JSON.stringify(draft, null, 2);
+            }}
+          />
         {:else if activeSectionId === "backup"}
           <div
             class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/30 p-4 space-y-3 text-xs"

@@ -9,6 +9,7 @@
     apiGet,
     apiPost,
     appPath,
+    featuresStore,
     formatMoney,
     formatShortDate,
     runtime,
@@ -17,6 +18,7 @@
     type DashboardResponse,
     type Transaction
   } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
 
   type WidgetKey =
     | "networth"
@@ -89,9 +91,11 @@
     try {
       const [dash, doctor] = await Promise.all([
         apiGet<DashboardResponse>(appendAsOfParam("/api/dashboard", asOf)),
-        apiGet<{ summary?: { fix_count?: number; review_count?: number } }>(
-          "/api/doctor/findings"
-        ).catch(() => ({ summary: undefined }))
+        isFeatureEnabled($featuresStore, "ledger", "health")
+          ? apiGet<{ summary?: { fix_count?: number; review_count?: number } }>(
+              "/api/doctor/findings"
+            ).catch(() => ({ summary: undefined }))
+          : Promise.resolve({ summary: undefined })
       ]);
       dashboard = dash;
       healthIssues = (doctor.summary?.fix_count || 0) + (doctor.summary?.review_count || 0);
@@ -163,7 +167,17 @@
     saveLayout({ left: nextLeft, right: nextRight });
   }
 
+  function isWidgetFeatureEnabled(key: WidgetKey): boolean {
+    if (key === "investmentIncome") return isFeatureEnabled($featuresStore, "wealth", "income");
+    if (key === "expenses") return isFeatureEnabled($featuresStore, "cash_flow", "expenses");
+    if (key === "budget") return isFeatureEnabled($featuresStore, "cash_flow", "budget");
+    if (key === "goals") return isFeatureEnabled($featuresStore, "planning", "goals");
+    if (key === "recurring") return isFeatureEnabled($featuresStore, "cash_flow", "recurring");
+    return true;
+  }
+
   function isWidgetVisible(key: WidgetKey): boolean {
+    if (!isWidgetFeatureEnabled(key)) return false;
     if (!visibleWidgets[key]) return false;
     if (key === "cashFlow") return homeCashFlows.length > 0;
     if (key === "budget") return budgetAccounts.length > 0;
@@ -858,7 +872,7 @@
         </button>
       </div>
       <div class="space-y-2 text-sm">
-        {#each Object.entries(widgetLabels) as [key, label]}
+        {#each Object.entries(widgetLabels).filter( ([key]) => isWidgetFeatureEnabled(key as WidgetKey) ) as [key, label]}
           <label class="flex items-center justify-between py-1 cursor-pointer">
             <span>{label}</span>
             <input

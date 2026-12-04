@@ -12,7 +12,8 @@
   import SankeyTab from "$lib/components/cash-flow/SankeyTab.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
-  import { apiGet, formatMoney, runtime, type Posting } from "$lib/api";
+  import { apiGet, featuresStore, formatMoney, runtime, type Posting } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
 
   type StudioTab =
     | "cashflow"
@@ -92,7 +93,8 @@
 
   let activeTab = $state<StudioTab>(readTabParam($page.url, studioTabs, "cashflow"));
   $effect(() => {
-    activeTab = readTabParam($page.url, studioTabs, "cashflow");
+    const requested = readTabParam($page.url, studioTabs, "cashflow");
+    activeTab = isFeatureEnabled($featuresStore, "cash_flow", requested) ? requested : "cashflow";
   });
 
   function selectTab(tab: StudioTab) {
@@ -1000,7 +1002,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "cashflow", label: "Cash Flow" }, { id: "statement", label: "Income Statement" }, { id: "sankey", label: "Money Flow" }, { id: "income", label: "Income Timeline" }, { id: "expenses", label: "Expenses" }, { id: "budget", label: "Budget" }, { id: "recurring", label: "Recurring" }] as tab}
+    {#each [{ id: "cashflow", label: "Cash Flow" }, { id: "statement", label: "Income Statement" }, { id: "sankey", label: "Money Flow" }, { id: "income", label: "Income Timeline" }, { id: "expenses", label: "Expenses" }, { id: "budget", label: "Budget" }, { id: "recurring", label: "Recurring" }].filter( (t) => isFeatureEnabled($featuresStore, "cash_flow", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===

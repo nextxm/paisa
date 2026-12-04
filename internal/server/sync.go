@@ -74,6 +74,7 @@ type SyncRequest struct {
 	ForcePrices  bool `json:"force_prices"`
 	ForceJournal bool `json:"force_journal"`
 	Portfolios   bool `json:"portfolios"`
+	WarmXIRR     bool `json:"warm_xirr"`
 	// ActiveSnapshot hints which snapshot backs the currently-visible screen
 	// so sync can refresh only that snapshot eagerly and leave others lazy.
 	ActiveSnapshot string `json:"active_snapshot"`
@@ -107,7 +108,7 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 		}
 	}
 
-	if request.Prices {
+	if request.Prices && config.IsFeatureEnabled(config.FeatureModuleMarketData, "prices") {
 		commoditiesResult, err := model.SyncCommodities(db, request.ForcePrices, progressFn)
 		// Accumulate per-commodity failures into details regardless of whether
 		// the overall sync succeeded or failed.
@@ -129,7 +130,7 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 		}
 	}
 
-	if request.Portfolios {
+	if request.Portfolios && config.IsFeatureEnabled(config.FeatureModuleWealth, "portfolio") {
 		err := model.SyncPortfolios(db)
 		if err != nil {
 			return gin.H{
@@ -156,11 +157,12 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 	// 1) mark all snapshot read-models dirty when actual data changes,
 	// 2) eagerly refresh only the currently active snapshot (if supplied),
 	// 3) let other snapshot-backed endpoints refresh lazily on first access.
-	dataChanged := (request.Journal && !journalResult.Skipped) || request.Prices
-	if dataChanged {
+	dataChanged := (request.Journal && !journalResult.Skipped) || (request.Prices && config.IsFeatureEnabled(config.FeatureModuleMarketData, "prices"))
+	if (dataChanged || request.WarmXIRR) && config.IsFeatureEnabled(config.FeatureModuleWealth, "investments") {
 		xirrWarnings := service.WarmXIRRCache(db)
 		details = append(details, xirrWarnings...)
-
+	}
+	if dataChanged {
 		if err := markAllSnapshotsDirty(db); err != nil {
 			return gin.H{
 				"success":      false,

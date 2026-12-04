@@ -5,7 +5,8 @@
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { apiGet, apiPost } from "$lib/api";
+  import { apiGet, apiPost, featuresStore } from "$lib/api";
+  import { getFirstEnabledTab, isFeatureEnabled } from "$lib/features";
   import {
     formatEvidenceLabel,
     getEvidenceEditorLocation,
@@ -33,7 +34,12 @@
   let editorJumpSeq = $state(0);
 
   $effect(() => {
-    activeTab = readTabParam($page.url, ledgerTabs, "import");
+    const requested = readTabParam($page.url, ledgerTabs, "import");
+    if (isFeatureEnabled($featuresStore, "ledger", requested)) {
+      activeTab = requested;
+    } else {
+      activeTab = getFirstEnabledTab($featuresStore, "ledger", ledgerTabs) ?? "import";
+    }
     const file = $page.url.searchParams.get("file");
     const lineParam = $page.url.searchParams.get("line");
     if (file) {
@@ -162,7 +168,7 @@
 
   <!-- Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "import", label: "Import" }, { id: "editor", label: "Journal Editor" }, { id: "sheets", label: "Sheets" }, { id: "health", label: healthLoaded ? `Data Health (${summary.fix_count + summary.review_count})` : "Data Health" }] as tab}
+    {#each [{ id: "import", label: "Import" }, { id: "editor", label: "Journal Editor" }, { id: "sheets", label: "Sheets" }, { id: "health", label: healthLoaded ? `Data Health (${summary.fix_count + summary.review_count})` : "Data Health" }].filter( (t) => isFeatureEnabled($featuresStore, "ledger", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id
@@ -229,7 +235,7 @@
               </div>
 
               {#if messageText}
-                {#if primaryLoc}
+                {#if primaryLoc && isFeatureEnabled($featuresStore, "ledger", "editor")}
                   <button
                     type="button"
                     onclick={() => openInEditor(primaryLoc.fileName, primaryLoc.lineNumber)}
@@ -239,7 +245,16 @@
                     <ArrowUpRight class="w-3.5 h-3.5 shrink-0" />
                   </button>
                 {:else}
-                  <p class="text-xs text-[var(--text)]/90">{messageText}</p>
+                  <p class="text-xs text-[var(--text)]/90">
+                    {messageText}
+                    {#if primaryLoc && isFeatureEnabled($featuresStore, "ledger", "editor")}
+                      <span class="ml-1 font-mono text-[var(--muted)]">
+                        ({primaryLoc.fileName}{primaryLoc.lineNumber
+                          ? `:${primaryLoc.lineNumber}`
+                          : ""})
+                      </span>
+                    {/if}
+                  </p>
                 {/if}
               {/if}
 
@@ -253,7 +268,7 @@
                     {@const evLoc = getEvidenceEditorLocation(ev)}
                     {@const label = formatEvidenceLabel(ev)}
                     {#if label}
-                      {#if evLoc}
+                      {#if evLoc && isFeatureEnabled($featuresStore, "ledger", "editor")}
                         <button
                           type="button"
                           onclick={() => openInEditor(evLoc.fileName, evLoc.lineNumber)}
@@ -279,7 +294,7 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-              {#if primaryLoc}
+              {#if primaryLoc && isFeatureEnabled($featuresStore, "ledger", "editor")}
                 <button
                   type="button"
                   onclick={() => openInEditor(primaryLoc.fileName, primaryLoc.lineNumber)}

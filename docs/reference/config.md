@@ -6,7 +6,7 @@ description: "Full list of configuration options supported by Paisa along with t
 
 All configuration for Paisa is stored in a YAML file named `paisa.yaml`. You can edit settings through **Settings → Configuration** (`/settings?tab=config`), which organizes options into four sidebar groups:
 
-- **General**: Core Setup, Display & Format, Security & Auth
+- **General**: Core Setup, Display & Format, Features, Security & Auth
 - **Finance**: Commodities & Prices, Allocation Targets, Credit Cards, Schedule AL
 - **Planning**: Goals, Budget
 - **Tools**: Import Templates, Accounts, Doctor Rules, Backup & Export, Labs, Advanced (including `use_legacy_ui` to redirect `/` to the legacy `/v1` interface)
@@ -362,3 +362,24 @@ Export a full `.zip` archive of your financial data via **Settings → Configura
 - Includes your main and `include`d journal files (plus `add_journal_path`), `paisa.yaml`, and `.sheet`/`.json`/`.csv` files from `sheets_directory`.
 - Excludes `paisa.db` (which is rebuilt from journals on sync).
 - **Password Redaction**: By default, `user_accounts[].password` hashes in the exported `paisa.yaml` are replaced with `[REDACTED]`. Check **Include secrets** (`?include_secrets=true`) only if you intentionally want hashes preserved in an encrypted/secure backup.
+
+## Features
+
+Toggle optional modules and individual tabs/sub-features on or off via **Settings → Configuration → General → Features** or the `features` block in `paisa.yaml`. Omitted entries default to enabled (`true`).
+
+Core modules (**Dashboard**, **Transactions**, **Reports**, **Settings**) and core tabs (`cash_flow.tabs.cashflow`, `wealth.tabs.overview`, `wealth.tabs.liabilities`) are always enabled and cannot be disabled.
+
+```yaml
+features:
+  planning:
+    enabled: false # Disables the entire Planning module and its API routes
+  cash_flow:
+    tabs:
+      sankey: false
+      budget: false
+  market_data:
+    tabs:
+      fx: false
+```
+
+When a feature is disabled, its UI navigation/tabs are hidden, corresponding `/api/*` endpoints return `403 Forbidden` (`FEATURE_DISABLED`), and unnecessary sync stages (such as price scraping or portfolio syncing) are skipped. Re-enabling a feature via Settings automatically marks affected snapshots dirty and schedules any missing precomputations.

@@ -15,11 +15,13 @@
     apiGet,
     apiPost,
     appPath,
+    featuresStore,
     formatMoney,
     getFullConfig,
     runtime,
     updateConfig
   } from "$lib/api";
+  import { isAnyFeatureEnabled, isFeatureEnabled } from "$lib/features";
   import {
     buildGoalOutflowsByMonth,
     buildProjectionSeries,
@@ -84,9 +86,25 @@
 
   const planningTabs: readonly PlanningTab[] = ["projection", "goals", "whatif", "drawdown", "tax"];
 
+  function isPlanningTabEnabled(tab: PlanningTab): boolean {
+    if (tab === "tax") {
+      return isAnyFeatureEnabled($featuresStore, [
+        ["planning", "harvest"],
+        ["planning", "capital_gains"],
+        ["planning", "schedule_al"]
+      ]);
+    }
+    return isFeatureEnabled($featuresStore, "planning", tab);
+  }
+
   let activeTab = $state<PlanningTab>(readTabParam($page.url, planningTabs, "projection"));
   $effect(() => {
-    activeTab = readTabParam($page.url, planningTabs, "projection");
+    const requested = readTabParam($page.url, planningTabs, "projection");
+    if (isPlanningTabEnabled(requested)) {
+      activeTab = requested;
+    } else {
+      activeTab = planningTabs.find((t) => isPlanningTabEnabled(t)) ?? "projection";
+    }
   });
 
   function selectTab(tab: PlanningTab) {
@@ -595,47 +613,55 @@
   </div>
 
   <!-- Tabs -->
-  <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm">
-    <button
-      type="button"
-      class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'projection'
-        ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-        : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => selectTab("projection")}
-    >
-      Projection
-    </button>
-    <button
-      type="button"
-      class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'goals'
-        ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-        : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => selectTab("goals")}
-    >
-      Goals ({goals.length})
-    </button>
-    <button
-      type="button"
-      class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'whatif'
-        ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-        : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => selectTab("whatif")}
-    >
-      What-If
-    </button>
-    <button
-      type="button"
-      class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'drawdown'
-        ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-        : 'border-transparent text-[var(--muted)]'}"
-      onclick={() => selectTab("drawdown")}
-    >
-      Drawdown
-    </button>
-    {#if runtime.defaultCurrency === "INR"}
+  <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
+    {#if isFeatureEnabled($featuresStore, "planning", "projection")}
       <button
         type="button"
-        class="pb-2.5 border-b-2 cursor-pointer {activeTab === 'tax'
+        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'projection'
+          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+          : 'border-transparent text-[var(--muted)]'}"
+        onclick={() => selectTab("projection")}
+      >
+        Projection
+      </button>
+    {/if}
+    {#if isFeatureEnabled($featuresStore, "planning", "goals")}
+      <button
+        type="button"
+        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'goals'
+          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+          : 'border-transparent text-[var(--muted)]'}"
+        onclick={() => selectTab("goals")}
+      >
+        Goals ({goals.length})
+      </button>
+    {/if}
+    {#if isFeatureEnabled($featuresStore, "planning", "whatif")}
+      <button
+        type="button"
+        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'whatif'
+          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+          : 'border-transparent text-[var(--muted)]'}"
+        onclick={() => selectTab("whatif")}
+      >
+        What-If
+      </button>
+    {/if}
+    {#if isFeatureEnabled($featuresStore, "planning", "drawdown")}
+      <button
+        type="button"
+        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'drawdown'
+          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+          : 'border-transparent text-[var(--muted)]'}"
+        onclick={() => selectTab("drawdown")}
+      >
+        Drawdown
+      </button>
+    {/if}
+    {#if runtime.defaultCurrency === "INR" && isPlanningTabEnabled("tax")}
+      <button
+        type="button"
+        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'tax'
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)]'}"
         onclick={() => selectTab("tax")}

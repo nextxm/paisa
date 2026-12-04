@@ -1461,6 +1461,90 @@
       },
       "additionalProperties": false
     },
+    "features": {
+      "type": "object",
+      "description": "Two-level feature toggles (module and individual tabs/sub-features). Omitted items default to enabled.",
+      "properties": {
+        "cash_flow": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "wealth": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "planning": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "ledger": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "market_data": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "transactions_tools": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "global_ui": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "labs": {
       "type": "object",
       "description": "Experimental features (Labs)",

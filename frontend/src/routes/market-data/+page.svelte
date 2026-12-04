@@ -5,7 +5,8 @@
   import { ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-svelte";
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { apiGet, apiPost, formatShortDate, runtime } from "$lib/api";
+  import { apiGet, apiPost, featuresStore, formatShortDate, runtime } from "$lib/api";
+  import { getFirstEnabledTab, isFeatureEnabled } from "$lib/features";
 
   type MarketTab = "prices" | "fx";
   type HistoryMode = "latest" | "all";
@@ -27,7 +28,10 @@
 
   let activeTab = $state<MarketTab>(readTabParam($page.url, marketTabs, "prices"));
   $effect(() => {
-    activeTab = readTabParam($page.url, marketTabs, "prices");
+    const requested = readTabParam($page.url, marketTabs, "prices");
+    activeTab = isFeatureEnabled($featuresStore, "market_data", requested)
+      ? requested
+      : (getFirstEnabledTab($featuresStore, "market_data", marketTabs) ?? "prices");
   });
 
   function selectTab(tab: MarketTab) {
@@ -260,7 +264,7 @@
   </div>
 
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "prices", label: `Commodity Prices (${priceEntries.length})` }, { id: "fx", label: "FX Rates" }] as tab}
+    {#each [{ id: "prices", label: `Commodity Prices (${priceEntries.length})` }, { id: "fx", label: "FX Rates" }].filter( (t) => isFeatureEnabled($featuresStore, "market_data", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id

@@ -8,7 +8,7 @@ import (
 
 // registerPlanningRoutes mounts projection, simulation, tax, and goal routes.
 func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
-	router.GET("/api/networth/projection", func(c *gin.Context) {
+	router.GET("/api/networth/projection", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "whatif"}, [2]string{"planning", "drawdown"}), func(c *gin.Context) {
 		req, ok := parseNetworthProjectionRequest(c)
 		if !ok {
 			return
@@ -19,14 +19,14 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		c.JSON(200, result)
 	})
 
-	router.GET("/api/projection/dna", func(c *gin.Context) {
+	router.GET("/api/projection/dna", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "whatif"}, [2]string{"planning", "drawdown"}), func(c *gin.Context) {
 		requestDB, telemetry := beginRequestTelemetry(db)
 		result := GetFinancialDNA(requestDB)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/projection/simulate", func(c *gin.Context) {
+	router.POST("/api/projection/simulate", FeatureMiddleware("planning", "projection"), func(c *gin.Context) {
 		var req SimulateRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			req = SimulateRequest{}
@@ -37,14 +37,14 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		c.JSON(200, result)
 	})
 
-	router.GET("/api/projection/goals", func(c *gin.Context) {
+	router.GET("/api/projection/goals", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "goals"}), func(c *gin.Context) {
 		requestDB, telemetry := beginRequestTelemetry(db)
 		result := GetProjectionGoals(requestDB)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/projection/whatif", func(c *gin.Context) {
+	router.POST("/api/projection/whatif", FeatureMiddleware("planning", "whatif"), func(c *gin.Context) {
 		var req WhatIfRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			req = WhatIfRequest{}
@@ -58,7 +58,7 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/projection/drawdown", func(c *gin.Context) {
+	router.POST("/api/projection/drawdown", FeatureMiddleware("planning", "drawdown"), func(c *gin.Context) {
 		var req DrawdownRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			req = DrawdownRequest{}
@@ -69,29 +69,29 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		c.JSON(200, result)
 	})
 
-	router.GET("/api/harvest", func(c *gin.Context) {
+	router.GET("/api/harvest", FeatureMiddleware("planning", "harvest"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetHarvest(requestDB)
 		})
 	})
 
-	router.GET("/api/capital_gains", func(c *gin.Context) {
+	router.GET("/api/capital_gains", FeatureMiddleware("planning", "capital_gains"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetCapitalGains(requestDB)
 		})
 	})
 
-	router.GET("/api/schedule_al", func(c *gin.Context) {
+	router.GET("/api/schedule_al", FeatureMiddleware("planning", "schedule_al"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetScheduleAL(requestDB)
 		})
 	})
 
-	router.GET("/api/goals", func(c *gin.Context) {
+	router.GET("/api/goals", FeatureMiddleware("planning", "goals"), func(c *gin.Context) {
 		c.JSON(200, gin.H{"goals": goal.GetGoalSummaries(db)})
 	})
 
-	router.GET("/api/goals/:type/:name", func(c *gin.Context) {
+	router.GET("/api/goals/:type/:name", FeatureMiddleware("planning", "goals"), func(c *gin.Context) {
 		c.JSON(200, goal.GetGoalDetails(db, c.Param("type"), c.Param("name")))
 	})
 }

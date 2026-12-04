@@ -7,12 +7,14 @@
     apiGet,
     apiPost,
     appPath,
+    featuresStore,
     formatMoney,
     formatShortDate,
     runtime,
     triggerSync,
     type Transaction
   } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
 
   const accountName = $derived(decodeURIComponent($page.params.name || ""));
 
@@ -67,9 +69,11 @@
         apiGet<{ transactions?: Transaction[] }>(
           `/api/transaction?account=${encodeURIComponent(accountName)}`
         ),
-        apiGet<{ account_note?: { note?: string } | null }>(
-          `/api/account_notes/${encodeURIComponent(accountName)}`
-        ).catch(() => ({ account_note: null }))
+        isFeatureEnabled($featuresStore, "transactions_tools", "notes")
+          ? apiGet<{ account_note?: { note?: string } | null }>(
+              `/api/account_notes/${encodeURIComponent(accountName)}`
+            ).catch(() => ({ account_note: null }))
+          : Promise.resolve({ account_note: null })
       ]);
       transactions = (txRes.transactions || []).slice().reverse();
       noteText = noteRes.account_note?.note || "";
@@ -216,28 +220,32 @@
     </div>
     <div class="flex items-center gap-2">
       {#if !runtime.readonly}
-        <button
-          type="button"
-          onclick={toggleReconcilePanel}
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer {reconcileOpen
-            ? 'border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]'
-            : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]'}"
-        >
-          <CheckCircle2 class="w-3.5 h-3.5" />
-          {reconcileOpen ? "Close Reconcile" : "Reconcile"}
-        </button>
-        <button
-          type="button"
-          onclick={() => {
-            closeAccountOpen = !closeAccountOpen;
-            closeError = null;
-          }}
-          class="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer {closeAccountOpen
-            ? 'border-[var(--loss)] bg-[var(--loss)]/12 text-[var(--loss)]'
-            : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--loss)] text-[var(--loss)]'}"
-        >
-          {closeAccountOpen ? "Cancel Close" : "Close Account"}
-        </button>
+        {#if isFeatureEnabled($featuresStore, "transactions_tools", "reconcile")}
+          <button
+            type="button"
+            onclick={toggleReconcilePanel}
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer {reconcileOpen
+              ? 'border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]'
+              : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]'}"
+          >
+            <CheckCircle2 class="w-3.5 h-3.5" />
+            {reconcileOpen ? "Close Reconcile" : "Reconcile"}
+          </button>
+        {/if}
+        {#if isFeatureEnabled($featuresStore, "transactions_tools", "lifecycle")}
+          <button
+            type="button"
+            onclick={() => {
+              closeAccountOpen = !closeAccountOpen;
+              closeError = null;
+            }}
+            class="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer {closeAccountOpen
+              ? 'border-[var(--loss)] bg-[var(--loss)]/12 text-[var(--loss)]'
+              : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--loss)] text-[var(--loss)]'}"
+          >
+            {closeAccountOpen ? "Cancel Close" : "Close Account"}
+          </button>
+        {/if}
       {/if}
       <a
         href={appPath(`/transactions?account=${encodeURIComponent(accountName)}`)}
@@ -372,46 +380,48 @@
         </p>
       </div>
 
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <span
-            class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
-          >
-            <StickyNote class="w-3.5 h-3.5" />
-            Account Note
-          </span>
-          {#if !runtime.readonly && noteText}
-            <button
-              type="button"
-              onclick={deleteNote}
-              class="text-xs text-[var(--loss)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+      {#if isFeatureEnabled($featuresStore, "transactions_tools", "notes")}
+        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span
+              class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
             >
-              <Trash2 class="w-3 h-3" />
-              Delete
-            </button>
+              <StickyNote class="w-3.5 h-3.5" />
+              Account Note
+            </span>
+            {#if !runtime.readonly && noteText}
+              <button
+                type="button"
+                onclick={deleteNote}
+                class="text-xs text-[var(--loss)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 class="w-3 h-3" />
+                Delete
+              </button>
+            {/if}
+          </div>
+          <textarea
+            bind:value={noteText}
+            readonly={runtime.readonly}
+            rows="4"
+            placeholder="Add notes, IFSC/account metadata, or reminders…"
+            class="w-full p-2.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs outline-none focus:border-[var(--accent)]"
+          ></textarea>
+          {#if !runtime.readonly}
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-[var(--muted)]">{noteStatus || ""}</span>
+              <button
+                type="button"
+                disabled={noteSaving}
+                onclick={saveNote}
+                class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer disabled:opacity-50"
+              >
+                {noteSaving ? "Saving…" : "Save Note"}
+              </button>
+            </div>
           {/if}
         </div>
-        <textarea
-          bind:value={noteText}
-          readonly={runtime.readonly}
-          rows="4"
-          placeholder="Add notes, IFSC/account metadata, or reminders…"
-          class="w-full p-2.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs outline-none focus:border-[var(--accent)]"
-        ></textarea>
-        {#if !runtime.readonly}
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-[var(--muted)]">{noteStatus || ""}</span>
-            <button
-              type="button"
-              disabled={noteSaving}
-              onclick={saveNote}
-              class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer disabled:opacity-50"
-            >
-              {noteSaving ? "Saving…" : "Save Note"}
-            </button>
-          </div>
-        {/if}
-      </div>
+      {/if}
     </div>
 
     <div

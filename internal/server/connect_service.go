@@ -15,6 +15,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/gen/paisa/v1/paisav1connect"
 	"github.com/ananthakumaran/paisa/internal/model"
 	"github.com/ananthakumaran/paisa/internal/model/metadata"
+	"github.com/ananthakumaran/paisa/internal/service/worker"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"google.golang.org/protobuf/types/known/structpb"
 	"gorm.io/gorm"
@@ -22,7 +23,8 @@ import (
 
 // paisaServiceServer implements the Connect-Go PaisaServiceHandler.
 type paisaServiceServer struct {
-	db *gorm.DB
+	db       *gorm.DB
+	registry *worker.Registry
 }
 
 var _ paisav1connect.PaisaServiceHandler = (*paisaServiceServer)(nil)
@@ -93,12 +95,14 @@ func (s *paisaServiceServer) UpdateConfig(
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 
+	prevFeatures := config.GetConfig().Features
 	if err := config.SaveConfig(configJSON); err != nil {
 		connectErr := connect.NewError(connect.CodeInvalidArgument, err)
 		connectErr.Meta().Set("x-http-code", "400")
 		return nil, connectErr
 	}
 	invalidateJournalDirtyCache()
+	applyNewlyEnabledFeatures(s.db, s.registry, prevFeatures, config.GetConfig().Features)
 
 	return connect.NewResponse(&v1.UpdateConfigResponse{Success: true}), nil
 }

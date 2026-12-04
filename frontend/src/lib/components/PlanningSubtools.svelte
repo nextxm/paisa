@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, apiPost, appPath, formatMoney } from "$lib/api";
+  import { apiGet, apiPost, appPath, featuresStore, formatMoney } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
 
   let {
     tool
@@ -219,6 +220,14 @@
   }
 
   let taxSubTab = $state<"harvest" | "capital_gains" | "schedule_al">("harvest");
+  $effect(() => {
+    if (!isFeatureEnabled($featuresStore, "planning", taxSubTab)) {
+      const first = (["harvest", "capital_gains", "schedule_al"] as const).find((t) =>
+        isFeatureEnabled($featuresStore, "planning", t)
+      );
+      if (first) taxSubTab = first;
+    }
+  });
   let taxLoading = $state(false);
   let targetHarvestGain = $state(100000);
   let harvestables = $state<HarvestableItem[]>([]);
@@ -278,15 +287,21 @@
     taxLoading = true;
     try {
       const [hRes, cgRes, salRes] = await Promise.all([
-        apiGet<{ harvestables?: Record<string, HarvestableItem> }>("/api/harvest", {
-          background: true
-        }).catch(() => ({ harvestables: {} })),
-        apiGet<{ capital_gains?: Record<string, CapitalGainAccount> }>("/api/capital_gains", {
-          background: true
-        }).catch(() => ({ capital_gains: {} })),
-        apiGet<{ schedule_als?: typeof scheduleAls }>("/api/schedule_al", {
-          background: true
-        }).catch(() => ({ schedule_als: {} }))
+        isFeatureEnabled($featuresStore, "planning", "harvest")
+          ? apiGet<{ harvestables?: Record<string, HarvestableItem> }>("/api/harvest", {
+              background: true
+            }).catch(() => ({ harvestables: {} }))
+          : Promise.resolve({ harvestables: {} }),
+        isFeatureEnabled($featuresStore, "planning", "capital_gains")
+          ? apiGet<{ capital_gains?: Record<string, CapitalGainAccount> }>("/api/capital_gains", {
+              background: true
+            }).catch(() => ({ capital_gains: {} }))
+          : Promise.resolve({ capital_gains: {} }),
+        isFeatureEnabled($featuresStore, "planning", "schedule_al")
+          ? apiGet<{ schedule_als?: typeof scheduleAls }>("/api/schedule_al", {
+              background: true
+            }).catch(() => ({ schedule_als: {} }))
+          : Promise.resolve({ schedule_als: {} })
       ]);
       harvestables = (Object.values(hRes.harvestables || {}) as HarvestableItem[]).filter(
         (h) => (h.harvestable_units || 0) > 0
@@ -795,7 +810,7 @@
     <div
       class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
     >
-      {#each [{ id: "harvest", label: `Tax Harvesting (${harvestables.length})` }, { id: "capital_gains", label: `Capital Gains (${cgYears.length} FY)` }, { id: "schedule_al", label: `Schedule AL (${Object.keys(scheduleAls).length} FY)` }] as st}
+      {#each [{ id: "harvest", label: `Tax Harvesting (${harvestables.length})` }, { id: "capital_gains", label: `Capital Gains (${cgYears.length} FY)` }, { id: "schedule_al", label: `Schedule AL (${Object.keys(scheduleAls).length} FY)` }].filter( (st) => isFeatureEnabled($featuresStore, "planning", st.id) ) as st}
         <button
           type="button"
           onclick={() => (taxSubTab = st.id as typeof taxSubTab)}

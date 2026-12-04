@@ -34,7 +34,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	router.GET("/api/assets/balance", func(c *gin.Context) {
+	router.GET("/api/assets/balance", FeatureMiddleware("wealth", "assets"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -44,7 +44,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		})
 	})
 
-	router.GET("/api/investment", func(c *gin.Context) {
+	router.GET("/api/investment", FeatureAnyMiddleware([2]string{"wealth", "investments"}, [2]string{"wealth", "inv_timeline"}), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -54,7 +54,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		})
 	})
 
-	router.GET("/api/gain", func(c *gin.Context) {
+	router.GET("/api/gain", FeatureMiddleware("wealth", "investments"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -75,7 +75,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	router.GET("/api/gain/:account", func(c *gin.Context) {
+	router.GET("/api/gain/:account", FeatureMiddleware("wealth", "investments"), func(c *gin.Context) {
 		account := c.Param("account")
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
@@ -134,19 +134,19 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, GetCreditCard(db, c.Param("account")))
 	})
 
-	router.GET("/api/account_notes", func(c *gin.Context) {
+	router.GET("/api/account_notes", FeatureMiddleware("transactions_tools", "notes"), func(c *gin.Context) {
 		GetAllAccountNotes(db, c)
 	})
 
-	router.GET("/api/account_notes/:account", func(c *gin.Context) {
+	router.GET("/api/account_notes/:account", FeatureMiddleware("transactions_tools", "notes"), func(c *gin.Context) {
 		GetAccountNote(db, c)
 	})
 
-	writeGroup.POST("/api/account_notes/upsert", func(c *gin.Context) {
+	writeGroup.POST("/api/account_notes/upsert", FeatureMiddleware("transactions_tools", "notes"), func(c *gin.Context) {
 		UpsertAccountNote(db, c)
 	})
 
-	writeGroup.POST("/api/account_notes/delete", func(c *gin.Context) {
+	writeGroup.POST("/api/account_notes/delete", FeatureMiddleware("transactions_tools", "notes"), func(c *gin.Context) {
 		DeleteAccountNote(db, c)
 	})
 }

@@ -8,12 +8,14 @@
     apiDelete,
     apiGet,
     apiPost,
+    featuresStore,
     formatMoney,
     formatShortDate,
     runtime,
     triggerSync,
     type Transaction
   } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
 
   interface SavedSearch {
     name: string;
@@ -415,41 +417,47 @@
 
     <div class="flex flex-wrap items-center gap-2">
       {#if !runtime.readonly}
+        {#if isFeatureEnabled($featuresStore, "transactions_tools", "lifecycle")}
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+            onclick={() => {
+              openAccountOpen = !openAccountOpen;
+              openAccountStatus = null;
+            }}
+          >
+            <span>+ New Account</span>
+          </button>
+        {/if}
+        {#if isFeatureEnabled($featuresStore, "transactions_tools", "bulk_triage")}
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+            onclick={() => (bulkOpen = !bulkOpen)}
+          >
+            <Pencil class="w-3.5 h-3.5" />
+            <span>Bulk Edit</span>
+          </button>
+        {/if}
+      {/if}
+      {#if isFeatureEnabled($featuresStore, "transactions_tools", "rules")}
         <button
           type="button"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
-          onclick={() => {
-            openAccountOpen = !openAccountOpen;
-            openAccountStatus = null;
+          onclick={async () => {
+            rulesOpen = !rulesOpen;
+            if (rulesOpen && rules.length === 0) {
+              const r = await apiGet<{ rules?: typeof rules }>("/api/rules").catch(() => ({
+                rules: []
+              }));
+              rules = r.rules || [];
+            }
           }}
         >
-          <span>+ New Account</span>
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
-          onclick={() => (bulkOpen = !bulkOpen)}
-        >
-          <Pencil class="w-3.5 h-3.5" />
-          <span>Bulk Edit</span>
+          <SlidersHorizontal class="w-3.5 h-3.5" />
+          <span>Rules</span>
         </button>
       {/if}
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
-        onclick={async () => {
-          rulesOpen = !rulesOpen;
-          if (rulesOpen && rules.length === 0) {
-            const r = await apiGet<{ rules?: typeof rules }>("/api/rules").catch(() => ({
-              rules: []
-            }));
-            rules = r.rules || [];
-          }
-        }}
-      >
-        <SlidersHorizontal class="w-3.5 h-3.5" />
-        <span>Rules</span>
-      </button>
       <button
         type="button"
         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
@@ -798,7 +806,7 @@
     {/if}
   </div>
 
-  {#if savedSearches.length > 0}
+  {#if savedSearches.length > 0 && isFeatureEnabled($featuresStore, "transactions_tools", "saved_searches")}
     <div class="flex flex-wrap items-center gap-1.5 text-xs">
       {#each savedSearches as s}
         <span

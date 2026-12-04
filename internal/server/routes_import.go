@@ -11,11 +11,11 @@ import (
 
 // registerImportRoutes mounts editor, sheets, template, import, and rule routes.
 func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *gorm.DB) {
-	router.GET("/api/editor/files", func(c *gin.Context) {
+	router.GET("/api/editor/files", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
 		c.JSON(200, GetFiles(db))
 	})
 
-	router.POST("/api/editor/file", func(c *gin.Context) {
+	router.POST("/api/editor/file", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
 		var ledgerFile LedgerFile
 		if !BindJSONOrError(c, &ledgerFile) {
 			return
@@ -29,7 +29,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/editor/file/delete_backups", func(c *gin.Context) {
+	router.POST("/api/editor/file/delete_backups", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
 		var ledgerFile LedgerFile
 		if !BindJSONOrError(c, &ledgerFile) {
 			return
@@ -43,7 +43,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/editor/validate", func(c *gin.Context) {
+	router.POST("/api/editor/validate", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
 		var ledgerFile LedgerFile
 		if !BindJSONOrError(c, &ledgerFile) {
 			return
@@ -57,7 +57,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	writeGroup.POST("/api/editor/save", func(c *gin.Context) {
+	writeGroup.POST("/api/editor/save", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
 		var ledgerFile LedgerFile
 		if !BindJSONOrError(c, &ledgerFile) {
 			return
@@ -66,11 +66,11 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, SaveFile(db, ledgerFile))
 	})
 
-	router.GET("/api/sheets/files", func(c *gin.Context) {
+	router.GET("/api/sheets/files", FeatureMiddleware("ledger", "sheets"), func(c *gin.Context) {
 		c.JSON(200, GetSheets(db))
 	})
 
-	router.POST("/api/sheets/file", func(c *gin.Context) {
+	router.POST("/api/sheets/file", FeatureMiddleware("ledger", "sheets"), func(c *gin.Context) {
 		var sheetFile SheetFile
 		if !BindJSONOrError(c, &sheetFile) {
 			return
@@ -84,7 +84,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/sheets/file/delete_backups", func(c *gin.Context) {
+	router.POST("/api/sheets/file/delete_backups", FeatureMiddleware("ledger", "sheets"), func(c *gin.Context) {
 		var sheetFile SheetFile
 		if !BindJSONOrError(c, &sheetFile) {
 			return
@@ -98,7 +98,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	writeGroup.POST("/api/sheets/save", func(c *gin.Context) {
+	writeGroup.POST("/api/sheets/save", FeatureMiddleware("ledger", "sheets"), func(c *gin.Context) {
 		var sheetFile SheetFile
 		if !BindJSONOrError(c, &sheetFile) {
 			return
@@ -111,26 +111,26 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, prediction.GetTfIdf(db))
 	})
 
-	router.GET("/api/templates", func(c *gin.Context) {
+	router.GET("/api/templates", FeatureAnyMiddleware([2]string{"ledger", "import"}, [2]string{"global_ui", "quick_add"}), func(c *gin.Context) {
 		c.JSON(200, gin.H{"templates": template.All()})
 	})
 
-	router.POST("/api/import/preview", handleImportPreview)
-	router.POST("/api/import/statement", HandleParseStatement(db))
-	writeGroup.POST("/api/import/commit", HandleCommitImport(db))
-	router.GET("/api/import/last", HandleGetLastImport(db))
-	writeGroup.POST("/api/import/undo", HandleUndoLastImport(db))
-	router.GET("/api/import/pending", HandleGetPendingImports(db))
-	writeGroup.POST("/api/import/approve", HandleApprovePendingImports(db))
-	router.GET("/api/import/presets", handleGetImportPresets(db))
-	writeGroup.POST("/api/import/presets", handleUpsertImportPreset(db))
-	writeGroup.DELETE("/api/import/presets", handleDeleteImportPreset(db))
+	router.POST("/api/import/preview", FeatureMiddleware("ledger", "import"), handleImportPreview)
+	router.POST("/api/import/statement", FeatureMiddleware("ledger", "import"), HandleParseStatement(db))
+	writeGroup.POST("/api/import/commit", FeatureMiddleware("ledger", "import"), HandleCommitImport(db))
+	router.GET("/api/import/last", FeatureMiddleware("ledger", "import"), HandleGetLastImport(db))
+	writeGroup.POST("/api/import/undo", FeatureMiddleware("ledger", "import"), HandleUndoLastImport(db))
+	router.GET("/api/import/pending", FeatureMiddleware("ledger", "import"), HandleGetPendingImports(db))
+	writeGroup.POST("/api/import/approve", FeatureMiddleware("ledger", "import"), HandleApprovePendingImports(db))
+	router.GET("/api/import/presets", FeatureMiddleware("ledger", "import"), handleGetImportPresets(db))
+	writeGroup.POST("/api/import/presets", FeatureMiddleware("ledger", "import"), handleUpsertImportPreset(db))
+	writeGroup.DELETE("/api/import/presets", FeatureMiddleware("ledger", "import"), handleDeleteImportPreset(db))
 
-	router.GET("/api/rules", HandleGetRules(db))
-	writeGroup.POST("/api/rules", HandleSaveRule(db))
-	writeGroup.DELETE("/api/rules/:id", HandleDeleteRule(db))
+	router.GET("/api/rules", FeatureMiddleware("transactions_tools", "rules"), HandleGetRules(db))
+	writeGroup.POST("/api/rules", FeatureMiddleware("transactions_tools", "rules"), HandleSaveRule(db))
+	writeGroup.DELETE("/api/rules/:id", FeatureMiddleware("transactions_tools", "rules"), HandleDeleteRule(db))
 
-	writeGroup.POST("/api/templates/upsert", func(c *gin.Context) {
+	writeGroup.POST("/api/templates/upsert", FeatureAnyMiddleware([2]string{"ledger", "import"}, [2]string{"global_ui", "quick_add"}), func(c *gin.Context) {
 		var t template.Template
 		if !BindJSONOrError(c, &t) {
 			return
@@ -139,7 +139,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, gin.H{"template": template.Upsert(t.Name, t.Content), "saved": true})
 	})
 
-	writeGroup.POST("/api/templates/delete", func(c *gin.Context) {
+	writeGroup.POST("/api/templates/delete", FeatureAnyMiddleware([2]string{"ledger", "import"}, [2]string{"global_ui", "quick_add"}), func(c *gin.Context) {
 		var t template.Template
 		if !BindJSONOrError(c, &t) {
 			return

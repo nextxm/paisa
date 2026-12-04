@@ -3,12 +3,14 @@
   import {
     apiGet,
     apiPost,
+    featuresStore,
     formatMoney,
     formatShortDate,
     runtime,
     triggerSync,
     type Transaction
   } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
 
   let {
     transaction = $bindable<Transaction | null>(null),
@@ -317,25 +319,27 @@
               </datalist>
             </div>
 
-            <div class="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                disabled={saving}
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium text-[var(--loss)] border border-[var(--loss)]/30 hover:bg-[var(--loss)]/10 cursor-pointer"
-                onclick={() => savePatch("delete")}
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-                <span>Delete</span>
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                class="px-4 py-1.5 rounded-lg font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
-                onclick={() => savePatch("replace")}
-              >
-                {saving ? "Saving…" : "Save Changes"}
-              </button>
-            </div>
+            {#if isFeatureEnabled($featuresStore, "transactions_tools", "patching")}
+              <div class="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium text-[var(--loss)] border border-[var(--loss)]/30 hover:bg-[var(--loss)]/10 cursor-pointer"
+                  onclick={() => savePatch("delete")}
+                >
+                  <Trash2 class="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  class="px-4 py-1.5 rounded-lg font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+                  onclick={() => savePatch("replace")}
+                >
+                  {saving ? "Saving…" : "Save Changes"}
+                </button>
+              </div>
+            {/if}
           </div>
         {:else}
           {#if error}
@@ -358,25 +362,27 @@
                 rows="10"
                 class="w-full p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono text-xs outline-none focus:border-[var(--accent)]"
               ></textarea>
-              <div class="flex items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={saving}
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--loss)] border border-[var(--loss)]/30 hover:bg-[var(--loss)]/10 cursor-pointer"
-                  onclick={() => savePatch("delete")}
-                >
-                  <Trash2 class="w-3.5 h-3.5" />
-                  <span>Delete</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  class="px-4 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                  onclick={() => savePatch("replace")}
-                >
-                  {saving ? "Saving…" : "Save Changes"}
-                </button>
-              </div>
+              {#if isFeatureEnabled($featuresStore, "transactions_tools", "patching")}
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--loss)] border border-[var(--loss)]/30 hover:bg-[var(--loss)]/10 cursor-pointer"
+                    onclick={() => savePatch("delete")}
+                  >
+                    <Trash2 class="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    class="px-4 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                    onclick={() => savePatch("replace")}
+                  >
+                    {saving ? "Saving…" : "Save Changes"}
+                  </button>
+                </div>
+              {/if}
             </div>
           {/if}
         {/if}

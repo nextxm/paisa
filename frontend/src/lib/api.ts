@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 import { base } from "$app/paths";
 import { writable } from "svelte/store";
 import { connectGetConfig, connectUpdateConfig } from "./connect";
+import type { FeaturesConfig } from "./features";
 
 let activeLoadingRequests = 0;
 export const isDataLoading = writable(false);
@@ -130,7 +131,10 @@ export interface RuntimeState {
   now: string | null;
   obscure: boolean;
   loaded: boolean;
+  features: FeaturesConfig;
 }
+
+export const featuresStore = writable<FeaturesConfig>({});
 
 export const runtime: RuntimeState = {
   defaultCurrency: "INR",
@@ -141,7 +145,8 @@ export const runtime: RuntimeState = {
   lastPriceUpdate: "",
   now: null,
   obscure: false,
-  loaded: false
+  loaded: false,
+  features: {}
 };
 
 export function initObscureFromStorage(): boolean {
@@ -172,6 +177,8 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       runtime.locale = data.config.locale;
     }
     runtime.readonly = Boolean(data.config?.readonly);
+    runtime.features = (data.config?.features as FeaturesConfig) || {};
+    featuresStore.set(runtime.features);
     runtime.accounts = data.accounts || [];
     runtime.commodities = data.commodities || [];
     runtime.lastPriceUpdate = data.last_price_update || "";
@@ -188,7 +195,12 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     });
     if (fallback.ok) {
       const data = (await fallback.json()) as {
-        config?: { default_currency?: string; locale?: string; readonly?: boolean };
+        config?: {
+          default_currency?: string;
+          locale?: string;
+          readonly?: boolean;
+          features?: FeaturesConfig;
+        };
         accounts?: string[];
         commodities?: string[];
         last_price_update?: string;
@@ -201,6 +213,8 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
         runtime.locale = data.config.locale;
       }
       runtime.readonly = Boolean(data.config?.readonly);
+      runtime.features = data.config?.features || {};
+      featuresStore.set(runtime.features);
       runtime.accounts = data.accounts || [];
       runtime.commodities = data.commodities || [];
       runtime.lastPriceUpdate = data.last_price_update || "";
@@ -380,14 +394,21 @@ export async function updateConfig(
   config: Record<string, unknown>
 ): Promise<{ success: boolean; error?: string }> {
   beginDataLoad();
+  const applyFeatures = () => {
+    const nextFeatures = (config.features as FeaturesConfig) || {};
+    runtime.features = nextFeatures;
+    featuresStore.set(nextFeatures);
+  };
   try {
     const data = await connectUpdateConfig(config);
+    if (data.success) applyFeatures();
     return { success: Boolean(data.success) };
   } catch (connectErr) {
     try {
       const data = await apiPost<{ success?: boolean }>("/api/config", config, {
         background: true
       });
+      if (data.success) applyFeatures();
       return { success: Boolean(data.success) };
     } catch (e) {
       const msg =

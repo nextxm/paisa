@@ -233,6 +233,8 @@ type Config struct {
 
 	Labs Labs `json:"labs" yaml:"labs"`
 
+	Features FeaturesConfig `json:"features,omitempty" yaml:"features,omitempty"`
+
 	CheckingAccounts []string `json:"checking_accounts" yaml:"checking_accounts"`
 	InactiveAccounts []string `json:"inactive_accounts" yaml:"inactive_accounts"`
 }
@@ -471,6 +473,8 @@ func LoadConfig(content []byte, cp string) error {
 	if err != nil {
 		return err
 	}
+
+	normalizeFeatures(&config.Features)
 
 	if cp != "" && configPath == "" {
 		configPath = cp

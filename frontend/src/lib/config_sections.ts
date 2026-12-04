@@ -43,6 +43,12 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: "Currency, locale, number formatting, and calendar preferences"
       },
       {
+        id: "features",
+        label: "Features",
+        schemaKeys: [],
+        description: "Enable or disable optional modules, tabs, and UI tools"
+      },
+      {
         id: "security",
         label: "Security & Auth",
         schemaKeys: ["user_accounts", "strict"],

@@ -3,7 +3,8 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { ExternalLink } from "lucide-svelte";
-  import { apiGet, runtime } from "$lib/api";
+  import { apiGet, featuresStore, runtime } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
   import Logo from "$lib/components/Logo.svelte";
   import ConfigPanel from "$lib/components/ConfigPanel.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
@@ -24,7 +25,11 @@
 
   let activeTab = $state<SettingsTab>(readTabParam($page.url, settingsTabs, "config"));
   $effect(() => {
-    activeTab = readTabParam($page.url, settingsTabs, "config");
+    const requested = readTabParam($page.url, settingsTabs, "config");
+    activeTab =
+      requested === "logs" && !isFeatureEnabled($featuresStore, "global_ui", "logs")
+        ? "config"
+        : requested;
   });
 
   function selectTab(tab: SettingsTab) {
@@ -55,7 +60,9 @@
           configError = e instanceof Error ? e.message : "Failed to load configuration";
           return null;
         }),
-        apiGet<{ logs?: LogEntry[] }>("/api/logs").catch(() => ({ logs: [] }))
+        isFeatureEnabled($featuresStore, "global_ui", "logs")
+          ? apiGet<{ logs?: LogEntry[] }>("/api/logs").catch(() => ({ logs: [] }))
+          : Promise.resolve({ logs: [] })
       ]);
       configJson = cfgRes?.config || null;
       configSchema = cfgRes?.schema || null;
@@ -78,7 +85,7 @@
   </div>
 
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "config", label: "Configuration" }, { id: "logs", label: `System Logs (${logs.length})` }, { id: "about", label: "About" }] as tab}
+    {#each [{ id: "config", label: "Configuration" }, ...(isFeatureEnabled($featuresStore, "global_ui", "logs") ? [{ id: "logs", label: `System Logs (${logs.length})` }] : []), { id: "about", label: "About" }] as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id

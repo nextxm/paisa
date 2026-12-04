@@ -38,11 +38,13 @@
     apiGet,
     apiPost,
     appPath,
+    featuresStore,
     formatMoney,
     formatShortDate,
     type AssetBreakdown,
     type Posting
   } from "$lib/api";
+  import { isFeatureEnabled } from "$lib/features";
 
   type WealthTab =
     | "overview"
@@ -191,7 +193,8 @@
 
   let activeTab = $state<WealthTab>(readTabParam($page.url, wealthTabs, "overview"));
   $effect(() => {
-    activeTab = readTabParam($page.url, wealthTabs, "overview");
+    const requested = readTabParam($page.url, wealthTabs, "overview");
+    activeTab = isFeatureEnabled($featuresStore, "wealth", requested) ? requested : "overview";
   });
 
   function selectTab(tab: WealthTab) {
@@ -1047,7 +1050,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Assets" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation" }, { id: "portfolio", label: "Portfolio" }, { id: "income", label: "Inv. Income" }, { id: "liabilities", label: "Debt & Cards" }] as tab}
+    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Assets" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation" }, { id: "portfolio", label: "Portfolio" }, { id: "income", label: "Inv. Income" }, { id: "liabilities", label: "Debt & Cards" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===

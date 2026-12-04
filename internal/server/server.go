@@ -182,12 +182,14 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return
 		}
 
+		prevFeatures := config.GetConfig().Features
 		err = config.SaveConfig(body)
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
 		}
 		invalidateJournalDirtyCache()
+		applyNewlyEnabledFeatures(db, registry, prevFeatures, config.GetConfig().Features)
 
 		c.JSON(200, gin.H{"success": true})
 	})
@@ -304,7 +306,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	registerPlanningRoutes(router, db)
 	registerImportRoutes(router, writeGroup, db)
 
-	router.GET("/api/income", func(c *gin.Context) {
+	router.GET("/api/income", FeatureMiddleware("cash_flow", "income"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -313,7 +315,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetIncomeAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParamWithDefault(c.Query("until_year"), asOfDate.Year()), asOfDate)
 		})
 	})
-	router.GET("/api/income/investment", func(c *gin.Context) {
+	router.GET("/api/income/investment", FeatureMiddleware("wealth", "income"), func(c *gin.Context) {
 		requestDB, telemetry := beginRequestTelemetry(db)
 		if c.Request.URL.RawQuery == "" {
 			if payload, ok := getInvestmentIncomeSnapshotPayload(requestDB); ok {
@@ -333,7 +335,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})
-	router.GET("/api/expense", func(c *gin.Context) {
+	router.GET("/api/expense", FeatureMiddleware("cash_flow", "expenses"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -342,7 +344,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetExpenseAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParamWithDefault(c.Query("until_year"), asOfDate.Year()), c.Query("report_currency"), asOfDate)
 		})
 	})
-	router.GET("/api/expense/daily", func(c *gin.Context) {
+	router.GET("/api/expense/daily", FeatureMiddleware("cash_flow", "expenses"), func(c *gin.Context) {
 		from, to, ok := parseExpenseDailyRange(c)
 		if !ok {
 			return
@@ -362,7 +364,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		})
 	})
 
-	router.GET("/api/budget", func(c *gin.Context) {
+	router.GET("/api/budget", FeatureMiddleware("cash_flow", "budget"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -374,7 +376,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetBudget(requestDB)
 		})
 	})
-	writeGroup.POST("/api/budget/targets", SaveBudgetTargetsHandler())
+	writeGroup.POST("/api/budget/targets", FeatureMiddleware("cash_flow", "budget"), SaveBudgetTargetsHandler())
 
 	router.GET("/api/cash_flow", func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
@@ -388,7 +390,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetCashFlow(requestDB)
 		})
 	})
-	router.GET("/api/income_statement", func(c *gin.Context) {
+	router.GET("/api/income_statement", FeatureMiddleware("cash_flow", "statement"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -401,7 +403,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		})
 	})
 	router.GET("/api/report/summary", GetReportSummaryHandler(db))
-	router.GET("/api/recurring", func(c *gin.Context) {
+	router.GET("/api/recurring", FeatureMiddleware("cash_flow", "recurring"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -410,7 +412,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetRecurringTransactionsAsOf(requestDB, asOfDate)
 		})
 	})
-	router.GET("/api/allocation", func(c *gin.Context) {
+	router.GET("/api/allocation", FeatureMiddleware("wealth", "allocation"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -429,9 +431,9 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		telemetry.writeHeaders(c)
 		c.JSON(http.StatusOK, result)
 	})
-	router.POST("/api/allocation/rebalance", RebalanceHandler(db))
-	writeGroup.POST("/api/allocation/targets", SaveAllocationTargetsHandler(db))
-	router.GET("/api/currency-exposure", func(c *gin.Context) {
+	router.POST("/api/allocation/rebalance", FeatureMiddleware("wealth", "allocation"), RebalanceHandler(db))
+	writeGroup.POST("/api/allocation/targets", FeatureMiddleware("wealth", "allocation"), SaveAllocationTargetsHandler(db))
+	router.GET("/api/currency-exposure", FeatureMiddleware("wealth", "portfolio"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -440,7 +442,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetCurrencyExposureAsOf(requestDB, asOfDate)
 		})
 	})
-	router.GET("/api/portfolio_allocation", func(c *gin.Context) {
+	router.GET("/api/portfolio_allocation", FeatureMiddleware("wealth", "portfolio"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -454,37 +456,37 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetLedger(requestDB)
 		})
 	})
-	router.GET("/api/sankey", func(c *gin.Context) {
+	router.GET("/api/sankey", FeatureMiddleware("cash_flow", "sankey"), func(c *gin.Context) {
 		GetSankeyHandler(db, c)
 	})
-	writeGroup.POST("/api/price/delete", func(c *gin.Context) {
+	writeGroup.POST("/api/price/delete", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		c.JSON(200, ClearPriceCache(db))
 	})
-	router.GET("/api/price", func(c *gin.Context) {
+	router.GET("/api/price", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		GetPricesHandler(db, c)
 	})
-	router.GET("/api/price/filters", func(c *gin.Context) {
+	router.GET("/api/price/filters", FeatureAnyMiddleware([2]string{"market_data", "prices"}, [2]string{"market_data", "fx"}), func(c *gin.Context) {
 		GetPriceFilters(db, c)
 	})
-	router.GET("/api/price/currencies", func(c *gin.Context) {
+	router.GET("/api/price/currencies", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		GetPriceCurrencies(db, c)
 	})
-	router.GET("/api/price/export", func(c *gin.Context) {
+	router.GET("/api/price/export", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		ExportPricesHandler(db, c)
 	})
-	router.GET("/api/price/providers", func(c *gin.Context) {
+	router.GET("/api/price/providers", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		c.JSON(200, GetPriceProviders(db))
 	})
-	router.GET("/api/fx-rates", func(c *gin.Context) {
+	router.GET("/api/fx-rates", FeatureMiddleware("market_data", "fx"), func(c *gin.Context) {
 		GetFXRatesHandler(db, c)
 	})
 
-	writeGroup.POST("/api/price/providers/delete/:provider", func(c *gin.Context) {
+	writeGroup.POST("/api/price/providers/delete/:provider", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		provider := c.Param("provider")
 		c.JSON(200, ClearPriceProviderCache(db, provider))
 	})
 
-	router.POST("/api/price/autocomplete", func(c *gin.Context) {
+	router.POST("/api/price/autocomplete", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		var autoCompleteRequest AutoCompleteRequest
 		if !BindJSONOrError(c, &autoCompleteRequest) {
 			return
@@ -502,24 +504,24 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		GetTransactionsHandler(db, c)
 	})
 	router.GET("/api/transaction/raw", GetRawTransactionHandler())
-	writeGroup.POST("/api/transaction/patch", PatchTransactionHandler(db))
-	writeGroup.POST("/api/transaction/bulk-triage", BulkTriageHandler())
-	router.POST("/api/parser/parse", ParseTransactionHandler(db))
-	writeGroup.POST("/api/parser/create-transaction", CreateParsedTransactionHandler(db))
-	writeGroup.POST("/api/transaction/add", AddTransactionHandler(db))
-	writeGroup.POST("/api/account/reconcile", ReconcileAccountHandler())
-	writeGroup.POST("/api/account/lifecycle", AccountLifecycleHandler())
-	router.GET("/api/diagnosis", func(c *gin.Context) {
+	writeGroup.POST("/api/transaction/patch", FeatureMiddleware("transactions_tools", "patching"), PatchTransactionHandler(db))
+	writeGroup.POST("/api/transaction/bulk-triage", FeatureMiddleware("transactions_tools", "bulk_triage"), BulkTriageHandler())
+	router.POST("/api/parser/parse", FeatureMiddleware("global_ui", "quick_add"), ParseTransactionHandler(db))
+	writeGroup.POST("/api/parser/create-transaction", FeatureMiddleware("global_ui", "quick_add"), CreateParsedTransactionHandler(db))
+	writeGroup.POST("/api/transaction/add", FeatureMiddleware("global_ui", "quick_add"), AddTransactionHandler(db))
+	writeGroup.POST("/api/account/reconcile", FeatureMiddleware("transactions_tools", "reconcile"), ReconcileAccountHandler())
+	writeGroup.POST("/api/account/lifecycle", FeatureMiddleware("transactions_tools", "lifecycle"), AccountLifecycleHandler())
+	router.GET("/api/diagnosis", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetDiagnosis(requestDB)
 		})
 	})
-	router.GET("/api/diagnosis/duplicates", func(c *gin.Context) {
+	router.GET("/api/diagnosis/duplicates", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetDuplicatesAndOutliers(requestDB)
 		})
 	})
-	writeGroup.POST("/api/diagnosis/duplicates/suppress", func(c *gin.Context) {
+	writeGroup.POST("/api/diagnosis/duplicates/suppress", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		var req SuppressRequest
 		if !BindJSONOrError(c, &req) {
 			return
@@ -530,17 +532,17 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		}
 		c.JSON(200, gin.H{"success": true})
 	})
-	router.GET("/api/doctor/findings", func(c *gin.Context) {
+	router.GET("/api/doctor/findings", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetUnifiedFindings(requestDB)
 		})
 	})
-	router.GET("/api/doctor/dismissed", func(c *gin.Context) {
+	router.GET("/api/doctor/dismissed", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetDismissedFindings(requestDB)
 		})
 	})
-	writeGroup.POST("/api/doctor/dismiss", func(c *gin.Context) {
+	writeGroup.POST("/api/doctor/dismiss", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		var req DismissRequest
 		if !BindJSONOrError(c, &req) {
 			return
@@ -551,7 +553,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		}
 		c.JSON(200, gin.H{"success": true})
 	})
-	writeGroup.POST("/api/doctor/undismiss", func(c *gin.Context) {
+	writeGroup.POST("/api/doctor/undismiss", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		var req UndismissRequest
 		if !BindJSONOrError(c, &req) {
 			return
@@ -563,10 +565,10 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.JSON(200, gin.H{"success": true})
 	})
 
-	router.GET("/api/backup/export", HandleExportBackup)
-	router.GET("/api/backup/preview", HandlePreviewBackup)
+	router.GET("/api/backup/export", FeatureMiddleware("global_ui", "backup"), HandleExportBackup)
+	router.GET("/api/backup/preview", FeatureMiddleware("global_ui", "backup"), HandlePreviewBackup)
 
-	router.GET("/api/logs", func(c *gin.Context) {
+	router.GET("/api/logs", FeatureMiddleware("global_ui", "logs"), func(c *gin.Context) {
 		c.JSON(200, GetLogs())
 	})
 
@@ -574,7 +576,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	// Mount the Connect handler under /connect/.  Auth is handled by the shared
 	// TokenAuthMiddleware which already guards both /api/ and /connect/ prefixes.
 	connectPath, connectHandler := paisav1connect.NewPaisaServiceHandler(
-		&paisaServiceServer{db: db},
+		&paisaServiceServer{db: db, registry: registry},
 	)
 	router.Any("/connect"+connectPath+"*action", gin.WrapH(http.StripPrefix("/connect", connectHandler)))
 

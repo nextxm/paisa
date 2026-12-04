@@ -31,6 +31,7 @@
     apiPost,
     appPath,
     authHeaders,
+    featuresStore,
     getTheme,
     isDataLoading,
     loadRuntimeConfig,
@@ -40,6 +41,12 @@
     toggleTheme,
     triggerSync
   } from "$lib/api";
+  import {
+    FEATURE_MODULES,
+    isFeatureEnabled,
+    isModuleEnabled,
+    type FeatureModuleId
+  } from "$lib/features";
   import { buildCommandPaletteTargets, nextCommandIndex } from "$lib/command_palette";
   import { globalAsOfDate, setGlobalAsOfDate, todayISODate } from "$lib/as_of_date";
   import { onMount, tick, type Snippet } from "svelte";
@@ -95,164 +102,238 @@
     icon: typeof Home;
     parent?: string;
     keywords?: string;
+    feature?: [FeatureModuleId, string];
   }
 
-  const navItems = [
+  interface NavItem {
+    label: string;
+    href: string;
+    icon: typeof Home;
+    featureModule?: FeatureModuleId;
+  }
+
+  const navItems: NavItem[] = [
     { label: "Dashboard", href: "/", icon: Home },
     { label: "Transactions", href: "/transactions", icon: ArrowLeftRight },
-    { label: "Cash Flow", href: "/cash-flow", icon: TrendingUp },
-    { label: "Wealth", href: "/wealth", icon: Landmark },
-    { label: "Planning", href: "/planning", icon: Compass },
+    { label: "Cash Flow", href: "/cash-flow", icon: TrendingUp, featureModule: "cash_flow" },
+    { label: "Wealth", href: "/wealth", icon: Landmark, featureModule: "wealth" },
+    { label: "Planning", href: "/planning", icon: Compass, featureModule: "planning" },
     { label: "Reports", href: "/reports", icon: FileText },
-    { label: "Ledger", href: "/ledger", icon: BookOpen },
-    { label: "Market Data", href: "/market-data", icon: Coins },
+    { label: "Ledger", href: "/ledger", icon: BookOpen, featureModule: "ledger" },
+    { label: "Market Data", href: "/market-data", icon: Coins, featureModule: "market_data" },
     { label: "Settings", href: "/settings", icon: Settings }
   ];
 
+  function hasAnyEnabledTab(moduleId: FeatureModuleId): boolean {
+    const meta = FEATURE_MODULES.find((m) => m.id === moduleId);
+    if (!meta) return true;
+    if (!isModuleEnabled($featuresStore, moduleId)) return false;
+    return meta.tabs.some((t) => isFeatureEnabled($featuresStore, moduleId, t.id));
+  }
+
+  const visibleNavItems = $derived(
+    navItems.filter((item) => !item.featureModule || hasAnyEnabledTab(item.featureModule))
+  );
+
   const tabItems: PaletteCommand[] = [
-    { label: "Cash Flow", parent: "Cash Flow", href: "/cash-flow?tab=cashflow", icon: TrendingUp },
+    {
+      label: "Cash Flow",
+      parent: "Cash Flow",
+      href: "/cash-flow?tab=cashflow",
+      icon: TrendingUp,
+      feature: ["cash_flow", "cashflow"]
+    },
     {
       label: "Income Statement",
       parent: "Cash Flow",
       href: "/cash-flow?tab=statement",
-      icon: TrendingUp
+      icon: TrendingUp,
+      feature: ["cash_flow", "statement"]
     },
     {
       label: "Money Flow",
       parent: "Cash Flow",
       href: "/cash-flow?tab=sankey",
       icon: TrendingUp,
-      keywords: "sankey"
+      keywords: "sankey",
+      feature: ["cash_flow", "sankey"]
     },
     {
       label: "Income Timeline",
       parent: "Cash Flow",
       href: "/cash-flow?tab=income",
-      icon: TrendingUp
+      icon: TrendingUp,
+      feature: ["cash_flow", "income"]
     },
     {
       label: "Expenses",
       parent: "Cash Flow",
       href: "/cash-flow?tab=expenses",
       icon: TrendingUp,
-      keywords: "spending heatmap trends"
+      keywords: "spending heatmap trends",
+      feature: ["cash_flow", "expenses"]
     },
-    { label: "Budget", parent: "Cash Flow", href: "/cash-flow?tab=budget", icon: TrendingUp },
-    { label: "Recurring", parent: "Cash Flow", href: "/cash-flow?tab=recurring", icon: TrendingUp },
+    {
+      label: "Budget",
+      parent: "Cash Flow",
+      href: "/cash-flow?tab=budget",
+      icon: TrendingUp,
+      feature: ["cash_flow", "budget"]
+    },
+    {
+      label: "Recurring",
+      parent: "Cash Flow",
+      href: "/cash-flow?tab=recurring",
+      icon: TrendingUp,
+      feature: ["cash_flow", "recurring"]
+    },
     {
       label: "Overview",
       parent: "Wealth",
       href: "/wealth?tab=overview",
       icon: Landmark,
-      keywords: "net worth timeline"
+      keywords: "net worth timeline",
+      feature: ["wealth", "overview"]
     },
-    { label: "Assets", parent: "Wealth", href: "/wealth?tab=assets", icon: Landmark },
+    {
+      label: "Assets",
+      parent: "Wealth",
+      href: "/wealth?tab=assets",
+      icon: Landmark,
+      feature: ["wealth", "assets"]
+    },
     {
       label: "Investments",
       parent: "Wealth",
       href: "/wealth?tab=investments",
       icon: Landmark,
-      keywords: "xirr holdings"
+      keywords: "xirr holdings",
+      feature: ["wealth", "investments"]
     },
     {
       label: "Inv. Timeline",
       parent: "Wealth",
       href: "/wealth?tab=inv_timeline",
       icon: Landmark,
-      keywords: "investment timeline monthly yearly"
+      keywords: "investment timeline monthly yearly",
+      feature: ["wealth", "inv_timeline"]
     },
     {
       label: "Allocation",
       parent: "Wealth",
       href: "/wealth?tab=allocation",
       icon: Landmark,
-      keywords: "rebalance target"
+      keywords: "rebalance target",
+      feature: ["wealth", "allocation"]
     },
     {
       label: "Portfolio",
       parent: "Wealth",
       href: "/wealth?tab=portfolio",
       icon: Landmark,
-      keywords: "securities fund industry"
+      keywords: "securities fund industry",
+      feature: ["wealth", "portfolio"]
     },
     {
       label: "Inv. Income",
       parent: "Wealth",
       href: "/wealth?tab=income",
       icon: Landmark,
-      keywords: "investment income dividends interest"
+      keywords: "investment income dividends interest",
+      feature: ["wealth", "income"]
     },
     {
       label: "Debt & Cards",
       parent: "Wealth",
       href: "/wealth?tab=liabilities",
       icon: Landmark,
-      keywords: "liabilities credit cards loans"
+      keywords: "liabilities credit cards loans",
+      feature: ["wealth", "liabilities"]
     },
     {
       label: "Projection",
       parent: "Planning",
       href: "/planning?tab=projection",
       icon: Compass,
-      keywords: "fire monte carlo"
+      keywords: "fire monte carlo",
+      feature: ["planning", "projection"]
     },
-    { label: "Goals", parent: "Planning", href: "/planning?tab=goals", icon: Compass },
+    {
+      label: "Goals",
+      parent: "Planning",
+      href: "/planning?tab=goals",
+      icon: Compass,
+      feature: ["planning", "goals"]
+    },
     {
       label: "What-If",
       parent: "Planning",
       href: "/planning?tab=whatif",
       icon: Compass,
-      keywords: "scenarios"
+      keywords: "scenarios",
+      feature: ["planning", "whatif"]
     },
     {
       label: "Drawdown",
       parent: "Planning",
       href: "/planning?tab=drawdown",
       icon: Compass,
-      keywords: "retirement withdrawal"
+      keywords: "retirement withdrawal",
+      feature: ["planning", "drawdown"]
     },
-    { label: "Tax", parent: "Planning", href: "/planning?tab=tax", icon: Compass },
+    {
+      label: "Tax",
+      parent: "Planning",
+      href: "/planning?tab=tax",
+      icon: Compass
+    },
     {
       label: "Import",
       parent: "Ledger",
       href: "/ledger?tab=import",
       icon: BookOpen,
-      keywords: "csv"
+      keywords: "csv",
+      feature: ["ledger", "import"]
     },
     {
       label: "Journal Editor",
       parent: "Ledger",
       href: "/ledger?tab=editor",
       icon: BookOpen,
-      keywords: "edit"
+      keywords: "edit",
+      feature: ["ledger", "editor"]
     },
     {
       label: "Sheets",
       parent: "Ledger",
       href: "/ledger?tab=sheets",
       icon: BookOpen,
-      keywords: "google"
+      keywords: "google",
+      feature: ["ledger", "sheets"]
     },
     {
       label: "Data Health",
       parent: "Ledger",
       href: "/ledger?tab=health",
       icon: BookOpen,
-      keywords: "doctor findings duplicates"
+      keywords: "doctor findings duplicates",
+      feature: ["ledger", "health"]
     },
     {
       label: "Commodity Prices",
       parent: "Market Data",
       href: "/market-data?tab=prices",
       icon: Coins,
-      keywords: "nav stock"
+      keywords: "nav stock",
+      feature: ["market_data", "prices"]
     },
     {
       label: "FX Rates",
       parent: "Market Data",
       href: "/market-data?tab=fx",
       icon: Coins,
-      keywords: "currency exchange"
+      keywords: "currency exchange",
+      feature: ["market_data", "fx"]
     },
     {
       label: "Configuration",
@@ -261,7 +342,13 @@
       icon: Settings,
       keywords: "config preferences"
     },
-    { label: "Logs", parent: "Settings", href: "/settings?tab=logs", icon: Settings },
+    {
+      label: "Logs",
+      parent: "Settings",
+      href: "/settings?tab=logs",
+      icon: Settings,
+      feature: ["global_ui", "logs"]
+    },
     {
       label: "About",
       parent: "Settings",
@@ -277,13 +364,35 @@
     jobs.some((j) => j.status === "running" || j.status === "pending")
   );
   const isSyncActive = $derived(syncing || hasRunningJob);
+  const currentRouteDisabled = $derived.by(() => {
+    const clean = base && pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
+    if (clean.startsWith("/planning")) return !hasAnyEnabledTab("planning");
+    if (clean.startsWith("/ledger")) return !hasAnyEnabledTab("ledger");
+    if (clean.startsWith("/market-data")) return !hasAnyEnabledTab("market_data");
+    return false;
+  });
+
   const filteredCommands = $derived(
-    navItems.filter((item) => item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()))
+    visibleNavItems.filter((item) =>
+      item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase())
+    )
+  );
+  const visibleTabItems = $derived(
+    tabItems.filter((item) => {
+      if (item.href === "/planning?tab=tax") {
+        return (
+          isFeatureEnabled($featuresStore, "planning", "capital_gains") ||
+          isFeatureEnabled($featuresStore, "planning", "harvest") ||
+          isFeatureEnabled($featuresStore, "planning", "schedule_al")
+        );
+      }
+      return !item.feature || isFeatureEnabled($featuresStore, item.feature[0], item.feature[1]);
+    })
   );
   const filteredTabs = $derived.by(() => {
     const q = cmdQuery.trim().toLowerCase();
-    if (!q) return tabItems;
-    return tabItems.filter((item) =>
+    if (!q) return visibleTabItems;
+    return visibleTabItems.filter((item) =>
       `${item.parent ?? ""} ${item.label} ${item.keywords ?? ""}`.toLowerCase().includes(q)
     );
   });
@@ -356,6 +465,7 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!isFeatureEnabled($featuresStore, "global_ui", "command_palette")) return;
       e.preventDefault();
       if (cmdOpen) {
         cmdOpen = false;
@@ -363,6 +473,7 @@
         openCommandPalette();
       }
     } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "a") {
+      if (!isFeatureEnabled($featuresStore, "global_ui", "quick_add")) return;
       e.preventDefault();
       quickAddOpen = true;
     } else if (e.key === "Escape" && cmdOpen) {
@@ -437,7 +548,7 @@
         </a>
 
         <nav class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto" aria-label="Primary">
-          {#each navItems as item}
+          {#each visibleNavItems as item}
             {@const Icon = item.icon}
             {@const active = isActive(item.href, pathname)}
             <a
@@ -455,58 +566,64 @@
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <div
-          class="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
-            ? 'border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--text)]'
-            : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]'}"
-          title={$globalAsOfDate
-            ? `Time-travel active: viewing data as of ${$globalAsOfDate}`
-            : "Global As-Of Date (leave empty for Today)"}
-        >
-          <Calendar class="w-3.5 h-3.5 shrink-0" />
-          <input
-            type="date"
-            aria-label="Global As-Of Date"
-            value={$globalAsOfDate || todayISODate()}
-            max={todayISODate()}
-            onchange={(e) => setGlobalAsOfDate((e.currentTarget as HTMLInputElement).value)}
-            class="bg-transparent text-xs outline-none w-[7.25rem] tabular-nums"
-          />
-          {#if $globalAsOfDate}
-            <button
-              type="button"
-              onclick={() => setGlobalAsOfDate("")}
-              class="p-0.5 rounded hover:bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
-              title="Reset As-Of Date to Today"
-              aria-label="Reset As-Of Date"
-            >
-              <X class="w-3 h-3" />
-            </button>
-          {/if}
-        </div>
-        <button
-          type="button"
-          class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
-          onclick={openCommandPalette}
-          title="Search or jump to… (Ctrl+K)"
-        >
-          <Search class="w-3.5 h-3.5" />
-          <span class="hidden xl:inline">Search…</span>
-          <kbd
-            class="hidden xl:inline px-1.5 py-0.5 text-[10px] rounded bg-[var(--surface)] border border-[var(--border)]"
+        {#if isFeatureEnabled($featuresStore, "global_ui", "as_of_date")}
+          <div
+            class="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
+              ? 'border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--text)]'
+              : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]'}"
+            title={$globalAsOfDate
+              ? `Time-travel active: viewing data as of ${$globalAsOfDate}`
+              : "Global As-Of Date (leave empty for Today)"}
           >
-            Ctrl K
-          </kbd>
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
-          onclick={() => (quickAddOpen = true)}
-          title="Quick Add Transaction (Ctrl+Shift+A)"
-        >
-          <Plus class="w-3.5 h-3.5" />
-          <span class="hidden sm:inline">Quick Add</span>
-        </button>
+            <Calendar class="w-3.5 h-3.5 shrink-0" />
+            <input
+              type="date"
+              aria-label="Global As-Of Date"
+              value={$globalAsOfDate || todayISODate()}
+              max={todayISODate()}
+              onchange={(e) => setGlobalAsOfDate((e.currentTarget as HTMLInputElement).value)}
+              class="bg-transparent text-xs outline-none w-[7.25rem] tabular-nums"
+            />
+            {#if $globalAsOfDate}
+              <button
+                type="button"
+                onclick={() => setGlobalAsOfDate("")}
+                class="p-0.5 rounded hover:bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                title="Reset As-Of Date to Today"
+                aria-label="Reset As-Of Date"
+              >
+                <X class="w-3 h-3" />
+              </button>
+            {/if}
+          </div>
+        {/if}
+        {#if isFeatureEnabled($featuresStore, "global_ui", "command_palette")}
+          <button
+            type="button"
+            class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
+            onclick={openCommandPalette}
+            title="Search or jump to… (Ctrl+K)"
+          >
+            <Search class="w-3.5 h-3.5" />
+            <span class="hidden xl:inline">Search…</span>
+            <kbd
+              class="hidden xl:inline px-1.5 py-0.5 text-[10px] rounded bg-[var(--surface)] border border-[var(--border)]"
+            >
+              Ctrl K
+            </kbd>
+          </button>
+        {/if}
+        {#if isFeatureEnabled($featuresStore, "global_ui", "quick_add")}
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+            onclick={() => (quickAddOpen = true)}
+            title="Quick Add Transaction (Ctrl+Shift+A)"
+          >
+            <Plus class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">Quick Add</span>
+          </button>
+        {/if}
 
         <div class="relative">
           <button
@@ -529,37 +646,43 @@
               >
                 Update Journal
               </button>
-              <button
-                type="button"
-                class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-                onclick={() => handleSync({ prices: true })}
-              >
-                Refresh Prices
-              </button>
-              <button
-                type="button"
-                class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-                onclick={() => handleSync({ portfolios: true })}
-              >
-                Refresh Portfolios
-              </button>
+              {#if isFeatureEnabled($featuresStore, "market_data", "prices")}
+                <button
+                  type="button"
+                  class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+                  onclick={() => handleSync({ prices: true })}
+                >
+                  Refresh Prices
+                </button>
+              {/if}
+              {#if isFeatureEnabled($featuresStore, "wealth", "portfolio")}
+                <button
+                  type="button"
+                  class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+                  onclick={() => handleSync({ portfolios: true })}
+                >
+                  Refresh Portfolios
+                </button>
+              {/if}
             </div>
           {/if}
         </div>
 
-        <button
-          type="button"
-          class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
-          onclick={handleObscure}
-          aria-label="Toggle privacy mode"
-          title={obscure ? "Show numbers" : "Hide numbers"}
-        >
-          {#if obscure}
-            <EyeOff class="w-4 h-4" />
-          {:else}
-            <Eye class="w-4 h-4" />
-          {/if}
-        </button>
+        {#if isFeatureEnabled($featuresStore, "global_ui", "obscure_mode")}
+          <button
+            type="button"
+            class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+            onclick={handleObscure}
+            aria-label="Toggle privacy mode"
+            title={obscure ? "Show numbers" : "Hide numbers"}
+          >
+            {#if obscure}
+              <EyeOff class="w-4 h-4" />
+            {:else}
+              <Eye class="w-4 h-4" />
+            {/if}
+          </button>
+        {/if}
 
         <button
           type="button"
@@ -690,9 +813,27 @@
       ? 'opacity-55 pointer-events-none'
       : ''}"
   >
-    {#key renderKey}
-      {@render children()}
-    {/key}
+    {#if currentRouteDisabled}
+      <div
+        class="max-w-md mx-auto mt-12 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-6 text-center space-y-3"
+      >
+        <p class="text-base font-semibold">Feature Disabled</p>
+        <p class="text-xs text-[var(--muted)]">
+          This module is currently turned off in your configuration. You can re-enable it anytime in
+          Settings.
+        </p>
+        <a
+          href={appPath("/settings?tab=config")}
+          class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)]"
+        >
+          Open Settings
+        </a>
+      </div>
+    {:else}
+      {#key renderKey}
+        {@render children()}
+      {/key}
+    {/if}
   </main>
 
   {#if showLoadingSpinner}
@@ -715,7 +856,7 @@
   class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 h-14"
   aria-label="Mobile navigation"
 >
-  {#each navItems.slice(0, 5) as item}
+  {#each visibleNavItems.slice(0, 5) as item}
     {@const Icon = item.icon}
     {@const active = isActive(item.href, pathname)}
     <a
