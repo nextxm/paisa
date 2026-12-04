@@ -158,3 +158,36 @@ export function filterNormalizedGains(
     return true;
   });
 }
+
+export type GainSortField =
+  | "account"
+  | "investmentAmount"
+  | "marketAmount"
+  | "assetReturn"
+  | "fxReturn"
+  | "incomeReceived"
+  | "totalReturn"
+  | "ttmYield"
+  | "twr"
+  | "xirr"
+  | "alpha";
+
+export function sortNormalizedGains(
+  rows: NormalizedGainRow[],
+  field: GainSortField,
+  asc: boolean
+): NormalizedGainRow[] {
+  const dir = asc ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    if (field === "account") {
+      return a.account.localeCompare(b.account) * dir;
+    }
+    if (field === "alpha") {
+      const av = a.benchmark ? a.benchmark.alpha : Number.NEGATIVE_INFINITY;
+      const bv = b.benchmark ? b.benchmark.alpha : Number.NEGATIVE_INFINITY;
+      if (av === bv) return 0;
+      return (av - bv) * dir;
+    }
+    return (a[field] - b[field]) * dir;
+  });
+}

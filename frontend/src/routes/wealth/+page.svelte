@@ -21,8 +21,10 @@
     buildBenchmarkChartPaths,
     filterNormalizedGains,
     normalizeGainRow,
+    sortNormalizedGains,
     type BenchmarkPoint,
     type BenchmarkSummary,
+    type GainSortField,
     type RawGainRow
   } from "$lib/gain_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
@@ -314,8 +316,22 @@
   let normalizedGains = $derived(gains.map((g) => normalizeGainRow(g as unknown as RawGainRow)));
   let holdingSearch = $state("");
   let hideZeroHoldings = $state(false);
+  let gainSortField = $state<GainSortField>("marketAmount");
+  let gainSortAsc = $state(false);
+  function toggleGainSort(field: GainSortField) {
+    if (gainSortField === field) {
+      gainSortAsc = !gainSortAsc;
+    } else {
+      gainSortField = field;
+      gainSortAsc = field === "account";
+    }
+  }
   let filteredGains = $derived(
-    filterNormalizedGains(normalizedGains, holdingSearch, hideZeroHoldings)
+    sortNormalizedGains(
+      filterNormalizedGains(normalizedGains, holdingSearch, hideZeroHoldings),
+      gainSortField,
+      gainSortAsc
+    )
   );
   let liabilities = $state<LiabilityRow[]>([]);
   let allocationItems = $state<AllocationAggregate[]>([]);
@@ -1424,18 +1440,106 @@
               class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
             >
               <tr>
-                <th class="py-2.5 px-4 font-medium">Holding</th>
-                <th class="py-2.5 px-3 text-right font-medium">Invested</th>
-                <th class="py-2.5 px-3 text-right font-medium">Market Value</th>
-                <th class="py-2.5 px-3 text-right font-medium">Asset Return</th>
-                <th class="py-2.5 px-3 text-right font-medium">FX Return</th>
-                <th class="py-2.5 px-3 text-right font-medium">Income</th>
-                <th class="py-2.5 px-3 text-right font-medium">Total Return</th>
-                <th class="py-2.5 px-3 text-right font-medium">TTM Yield</th>
-                <th class="py-2.5 px-3 text-right font-medium">TWR</th>
-                <th class="py-2.5 px-4 text-right font-medium">XIRR</th>
+                <th class="py-2.5 px-4 font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("account")}
+                  >
+                    Holding {gainSortField === "account" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("investmentAmount")}
+                  >
+                    Invested {gainSortField === "investmentAmount" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("marketAmount")}
+                  >
+                    Market Value {gainSortField === "marketAmount" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("assetReturn")}
+                  >
+                    Asset Return {gainSortField === "assetReturn" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("fxReturn")}
+                  >
+                    FX Return {gainSortField === "fxReturn" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("incomeReceived")}
+                  >
+                    Income {gainSortField === "incomeReceived" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("totalReturn")}
+                  >
+                    Total Return {gainSortField === "totalReturn" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("ttmYield")}
+                  >
+                    TTM Yield {gainSortField === "ttmYield" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("twr")}
+                  >
+                    TWR {gainSortField === "twr" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-4 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("xirr")}
+                  >
+                    XIRR {gainSortField === "xirr" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
                 {#if benchmark}
-                  <th class="py-2.5 px-4 text-right font-medium">Bench / Alpha</th>
+                  <th class="py-2.5 px-4 text-right font-medium">
+                    <button
+                      type="button"
+                      class="cursor-pointer hover:text-[var(--text)]"
+                      onclick={() => toggleGainSort("alpha")}
+                    >
+                      Bench / Alpha {gainSortField === "alpha" ? (gainSortAsc ? "▲" : "▼") : ""}
+                    </button>
+                  </th>
                 {/if}
               </tr>
             </thead>
