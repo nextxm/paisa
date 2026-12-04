@@ -233,7 +233,7 @@ type Config struct {
 
 	Labs Labs `json:"labs" yaml:"labs"`
 
-	Features FeaturesConfig `json:"features,omitempty" yaml:"features,omitempty"`
+	Features FeaturesConfig `json:"features,omitzero" yaml:"features,omitempty"`
 
 	CheckingAccounts []string `json:"checking_accounts" yaml:"checking_accounts"`
 	InactiveAccounts []string `json:"inactive_accounts" yaml:"inactive_accounts"`

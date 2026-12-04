@@ -13,13 +13,13 @@ type ModuleFeatureConfig struct {
 // core tabs (Cash Flow -> cashflow, Wealth -> overview & liabilities) are
 // always enabled and cannot be disabled.
 type FeaturesConfig struct {
-	CashFlow          ModuleFeatureConfig `json:"cash_flow,omitempty" yaml:"cash_flow,omitempty"`
-	Wealth            ModuleFeatureConfig `json:"wealth,omitempty" yaml:"wealth,omitempty"`
-	Planning          ModuleFeatureConfig `json:"planning,omitempty" yaml:"planning,omitempty"`
-	Ledger            ModuleFeatureConfig `json:"ledger,omitempty" yaml:"ledger,omitempty"`
-	MarketData        ModuleFeatureConfig `json:"market_data,omitempty" yaml:"market_data,omitempty"`
-	TransactionsTools ModuleFeatureConfig `json:"transactions_tools,omitempty" yaml:"transactions_tools,omitempty"`
-	GlobalUI          ModuleFeatureConfig `json:"global_ui,omitempty" yaml:"global_ui,omitempty"`
+	CashFlow          ModuleFeatureConfig `json:"cash_flow,omitzero" yaml:"cash_flow,omitempty"`
+	Wealth            ModuleFeatureConfig `json:"wealth,omitzero" yaml:"wealth,omitempty"`
+	Planning          ModuleFeatureConfig `json:"planning,omitzero" yaml:"planning,omitempty"`
+	Ledger            ModuleFeatureConfig `json:"ledger,omitzero" yaml:"ledger,omitempty"`
+	MarketData        ModuleFeatureConfig `json:"market_data,omitzero" yaml:"market_data,omitempty"`
+	TransactionsTools ModuleFeatureConfig `json:"transactions_tools,omitzero" yaml:"transactions_tools,omitempty"`
+	GlobalUI          ModuleFeatureConfig `json:"global_ui,omitzero" yaml:"global_ui,omitempty"`
 }
 
 const (

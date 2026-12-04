@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -122,4 +123,13 @@ features:
 `
 	err = LoadConfig([]byte(badCfg), "")
 	assert.Error(t, err)
+}
+
+func TestFeaturesOmittedFromJSONWhenDefault(t *testing.T) {
+	err := LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\n"), "")
+	require.NoError(t, err)
+
+	b, err := json.Marshal(GetConfig())
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), `"features"`)
 }
