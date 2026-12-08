@@ -5,7 +5,23 @@
   "theme_color": "#1e1e2e",
   "background_color": "#1e1e2e",
   "display": "standalone",
+  "scope": "/",
   "start_url": "/",
+  "shortcuts": [
+    {
+      "name": "Quick Capture",
+      "short_name": "Capture",
+      "description": "Quickly log a transaction",
+      "url": "/capture",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
   "icons": [
     {
       "src": "/pwa-192x192.png",

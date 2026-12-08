@@ -282,6 +282,14 @@
       feature: ["planning", "drawdown"]
     },
     {
+      label: "Quick Capture",
+      parent: "Transactions",
+      href: "/capture",
+      icon: Plus,
+      keywords: "add expense mobile pwa",
+      feature: ["global_ui", "quick_add"]
+    },
+    {
       label: "Tax",
       parent: "Planning",
       href: "/planning?tab=tax",
@@ -809,7 +817,7 @@
   {/if}
 
   <main
-    class="relative flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 transition-opacity duration-150 {showLoadingSpinner
+    class="relative flex-1 w-full px-4 sm:px-6 lg:px-8 pt-6 pb-24 md:pb-6 transition-opacity duration-150 {showLoadingSpinner
       ? 'opacity-55 pointer-events-none'
       : ''}"
   >
@@ -851,9 +859,20 @@
   {/if}
 </div>
 
+{#if !runtime.readonly && isFeatureEnabled($featuresStore, "global_ui", "quick_add") && !pathname.endsWith("/capture")}
+  <a
+    href={appPath("/capture")}
+    class="print:hidden md:hidden fixed right-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 w-12 h-12 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-lg flex items-center justify-center hover:opacity-95 active:scale-95 transition-transform"
+    aria-label="Quick Capture"
+    title="Quick Capture"
+  >
+    <Plus class="w-5 h-5" />
+  </a>
+{/if}
+
 <!-- Mobile Bottom Navigation -->
 <nav
-  class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 h-14"
+  class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 min-h-14 pb-[env(safe-area-inset-bottom)]"
   aria-label="Mobile navigation"
 >
   {#each visibleNavItems.slice(0, 5) as item}
