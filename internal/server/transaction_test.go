@@ -442,3 +442,37 @@ func TestGetTransactionsHandler_SameDateCreditsBeforeDebits(t *testing.T) {
 	assert.Equal(t, "tx2", resp.Transactions[1].ID)
 	assert.Equal(t, 5000.0, resp.RunningBalances["tx2"])
 }
+
+func TestGetTransactionsHandler_ActualCurrencyRunningBalance(t *testing.T) {
+	db := openTestDB(t)
+	gin.SetMode(gin.TestMode)
+
+	d1 := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2024, 3, 2, 0, 0, 0, 0, time.UTC)
+	// Quantity is in USD (actual currency), while Amount is converted to INR (default currency).
+	seedTransactions(t, db, []posting.Posting{
+		{TransactionID: "tx1", Date: d1, Payee: "Deposit", Account: "assets:checking:us", Quantity: decimal.NewFromInt(100), Amount: decimal.NewFromInt(8400), Commodity: "USD"},
+		{TransactionID: "tx1", Date: d1, Payee: "Deposit", Account: "income:salary", Quantity: decimal.NewFromInt(-100), Amount: decimal.NewFromInt(-8400), Commodity: "USD"},
+		{TransactionID: "tx2", Date: d2, Payee: "Coffee", Account: "assets:checking:us", Quantity: decimal.NewFromInt(-15), Amount: decimal.NewFromInt(-1260), Commodity: "USD"},
+		{TransactionID: "tx2", Date: d2, Payee: "Coffee", Account: "expenses:food", Quantity: decimal.NewFromInt(15), Amount: decimal.NewFromInt(1260), Commodity: "USD"},
+	})
+
+	r := buildTransactionRouter(t, db)
+	req := httptest.NewRequest(http.MethodGet, "/api/transaction?account=assets:checking:us", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var resp struct {
+		RunningBalanceCommodity   string                        `json:"running_balance_commodity"`
+		FilteredTotal             float64                       `json:"filtered_total"`
+		FilteredTotals            map[string]float64            `json:"filtered_totals"`
+		RunningBalanceByCommodity map[string]map[string]float64 `json:"running_balance_by_commodity"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&resp))
+	assert.Equal(t, "USD", resp.RunningBalanceCommodity)
+	assert.Equal(t, 85.0, resp.FilteredTotal)
+	assert.Equal(t, 85.0, resp.FilteredTotals["USD"])
+	assert.Equal(t, 100.0, resp.RunningBalanceByCommodity["tx1"]["USD"])
+	assert.Equal(t, 85.0, resp.RunningBalanceByCommodity["tx2"]["USD"])
+}

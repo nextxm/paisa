@@ -35,7 +35,10 @@
   let transactions = $state<Transaction[]>([]);
   let totalCount = $state(0);
   let runningBalances = $state<Record<string, number>>({});
+  let runningBalanceByCommodity = $state<Record<string, Record<string, number>>>({});
+  let runningBalanceCommodity = $state("");
   let filteredTotal = $state<number | null>(null);
+  let filteredTotals = $state<Record<string, number>>({});
   let runningBalanceMode = $state<"account" | "filtered" | "">("");
   let loadingMore = $state(false);
   let query = $state("");
@@ -143,7 +146,10 @@
         transactions?: Transaction[];
         total_count?: number;
         running_balances?: Record<string, number>;
+        running_balance_by_commodity?: Record<string, Record<string, number>>;
+        running_balance_commodity?: string;
         filtered_total?: number;
+        filtered_totals?: Record<string, number>;
         running_balance_mode?: "account" | "filtered" | "";
       }>(`/api/transaction?${params.toString()}`, append ? { background: true } : undefined);
       const batch = res.transactions || [];
@@ -151,7 +157,12 @@
       runningBalances = append
         ? { ...runningBalances, ...(res.running_balances || {}) }
         : res.running_balances || {};
+      runningBalanceByCommodity = append
+        ? { ...runningBalanceByCommodity, ...(res.running_balance_by_commodity || {}) }
+        : res.running_balance_by_commodity || {};
+      runningBalanceCommodity = res.running_balance_commodity || "";
       filteredTotal = res.filtered_total ?? null;
+      filteredTotals = res.filtered_totals || {};
       runningBalanceMode = res.running_balance_mode || "";
       totalCount = res.total_count ?? transactions.length;
     } catch (e) {
@@ -400,11 +411,17 @@
         {:else}
           {totalCount.toLocaleString()} matching transactions
         {/if}
-        {#if accountFilter.trim() && filteredTotal !== null}
+        {#if accountFilter.trim() && (Object.keys(filteredTotals).length > 0 || filteredTotal !== null)}
           ·
           <span class="font-medium text-[var(--text)]">
             {runningBalanceMode === "filtered" ? "Filtered Total" : "Account Balance"}:
-            {formatMoney(filteredTotal)}
+            {#if Object.keys(filteredTotals).length > 0}
+              {Object.entries(filteredTotals)
+                .map(([comm, val]) => formatMoney(val, comm || undefined))
+                .join(" · ")}
+            {:else if filteredTotal !== null}
+              {formatMoney(filteredTotal, runningBalanceCommodity || undefined)}
+            {/if}
           </span>
         {/if}
       </p>
@@ -927,12 +944,21 @@
                   {@const matchesAcct =
                     p.account.toLowerCase() === acctNorm ||
                     p.account.toLowerCase().startsWith(acctNorm + ":")}
+                  {@const balMap = runningBalanceByCommodity[String(row.tx.id)]}
+                  {@const commKey = (p.commodity || "").trim()}
                   <td
                     class="py-2 px-4 text-right text-xs font-medium whitespace-nowrap text-[var(--text)]"
                   >
-                    {matchesAcct && runningBalances[String(row.tx.id)] !== undefined
-                      ? formatMoney(runningBalances[String(row.tx.id)])
-                      : "—"}
+                    {#if matchesAcct && balMap && balMap[commKey] !== undefined}
+                      {formatMoney(balMap[commKey], commKey || undefined)}
+                    {:else if matchesAcct && runningBalances[String(row.tx.id)] !== undefined}
+                      {formatMoney(
+                        runningBalances[String(row.tx.id)],
+                        runningBalanceCommodity || undefined
+                      )}
+                    {:else}
+                      —
+                    {/if}
                   </td>
                 {/if}
               </tr>
@@ -1157,12 +1183,22 @@
                   {/each}
                 </td>
                 {#if accountFilter.trim()}
+                  {@const balMap = runningBalanceByCommodity[String(tx.id)]}
                   <td
-                    class="py-2.5 px-4 text-right font-medium whitespace-nowrap text-xs text-[var(--text)]"
+                    class="py-2.5 px-4 text-right font-medium whitespace-nowrap text-xs text-[var(--text)] space-y-1"
                   >
-                    {runningBalances[String(tx.id)] !== undefined
-                      ? formatMoney(runningBalances[String(tx.id)])
-                      : "—"}
+                    {#if balMap && Object.keys(balMap).length > 0}
+                      {#each Object.entries(balMap) as [comm, val]}
+                        <div>{formatMoney(val, comm || undefined)}</div>
+                      {/each}
+                    {:else if runningBalances[String(tx.id)] !== undefined}
+                      {formatMoney(
+                        runningBalances[String(tx.id)],
+                        runningBalanceCommodity || undefined
+                      )}
+                    {:else}
+                      —
+                    {/if}
                   </td>
                 {/if}
               </tr>

@@ -82,11 +82,15 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 	totalCount := len(transactions)
 
 	var allRunningBalances map[string]float64
+	var allRunningByCommodity map[string]map[string]float64
 	var filteredTotal float64
+	var filteredTotals map[string]float64
+	primaryCommodity := ""
 	runningBalanceMode := ""
 	if filters.Account != "" {
 		sortTransactionsForAccountDesc(transactions, filters.Account)
-		allRunningBalances, filteredTotal = computeAccountRunningBalances(transactions, filters.Account)
+		allRunningBalances, allRunningByCommodity, filteredTotal, filteredTotals, primaryCommodity =
+			computeAccountRunningBalances(transactions, filters.Account)
 		if filters.DateFrom == nil && filters.Query == "" && filters.Commodity == "" && filters.AmountMin == nil && filters.AmountMax == nil && filters.Status == "" && filters.Tag == "" {
 			runningBalanceMode = "account"
 		} else {
@@ -119,13 +123,20 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 	}
 	if filters.Account != "" {
 		pageBalances := make(map[string]float64, len(transactions))
+		pageBalancesByCommodity := make(map[string]map[string]float64, len(transactions))
 		for _, tx := range transactions {
 			if bal, ok := allRunningBalances[tx.ID]; ok {
 				pageBalances[tx.ID] = bal
 			}
+			if byComm, ok := allRunningByCommodity[tx.ID]; ok {
+				pageBalancesByCommodity[tx.ID] = byComm
+			}
 		}
 		resp["running_balances"] = pageBalances
+		resp["running_balance_by_commodity"] = pageBalancesByCommodity
+		resp["running_balance_commodity"] = primaryCommodity
 		resp["filtered_total"] = filteredTotal
+		resp["filtered_totals"] = filteredTotals
 		resp["running_balance_mode"] = runningBalanceMode
 	}
 
@@ -140,11 +151,18 @@ func matchesAccountPrefix(account, prefix string) bool {
 	return strings.HasPrefix(strings.ToLower(account), strings.ToLower(prefix)+":")
 }
 
+func postingActualQuantity(p posting.Posting) decimal.Decimal {
+	if !p.Quantity.IsZero() {
+		return p.Quantity
+	}
+	return p.Amount
+}
+
 func netAccountAmount(tx transaction.Transaction, accountPrefix string) decimal.Decimal {
 	sum := decimal.Zero
 	for _, p := range tx.Postings {
 		if matchesAccountPrefix(p.Account, accountPrefix) {
-			sum = sum.Add(p.Amount)
+			sum = sum.Add(postingActualQuantity(p))
 		}
 	}
 	return sum
@@ -172,17 +190,49 @@ func sortTransactionsForAccountDesc(transactions []transaction.Transaction, acco
 }
 
 // computeAccountRunningBalances walks newest-first transactions in chronological
-// order (oldest-first) and accumulates the net posting amount for the filtered
-// account prefix, returning per-transaction running balances and the final total.
-func computeAccountRunningBalances(transactions []transaction.Transaction, accountPrefix string) (map[string]float64, float64) {
+// order (oldest-first) and accumulates the actual posting quantity per commodity
+// for the filtered account prefix.
+func computeAccountRunningBalances(
+	transactions []transaction.Transaction,
+	accountPrefix string,
+) (map[string]float64, map[string]map[string]float64, float64, map[string]float64, string) {
 	balances := make(map[string]float64, len(transactions))
-	running := decimal.Zero
+	byCommodity := make(map[string]map[string]float64, len(transactions))
+	runningByComm := make(map[string]decimal.Decimal)
+	primaryCommodity := ""
+
 	for i := len(transactions) - 1; i >= 0; i-- {
 		tx := transactions[i]
-		running = running.Add(netAccountAmount(tx, accountPrefix))
-		balances[tx.ID] = running.InexactFloat64()
+		txCommodities := make(map[string]bool)
+		for _, p := range tx.Postings {
+			if !matchesAccountPrefix(p.Account, accountPrefix) {
+				continue
+			}
+			comm := strings.TrimSpace(p.Commodity)
+			if primaryCommodity == "" && comm != "" {
+				primaryCommodity = comm
+			}
+			runningByComm[comm] = runningByComm[comm].Add(postingActualQuantity(p))
+			txCommodities[comm] = true
+		}
+
+		snapshot := make(map[string]float64, len(txCommodities))
+		for comm := range txCommodities {
+			snapshot[comm] = runningByComm[comm].InexactFloat64()
+		}
+		if len(snapshot) == 0 && primaryCommodity != "" {
+			snapshot[primaryCommodity] = runningByComm[primaryCommodity].InexactFloat64()
+		}
+		byCommodity[tx.ID] = snapshot
+		balances[tx.ID] = runningByComm[primaryCommodity].InexactFloat64()
 	}
-	return balances, running.InexactFloat64()
+
+	filteredTotals := make(map[string]float64, len(runningByComm))
+	for comm, val := range runningByComm {
+		filteredTotals[comm] = val.InexactFloat64()
+	}
+
+	return balances, byCommodity, runningByComm[primaryCommodity].InexactFloat64(), filteredTotals, primaryCommodity
 }
 
 type transactionFilters struct {
