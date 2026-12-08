@@ -47,8 +47,8 @@
 
   let leftCollapsed = $state(false);
   let rightCollapsed = $state(false);
-  let leftWidth = $state(240);
-  let rightWidth = $state(360);
+  let leftWidth = $state(280);
+  let rightWidth = $state(420);
   let collapsedFolders = $state<Record<string, boolean>>({});
   let layoutEl = $state<HTMLDivElement | null>(null);
 
@@ -390,7 +390,7 @@
     {#snippet treeNodes(nodes: TreeNode[], depth: number)}
       {#each nodes as node}
         {#if node.isFolder}
-          {@const isClosed = Boolean(collapsedFolders[node.path])}
+          {@const isClosed = collapsedFolders[node.path] ?? depth >= 1}
           <div>
             <button
               type="button"
