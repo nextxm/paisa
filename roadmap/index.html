@@ -2098,6 +2098,15 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#near-term-execution-backlog-prioritized-power-user-gaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      Near-Term Execution Backlog (Prioritized Power-User Gaps)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#q2-2026-onboarding-and-data-flow" class="md-nav__link">
     <span class="md-ellipsis">
       Q2 2026: Onboarding and Data Flow
@@ -2255,30 +2264,33 @@
 <li>Safe automation with explicit user control and auditability.</li>
 </ol>
 <h2 id="delivery-plan">Delivery Plan<a class="headerlink" href="#delivery-plan" title="Permanent link">&para;</a></h2>
+<h3 id="near-term-execution-backlog-prioritized-power-user-gaps">Near-Term Execution Backlog (Prioritized Power-User Gaps)<a class="headerlink" href="#near-term-execution-backlog-prioritized-power-user-gaps" title="Permanent link">&para;</a></h3>
+<p>Granular developer tasks are tracked in <a href="../design/implementation_roadmap/#-phase-4-plaintext-accounting--personal-finance-power-user-gaps">Phase 4 of the Implementation Roadmap</a>:</p>
+<ol>
+<li><strong>Wave 1 (Immediate Priority)</strong>:</li>
+<li><strong>#10 Global "As-Of Date" Time Travel &amp; Consolidated Financial Reports</strong> — Propagate <code>as_of_date</code> across Dashboard, Net Worth, Cash Flow, and Income Statement, plus a printable Monthly/Annual Financial Review.</li>
+<li><strong>#8 Budgeting Hierarchy Rollups &amp; Sinking Funds</strong> — Parent/child category rollups and quarterly/annual sinking-fund targets without distorting monthly burn-rate pace.</li>
+<li><strong>#7 Server-Side Transaction Pagination &amp; Advanced Querying</strong> — Replace client-side <code>slice(0, 250)</code> with paginated <code>/api/transaction</code> loading and expose <code>amount_min</code>/<code>amount_max</code>/<code>commodity</code>/<code>status</code> filters.</li>
+<li><strong>#6 Investment Benchmarking, TWR &amp; FX Attribution</strong> — Add Time-Weighted Return (TWR), benchmark index comparison (PME), and FX vs. price return decomposition.</li>
+<li><strong>Wave 2 (Next Priority)</strong>:</li>
+<li><strong>#1</strong> First-class <code>#tags</code>, <code>^links</code>, and custom metadata end-to-end; <strong>#2</strong> Dialect-safe structured editing, Quick-Add payload alignment, and account-register drawer editing; <strong>#3</strong> Classic cleared-vs-statement reconciliation and inline <code>balance</code> assertion visibility; <strong>#4</strong> File-watcher auto-sync &amp; Git diff/commit tools; <strong>#5</strong> Receipt/document attachments; <strong>#9</strong> Refunds &amp; reimbursement matching.</li>
+</ol>
 <h3 id="q2-2026-onboarding-and-data-flow">Q2 2026: Onboarding and Data Flow<a class="headerlink" href="#q2-2026-onboarding-and-data-flow" title="Permanent link">&para;</a></h3>
 <p>Goal: improve first-run success and reduce import friction.</p>
 <p>Planned capabilities:</p>
 <ol>
-<li>Guided first-run setup flow:<ul>
+<li>Guided first-run setup flow:</li>
 <li>Detect and validate ledger dialect early (ledger, hledger, beancount).</li>
 <li>Validate required config fields with actionable fixes.</li>
-</ul>
-</li>
-<li>Import workflow upgrades:<ul>
+<li>Import workflow upgrades:</li>
 <li>Import preview with row-level validation errors.</li>
 <li>Reusable import profile presets for banks and brokers.</li>
-</ul>
-</li>
-<li>Sync transparency:<ul>
+<li>Sync transparency:</li>
 <li>Last sync summary in UI with counts, warnings, and failures.</li>
 <li>Suggested next steps when sync partially fails.</li>
-</ul>
-</li>
-<li>Budget starter pack:<ul>
+<li>Budget starter pack:</li>
 <li>One-click templates for common budgeting styles.</li>
 <li>Auto-categorization hints based on account history.</li>
-</ul>
-</li>
 </ol>
 <p>Success criteria:</p>
 <ol>
@@ -2290,35 +2302,23 @@
 <p>Goal: make planning actionable and insights explainable.</p>
 <p>Planned capabilities:</p>
 <ol>
-<li>Forecasting workspace:<ul>
+<li>Forecasting workspace:</li>
 <li>Monthly cashflow projections based on recurring entries and trends.</li>
 <li>Best-case and conservative forecast modes.</li>
-</ul>
-</li>
-<li>Goals improvements:<ul>
+<li>Goals improvements:</li>
 <li>Goal progress projection with expected completion date.</li>
 <li>Goal dependencies for milestone-based plans.</li>
-</ul>
-</li>
-<li>Budget intelligence:<ul>
+<li>Budget intelligence:</li>
 <li>Overrun risk flags before month-end.</li>
 <li>Suggested reallocations between categories.</li>
-</ul>
-</li>
-<li>Explainable analytics:<ul>
+<li>Explainable analytics:</li>
 <li>Drill-down cards showing how metrics are computed.</li>
 <li>Links from charts to underlying journal postings.</li>
-</ul>
-</li>
-<li>UI and accessibility improvements:<ul>
+<li>UI and accessibility improvements:</li>
 <li>Dashboard customization with drag-and-drop widgets.</li>
 <li>Accessibility pass and improved responsive behavior.</li>
-</ul>
-</li>
-<li>Advanced charting:<ul>
+<li>Advanced charting:</li>
 <li>Interactive flow views (for example, Sankey) for income/expense analysis.</li>
-</ul>
-</li>
 </ol>
 <p>Success criteria:</p>
 <ol>
@@ -2330,31 +2330,21 @@
 <p>Goal: improve investment workflows and begin safe AI assistance.</p>
 <p>Planned capabilities:</p>
 <ol>
-<li>Portfolio diagnostics:<ul>
+<li>Portfolio diagnostics:</li>
 <li>Attribution by asset class, account, and instrument.</li>
 <li>Concentration exposure heatmap.</li>
-</ul>
-</li>
-<li>Capital gains workflow:<ul>
+<li>Capital gains workflow:</li>
 <li>Tax-lot explorer with realized and unrealized breakouts.</li>
 <li>Financial-year and jurisdiction-aware filters.</li>
-</ul>
-</li>
-<li>Corporate actions support:<ul>
+<li>Corporate actions support:</li>
 <li>Helpers for split, bonus, and merger events.</li>
 <li>Reconciliation checks to prevent position drift.</li>
-</ul>
-</li>
-<li>Multi-currency reporting:<ul>
+<li>Multi-currency reporting:</li>
 <li>Performance in base and source currencies.</li>
 <li>FX impact decomposition in returns views.</li>
-</ul>
-</li>
-<li>AI transaction categorization (opt-in):<ul>
+<li>AI transaction categorization (opt-in):</li>
 <li>Local-first categorization suggestions that learn from user corrections.</li>
 <li>Confidence and explainability signals before applying tags.</li>
-</ul>
-</li>
 </ol>
 <p>Success criteria:</p>
 <ol>
@@ -2366,32 +2356,22 @@
 <p>Goal: support reliable unattended operation and broader ecosystem usage.</p>
 <p>Planned capabilities:</p>
 <ol>
-<li>Scheduled operations:<ul>
+<li>Scheduled operations:</li>
 <li>Configurable background sync schedules.</li>
 <li>Optional end-of-day recomputation jobs.</li>
-</ul>
-</li>
-<li>Integrations foundation:<ul>
+<li>Integrations foundation:</li>
 <li>Personal API keys with scoped token controls.</li>
 <li>Webhook events for sync completion and failure.</li>
 <li>Price history export from database to ledger-family formats (ledger, hledger, beancount) with date-range and commodity filters.</li>
 <li>Design and implementation details tracked in <a href="../reference/multi-currency-prices-rfc/">Multi-Currency Commodity Prices RFC</a>.</li>
-</ul>
-</li>
-<li>Provider ecosystem:<ul>
+<li>Provider ecosystem:</li>
 <li>Standardized contract for new price/import providers.</li>
 <li>Community provider registry documentation.</li>
-</ul>
-</li>
-<li>Mobile-friendly workflow:<ul>
+<li>Mobile-friendly workflow:</li>
 <li>PWA enhancements for quick capture and review.</li>
 <li>Improved responsive UX for dashboard and transactions.</li>
-</ul>
-</li>
-<li>Receipt capture groundwork:<ul>
+<li>Receipt capture groundwork:</li>
 <li>Capture flow and OCR pipeline validation for statement/receipt input.</li>
-</ul>
-</li>
 </ol>
 <p>Success criteria:</p>
 <ol>
@@ -2404,23 +2384,15 @@
 <p>Goal: provide secure multi-device continuity.</p>
 <p>Planned capabilities:</p>
 <ol>
-<li>Encrypted remote sync (optional):<ul>
+<li>Encrypted remote sync (optional):</li>
 <li>End-to-end encrypted sync via self-hosted and peer-to-peer options.</li>
-</ul>
-</li>
-<li>Mobile companion expansion:<ul>
+<li>Mobile companion expansion:</li>
 <li>Progressively expand from PWA-first flows to richer companion capabilities.</li>
-</ul>
-</li>
-<li>Automation maturity:<ul>
+<li>Automation maturity:</li>
 <li>Intelligent recurring bill/subscription detection.</li>
 <li>Optional trigger-based automations through local webhooks.</li>
-</ul>
-</li>
-<li>Retirement and long-horizon planning:<ul>
+<li>Retirement and long-horizon planning:</li>
 <li>FIRE and retirement scenario modeling with Monte Carlo simulations.</li>
-</ul>
-</li>
 </ol>
 <p>Success criteria:</p>
 <ol>
@@ -2432,22 +2404,14 @@
 <p>Goal: establish Paisa as a durable, extensible personal finance platform.</p>
 <p>Planned capabilities:</p>
 <ol>
-<li>Plugin framework and marketplace foundations:<ul>
+<li>Plugin framework and marketplace foundations:</li>
 <li>Sandboxed runtime for scripts, importers, reports, and themes.</li>
-</ul>
-</li>
-<li>Dedicated multi-currency and digital asset engine:<ul>
+<li>Dedicated multi-currency and digital asset engine:</li>
 <li>Deeper handling of multi-currency and crypto assets.</li>
-</ul>
-</li>
-<li>Institutional connectors where privacy can be preserved:<ul>
+<li>Institutional connectors where privacy can be preserved:</li>
 <li>Open banking connectors in supported regions.</li>
-</ul>
-</li>
-<li>Advanced wealth workflows:<ul>
+<li>Advanced wealth workflows:</li>
 <li>Estate/trust-oriented planning and reporting workflows.</li>
-</ul>
-</li>
 </ol>
 <h2 id="technical-enablers">Technical Enablers<a class="headerlink" href="#technical-enablers" title="Permanent link">&para;</a></h2>
 <h3 id="backend">Backend<a class="headerlink" href="#backend" title="Permanent link">&para;</a></h3>
@@ -2488,18 +2452,18 @@
 This roadmap is a living document and will evolve with community feedback, delivery learnings, and technology changes.</p>
 </blockquote>
 <p>Scratch Notes</p>
-<p>Tier    Feature
+<p>Tier Feature
 🌟🌟🌟 Budget/price alerts — notify on budget breach, large anomaly, price threshold
 🌟🌟🌟 Mobile PWA — the UI isn't mobile-optimized; most finance checks happen on phone
 🌟🌟🌟 AI/NLP ledger entry — "spent ₹500 on Swiggy" → valid ledger syntax
-🌟🌟  Net worth projections — extrapolate trajectory using savings rate + historical CAGR
-🌟🌟  Recurring entry auto-generation — detection exists; one-click to generate a year of entries
-🌟🌟  Bank statement import — PDF/CSV/OFX → ledger entries
-🌟🌟  Tax optimization suggestions — LTCG harvest timing, 80C headroom alerts
-🌟   Spending anomaly insights — "40% more on Food than last 3-month average"</p>
-<p>✅ PRAGMA WAL mode + cache_size on DB open   → trivial config change
+🌟🌟 Net worth projections — extrapolate trajectory using savings rate + historical CAGR
+🌟🌟 Recurring entry auto-generation — detection exists; one-click to generate a year of entries
+🌟🌟 Bank statement import — PDF/CSV/OFX → ledger entries
+🌟🌟 Tax optimization suggestions — LTCG harvest timing, 80C headroom alerts
+🌟 Spending anomaly insights — "40% more on Food than last 3-month average"</p>
+<p>✅ PRAGMA WAL mode + cache_size on DB open → trivial config change
 ✅ Pre-warm price/rate BTree caches in a goroutine after startup/sync
-   → eliminates cold-start latency
+→ eliminates cold-start latency
 ✅ Merge GetExpense's 5 queries into 1 full scan + in-memory partitioning
 ✅ Parallelize GetDashboard's 7 sub-queries (sync.WaitGroup)
 ✅ Add cursor pagination to /api/transaction and /api/ledger</p>
