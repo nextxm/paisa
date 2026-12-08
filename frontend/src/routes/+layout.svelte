@@ -16,6 +16,7 @@
     Landmark,
     LogOut,
     Moon,
+    MoreHorizontal,
     Plus,
     RefreshCw,
     Search,
@@ -59,6 +60,7 @@
   let cmdInput = $state<HTMLInputElement | null>(null);
   let cmdListEl = $state<HTMLDivElement | null>(null);
   let quickAddOpen = $state(false);
+  let mobileMoreOpen = $state(false);
   let theme = $state<"light" | "dark">("light");
   let obscure = $state(false);
   let syncing = $state(false);
@@ -133,6 +135,13 @@
 
   const visibleNavItems = $derived(
     navItems.filter((item) => !item.featureModule || hasAnyEnabledTab(item.featureModule))
+  );
+  const mobilePrimaryItems = $derived(
+    visibleNavItems.length <= 5 ? visibleNavItems : visibleNavItems.slice(0, 4)
+  );
+  const mobileOverflowItems = $derived(visibleNavItems.length <= 5 ? [] : visibleNavItems.slice(4));
+  const mobileOverflowActive = $derived(
+    mobileOverflowItems.some((item) => isActive(item.href, pathname))
   );
 
   const tabItems: PaletteCommand[] = [
@@ -870,16 +879,46 @@
   </a>
 {/if}
 
+{#if mobileMoreOpen && mobileOverflowItems.length > 0}
+  <div class="print:hidden md:hidden fixed inset-0 z-30">
+    <button
+      type="button"
+      class="fixed inset-0 bg-black/35"
+      aria-label="Close mobile menu"
+      onclick={() => (mobileMoreOpen = false)}
+    ></button>
+    <div
+      class="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-2 grid grid-cols-2 gap-1.5"
+    >
+      {#each mobileOverflowItems as item}
+        {@const Icon = item.icon}
+        {@const active = isActive(item.href, pathname)}
+        <a
+          href={appPath(item.href)}
+          onclick={() => (mobileMoreOpen = false)}
+          class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs transition-colors {active
+            ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+            : 'text-[var(--text)] hover:bg-[var(--surface-elevated)]'}"
+        >
+          <Icon class="w-4 h-4 shrink-0" />
+          <span class="truncate">{item.label}</span>
+        </a>
+      {/each}
+    </div>
+  </div>
+{/if}
+
 <!-- Mobile Bottom Navigation -->
 <nav
   class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 min-h-14 pb-[env(safe-area-inset-bottom)]"
   aria-label="Mobile navigation"
 >
-  {#each visibleNavItems.slice(0, 5) as item}
+  {#each mobilePrimaryItems as item}
     {@const Icon = item.icon}
     {@const active = isActive(item.href, pathname)}
     <a
       href={appPath(item.href)}
+      onclick={() => (mobileMoreOpen = false)}
       class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
         ? 'text-[var(--accent)] font-semibold'
         : 'text-[var(--muted)]'}"
@@ -888,6 +927,21 @@
       <span>{item.label}</span>
     </a>
   {/each}
+  {#if mobileOverflowItems.length > 0}
+    <button
+      type="button"
+      onclick={() => (mobileMoreOpen = !mobileMoreOpen)}
+      class="flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer {mobileMoreOpen ||
+      mobileOverflowActive
+        ? 'text-[var(--accent)] font-semibold'
+        : 'text-[var(--muted)]'}"
+      aria-expanded={mobileMoreOpen}
+      aria-label="More navigation items"
+    >
+      <MoreHorizontal class="w-4 h-4" />
+      <span>More</span>
+    </button>
+  {/if}
 </nav>
 
 <!-- Command Palette -->
