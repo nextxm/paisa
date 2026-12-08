@@ -348,3 +348,97 @@ func TestGetTransactionsHandler_PaginationStatusAndTag(t *testing.T) {
 	assert.Equal(t, 1, bodyTag.TotalCount)
 	assert.Equal(t, "Flight", bodyTag.Transactions[0].Payee)
 }
+
+func TestGetTransactionsHandler_AccountRunningBalancesWithPagination(t *testing.T) {
+	db := openTestDB(t)
+	gin.SetMode(gin.TestMode)
+
+	d1 := time.Date(2024, 1, 10, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
+	d3 := time.Date(2024, 1, 20, 0, 0, 0, 0, time.UTC)
+	seedTransactions(t, db, []posting.Posting{
+		{TransactionID: "tx1", Date: d1, Payee: "Salary", Account: "assets:checking", Amount: decimal.NewFromInt(5000), Commodity: "INR"},
+		{TransactionID: "tx1", Date: d1, Payee: "Salary", Account: "income:salary", Amount: decimal.NewFromInt(-5000), Commodity: "INR"},
+		{TransactionID: "tx2", Date: d2, Payee: "Rent", Account: "assets:checking", Amount: decimal.NewFromInt(-1500), Commodity: "INR"},
+		{TransactionID: "tx2", Date: d2, Payee: "Rent", Account: "expenses:rent", Amount: decimal.NewFromInt(1500), Commodity: "INR"},
+		{TransactionID: "tx3", Date: d3, Payee: "Groceries", Account: "assets:checking", Amount: decimal.NewFromInt(-300), Commodity: "INR"},
+		{TransactionID: "tx3", Date: d3, Payee: "Groceries", Account: "expenses:food", Amount: decimal.NewFromInt(300), Commodity: "INR"},
+	})
+
+	r := buildTransactionRouter(t, db)
+
+	// Page 1 (newest): tx3 (-300) -> running balance 3200, filtered_total = 3200
+	req1 := httptest.NewRequest(http.MethodGet, "/api/transaction?account=assets:checking&limit=1&offset=0", nil)
+	rec1 := httptest.NewRecorder()
+	r.ServeHTTP(rec1, req1)
+	require.Equal(t, http.StatusOK, rec1.Code)
+
+	var resp1 struct {
+		TotalCount         int                `json:"total_count"`
+		FilteredTotal      float64            `json:"filtered_total"`
+		RunningBalanceMode string             `json:"running_balance_mode"`
+		RunningBalances    map[string]float64 `json:"running_balances"`
+		Transactions       []struct {
+			ID string `json:"id"`
+		} `json:"transactions"`
+	}
+	require.NoError(t, json.NewDecoder(rec1.Body).Decode(&resp1))
+	assert.Equal(t, 3, resp1.TotalCount)
+	assert.Equal(t, 3200.0, resp1.FilteredTotal)
+	assert.Equal(t, "account", resp1.RunningBalanceMode)
+	require.Len(t, resp1.Transactions, 1)
+	assert.Equal(t, "tx3", resp1.Transactions[0].ID)
+	assert.Equal(t, 3200.0, resp1.RunningBalances["tx3"])
+
+	// Page 2 (offset=1): tx2 (-1500) -> running balance 3500 (5000 - 1500)
+	req2 := httptest.NewRequest(http.MethodGet, "/api/transaction?account=assets:checking&limit=1&offset=1", nil)
+	rec2 := httptest.NewRecorder()
+	r.ServeHTTP(rec2, req2)
+	require.Equal(t, http.StatusOK, rec2.Code)
+
+	var resp2 struct {
+		RunningBalances map[string]float64 `json:"running_balances"`
+		Transactions    []struct {
+			ID string `json:"id"`
+		} `json:"transactions"`
+	}
+	require.NoError(t, json.NewDecoder(rec2.Body).Decode(&resp2))
+	require.Len(t, resp2.Transactions, 1)
+	assert.Equal(t, "tx2", resp2.Transactions[0].ID)
+	assert.Equal(t, 3500.0, resp2.RunningBalances["tx2"])
+}
+
+func TestGetTransactionsHandler_SameDateCreditsBeforeDebits(t *testing.T) {
+	db := openTestDB(t)
+	gin.SetMode(gin.TestMode)
+
+	d := time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)
+	// Seed debit (tx1) with lower ID and credit (tx2) with higher ID on the same date.
+	// Chronologically, credit (tx2: +5000 -> 5000) must be applied before debit (tx1: -3000 -> 2000).
+	seedTransactions(t, db, []posting.Posting{
+		{TransactionID: "tx1", Date: d, Payee: "Rent", Account: "assets:checking", Amount: decimal.NewFromInt(-3000), Commodity: "INR"},
+		{TransactionID: "tx1", Date: d, Payee: "Rent", Account: "expenses:rent", Amount: decimal.NewFromInt(3000), Commodity: "INR"},
+		{TransactionID: "tx2", Date: d, Payee: "Salary", Account: "assets:checking", Amount: decimal.NewFromInt(5000), Commodity: "INR"},
+		{TransactionID: "tx2", Date: d, Payee: "Salary", Account: "income:salary", Amount: decimal.NewFromInt(-5000), Commodity: "INR"},
+	})
+
+	r := buildTransactionRouter(t, db)
+	req := httptest.NewRequest(http.MethodGet, "/api/transaction?account=assets:checking", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var resp struct {
+		RunningBalances map[string]float64 `json:"running_balances"`
+		Transactions    []struct {
+			ID string `json:"id"`
+		} `json:"transactions"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&resp))
+	require.Len(t, resp.Transactions, 2)
+	// Newest-first display: debit (tx1) on top with final 2000, credit (tx2) below with 5000.
+	assert.Equal(t, "tx1", resp.Transactions[0].ID)
+	assert.Equal(t, 2000.0, resp.RunningBalances["tx1"])
+	assert.Equal(t, "tx2", resp.Transactions[1].ID)
+	assert.Equal(t, 5000.0, resp.RunningBalances["tx2"])
+}

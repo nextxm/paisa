@@ -43,4 +43,30 @@ describe("buildAccountRegister", () => {
     expect(summary.rows[1].runningBalance).toBe(5000);
     expect(summary.rows[1].isPending).toBe(false);
   });
+
+  test("orders same-date credits before debits chronologically", () => {
+    const txs: Transaction[] = [
+      {
+        id: 1,
+        date: "2026-12-05",
+        payee: "Rent",
+        narration: "",
+        postings: [{ date: "2026-12-05", account: "Assets:Checking", amount: -3000, status: "*" }]
+      },
+      {
+        id: 2,
+        date: "2026-12-05",
+        payee: "Salary",
+        narration: "",
+        postings: [{ date: "2026-12-05", account: "Assets:Checking", amount: 5000, status: "*" }]
+      }
+    ];
+
+    const summary = buildAccountRegister(txs, "Assets:Checking");
+    // Newest-first: debit (id 1) on top with 2000, credit (id 2) below with 5000
+    expect(summary.rows[0].tx.id).toBe(1);
+    expect(summary.rows[0].runningBalance).toBe(2000);
+    expect(summary.rows[1].tx.id).toBe(2);
+    expect(summary.rows[1].runningBalance).toBe(5000);
+  });
 });

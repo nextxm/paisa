@@ -35,11 +35,25 @@ export function buildAccountRegister(
     };
   }
 
-  // Sort oldest-first to accumulate running balance accurately
+  const txAccountAmount = (tx: Transaction): number => {
+    let sum = 0;
+    for (const p of tx.postings || []) {
+      if (p.account === accountName) {
+        sum += Number(p.amount) || 0;
+      }
+    }
+    return sum;
+  };
+
+  // Sort oldest-first to accumulate running balance accurately;
+  // on the same date, order credits (> 0) before debits (<= 0).
   const asc = transactions.slice().sort((a, b) => {
     const da = a.date || "";
     const db = b.date || "";
     if (da !== db) return da < db ? -1 : 1;
+    const aCredit = txAccountAmount(a) > 0;
+    const bCredit = txAccountAmount(b) > 0;
+    if (aCredit !== bCredit) return aCredit ? -1 : 1;
     return Number(a.id || 0) - Number(b.id || 0);
   });
 

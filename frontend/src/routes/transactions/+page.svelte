@@ -34,6 +34,9 @@
 
   let transactions = $state<Transaction[]>([]);
   let totalCount = $state(0);
+  let runningBalances = $state<Record<string, number>>({});
+  let filteredTotal = $state<number | null>(null);
+  let runningBalanceMode = $state<"account" | "filtered" | "">("");
   let loadingMore = $state(false);
   let query = $state("");
   let fromDate = $state("");
@@ -136,12 +139,20 @@
     try {
       const offset = append ? transactions.length : 0;
       const params = buildTransactionQueryParams(offset);
-      const res = await apiGet<{ transactions?: Transaction[]; total_count?: number }>(
-        `/api/transaction?${params.toString()}`,
-        append ? { background: true } : undefined
-      );
+      const res = await apiGet<{
+        transactions?: Transaction[];
+        total_count?: number;
+        running_balances?: Record<string, number>;
+        filtered_total?: number;
+        running_balance_mode?: "account" | "filtered" | "";
+      }>(`/api/transaction?${params.toString()}`, append ? { background: true } : undefined);
       const batch = res.transactions || [];
       transactions = append ? [...transactions, ...batch] : batch;
+      runningBalances = append
+        ? { ...runningBalances, ...(res.running_balances || {}) }
+        : res.running_balances || {};
+      filteredTotal = res.filtered_total ?? null;
+      runningBalanceMode = res.running_balance_mode || "";
       totalCount = res.total_count ?? transactions.length;
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load transactions";
@@ -388,6 +399,13 @@
           Showing {visible.length.toLocaleString()} of {totalCount.toLocaleString()} matching transactions
         {:else}
           {totalCount.toLocaleString()} matching transactions
+        {/if}
+        {#if accountFilter.trim() && filteredTotal !== null}
+          ·
+          <span class="font-medium text-[var(--text)]">
+            {runningBalanceMode === "filtered" ? "Filtered Total" : "Account Balance"}:
+            {formatMoney(filteredTotal)}
+          </span>
         {/if}
       </p>
     </div>
@@ -855,6 +873,11 @@
               <th class="py-2.5 px-4 text-right font-medium">Original / FX</th>
               <th class="py-2.5 px-4 text-right font-medium">Default ({runtime.defaultCurrency})</th
               >
+              {#if accountFilter.trim()}
+                <th class="py-2.5 px-4 text-right font-medium">
+                  {runningBalanceMode === "filtered" ? "Running Total" : "Balance"}
+                </th>
+              {/if}
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--border)] tabular-nums">
@@ -899,6 +922,19 @@
                 >
                   {formatMoney(p.amount)}
                 </td>
+                {#if accountFilter.trim()}
+                  {@const acctNorm = accountFilter.trim().toLowerCase()}
+                  {@const matchesAcct =
+                    p.account.toLowerCase() === acctNorm ||
+                    p.account.toLowerCase().startsWith(acctNorm + ":")}
+                  <td
+                    class="py-2 px-4 text-right text-xs font-medium whitespace-nowrap text-[var(--text)]"
+                  >
+                    {matchesAcct && runningBalances[String(row.tx.id)] !== undefined
+                      ? formatMoney(runningBalances[String(row.tx.id)])
+                      : "—"}
+                  </td>
+                {/if}
               </tr>
             {/each}
           </tbody>
@@ -1029,6 +1065,11 @@
               <th class="py-2.5 px-4 text-right font-medium">Original / FX</th>
               <th class="py-2.5 px-4 text-right font-medium">Default ({runtime.defaultCurrency})</th
               >
+              {#if accountFilter.trim()}
+                <th class="py-2.5 px-4 text-right font-medium">
+                  {runningBalanceMode === "filtered" ? "Running Total" : "Balance"}
+                </th>
+              {/if}
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--border)] tabular-nums">
@@ -1115,6 +1156,15 @@
                     </div>
                   {/each}
                 </td>
+                {#if accountFilter.trim()}
+                  <td
+                    class="py-2.5 px-4 text-right font-medium whitespace-nowrap text-xs text-[var(--text)]"
+                  >
+                    {runningBalances[String(tx.id)] !== undefined
+                      ? formatMoney(runningBalances[String(tx.id)])
+                      : "—"}
+                  </td>
+                {/if}
               </tr>
             {/each}
           </tbody>

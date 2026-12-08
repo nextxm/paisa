@@ -81,6 +81,19 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 
 	totalCount := len(transactions)
 
+	var allRunningBalances map[string]float64
+	var filteredTotal float64
+	runningBalanceMode := ""
+	if filters.Account != "" {
+		sortTransactionsForAccountDesc(transactions, filters.Account)
+		allRunningBalances, filteredTotal = computeAccountRunningBalances(transactions, filters.Account)
+		if filters.DateFrom == nil && filters.Query == "" && filters.Commodity == "" && filters.AmountMin == nil && filters.AmountMax == nil && filters.Status == "" && filters.Tag == "" {
+			runningBalanceMode = "account"
+		} else {
+			runningBalanceMode = "filtered"
+		}
+	}
+
 	// Apply offset and limit at the transaction level to preserve transaction integrity.
 	if offsetStr := c.Query("offset"); offsetStr != "" {
 		if n, err := strconv.Atoi(offsetStr); err == nil && n > 0 {
@@ -100,11 +113,76 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 		transactions = []transaction.Transaction{}
 	}
 
-	telemetry.writeHeaders(c)
-	c.JSON(http.StatusOK, gin.H{
+	resp := gin.H{
 		"transactions": transactions,
 		"total_count":  totalCount,
+	}
+	if filters.Account != "" {
+		pageBalances := make(map[string]float64, len(transactions))
+		for _, tx := range transactions {
+			if bal, ok := allRunningBalances[tx.ID]; ok {
+				pageBalances[tx.ID] = bal
+			}
+		}
+		resp["running_balances"] = pageBalances
+		resp["filtered_total"] = filteredTotal
+		resp["running_balance_mode"] = runningBalanceMode
+	}
+
+	telemetry.writeHeaders(c)
+	c.JSON(http.StatusOK, resp)
+}
+
+func matchesAccountPrefix(account, prefix string) bool {
+	if strings.EqualFold(account, prefix) {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(account), strings.ToLower(prefix)+":")
+}
+
+func netAccountAmount(tx transaction.Transaction, accountPrefix string) decimal.Decimal {
+	sum := decimal.Zero
+	for _, p := range tx.Postings {
+		if matchesAccountPrefix(p.Account, accountPrefix) {
+			sum = sum.Add(p.Amount)
+		}
+	}
+	return sum
+}
+
+// sortTransactionsForAccountDesc orders transactions newest-first while ensuring
+// that within the same calendar date, chronological order (oldest-first, i.e. reverse)
+// processes credits (> 0) before debits (<= 0).
+func sortTransactionsForAccountDesc(transactions []transaction.Transaction, accountPrefix string) {
+	sort.Slice(transactions, func(i, j int) bool {
+		di := transactions[i].Date.Format("2006-01-02")
+		dj := transactions[j].Date.Format("2006-01-02")
+		if di != dj {
+			return di > dj
+		}
+		iCredit := netAccountAmount(transactions[i], accountPrefix).IsPositive()
+		jCredit := netAccountAmount(transactions[j], accountPrefix).IsPositive()
+		if iCredit != jCredit {
+			// In newest-first order, debits appear above credits so that
+			// chronological traversal (reverse) processes credits first.
+			return !iCredit
+		}
+		return transactions[i].ID > transactions[j].ID
 	})
+}
+
+// computeAccountRunningBalances walks newest-first transactions in chronological
+// order (oldest-first) and accumulates the net posting amount for the filtered
+// account prefix, returning per-transaction running balances and the final total.
+func computeAccountRunningBalances(transactions []transaction.Transaction, accountPrefix string) (map[string]float64, float64) {
+	balances := make(map[string]float64, len(transactions))
+	running := decimal.Zero
+	for i := len(transactions) - 1; i >= 0; i-- {
+		tx := transactions[i]
+		running = running.Add(netAccountAmount(tx, accountPrefix))
+		balances[tx.ID] = running.InexactFloat64()
+	}
+	return balances, running.InexactFloat64()
 }
 
 type transactionFilters struct {
