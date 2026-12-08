@@ -4,12 +4,98 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
+	"github.com/ananthakumaran/paisa/internal/utils"
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/gin-gonic/gin"
 )
+
+var (
+	beancountCloseRe = regexp.MustCompile(`^\d{4}[-/]\d{2}[-/]\d{2}\s+close\s+(\S+)`)
+	ledgerCloseRe    = regexp.MustCompile(`^;\s*closed\s+(\S+)\s+on\s+\d{4}[-/]\d{2}[-/]\d{2}`)
+)
+
+func parseClosedAccountsFromContent(content string) []string {
+	var closed []string
+	for _, raw := range splitNormalizedLines(content) {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		cleaned := trimmed
+		if idx := strings.Index(cleaned, ";"); idx >= 0 {
+			cleaned = strings.TrimSpace(cleaned[:idx])
+		}
+		if m := beancountCloseRe.FindStringSubmatch(cleaned); m != nil {
+			closed = append(closed, m[1])
+			continue
+		}
+		if m := ledgerCloseRe.FindStringSubmatch(trimmed); m != nil {
+			closed = append(closed, m[1])
+		}
+	}
+	return closed
+}
+
+// collectClosedAccounts returns a sorted, deduplicated list of accounts marked
+// closed via journal close directives or inactive via configuration.
+func collectClosedAccounts(allAccounts []string) []string {
+	seen := make(map[string]bool)
+	add := func(acc string) {
+		acc = strings.TrimSpace(acc)
+		if acc != "" {
+			seen[acc] = true
+		}
+	}
+
+	if journalPath := config.GetJournalPath(); journalPath != "" {
+		dir := filepath.Dir(journalPath)
+		paths, err := doublestar.FilepathGlob(dir + "/**/*" + filepath.Ext(journalPath))
+		if err != nil || len(paths) == 0 {
+			paths = []string{journalPath}
+		}
+		for _, p := range paths {
+			rawBytes, readErr := os.ReadFile(p)
+			if readErr != nil {
+				continue
+			}
+			for _, acc := range parseClosedAccountsFromContent(string(rawBytes)) {
+				add(acc)
+			}
+		}
+	}
+
+	conf := config.GetConfig()
+	for _, accCfg := range conf.Accounts {
+		if accCfg.Inactive {
+			add(accCfg.Name)
+		}
+	}
+	for _, acc := range allAccounts {
+		for _, pattern := range conf.InactiveAccounts {
+			if utils.MatchAccount(acc, pattern) {
+				add(acc)
+				break
+			}
+		}
+	}
+
+	if len(seen) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(seen))
+	for acc := range seen {
+		out = append(out, acc)
+	}
+	sort.Strings(out)
+	return out
+}
 
 type AccountLifecycleRequest struct {
 	Action     string `json:"action" binding:"required"` // "open" or "close"

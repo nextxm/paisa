@@ -6,6 +6,8 @@
   import type { NetworthPoint } from "$lib/networth_chart";
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
+  import IncludeClosedToggle from "$lib/components/IncludeClosedToggle.svelte";
+  import { filterClosedItems, includeClosedAccounts, isAccountClosed } from "$lib/closed_accounts";
   import PortfolioTab from "$lib/components/wealth/PortfolioTab.svelte";
   import {
     formatRebalanceMode,
@@ -41,6 +43,7 @@
     featuresStore,
     formatMoney,
     formatShortDate,
+    runtime,
     type AssetBreakdown,
     type Posting
   } from "$lib/api";
@@ -868,10 +871,16 @@
     }
   }
 
+  const visibleLiabilities = $derived(
+    filterClosedItems(liabilities, (l) => l.group, runtime.closedAccounts, $includeClosedAccounts)
+  );
+
   const filteredAssets = $derived.by(() => {
     const q = search.trim().toLowerCase();
     const list = assetBreakdowns.filter(
       (a) =>
+        ($includeClosedAccounts ||
+          (!a.inactive && !isAccountClosed(a.group, runtime.closedAccounts))) &&
         (!filterInactive || !a.inactive) &&
         (!hideZeroAssets || Math.abs(a.marketAmount || 0) > 0.01) &&
         (!q || a.group.toLowerCase().includes(q))
@@ -976,76 +985,85 @@
       </p>
     </div>
 
-    {#if activeTab === "overview"}
-      <div
-        class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
-      >
-        {#each [1, 3, 5, 10, 0] as y}
+    <div class="flex flex-wrap items-center gap-2">
+      <IncludeClosedToggle />
+      {#if activeTab === "overview"}
+        <div
+          class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
+        >
+          {#each [1, 3, 5, 10, 0] as y}
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-md cursor-pointer {yearsWindow === y
+                ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
+                : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+              onclick={() => (yearsWindow = y)}
+            >
+              {y === 0 ? "All" : `${y}Y`}
+            </button>
+          {/each}
+        </div>
+      {:else if activeTab === "assets"}
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            bind:value={asOfDate}
+            onchange={() => void refreshAssets(true)}
+            class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)] tabular-nums"
+          />
+          {#if availableCurrencies.length > 1}
+            <select
+              bind:value={reportCurrency}
+              onchange={() => void refreshAssets(false)}
+              class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
+            >
+              <option value="">Default Currency</option>
+              {#each availableCurrencies as cur}
+                <option value={cur}>{cur}</option>
+              {/each}
+            </select>
+          {/if}
+          <input
+            type="search"
+            bind:value={search}
+            placeholder="Filter asset accounts…"
+            class="px-3 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
+          />
+          <label
+            class="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer"
+          >
+            <input type="checkbox" bind:checked={flatAssets} />
+            Flat Accounts
+          </label>
+          <label
+            class="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer"
+          >
+            <input type="checkbox" bind:checked={filterInactive} />
+            Filter Inactive
+          </label>
+          <label
+            class="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer"
+          >
+            <input type="checkbox" bind:checked={hideZeroAssets} />
+            Filter 0
+          </label>
           <button
             type="button"
-            class="px-2.5 py-1 rounded-md cursor-pointer {yearsWindow === y
-              ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
-              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-            onclick={() => (yearsWindow = y)}
+            onclick={exportAssetsCsv}
+            class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
           >
-            {y === 0 ? "All" : `${y}Y`}
+            CSV
           </button>
-        {/each}
-      </div>
-    {:else if activeTab === "assets"}
-      <div class="flex flex-wrap items-center gap-2">
-        <input
-          type="date"
-          bind:value={asOfDate}
-          onchange={() => void refreshAssets(true)}
-          class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)] tabular-nums"
-        />
-        {#if availableCurrencies.length > 1}
-          <select
-            bind:value={reportCurrency}
-            onchange={() => void refreshAssets(false)}
-            class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
+          <button
+            type="button"
+            onclick={exportAssetsExcel}
+            class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
           >
-            <option value="">Default Currency</option>
-            {#each availableCurrencies as cur}
-              <option value={cur}>{cur}</option>
-            {/each}
-          </select>
-        {/if}
-        <input
-          type="search"
-          bind:value={search}
-          placeholder="Filter asset accounts…"
-          class="px-3 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] outline-none focus:border-[var(--accent)]"
-        />
-        <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer">
-          <input type="checkbox" bind:checked={flatAssets} />
-          Flat Accounts
-        </label>
-        <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer">
-          <input type="checkbox" bind:checked={filterInactive} />
-          Filter Inactive
-        </label>
-        <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] cursor-pointer">
-          <input type="checkbox" bind:checked={hideZeroAssets} />
-          Filter 0
-        </label>
-        <button
-          type="button"
-          onclick={exportAssetsCsv}
-          class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
-        >
-          CSV
-        </button>
-        <button
-          type="button"
-          onclick={exportAssetsExcel}
-          class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
-        >
-          Excel
-        </button>
-      </div>
-    {/if}
+            Excel
+          </button>
+        </div>
+      {/if}
+    </div>
   </div>
 
   <!-- Underline Tabs -->
@@ -2724,7 +2742,7 @@
       {/if}
 
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-        {#if liabilities.length === 0}
+        {#if visibleLiabilities.length === 0}
           <div class="p-8 text-center text-sm text-[var(--muted)]">No liabilities recorded.</div>
         {:else}
           <div class="overflow-x-auto">
@@ -2742,7 +2760,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-[var(--border)] tabular-nums">
-                {#each liabilities as l}
+                {#each visibleLiabilities as l}
                   <tr class="hover:bg-[var(--surface-elevated)]/50">
                     <td class="py-2.5 px-4 font-medium">{l.group}</td>
                     <td class="py-2.5 px-4 text-right">{formatMoney(l.drawn_amount || 0)}</td>

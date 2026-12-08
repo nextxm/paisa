@@ -15,6 +15,7 @@
     type Transaction
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
+  import { isAccountClosed } from "$lib/closed_accounts";
 
   const accountName = $derived(decodeURIComponent($page.params.name || ""));
 
@@ -216,7 +217,16 @@
         <ArrowLeft class="w-3.5 h-3.5" />
         All Transactions
       </a>
-      <h1 class="text-xl font-semibold tracking-tight break-all">{accountName}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-xl font-semibold tracking-tight break-all">{accountName}</h1>
+        {#if isAccountClosed(accountName, runtime.closedAccounts)}
+          <span
+            class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--muted)]"
+          >
+            Closed
+          </span>
+        {/if}
+      </div>
     </div>
     <div class="flex items-center gap-2">
       {#if !runtime.readonly}

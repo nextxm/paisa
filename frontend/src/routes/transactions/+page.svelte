@@ -16,6 +16,8 @@
     type Transaction
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
+  import IncludeClosedToggle from "$lib/components/IncludeClosedToggle.svelte";
+  import { filterClosedAccountNames, includeClosedAccounts } from "$lib/closed_accounts";
 
   interface SavedSearch {
     name: string;
@@ -745,10 +747,11 @@
       class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--surface-elevated)] border border-[var(--border)] outline-none max-w-48"
     >
       <option value="">All accounts</option>
-      {#each allAccounts as acc}
+      {#each filterClosedAccountNames(allAccounts, runtime.closedAccounts, $includeClosedAccounts) as acc}
         <option value={acc}>{acc}</option>
       {/each}
     </select>
+    <IncludeClosedToggle />
 
     <select
       bind:value={statusFilter}

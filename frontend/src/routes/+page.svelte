@@ -19,6 +19,8 @@
     type Transaction
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
+  import IncludeClosedToggle from "$lib/components/IncludeClosedToggle.svelte";
+  import { includeClosedAccounts, isAccountClosed } from "$lib/closed_accounts";
 
   type WidgetKey =
     | "networth"
@@ -222,10 +224,13 @@
   const networth = $derived(dashboard?.networth?.networth);
   const xirr = $derived(dashboard?.networth?.xirr ?? 0);
   const checkingAccounts = $derived(
-    Object.values(dashboard?.checkingBalances?.asset_breakdowns || {}).slice(
-      0,
-      4
-    ) as AssetBreakdown[]
+    (Object.values(dashboard?.checkingBalances?.asset_breakdowns || {}) as AssetBreakdown[])
+      .filter(
+        (a) =>
+          $includeClosedAccounts ||
+          (!a.inactive && !isAccountClosed(a.group, runtime.closedAccounts))
+      )
+      .slice(0, 4)
   );
   const ttmDividend = $derived(dashboard?.investmentIncome?.ttm_dividend || 0);
   const ttmInterest = $derived(dashboard?.investmentIncome?.ttm_interest || 0);
@@ -442,17 +447,20 @@
           <section
             class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3"
           >
-            <div class="flex items-center justify-between pr-7">
+            <div class="flex items-center justify-between gap-2 pr-7">
               <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
                 Checking Balances
               </span>
-              <a
-                href={appPath("/wealth?tab=assets")}
-                class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
-              >
-                <span>All accounts</span>
-                <ArrowUpRight class="w-3.5 h-3.5" />
-              </a>
+              <div class="flex items-center gap-2">
+                <IncludeClosedToggle />
+                <a
+                  href={appPath("/wealth?tab=assets")}
+                  class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
+                >
+                  <span>All accounts</span>
+                  <ArrowUpRight class="w-3.5 h-3.5" />
+                </a>
+              </div>
             </div>
             {#if checkingAccounts.length === 0}
               <p class="text-sm text-[var(--muted)]">No checking accounts found.</p>

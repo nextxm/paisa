@@ -159,15 +159,19 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		// Check if journal is dirty (cached; see journal_dirty.go)
 		isJournalDirty := isJournalDirty(requestDB)
 
+		accounts := accounting.AllAccounts(requestDB)
 		telemetry.writeHeaders(c)
 		resp := gin.H{
 			"config":            config.GetConfig(),
-			"accounts":          accounting.AllAccounts(requestDB),
+			"accounts":          accounts,
 			"commodities":       accounting.AllCommodities(requestDB),
 			"now":               now,
 			"schema":            config.GetSchema(),
 			"last_price_update": lastPriceUpdate,
 			"is_journal_dirty":  isJournalDirty,
+		}
+		if closedAccounts := collectClosedAccounts(accounts); len(closedAccounts) > 0 {
+			resp["closed_accounts"] = closedAccounts
 		}
 		if deprecatedKeys := config.GetDeprecatedConfigKeys(); len(deprecatedKeys) > 0 {
 			resp["deprecated_keys"] = deprecatedKeys
@@ -509,6 +513,15 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	router.POST("/api/parser/parse", FeatureMiddleware("global_ui", "quick_add"), ParseTransactionHandler(db))
 	writeGroup.POST("/api/parser/create-transaction", FeatureMiddleware("global_ui", "quick_add"), CreateParsedTransactionHandler(db))
 	writeGroup.POST("/api/transaction/add", FeatureMiddleware("global_ui", "quick_add"), AddTransactionHandler(db))
+	router.GET("/api/account/closed", func(c *gin.Context) {
+		requestDB, telemetry := beginRequestTelemetry(db)
+		closed := collectClosedAccounts(accounting.AllAccounts(requestDB))
+		if closed == nil {
+			closed = []string{}
+		}
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, gin.H{"closed_accounts": closed})
+	})
 	writeGroup.POST("/api/account/reconcile", FeatureMiddleware("transactions_tools", "reconcile"), ReconcileAccountHandler())
 	writeGroup.POST("/api/account/lifecycle", FeatureMiddleware("transactions_tools", "lifecycle"), AccountLifecycleHandler())
 	router.GET("/api/diagnosis", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {

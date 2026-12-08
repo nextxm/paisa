@@ -102,7 +102,7 @@ describe("frontend api helpers", () => {
     }) as unknown as typeof fetch;
 
     const state = await loadRuntimeConfig();
-    expect(calls).toEqual(["/connect/paisa.v1.PaisaService/GetConfig"]);
+    expect(calls).toEqual(["/connect/paisa.v1.PaisaService/GetConfig", "/api/account/closed"]);
     expect(state.defaultCurrency).toBe("EUR");
     expect(state.locale).toBe("de-DE");
     expect(state.readonly).toBe(true);

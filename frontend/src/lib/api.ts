@@ -126,6 +126,7 @@ export interface RuntimeState {
   locale: string;
   readonly: boolean;
   accounts: string[];
+  closedAccounts: string[];
   commodities: string[];
   lastPriceUpdate: string;
   now: string | null;
@@ -141,6 +142,7 @@ export const runtime: RuntimeState = {
   locale: "en-IN",
   readonly: false,
   accounts: [],
+  closedAccounts: [],
   commodities: [],
   lastPriceUpdate: "",
   now: null,
@@ -183,6 +185,18 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     runtime.commodities = data.commodities || [];
     runtime.lastPriceUpdate = data.last_price_update || "";
     runtime.now = data.now ?? null;
+    try {
+      const closedRes = await fetch("/api/account/closed", {
+        credentials: "same-origin",
+        headers: { Accept: "application/json", ...authHeaders() }
+      });
+      if (closedRes.ok) {
+        const closedData = (await closedRes.json()) as { closed_accounts?: string[] };
+        runtime.closedAccounts = closedData.closed_accounts || [];
+      }
+    } catch {
+      runtime.closedAccounts = [];
+    }
     runtime.loaded = true;
     return runtime;
   } catch {
@@ -202,6 +216,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
           features?: FeaturesConfig;
         };
         accounts?: string[];
+        closed_accounts?: string[];
         commodities?: string[];
         last_price_update?: string;
         now?: string | null;
@@ -216,6 +231,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       runtime.features = data.config?.features || {};
       featuresStore.set(runtime.features);
       runtime.accounts = data.accounts || [];
+      runtime.closedAccounts = data.closed_accounts || [];
       runtime.commodities = data.commodities || [];
       runtime.lastPriceUpdate = data.last_price_update || "";
       runtime.now = data.now ?? null;

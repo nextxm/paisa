@@ -62,4 +62,7 @@ func TestAccountLifecycleHandler_OpenAndCloseBeancount(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(updated), "2026-12-01 open Assets:Bank:HDFC INR\n")
 	assert.Contains(t, string(updated), "2026-12-02 close Assets:Bank:Old\n")
+
+	closed := collectClosedAccounts([]string{"Assets:Bank:HDFC", "Assets:Bank:Old"})
+	assert.Equal(t, []string{"Assets:Bank:Old"}, closed)
 }
