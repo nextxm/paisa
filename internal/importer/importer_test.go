@@ -274,7 +274,7 @@ func TestSuggestOffsetAccount(t *testing.T) {
 func TestIngestKotakStatement_SampleCSV(t *testing.T) {
 	db := openTestDB(t)
 
-	content, err := os.ReadFile("../../src/8153288160_statement.csv")
+	content, err := os.ReadFile("testdata/8153288160_statement.csv")
 	require.NoError(t, err)
 
 	result, err := Ingest(db, IngestionRequest{
