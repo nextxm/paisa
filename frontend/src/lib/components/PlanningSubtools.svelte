@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { apiGet, apiPost, appPath, featuresStore, formatMoney } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
+  import TaxLotExplorer from "$lib/components/planning/TaxLotExplorer.svelte";
 
   let {
     tool
@@ -219,11 +220,20 @@
     fy?: Record<string, FYCapitalGainEntry>;
   }
 
-  let taxSubTab = $state<"harvest" | "capital_gains" | "schedule_al">("harvest");
+  let taxSubTab = $state<"harvest" | "lot_explorer" | "capital_gains" | "schedule_al">("harvest");
+  function isTaxSubTabEnabled(id: string): boolean {
+    if (id === "lot_explorer") {
+      return (
+        isFeatureEnabled($featuresStore, "planning", "capital_gains") ||
+        isFeatureEnabled($featuresStore, "planning", "harvest")
+      );
+    }
+    return isFeatureEnabled($featuresStore, "planning", id);
+  }
   $effect(() => {
-    if (!isFeatureEnabled($featuresStore, "planning", taxSubTab)) {
-      const first = (["harvest", "capital_gains", "schedule_al"] as const).find((t) =>
-        isFeatureEnabled($featuresStore, "planning", t)
+    if (!isTaxSubTabEnabled(taxSubTab)) {
+      const first = (["harvest", "lot_explorer", "capital_gains", "schedule_al"] as const).find(
+        (t) => isTaxSubTabEnabled(t)
       );
       if (first) taxSubTab = first;
     }
@@ -810,7 +820,7 @@
     <div
       class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
     >
-      {#each [{ id: "harvest", label: `Tax Harvesting (${harvestables.length})` }, { id: "capital_gains", label: `Capital Gains (${cgYears.length} FY)` }, { id: "schedule_al", label: `Schedule AL (${Object.keys(scheduleAls).length} FY)` }].filter( (st) => isFeatureEnabled($featuresStore, "planning", st.id) ) as st}
+      {#each [{ id: "harvest", label: `Tax Harvesting (${harvestables.length})` }, { id: "lot_explorer", label: "Tax-Lot Explorer" }, { id: "capital_gains", label: `Capital Gains (${cgYears.length} FY)` }, { id: "schedule_al", label: `Schedule AL (${Object.keys(scheduleAls).length} FY)` }].filter( (st) => isTaxSubTabEnabled(st.id) ) as st}
         <button
           type="button"
           onclick={() => (taxSubTab = st.id as typeof taxSubTab)}
@@ -904,6 +914,8 @@
           </div>
         </div>
       {/if}
+    {:else if taxSubTab === "lot_explorer"}
+      <TaxLotExplorer />
     {:else if taxSubTab === "capital_gains"}
       {#if cgYears.length === 0}
         <div

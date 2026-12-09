@@ -20,7 +20,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | :--- | :---: | :---: | :---: |
 | **1. Plain-Text Power & Daily Workflow Parity** | 2 | 4 | 0 |
 | **2. Intelligent Automation & Low-Friction Capture** | 1 | 3 | 0 |
-| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 1 | 3 | 1 |
+| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 2 | 2 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
 | **5. Developer & Platform Architecture** | 2 | 1 | 2 |
 
@@ -58,7 +58,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | :--- | :--- | :---: | :---: | :--- |
 | **3.1** | Multi-Workspace Isolation | ⏸️ Deferred | Later | High refactor cost across global config/DB/cache singletons; running separate `paisa serve -c <config>.yaml --port <port>` or Docker instances already provides hard isolation. Revisit only if daily in-app switching becomes essential. |
 | **3.2** | Corporate Actions & Portfolio Integrity | ✅ Done | Next / Later | Added `POST /api/corporate_action/{preview,apply}` (`internal/server/corporate_action.go`), `CorporateActionModal.svelte` on `/wealth` (splits, bonus issues, mergers, ticker renames across dialects), and `evaluateLotIntegrity` (`lot_oversold`, `lot_zero_cost_basis`) in `internal/server/doctor.go`. |
-| **3.3** | Tax-Lot Explorer & Optimization Insights | 📋 Planned | Next / Later | Unified realized/unrealized lot explorer, days-to-LTCG countdown, and FY/jurisdiction-aware presets. |
+| **3.3** | Tax-Lot Explorer & Optimization Insights | ✅ Done | Next / Later | Added `GET /api/tax_lots` (`internal/server/tax_lots.go`) with unified realized/unrealized FIFO lots, `days_to_ltcg` countdowns, `approaching_ltcg`/`tax_loss_harvest` insights, and `IN`/`US`/`UK`/`AU` jurisdiction presets, plus `TaxLotExplorer.svelte` in `/planning?tab=tax`. |
 | **3.4** | Multi-Currency Cost-Basis Depth | 📋 Planned | Later | Source vs. base currency realized FX gain/loss decomposition. |
 | **3.5** | Financial-Year Tax / CA Export Pack | 📋 Planned | Next | 1-click ZIP export from `/reports` or `/planning?tab=tax` bundling Income Statement, Balance Sheet, Capital Gains, and Open Lots CSVs for a chosen FY. |
 

@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Tax-Lot Explorer & Optimization Insights (`3.3`)** — Added `GET /api/tax_lots` (`internal/server/tax_lots.go`, `internal/server/routes_planning.go`, tested in `internal/server/tax_lots_test.go`) returning unified realized and unrealized FIFO lots, `days_to_ltcg` countdowns, `approaching_ltcg` and `tax_loss_harvest` optimization insights, and `IN`/`US`/`UK`/`AU` jurisdiction FY/LTCG presets; added `TaxLotExplorer.svelte` wired as a sub-tab in `/planning?tab=tax` (`PlanningSubtools.svelte`).
+
 - **Corporate Actions & Portfolio Integrity (`3.2`)** — Added guided corporate action preview/apply handlers (`POST /api/corporate_action/preview` and `POST /api/corporate_action/apply` in `internal/server/corporate_action.go`, `internal/server/routes_wealth.go`, tested in `internal/server/corporate_action_test.go`) supporting stock splits, bonus issues, mergers/demergers (with optional cash-in-lieu), and ticker renames across `ledger`, `hledger`, and `beancount` dialects; added `evaluateLotIntegrity` (`lot_oversold` and `lot_zero_cost_basis` checks in `internal/server/doctor.go`) to Doctor findings; and added `CorporateActionModal.svelte` wired into `/wealth` (`frontend/src/routes/wealth/+page.svelte`).
 
 - **Doctor negative balance check grouped by commodity** — Extracted `findNegativeAssetBalances` (`internal/server/doctor.go`, tested in `internal/server/doctor_test.go`) to group asset postings by `(account, commodity)` with deterministic ordering and per-commodity finding IDs (`negative_balance:<account>:<commodity>`), preventing multi-commodity accounts from mixing quantities across currencies/securities in `evaluateAssetRegisterNonNegative` and `ruleAssetRegisterNonNegative`.
