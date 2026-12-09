@@ -6,15 +6,23 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 ---
 
+## Recommended Next Queue
+
+1. **1.2** — Fix `QuickAddModal` payload mismatch (`fromAccount` → `from_account`), dialect-safe `TransactionDrawer`, and register-row click-to-edit.
+2. **5.1** — Retire legacy `/v1` (`src/`) UI to cut maintenance and build surface.
+3. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
+
+---
+
 ## Summary Progress
 
-| Theme | Done | Planned |
-| :--- | :---: | :---: |
-| **1. Plain-Text Power & Daily Workflow Parity** | 1 | 5 |
-| **2. Intelligent Automation & Low-Friction Capture** | 1 | 2 |
-| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 0 | 4 |
-| **4. Onboarding, Explainability & Companion Sync** | 0 | 3 |
-| **5. Developer & Platform Architecture** | 0 | 4 |
+| Theme | Done | Planned | Deferred |
+| :--- | :---: | :---: | :---: |
+| **1. Plain-Text Power & Daily Workflow Parity** | 1 | 5 | 0 |
+| **2. Intelligent Automation & Low-Friction Capture** | 1 | 3 | 0 |
+| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 0 | 4 | 1 |
+| **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
+| **5. Developer & Platform Architecture** | 0 | 3 | 2 |
 
 ---
 
@@ -23,9 +31,9 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
 | **1.1** | First-Class `#tags`, `^links` & Metadata | 📋 Planned | Now | Parse & persist `#tags`, `^links`, and metadata across dialects; wire tag filters into `/api/cash_flow` & `/api/expense`. ([`implementation_roadmap.md` Step 4.5](./design/implementation_roadmap.md)) |
-| **1.2** | Dialect-Safe Structured Editing & Register Drawer | 📋 Planned | Now | Make `TransactionDrawer.serializeStructured()` dialect-safe; align `QuickAddModal` keys with `AddTransactionRequest`; open drawer from account register rows. ([`implementation_roadmap.md` Step 4.6](./design/implementation_roadmap.md)) |
+| **1.2** | Dialect-Safe Structured Editing & Register Drawer | 📋 Planned | **Now (Next)** | Align `QuickAddModal` snake_case keys with `AddTransactionRequest` (bug fix); make `TransactionDrawer.serializeStructured()` dialect-safe; open drawer from account register rows. ([`implementation_roadmap.md` Step 4.6](./design/implementation_roadmap.md)) |
 | **1.3** | Classic Bank Reconciliation & Inline `balance` Assertions | ✅ Done | Now | Added `GET /api/account/assertions`, `buildRegisterTimeline`, inline `balance`/`pad` pass/fail badges, `Last reconciled` date, and live `Cleared` / `Pending` / `Selected` / `Projected` / `Difference` counters in `accounts/[name]/+page.svelte`. |
-| **1.4** | File-Watcher Auto-Sync & Built-In Git Versioning | 📋 Planned | Now | Optional `fsnotify` watcher on `journal_path` + included files; Git status, diff, and commit panel in `/ledger`. ([`implementation_roadmap.md` Step 4.8](./design/implementation_roadmap.md)) |
+| **1.4** | File-Watcher Auto-Sync & Built-In Git Versioning | 📋 Planned | **Now** | Optional `fsnotify` watcher on `journal_path` + included files; Git status, diff, commit panel in `/ledger`, plus opt-in Git auto-commit on UI journal writes (Quick Add, Import, Reconcile, Bulk Triage, Close Account). ([`implementation_roadmap.md` Step 4.8](./design/implementation_roadmap.md)) |
 | **1.5** | Receipt & Document Attachments (`document` Directive) | 📋 Planned | Next | Parse `document` directives & `receipt:` metadata; authenticated preview + upload in `TransactionDrawer`. ([`implementation_roadmap.md` Step 4.9](./design/implementation_roadmap.md)) |
 | **1.6** | Refunds, Reimbursements & Receivable Matching | 📋 Planned | Next | Track `Assets:Receivable:*` / `#reimbursable` / `^link` pairs + **Net Spend** toggle. ([`implementation_roadmap.md` Step 4.10](./design/implementation_roadmap.md)) |
 
@@ -40,6 +48,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **2.1** | Mobile-First PWA & Quick-Capture Mode | ✅ Done | Next | Added `frontend/src/service-worker.ts` (app-shell precache, `/api/*` network-only), `Quick Capture` shortcut in `manifest.webmanifest`, `/capture` route with NLP bar + 1-tap account chips + offline `localStorage` outbox (`8a8447c9`), and mobile **More** overflow menu (`48a0de7c`). |
 | **2.3** | Proactive Alerts & Digests | 📋 Planned | Next | Budget pace overrun, spending anomaly, upcoming recurring bill, stale price sync, and target price alerts + local webhook/email/ntfy dispatch. |
 | **2.4** | Price History Export to Ledger Formats | 📋 Planned | Next | Export DB price/FX history to `ledger` (`P`), `hledger`, or `beancount` (`price`) directives ([Multi-Currency Prices RFC](./reference/multi-currency-prices-rfc.md)). |
+| **2.5** | Price Sync Health & Fallback Provider | 📋 Planned | Next | Status table in `Market Data` showing failing commodities, last successful fetch, error details, and optional fallback provider config to prevent silent stale-price drift. |
 
 ---
 
@@ -47,10 +56,11 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
-| **3.1** | Multi-Workspace Isolation | 📋 Planned | Later | Multiple workspaces in `paisa.yaml`, scoped SQLite DBs/caches, and header switcher. ([`implementation_roadmap.md` Step 3.3](./design/implementation_roadmap.md)) |
+| **3.1** | Multi-Workspace Isolation | ⏸️ Deferred | Later | High refactor cost across global config/DB/cache singletons; running separate `paisa serve -c <config>.yaml --port <port>` or Docker instances already provides hard isolation. Revisit only if daily in-app switching becomes essential. |
 | **3.2** | Corporate Actions & Portfolio Integrity | 📋 Planned | Next / Later | Guided templates for splits, bonus issues, mergers, and ticker renames; lot-integrity checks in Doctor. |
 | **3.3** | Tax-Lot Explorer & Optimization Insights | 📋 Planned | Next / Later | Unified realized/unrealized lot explorer, days-to-LTCG countdown, and FY/jurisdiction-aware presets. |
 | **3.4** | Multi-Currency Cost-Basis Depth | 📋 Planned | Later | Source vs. base currency realized FX gain/loss decomposition. |
+| **3.5** | Financial-Year Tax / CA Export Pack | 📋 Planned | Next | 1-click ZIP export from `/reports` or `/planning?tab=tax` bundling Income Statement, Balance Sheet, Capital Gains, and Open Lots CSVs for a chosen FY. |
 
 ---
 
@@ -58,9 +68,9 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
-| **4.1** | Guided First-Run Setup Wizard | 📋 Planned | Next | Auto-detect dialect, validate CLI/journal, create/import starter journal, and pick initial `features` toggles. |
+| **4.1** | Lightweight Setup / Health Check Banner | 📋 Planned | Next | Right-sized from a full wizard: show actionable checks and quick fixes when `journal_path`, dialect CLI, or config is missing/misconfigured. |
 | **4.2** | Explainable Numbers ("Show Your Work") | 📋 Planned | Later | Clickable audit drawers on XIRR, TWR, Alpha, Budget Pace, and Net Worth showing formulas, date windows, and FX rates. |
-| **4.3** | Optional Encrypted Multi-Device Sync | 📋 Planned | Later | Conflict-safe Git-over-SSH / Syncthing / WebDAV or optional E2EE snapshot sync. |
+| **4.3** | Optional Encrypted Multi-Device Sync | ⏸️ Deferred | Later | Custom E2EE sync & conflict resolution is high-risk to maintain; rely on **Git (`1.4`)**, **Syncthing**, or **Tailscale + PWA (`2.1`)** plus a short setup guide instead. |
 
 ---
 
@@ -68,10 +78,11 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
-| **5.1** | Retire Legacy `/v1` (`src/`) UI | 📋 Planned | Now / Next | Verify parity, deprecate, and remove `src/` + `/v1` server/Docker/CI wiring. |
-| **5.2** | Native Go Incremental Ledger Parser | 📋 Planned | Later | Prototype native Go parser for core Ledger/Beancount subset + trailing-line incremental reads. ([`implementation_roadmap.md` Step 3.2](./design/implementation_roadmap.md)) |
-| **5.3** | Typed API Consolidation (Connect-RPC or OpenAPI) | 📋 Planned | Later | Expand Connect-RPC or generate OpenAPI + TS client types from Go handlers. ([`implementation_roadmap.md` Step 3.1](./design/implementation_roadmap.md)) |
+| **5.1** | Retire Legacy `/v1` (`src/`) UI | 📋 Planned | **Now** | Verify parity, deprecate, and remove `src/` + `/v1` server/Docker/CI wiring to cut maintenance drag in half. |
+| **5.2** | Native Go Incremental Ledger Parser | ⏸️ Deferred | Later | Reproducing `ledger`, `hledger`, and `beancount` booking/directives in Go is a multi-year compiler project; rely on real CLIs + **`1.4` (`fsnotify`)** + SQLite caching and targeted directive parsers instead. |
+| **5.3** | Typed API Consolidation (Connect-RPC) | ⏸️ Deferred | Later | Rewriting 40+ working Gin REST endpoints has high churn for low user value; keep Gin REST as primary API and freeze or retire the partial Connect-RPC prototype. |
 | **5.4** | Scoped API Keys & Webhooks | 📋 Planned | Later | Scoped personal API keys, local webhooks (`sync.completed`, `sync.failed`), and provider plugin contracts. |
+| **5.5** | Playwright E2E Smoke Suite | 📋 Planned | Next | 5–8 headless Playwright smoke tests on CI covering Dashboard, Transactions filter/pagination, Wealth, Smart Import, and Quick Capture to catch browser/layout regressions automatically. |
 
 ---
 
