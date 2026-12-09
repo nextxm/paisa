@@ -14,10 +14,12 @@ import (
 	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model"
+	"github.com/ananthakumaran/paisa/internal/model/metadata"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/scraper"
 	"github.com/ananthakumaran/paisa/internal/service"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -489,4 +491,138 @@ func GetFXRatesHandler(db *gorm.DB, c *gin.Context) {
 		"year":  year,
 		"month": month,
 	})
+}
+
+type PriceSyncHealthItem struct {
+	Commodity        string     `json:"commodity"`
+	Provider         string     `json:"provider"`
+	FallbackProvider string     `json:"fallback_provider,omitempty"`
+	ActiveProvider   string     `json:"active_provider,omitempty"`
+	Status           string     `json:"status"` // "ok" | "fallback" | "stale" | "error"
+	LastAttemptAt    *time.Time `json:"last_attempt_at,omitempty"`
+	LastSuccessAt    *time.Time `json:"last_success_at,omitempty"`
+	LastPriceDate    *time.Time `json:"last_price_date,omitempty"`
+	StaleDays        int        `json:"stale_days"`
+	RowsFetched      int        `json:"rows_fetched"`
+	Error            string     `json:"error,omitempty"`
+	UsedFallback     bool       `json:"used_fallback"`
+}
+
+type PriceSyncHealthSummary struct {
+	Total    int `json:"total"`
+	OK       int `json:"ok"`
+	Fallback int `json:"fallback"`
+	Stale    int `json:"stale"`
+	Error    int `json:"error"`
+}
+
+type PriceSyncHealthResponse struct {
+	LastPriceSync string                 `json:"last_price_sync"`
+	Summary       PriceSyncHealthSummary `json:"summary"`
+	Items         []PriceSyncHealthItem  `json:"items"`
+}
+
+func GetPriceHealth(db *gorm.DB) PriceSyncHealthResponse {
+	lastSync, _ := metadata.GetOrDefault(db, model.LastPriceSyncKey, "")
+	healthMap := model.GetPriceSyncHealth(db)
+
+	latestPrices, _ := price.FindFiltered(db, price.PriceFilter{LatestOnly: true})
+	latestByCommodity := make(map[string]time.Time)
+	for _, p := range latestPrices {
+		if existing, ok := latestByCommodity[p.CommodityName]; !ok || p.Date.After(existing) {
+			latestByCommodity[p.CommodityName] = p.Date
+		}
+	}
+
+	now := utils.Now()
+	seen := make(map[string]bool)
+	items := make([]PriceSyncHealthItem, 0)
+
+	appendEntry := func(name, provider, fallbackProvider string) {
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		h, hasHealth := healthMap[name]
+		item := PriceSyncHealthItem{
+			Commodity:        name,
+			Provider:         provider,
+			FallbackProvider: fallbackProvider,
+			ActiveProvider:   h.ActiveProvider,
+			Status:           h.Status,
+			LastSuccessAt:    h.LastSuccessAt,
+			RowsFetched:      h.RowsFetched,
+			Error:            h.Error,
+			UsedFallback:     h.UsedFallback,
+		}
+		if hasHealth && !h.LastAttemptAt.IsZero() {
+			t := h.LastAttemptAt
+			item.LastAttemptAt = &t
+		}
+		if lp, ok := latestByCommodity[name]; ok && !lp.IsZero() {
+			t := lp
+			item.LastPriceDate = &t
+			staleDays := int(now.Sub(lp).Hours() / 24)
+			if staleDays < 0 {
+				staleDays = 0
+			}
+			item.StaleDays = staleDays
+		}
+
+		if item.Status == "" {
+			if item.LastPriceDate == nil || item.StaleDays > 7 {
+				item.Status = "stale"
+			} else {
+				item.Status = "ok"
+			}
+		} else if (item.Status == "ok" || item.Status == "fallback") && (item.LastPriceDate == nil || item.StaleDays > 7) {
+			item.Status = "stale"
+		}
+
+		items = append(items, item)
+	}
+
+	for _, comm := range config.GetConfig().Commodities {
+		if comm.Price.Provider == "" {
+			continue
+		}
+		appendEntry(comm.Name, comm.Price.Provider, comm.Price.FallbackProvider)
+	}
+	for name, h := range healthMap {
+		appendEntry(name, h.Provider, h.FallbackProvider)
+	}
+
+	statusRank := map[string]int{"error": 0, "stale": 1, "fallback": 2, "ok": 3}
+	sort.Slice(items, func(i, j int) bool {
+		ri, rj := statusRank[items[i].Status], statusRank[items[j].Status]
+		if ri != rj {
+			return ri < rj
+		}
+		return items[i].Commodity < items[j].Commodity
+	})
+
+	var summary PriceSyncHealthSummary
+	summary.Total = len(items)
+	for _, it := range items {
+		switch it.Status {
+		case "error":
+			summary.Error++
+		case "stale":
+			summary.Stale++
+		case "fallback":
+			summary.Fallback++
+		default:
+			summary.OK++
+		}
+	}
+
+	return PriceSyncHealthResponse{
+		LastPriceSync: lastSync,
+		Summary:       summary,
+		Items:         items,
+	}
+}
+
+func GetPriceHealthHandler(db *gorm.DB, c *gin.Context) {
+	c.JSON(http.StatusOK, GetPriceHealth(db))
 }

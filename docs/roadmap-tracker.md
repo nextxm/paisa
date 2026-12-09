@@ -19,7 +19,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | Theme | Done | Planned | Deferred |
 | :--- | :---: | :---: | :---: |
 | **1. Plain-Text Power & Daily Workflow Parity** | 2 | 4 | 0 |
-| **2. Intelligent Automation & Low-Friction Capture** | 2 | 2 | 0 |
+| **2. Intelligent Automation & Low-Friction Capture** | 3 | 1 | 0 |
 | **3. Deeper Wealth, Tax & Multi-Entity Scale** | 4 | 0 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
 | **5. Developer & Platform Architecture** | 2 | 1 | 2 |
@@ -48,7 +48,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **2.1** | Mobile-First PWA & Quick-Capture Mode | ✅ Done | Next | Added `frontend/src/service-worker.ts` (app-shell precache, `/api/*` network-only), `Quick Capture` shortcut in `manifest.webmanifest`, `/capture` route with NLP bar + 1-tap account chips + offline `localStorage` outbox (`8a8447c9`), and mobile **More** overflow menu (`48a0de7c`). |
 | **2.3** | Proactive Alerts & Digests | 📋 Planned | Next | Budget pace overrun, spending anomaly, upcoming recurring bill, stale price sync, and target price alerts + local webhook/email/ntfy dispatch. |
 | **2.4** | Price History Export to Ledger Formats | ✅ Done | Next | Backend `GET /api/price/export` (`internal/model/price/export.go`, `internal/server/price.go`) + Market Data UI dialect (`ledger`/`hledger`/`beancount`), date-range, and filter-aware authenticated export (`frontend/src/routes/market-data/+page.svelte`). |
-| **2.5** | Price Sync Health & Fallback Provider | 📋 Planned | Next | Status table in `Market Data` showing failing commodities, last successful fetch, error details, and optional fallback provider config to prevent silent stale-price drift. |
+| **2.5** | Price Sync Health & Fallback Provider | ✅ Done | Next | Added `fallback_provider`/`fallback_code` config (`internal/config/config.go`, `schema.json`), automatic fallback & `price_sync_health` tracking (`internal/model/model.go`), `GET /api/price/health` (`internal/server/price.go`), and the Price Sync Health table in `Market Data` (`frontend/src/routes/market-data/+page.svelte`). |
 
 ---
 

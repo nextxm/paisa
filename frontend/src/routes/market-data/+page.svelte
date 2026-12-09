@@ -24,6 +24,33 @@
     source?: string;
   }
 
+  interface PriceSyncHealthItem {
+    commodity: string;
+    provider: string;
+    fallback_provider?: string;
+    active_provider?: string;
+    status: "ok" | "fallback" | "stale" | "error";
+    last_attempt_at?: string;
+    last_success_at?: string;
+    last_price_date?: string;
+    stale_days: number;
+    rows_fetched: number;
+    error?: string;
+    used_fallback: boolean;
+  }
+
+  interface PriceSyncHealthResponse {
+    last_price_sync?: string;
+    summary: {
+      total: number;
+      ok: number;
+      fallback: number;
+      stale: number;
+      error: number;
+    };
+    items: PriceSyncHealthItem[];
+  }
+
   const marketTabs: readonly MarketTab[] = ["prices", "fx"];
 
   let activeTab = $state<MarketTab>(readTabParam($page.url, marketTabs, "prices"));
@@ -57,6 +84,8 @@
   let availableQuotes = $state<string[]>([]);
   let availableSources = $state<string[]>([]);
   let providers = $state<Array<{ code?: string; label?: string; name?: string }>>([]);
+  let priceHealth = $state<PriceSyncHealthResponse | null>(null);
+  let showHealthTable = $state(false);
   let refreshing = $state(false);
   let exportFormat = $state<"ledger" | "hledger" | "beancount">(
     runtime.ledgerCli === "hledger" || runtime.ledgerCli === "beancount"
@@ -143,18 +172,26 @@
   }
 
   async function loadFiltersAndProviders() {
-    const [filtersRes, provRes] = await Promise.all([
+    const [filtersRes, provRes, healthRes] = await Promise.all([
       apiGet<{ bases?: string[]; quotes?: string[]; sources?: string[] }>(
         "/api/price/filters"
       ).catch(() => ({ bases: [], quotes: [], sources: [] })),
       apiGet<{ providers?: Array<{ code?: string; label?: string; name?: string }> }>(
         "/api/price/providers"
-      ).catch(() => ({ providers: [] }))
+      ).catch(() => ({ providers: [] })),
+      apiGet<PriceSyncHealthResponse>("/api/price/health").catch(() => null)
     ]);
     availableBases = filtersRes.bases || [];
     availableQuotes = filtersRes.quotes || [];
     availableSources = filtersRes.sources || [];
     providers = provRes.providers || [];
+    priceHealth = healthRes;
+    if (
+      healthRes &&
+      (healthRes.summary.error > 0 || healthRes.summary.stale > 0 || healthRes.summary.fallback > 0)
+    ) {
+      showHealthTable = true;
+    }
   }
 
   onMount(async () => {
@@ -480,6 +517,126 @@
               {/if}
             </span>
           {/each}
+        </div>
+      {/if}
+
+      {#if priceHealth && priceHealth.summary.total > 0}
+        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+          <button
+            type="button"
+            onclick={() => (showHealthTable = !showHealthTable)}
+            class="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-[var(--surface-elevated)]/40 cursor-pointer"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              {#if showHealthTable}
+                <ChevronDown class="w-4 h-4 text-[var(--muted)]" />
+              {:else}
+                <ChevronRight class="w-4 h-4 text-[var(--muted)]" />
+              {/if}
+              <span class="font-semibold">Price Sync Health</span>
+              <span
+                class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+              >
+                {priceHealth.summary.ok} OK
+              </span>
+              {#if priceHealth.summary.fallback > 0}
+                <span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                  {priceHealth.summary.fallback} Fallback
+                </span>
+              {/if}
+              {#if priceHealth.summary.stale > 0}
+                <span
+                  class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                >
+                  {priceHealth.summary.stale} Stale
+                </span>
+              {/if}
+              {#if priceHealth.summary.error > 0}
+                <span class="px-2 py-0.5 rounded-full bg-red-500/15 text-red-500">
+                  {priceHealth.summary.error} Error
+                </span>
+              {/if}
+            </div>
+            {#if priceHealth.last_price_sync}
+              <span class="text-[11px] text-[var(--muted)]">
+                Last sync: {formatShortDate(priceHealth.last_price_sync)}
+              </span>
+            {/if}
+          </button>
+
+          {#if showHealthTable}
+            <div class="border-t border-[var(--border)] overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted)] text-left">
+                    <th class="py-2 px-3 font-medium">Commodity</th>
+                    <th class="py-2 px-3 font-medium">Status</th>
+                    <th class="py-2 px-3 font-medium">Provider (Fallback)</th>
+                    <th class="py-2 px-3 font-medium">Latest Price</th>
+                    <th class="py-2 px-3 font-medium">Last Success</th>
+                    <th class="py-2 px-3 font-medium">Details</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border)]">
+                  {#each priceHealth.items as item (item.commodity)}
+                    <tr class="hover:bg-[var(--surface-elevated)]/30">
+                      <td class="py-2 px-3 font-medium">{item.commodity}</td>
+                      <td class="py-2 px-3">
+                        <span
+                          class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase {item.status ===
+                          'error'
+                            ? 'bg-red-500/15 text-red-500'
+                            : item.status === 'stale'
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : item.status === 'fallback'
+                                ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}"
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+                      <td class="py-2 px-3 font-mono text-[11px]">
+                        {item.active_provider || item.provider}
+                        {#if item.fallback_provider}
+                          <span class="text-[var(--muted)]">
+                            (fallback: {item.fallback_provider})
+                          </span>
+                        {/if}
+                      </td>
+                      <td class="py-2 px-3 tabular-nums">
+                        {#if item.last_price_date}
+                          {formatShortDate(item.last_price_date)}
+                          {#if item.stale_days > 7}
+                            <span class="text-amber-600 dark:text-amber-400 text-[11px]">
+                              ({item.stale_days}d old)
+                            </span>
+                          {/if}
+                        {:else}
+                          <span class="text-[var(--muted)]">None</span>
+                        {/if}
+                      </td>
+                      <td class="py-2 px-3 text-[var(--muted)]">
+                        {item.last_success_at ? formatShortDate(item.last_success_at) : "Never"}
+                      </td>
+                      <td class="py-2 px-3 text-[11px]">
+                        {#if item.error}
+                          <span class="text-red-500">{item.error}</span>
+                        {:else if item.used_fallback}
+                          <span class="text-sky-600 dark:text-sky-400">
+                            Served via fallback ({item.rows_fetched} rows)
+                          </span>
+                        {:else if item.rows_fetched > 0}
+                          <span class="text-[var(--muted)]">{item.rows_fetched} rows fetched</span>
+                        {:else}
+                          <span class="text-[var(--muted)]">—</span>
+                        {/if}
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
         </div>
       {/if}
 

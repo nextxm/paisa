@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Price Sync Health & Fallback Provider (`2.5`)** — Added `fallback_provider` and `fallback_code` to commodity price configuration (`internal/config/config.go`, `internal/config/schema.json`), automatic fallback provider execution and per-commodity `price_sync_health` persistence in `syncCommodities` (`internal/model/model.go`, tested in `internal/model/price_health_test.go`), `GET /api/price/health` (`internal/server/price.go`, `internal/server/server.go`, tested in `internal/server/price_health_test.go`), and a **Price Sync Health** status table in `Market Data` (`frontend/src/routes/market-data/+page.svelte`).
+
 - **Price History Export to Ledger Formats (`2.4`)** — Upgraded the export control in `Market Data` (`frontend/src/routes/market-data/+page.svelte`) to support authenticated `GET /api/price/export` downloads with `ledger` (`P`), `hledger` (`P`), and `beancount` (`price`) dialect selection, optional `from`/`to` date bounds, and active `base`/`quote`/`source` filters.
 
 - **Financial-Year Tax / CA Export Pack (`3.5`)** — Added `GET /api/export/tax_pack` (`internal/server/tax_pack.go`, `internal/server/routes_planning.go`, tested in `internal/server/tax_pack_test.go`) generating a 1-click ZIP archive (`README.txt`, `income_statement.csv`, `balance_sheet.csv`, `capital_gains.csv`, `open_lots.csv`) for a chosen FY and jurisdiction (`IN`/`US`/`UK`/`AU`); added `TaxPackExportButton.svelte` wired into `/reports` (`frontend/src/routes/reports/+page.svelte`) and `/planning?tab=tax` (`TaxLotExplorer.svelte`).

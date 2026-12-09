@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -35,6 +36,40 @@ const JournalDirtyKey = "journal_dirty"
 
 // lastPriceSyncKey is the metadata key used to persist the last-synced price fetch time.
 const LastPriceSyncKey = "last_price_sync"
+
+// PriceSyncHealthKey is the metadata key used to persist per-commodity price sync health.
+const PriceSyncHealthKey = "price_sync_health"
+
+type PriceSyncHealthEntry struct {
+	Commodity        string     `json:"commodity"`
+	Provider         string     `json:"provider"`
+	FallbackProvider string     `json:"fallback_provider,omitempty"`
+	ActiveProvider   string     `json:"active_provider,omitempty"`
+	Status           string     `json:"status"` // "ok" | "fallback" | "error"
+	LastAttemptAt    time.Time  `json:"last_attempt_at"`
+	LastSuccessAt    *time.Time `json:"last_success_at,omitempty"`
+	RowsFetched      int        `json:"rows_fetched"`
+	Error            string     `json:"error,omitempty"`
+	UsedFallback     bool       `json:"used_fallback"`
+}
+
+func GetPriceSyncHealth(db *gorm.DB) map[string]PriceSyncHealthEntry {
+	out := make(map[string]PriceSyncHealthEntry)
+	raw, err := metadata.GetOrDefault(db, PriceSyncHealthKey, "")
+	if err != nil || strings.TrimSpace(raw) == "" {
+		return out
+	}
+	_ = json.Unmarshal([]byte(raw), &out)
+	return out
+}
+
+func savePriceSyncHealth(db *gorm.DB, health map[string]PriceSyncHealthEntry) {
+	b, err := json.Marshal(health)
+	if err != nil {
+		return
+	}
+	_ = metadata.Set(db, PriceSyncHealthKey, string(b))
+}
 
 // SyncResult holds per-stage outcomes and aggregate counts for a sync run.
 // It is returned by SyncJournal so that callers can surface stage-level
@@ -204,9 +239,11 @@ type SyncCommoditiesResult struct {
 const commodityFetchWorkers = 5
 
 type commodityPriceFetchResult struct {
-	commodity config.Commodity
-	prices    []*price.Price
-	err       error
+	commodity      config.Commodity
+	prices         []*price.Price
+	activeProvider string
+	usedFallback   bool
+	err            error
 }
 
 func SyncCommodities(db *gorm.DB, forcePrices bool, progressFn func(completed, total int)) (SyncCommoditiesResult, error) {
@@ -246,6 +283,9 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 	results := make(chan commodityPriceFetchResult, len(commodities))
 	var wg sync.WaitGroup
 
+	healthMap := GetPriceSyncHealth(db)
+	attemptTime := time.Now()
+
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
@@ -253,19 +293,53 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 			for commodity := range jobs {
 				name := commodity.Name
 				log.WithFields(log.Fields{"stage": "commodities", "commodity": name}).Info("Fetching commodity")
+				var prices []*price.Price
+				var primaryErr error
+				activeProvider := commodity.Price.Provider
+				usedFallback := false
+
 				provider := getProviderByCode(commodity.Price.Provider)
 				if provider == nil {
-					results <- commodityPriceFetchResult{
-						commodity: commodity,
-						err:       fmt.Errorf("unknown price provider: %s", commodity.Price.Provider),
-					}
-					continue
+					primaryErr = fmt.Errorf("unknown price provider: %s", commodity.Price.Provider)
+				} else {
+					prices, primaryErr = provider.GetPrices(commodity.Price.Code, name, since)
 				}
-				prices, err := provider.GetPrices(commodity.Price.Code, name, since)
+
+				if primaryErr != nil && strings.TrimSpace(commodity.Price.FallbackProvider) != "" {
+					fbCode := commodity.Price.FallbackCode
+					if strings.TrimSpace(fbCode) == "" {
+						fbCode = commodity.Price.Code
+					}
+					log.WithFields(log.Fields{
+						"stage":             "commodities",
+						"commodity":         name,
+						"primary_provider":  commodity.Price.Provider,
+						"fallback_provider": commodity.Price.FallbackProvider,
+						"error":             primaryErr,
+					}).Warn("Primary price provider failed; attempting fallback provider")
+
+					fbProvider := getProviderByCode(commodity.Price.FallbackProvider)
+					if fbProvider == nil {
+						primaryErr = fmt.Errorf("%v; fallback error: unknown price provider: %s", primaryErr, commodity.Price.FallbackProvider)
+					} else {
+						fbPrices, fbErr := fbProvider.GetPrices(fbCode, name, since)
+						if fbErr != nil {
+							primaryErr = fmt.Errorf("%v; fallback (%s) error: %v", primaryErr, commodity.Price.FallbackProvider, fbErr)
+						} else {
+							prices = fbPrices
+							primaryErr = nil
+							activeProvider = commodity.Price.FallbackProvider
+							usedFallback = true
+						}
+					}
+				}
+
 				results <- commodityPriceFetchResult{
-					commodity: commodity,
-					prices:    prices,
-					err:       err,
+					commodity:      commodity,
+					prices:         prices,
+					activeProvider: activeProvider,
+					usedFallback:   usedFallback,
+					err:            primaryErr,
 				}
 			}
 		}()
@@ -293,11 +367,25 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 		prices := fetched.prices
 		err := fetched.err
 
+		prevHealth := healthMap[name]
+		entry := PriceSyncHealthEntry{
+			Commodity:        name,
+			Provider:         commodity.Price.Provider,
+			FallbackProvider: commodity.Price.FallbackProvider,
+			ActiveProvider:   fetched.activeProvider,
+			LastAttemptAt:    attemptTime,
+			LastSuccessAt:    prevHealth.LastSuccessAt,
+			UsedFallback:     fetched.usedFallback,
+		}
+
 		if err != nil {
 			log.WithFields(log.Fields{"stage": "commodities", "commodity": name, "error": err}).Error("Failed to fetch commodity prices")
 			msg := fmt.Sprintf("Failed to fetch price for %s: %s", name, err.Error())
 			errs = append(errs, fmt.Errorf("%s", msg))
 			result.Failures = append(result.Failures, msg)
+			entry.Status = "error"
+			entry.Error = err.Error()
+			healthMap[name] = entry
 			continue
 		}
 
@@ -307,12 +395,15 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 		missingQuote := false
 		for _, p := range prices {
 			if p.QuoteCommodity == "" {
-				log.WithFields(log.Fields{"stage": "commodities", "commodity": name, "provider": commodity.Price.Provider, "date": p.Date.Format("2006-01-02")}).
+				log.WithFields(log.Fields{"stage": "commodities", "commodity": name, "provider": fetched.activeProvider, "date": p.Date.Format("2006-01-02")}).
 					Error("Provider returned price without quote_commodity")
-				msg := fmt.Sprintf("provider %s returned price for %s on %s without quote_commodity: update the provider or set the quote currency explicitly", commodity.Price.Provider, name, p.Date.Format("2006-01-02"))
+				msg := fmt.Sprintf("provider %s returned price for %s on %s without quote_commodity: update the provider or set the quote currency explicitly", fetched.activeProvider, name, p.Date.Format("2006-01-02"))
 				errs = append(errs, fmt.Errorf("%s", msg))
 				result.Failures = append(result.Failures, msg)
 				missingQuote = true
+				entry.Status = "error"
+				entry.Error = msg
+				healthMap[name] = entry
 				break
 			}
 		}
@@ -333,8 +424,23 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 			msg := fmt.Sprintf("Failed to save price for %s: %s", name, err.Error())
 			errs = append(errs, fmt.Errorf("%s", msg))
 			result.Failures = append(result.Failures, msg)
+			entry.Status = "error"
+			entry.Error = err.Error()
+			healthMap[name] = entry
+			continue
 		}
+
+		nowCopy := attemptTime
+		entry.LastSuccessAt = &nowCopy
+		entry.RowsFetched = len(prices)
+		if fetched.usedFallback {
+			entry.Status = "fallback"
+		} else {
+			entry.Status = "ok"
+		}
+		healthMap[name] = entry
 	}
+	savePriceSyncHealth(db, healthMap)
 
 	if len(errs) > 0 {
 		var message string

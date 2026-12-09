@@ -54,8 +54,10 @@ type ImportTemplate struct {
 }
 
 type Price struct {
-	Provider string `json:"provider" yaml:"provider"`
-	Code     string `json:"code" yaml:"code"`
+	Provider         string `json:"provider" yaml:"provider"`
+	Code             string `json:"code" yaml:"code"`
+	FallbackProvider string `json:"fallback_provider,omitempty" yaml:"fallback_provider,omitempty"`
+	FallbackCode     string `json:"fallback_code,omitempty" yaml:"fallback_code,omitempty"`
 }
 
 type Commodity struct {
