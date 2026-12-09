@@ -87,6 +87,7 @@ jobs:
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}
       - name: Install JS dependencies and build frontend
         run: |
+          nix develop --command npm install
           nix develop --command npm --prefix frontend install
           PAISA_EMBED=1 nix develop --command npm --prefix frontend run build
       - name: Build paisa binary
