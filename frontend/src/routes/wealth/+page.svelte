@@ -8,6 +8,7 @@
   import TabLoading from "$lib/components/TabLoading.svelte";
   import IncludeClosedToggle from "$lib/components/IncludeClosedToggle.svelte";
   import { filterClosedItems, includeClosedAccounts, isAccountClosed } from "$lib/closed_accounts";
+  import CorporateActionModal from "$lib/components/wealth/CorporateActionModal.svelte";
   import PortfolioTab from "$lib/components/wealth/PortfolioTab.svelte";
   import {
     formatRebalanceMode,
@@ -261,6 +262,9 @@
     buildBenchmarkChartPaths(holdingDetail?.gain_timeline_breakdown?.benchmark?.timeline || [])
   );
   let sellSimAmount = $state<number>(0);
+  let corpActionOpen = $state(false);
+  let corpActionAccount = $state("");
+  let corpActionCommodity = $state("");
   let holdingLots = $derived(normalizeHoldingLots(holdingDetail?.lots));
   let holdingLotSummary = $derived.by(() => {
     let costBasis = 0;
@@ -1411,30 +1415,44 @@
             : `${filteredGains.length} of ${normalizedGains.length} holdings`}
         </span>
       </div>
-      {#if portfolioBenchmark}
-        <div class="flex flex-wrap items-center gap-4 tabular-nums">
-          <span>
-            <span class="text-[var(--muted)]">{portfolioBenchmark.benchmark} XIRR:</span>
-            <strong class="ml-1">{Number(portfolioBenchmark.benchmark_xirr).toFixed(2)}%</strong>
-          </span>
-          <span>
-            <span class="text-[var(--muted)]">Portfolio Alpha:</span>
-            <strong
-              class="ml-1 {Number(portfolioBenchmark.alpha) >= 0
-                ? 'text-[var(--gain)]'
-                : 'text-[var(--loss)]'}"
-            >
-              {Number(portfolioBenchmark.alpha) >= 0 ? "+" : ""}{Number(
-                portfolioBenchmark.alpha
-              ).toFixed(2)}%
-            </strong>
-          </span>
-          <span>
-            <span class="text-[var(--muted)]">Simulated Value:</span>
-            <strong class="ml-1">{formatMoney(Number(portfolioBenchmark.benchmark_value))}</strong>
-          </span>
-        </div>
-      {/if}
+      <div class="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onclick={() => {
+            corpActionAccount = selectedHolding ?? "";
+            corpActionCommodity = holdingLots[0]?.commodity ?? "";
+            corpActionOpen = true;
+          }}
+          class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium cursor-pointer"
+        >
+          Corporate Action
+        </button>
+        {#if portfolioBenchmark}
+          <div class="flex flex-wrap items-center gap-4 tabular-nums">
+            <span>
+              <span class="text-[var(--muted)]">{portfolioBenchmark.benchmark} XIRR:</span>
+              <strong class="ml-1">{Number(portfolioBenchmark.benchmark_xirr).toFixed(2)}%</strong>
+            </span>
+            <span>
+              <span class="text-[var(--muted)]">Portfolio Alpha:</span>
+              <strong
+                class="ml-1 {Number(portfolioBenchmark.alpha) >= 0
+                  ? 'text-[var(--gain)]'
+                  : 'text-[var(--loss)]'}"
+              >
+                {Number(portfolioBenchmark.alpha) >= 0 ? "+" : ""}{Number(
+                  portfolioBenchmark.alpha
+                ).toFixed(2)}%
+              </strong>
+            </span>
+            <span>
+              <span class="text-[var(--muted)]">Simulated Value:</span>
+              <strong class="ml-1">{formatMoney(Number(portfolioBenchmark.benchmark_value))}</strong
+              >
+            </span>
+          </div>
+        {/if}
+      </div>
     </div>
 
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
@@ -2835,4 +2853,12 @@
       {/if}
     </div>
   {/if}
+
+  <CorporateActionModal
+    open={corpActionOpen}
+    initialAccount={corpActionAccount}
+    initialCommodity={corpActionCommodity}
+    onClose={() => (corpActionOpen = false)}
+    onApplied={() => void reloadGainsForBenchmark()}
+  />
 </div>

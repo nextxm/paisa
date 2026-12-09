@@ -11,6 +11,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
+	c "github.com/ananthakumaran/paisa/internal/model/commodity"
 	"github.com/ananthakumaran/paisa/internal/model/duplicate_suppression"
 	"github.com/ananthakumaran/paisa/internal/model/finding_dismissal"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
@@ -1096,6 +1097,177 @@ func evaluateOutliers(db *gorm.DB) []DoctorFinding {
 	return findings
 }
 
+func isInvestmentLotCandidate(commodityName string, ps []posting.Posting) bool {
+	if commodityName == "" || commodityName == config.GetConfig().DefaultCurrency {
+		return false
+	}
+	for _, curr := range config.GetCurrencies() {
+		if commodityName == curr {
+			return false
+		}
+	}
+	commCfg := c.FindByName(commodityName)
+	switch commCfg.Type {
+	case config.Stock, config.MutualFund, config.NPS:
+		return true
+	}
+	for _, p := range ps {
+		if !p.Quantity.Equal(p.Amount) {
+			return true
+		}
+	}
+	return false
+}
+
+// evaluateLotIntegrity checks investment asset accounts for oversold FIFO lots
+// (sells exceeding available units, often from unrecorded splits/bonuses/renames)
+// and zero-cost-basis acquisitions.
+func evaluateLotIntegrity(db *gorm.DB) []DoctorFinding {
+	assets := query.Init(db).Like("Assets:%").All()
+	if len(assets) == 0 {
+		return nil
+	}
+
+	grouped := lo.GroupBy(assets, func(p posting.Posting) accountCommodityKey {
+		return accountCommodityKey{Account: p.Account, Commodity: p.Commodity}
+	})
+	keys := make([]accountCommodityKey, 0, len(grouped))
+	for k := range grouped {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].Account != keys[j].Account {
+			return keys[i].Account < keys[j].Account
+		}
+		return keys[i].Commodity < keys[j].Commodity
+	})
+
+	epsilon := decimal.NewFromFloat(0.0001)
+	findings := make([]DoctorFinding, 0)
+
+	for _, key := range keys {
+		ps := grouped[key]
+		if !isInvestmentLotCandidate(key.Commodity, ps) {
+			continue
+		}
+		sort.SliceStable(ps, func(i, j int) bool {
+			if !ps[i].Date.Equal(ps[j].Date) {
+				return ps[i].Date.Before(ps[j].Date)
+			}
+			return ps[i].ID < ps[j].ID
+		})
+
+		var available []posting.Posting
+		for _, p := range ps {
+			if p.Quantity.IsZero() {
+				continue
+			}
+			if p.Quantity.GreaterThan(decimal.Zero) {
+				available = append(available, p)
+				if p.Amount.IsZero() && p.Price().IsZero() {
+					fingerprint := fmt.Sprintf("lot_zero_cost:%d:%s:%s", p.ID, p.Account, p.Commodity)
+					editorURL := formatEditorURL(p.FileName, p.TransactionBeginLine)
+					details := fmt.Sprintf(
+						"%s acquired %s %s on %s with zero cost basis",
+						p.Account,
+						p.Quantity.StringFixed(4),
+						p.Commodity,
+						p.Date.Format(DATE_FORMAT),
+					)
+					findings = append(findings, DoctorFinding{
+						ID:           fingerprint,
+						RuleID:       "lot_zero_cost_basis",
+						Kind:         KindRule,
+						Title:        "Zero Cost-Basis Lot",
+						Summary:      "Zero Cost Basis",
+						Description:  "An investment lot was acquired with zero recorded cost basis.",
+						WhyItMatters: "Without cost basis, realized capital gains will treat the entire sale proceeds as gain. Bonus issues or gifts legitimately have zero cost, while normal purchases should include unit cost.",
+						HowToFix:     "If this was a normal purchase, add unit cost (@ price) in the journal. If this was a bonus issue or split, dismiss this alert.",
+						Severity:     SeverityReview,
+						Details:      details,
+						Evidence: []FindingEvidence{
+							{
+								PostingID:  p.ID,
+								FileName:   p.FileName,
+								LineNumber: p.TransactionBeginLine,
+								Account:    p.Account,
+								Date:       p.Date.Format("2006-01-02"),
+								Amount:     p.Quantity.InexactFloat64(),
+								Commodity:  p.Commodity,
+								Payee:      p.Payee,
+								TargetURL:  editorURL,
+							},
+						},
+						Actions: []FindingAction{
+							{Type: "open_editor", Label: "Edit Transaction", URL: editorURL},
+							{Type: "dismiss", Label: "Dismiss"},
+						},
+					})
+				}
+				continue
+			}
+
+			sellQty := p.Quantity.Neg()
+			for sellQty.GreaterThan(decimal.Zero) && len(available) > 0 {
+				first := available[0]
+				if first.Quantity.GreaterThan(sellQty) {
+					first.AddQuantity(sellQty.Neg())
+					available[0] = first
+					sellQty = decimal.Zero
+				} else {
+					sellQty = sellQty.Sub(first.Quantity)
+					available = available[1:]
+				}
+			}
+
+			if sellQty.GreaterThan(epsilon) {
+				fingerprint := fmt.Sprintf("lot_oversold:%d:%s:%s", p.ID, p.Account, p.Commodity)
+				editorURL := formatEditorURL(p.FileName, p.TransactionBeginLine)
+				details := fmt.Sprintf(
+					"%s sold %s %s on %s, exceeding open FIFO lots by %s %s",
+					p.Account,
+					p.Quantity.Neg().StringFixed(4),
+					p.Commodity,
+					p.Date.Format(DATE_FORMAT),
+					sellQty.StringFixed(4),
+					p.Commodity,
+				)
+				findings = append(findings, DoctorFinding{
+					ID:           fingerprint,
+					RuleID:       "lot_oversold",
+					Kind:         KindRule,
+					Title:        "Oversold Investment Lot",
+					Summary:      "Oversold Lot",
+					Description:  "A sale or transfer-out exceeds the units available in open FIFO purchase lots.",
+					WhyItMatters: "Oversold lots cause inaccurate FIFO cost basis, capital gains, and portfolio balances. This commonly happens when a stock split, bonus issue, ticker rename, or opening purchase is missing.",
+					HowToFix:     "Record the missing purchase or corporate action (split, bonus, merger, or ticker rename) before this sale date.",
+					Severity:     SeverityFix,
+					Details:      details,
+					Evidence: []FindingEvidence{
+						{
+							PostingID:  p.ID,
+							FileName:   p.FileName,
+							LineNumber: p.TransactionBeginLine,
+							Account:    p.Account,
+							Date:       p.Date.Format("2006-01-02"),
+							Amount:     p.Quantity.Neg().InexactFloat64(),
+							Commodity:  p.Commodity,
+							Payee:      p.Payee,
+							TargetURL:  editorURL,
+						},
+					},
+					Actions: []FindingAction{
+						{Type: "open_editor", Label: "Edit Transaction", URL: editorURL},
+						{Type: "open_url", Label: "Record Corporate Action", URL: "/wealth?tab=investments"},
+					},
+				})
+			}
+		}
+	}
+
+	return findings
+}
+
 func GetUnifiedFindings(db *gorm.DB) UnifiedFindingsResponse {
 	var dismissals []finding_dismissal.FindingDismissal
 	db.Find(&dismissals)
@@ -1113,6 +1285,7 @@ func GetUnifiedFindings(db *gorm.DB) UnifiedFindingsResponse {
 	rawFindings = append(rawFindings, evaluateAllocationTargetMissingAssetAccounts(db)...)
 	rawFindings = append(rawFindings, evaluateDuplicates(db)...)
 	rawFindings = append(rawFindings, evaluateOutliers(db)...)
+	rawFindings = append(rawFindings, evaluateLotIntegrity(db)...)
 
 	findings := make([]DoctorFinding, 0, len(rawFindings))
 	var summary DoctorSummary

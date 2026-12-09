@@ -149,4 +149,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 	writeGroup.POST("/api/account_notes/delete", FeatureMiddleware("transactions_tools", "notes"), func(c *gin.Context) {
 		DeleteAccountNote(db, c)
 	})
+
+	router.POST("/api/corporate_action/preview", FeatureMiddleware("wealth", "investments"), PreviewCorporateActionHandler(db))
+	writeGroup.POST("/api/corporate_action/apply", FeatureMiddleware("wealth", "investments"), ApplyCorporateActionHandler(db))
 }
