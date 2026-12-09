@@ -316,6 +316,51 @@ func TestEvaluateAssetRegisterNonNegative_IncludesFileLocationAndAction(t *testi
 	assert.Equal(t, "/ledger/editor/2024.ledger#24", f.Actions[0].URL)
 }
 
+func TestEvaluateAssetRegisterNonNegative_SameDayNetNonNegativeNoFalsePositive(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+
+	// Outflow inserted before inflow on the same date; net end-of-day balance is +500.
+	outflow := makePosting(1, "Assets:Checking", -500.0, "2024-02-01", "Rent")
+	inflow := makePosting(2, "Assets:Checking", 1000.0, "2024-02-01", "Salary")
+
+	require.NoError(t, db.Create(&outflow).Error)
+	require.NoError(t, db.Create(&inflow).Error)
+
+	findings := evaluateAssetRegisterNonNegative(db)
+	assert.Empty(t, findings)
+	assert.Empty(t, ruleAssetRegisterNonNegative(db))
+}
+
+func TestEvaluateAssetRegisterNonNegative_GroupsByCommodity(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+
+	// +5000 INR should not mask -5 AAPL in the same account, and each commodity gets a unique ID.
+	inrDeposit := makePosting(1, "Assets:Broker", 5000.0, "2024-02-01", "Deposit")
+	inrDeposit.Commodity = "INR"
+
+	aaplSale := makePosting(2, "Assets:Broker", -5.0, "2024-02-02", "Sell AAPL")
+	aaplSale.Commodity = "AAPL"
+
+	usdWithdrawal := makePosting(3, "Assets:Broker", -100.0, "2024-02-03", "Withdraw USD")
+	usdWithdrawal.Commodity = "USD"
+
+	require.NoError(t, db.Create(&inrDeposit).Error)
+	require.NoError(t, db.Create(&aaplSale).Error)
+	require.NoError(t, db.Create(&usdWithdrawal).Error)
+
+	findings := evaluateAssetRegisterNonNegative(db)
+	require.Len(t, findings, 2)
+	assert.Equal(t, "negative_balance:Assets:Broker:AAPL", findings[0].ID)
+	assert.Contains(t, findings[0].Details, "-5.00 AAPL")
+	assert.Equal(t, "negative_balance:Assets:Broker:USD", findings[1].ID)
+	assert.Contains(t, findings[1].Details, "-100.00 USD")
+
+	errs := ruleAssetRegisterNonNegative(db)
+	require.Len(t, errs, 2)
+}
+
 func TestEvaluateDuplicates_PlainDetailsWithoutHTML(t *testing.T) {
 	db := openTestDB(t)
 

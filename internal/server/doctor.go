@@ -98,20 +98,86 @@ func GetDiagnosis(db *gorm.DB) gin.H {
 	return gin.H{"issues": issues}
 }
 
-func ruleAssetRegisterNonNegative(db *gorm.DB) []error {
-	errs := make([]error, 0)
+type accountCommodityKey struct {
+	Account   string
+	Commodity string
+}
+
+type negativeAssetBalance struct {
+	Account        string
+	Commodity      string
+	Balance        accounting.Balance
+	TriggerPosting posting.Posting
+	HasTrigger     bool
+}
+
+// findNegativeAssetBalances evaluates asset postings grouped by (account, commodity)
+// so multi-commodity accounts do not mix quantities across currencies or securities.
+func findNegativeAssetBalances(db *gorm.DB) []negativeAssetBalance {
 	ruleConfig := config.GetConfig().Doctor.NegativeBalance
 	if ruleConfig.Enabled == config.No {
-		return errs
+		return nil
 	}
 	assets := query.Init(db).Like(ruleConfig.Pattern...).All()
-	for account, ps := range lo.GroupBy(assets, func(posting posting.Posting) string { return posting.Account }) {
+	grouped := lo.GroupBy(assets, func(p posting.Posting) accountCommodityKey {
+		return accountCommodityKey{Account: p.Account, Commodity: p.Commodity}
+	})
+	keys := make([]accountCommodityKey, 0, len(grouped))
+	for k := range grouped {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].Account != keys[j].Account {
+			return keys[i].Account < keys[j].Account
+		}
+		return keys[i].Commodity < keys[j].Commodity
+	})
+
+	threshold := decimal.NewFromFloat(0.01).Neg()
+	results := make([]negativeAssetBalance, 0)
+	for _, key := range keys {
+		ps := grouped[key]
 		for _, balance := range accounting.Register(ps) {
-			if balance.Quantity.LessThan(decimal.NewFromFloat(0.01).Neg()) {
-				errs = append(errs, fmt.Errorf("<b>%s</b> account went negative (%.2f) on %s", account, balance.Quantity.InexactFloat64(), balance.Date.Format(DATE_FORMAT)))
+			if balance.Quantity.LessThan(threshold) {
+				var triggerPosting posting.Posting
+				hasTrigger := false
+				for _, p := range ps {
+					if p.Date.Equal(balance.Date) {
+						triggerPosting = p
+						hasTrigger = true
+					}
+				}
+				results = append(results, negativeAssetBalance{
+					Account:        key.Account,
+					Commodity:      key.Commodity,
+					Balance:        balance,
+					TriggerPosting: triggerPosting,
+					HasTrigger:     hasTrigger,
+				})
 				break
 			}
 		}
+	}
+	return results
+}
+
+func formatNegativeBalanceAmount(qty decimal.Decimal, commodity string) string {
+	if commodity != "" {
+		return fmt.Sprintf("%.2f %s", qty.InexactFloat64(), commodity)
+	}
+	return fmt.Sprintf("%.2f", qty.InexactFloat64())
+}
+
+func ruleAssetRegisterNonNegative(db *gorm.DB) []error {
+	negatives := findNegativeAssetBalances(db)
+	errs := make([]error, 0, len(negatives))
+	for _, item := range negatives {
+		errs = append(errs, fmt.Errorf(
+			"<b>%s</b> account went negative (%s) on %s",
+			item.Account,
+			formatNegativeBalanceAmount(item.Balance.Quantity, item.Commodity),
+			item.Balance.Date.Format(DATE_FORMAT),
+		))
 	}
 	return errs
 }
@@ -599,68 +665,59 @@ func formatEditorURL(fileName string, line uint64) string {
 }
 
 func evaluateAssetRegisterNonNegative(db *gorm.DB) []DoctorFinding {
-	findings := make([]DoctorFinding, 0)
-	ruleConfig := config.GetConfig().Doctor.NegativeBalance
-	if ruleConfig.Enabled == config.No {
-		return findings
-	}
-	assets := query.Init(db).Like(ruleConfig.Pattern...).All()
-	for account, ps := range lo.GroupBy(assets, func(posting posting.Posting) string { return posting.Account }) {
-		for _, balance := range accounting.Register(ps) {
-			if balance.Quantity.LessThan(decimal.NewFromFloat(0.01).Neg()) {
-				fingerprint := fmt.Sprintf("negative_balance:%s", account)
-				details := fmt.Sprintf("%s account went negative (%.2f) on %s", account, balance.Quantity.InexactFloat64(), balance.Date.Format(DATE_FORMAT))
+	negatives := findNegativeAssetBalances(db)
+	findings := make([]DoctorFinding, 0, len(negatives))
+	for _, item := range negatives {
+		fingerprint := fmt.Sprintf("negative_balance:%s", item.Account)
+		if item.Commodity != "" {
+			fingerprint = fmt.Sprintf("negative_balance:%s:%s", item.Account, item.Commodity)
+		}
+		details := fmt.Sprintf(
+			"%s account went negative (%s) on %s",
+			item.Account,
+			formatNegativeBalanceAmount(item.Balance.Quantity, item.Commodity),
+			item.Balance.Date.Format(DATE_FORMAT),
+		)
 
-				var triggerPosting posting.Posting
-				hasTrigger := false
-				for _, p := range ps {
-					if p.Date.Equal(balance.Date) {
-						triggerPosting = p
-						hasTrigger = true
-					}
-				}
-
-				editorURL := "/ledger/editor"
-				evidence := FindingEvidence{
-					Account:    account,
-					Amount:     balance.Quantity.InexactFloat64(),
-					Date:       balance.Date.Format("2006-01-02"),
-					RawMessage: details,
-					TargetURL:  editorURL,
-				}
-				actions := []FindingAction{
-					{Type: "open_url", Label: "Open Ledger Editor", URL: editorURL},
-				}
-				if hasTrigger && triggerPosting.FileName != "" {
-					editorURL = formatEditorURL(triggerPosting.FileName, triggerPosting.TransactionBeginLine)
-					evidence.PostingID = triggerPosting.ID
-					evidence.FileName = triggerPosting.FileName
-					evidence.LineNumber = triggerPosting.TransactionBeginLine
-					evidence.Payee = triggerPosting.Payee
-					evidence.Commodity = triggerPosting.Commodity
-					evidence.TargetURL = editorURL
-					actions = []FindingAction{
-						{Type: "open_editor", Label: "Edit Transaction", URL: editorURL},
-					}
-				}
-
-				findings = append(findings, DoctorFinding{
-					ID:           fingerprint,
-					RuleID:       "negative_balance",
-					Kind:         KindRule,
-					Title:        "Negative Account Balance",
-					Summary:      "Negative Balance",
-					Description:  "The running balance of an asset account is not supposed to go negative at any time.",
-					WhyItMatters: "Asset accounts like cash or bank balances should never drop below zero in double-entry accounting. A negative balance usually indicates missing income transactions or entries in the wrong order.",
-					HowToFix:     "Review transactions for this account around the date it went negative and insert missing deposits or correct transaction dates.",
-					Severity:     SeverityFix,
-					Details:      details,
-					Evidence:     []FindingEvidence{evidence},
-					Actions:      actions,
-				})
-				break
+		editorURL := "/ledger/editor"
+		evidence := FindingEvidence{
+			Account:    item.Account,
+			Amount:     item.Balance.Quantity.InexactFloat64(),
+			Commodity:  item.Commodity,
+			Date:       item.Balance.Date.Format("2006-01-02"),
+			RawMessage: details,
+			TargetURL:  editorURL,
+		}
+		actions := []FindingAction{
+			{Type: "open_url", Label: "Open Ledger Editor", URL: editorURL},
+		}
+		if item.HasTrigger && item.TriggerPosting.FileName != "" {
+			editorURL = formatEditorURL(item.TriggerPosting.FileName, item.TriggerPosting.TransactionBeginLine)
+			evidence.PostingID = item.TriggerPosting.ID
+			evidence.FileName = item.TriggerPosting.FileName
+			evidence.LineNumber = item.TriggerPosting.TransactionBeginLine
+			evidence.Payee = item.TriggerPosting.Payee
+			evidence.Commodity = item.TriggerPosting.Commodity
+			evidence.TargetURL = editorURL
+			actions = []FindingAction{
+				{Type: "open_editor", Label: "Edit Transaction", URL: editorURL},
 			}
 		}
+
+		findings = append(findings, DoctorFinding{
+			ID:           fingerprint,
+			RuleID:       "negative_balance",
+			Kind:         KindRule,
+			Title:        "Negative Account Balance",
+			Summary:      "Negative Balance",
+			Description:  "The running balance of an asset account is not supposed to go negative at any time.",
+			WhyItMatters: "Asset accounts like cash or bank balances should never drop below zero in double-entry accounting. A negative balance usually indicates missing income transactions or entries in the wrong order.",
+			HowToFix:     "Review transactions for this account around the date it went negative and insert missing deposits or correct transaction dates.",
+			Severity:     SeverityFix,
+			Details:      details,
+			Evidence:     []FindingEvidence{evidence},
+			Actions:      actions,
+		})
 	}
 	return findings
 }

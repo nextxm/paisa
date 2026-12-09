@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Doctor negative balance check grouped by commodity** — Extracted `findNegativeAssetBalances` (`internal/server/doctor.go`, tested in `internal/server/doctor_test.go`) to group asset postings by `(account, commodity)` with deterministic ordering and per-commodity finding IDs (`negative_balance:<account>:<commodity>`), preventing multi-commodity accounts from mixing quantities across currencies/securities in `evaluateAssetRegisterNonNegative` and `ruleAssetRegisterNonNegative`.
+
 - **Playwright E2E smoke suite (`5.5`)** — Added `frontend/playwright.config.ts`, `frontend/e2e/smoke.spec.ts` (6 headless Chromium smoke tests covering Dashboard, Transactions account-filtered running balance, Wealth closed-account toggle, Quick Capture snake_case submission, Journal Editor collapsed tree, and Mobile bottom nav **More** overflow + Quick Capture FAB), `"test:e2e"` in `frontend/package.json`, and CI execution in `.github/workflows/test.yml`.
 
 - **Retire legacy `/v1` (`src/`) UI (`5.1`)** — Removed the legacy `src/` Svelte/Bulma app, root `svelte.config.js`/`vite.config.ts`, embedded `web/static/v1` (`web/web.go`), `/v1/*` asset/fallback routes (`internal/server/server.go`), `v1Prefix` service-worker bypass (`frontend/src/service-worker.ts`), and dual-frontend build stages from `Makefile`, `Dockerfile`, `Dockerfile.all`, `Dockerfile.beancount`, and `.github/workflows/{test,linux-app,linux-cli,mac,windows,release}.yml`.
