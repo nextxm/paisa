@@ -1,6 +1,7 @@
 package transaction
 
 import (
+	"sort"
 	"sync"
 	"time"
 
@@ -17,6 +18,9 @@ type Transaction struct {
 	Postings     []posting.Posting `json:"postings"`
 	TagRecurring string            `json:"tag_recurring"`
 	TagPeriod    string            `json:"tag_period"`
+	Tags         []string          `json:"tags,omitempty"`
+	Links        []string          `json:"links,omitempty"`
+	Metadata     map[string]string `json:"metadata,omitempty"`
 	BeginLine    uint64            `json:"beginLine"`
 	EndLine      uint64            `json:"endLine"`
 	FileName     string            `json:"fileName"`
@@ -83,6 +87,9 @@ func Build(postings []posting.Posting) []Transaction {
 		sample := ps[0]
 		var tagRecurring string
 		var tagPeriod string
+		tagSet := make(map[string]bool)
+		linkSet := make(map[string]bool)
+		var meta map[string]string
 		for _, p := range ps {
 			if p.TagRecurring != "" {
 				tagRecurring = p.TagRecurring
@@ -91,7 +98,41 @@ func Build(postings []posting.Posting) []Transaction {
 			if p.TagPeriod != "" {
 				tagPeriod = p.TagPeriod
 			}
+			for _, t := range p.Tags {
+				if t != "" {
+					tagSet[t] = true
+				}
+			}
+			for _, l := range p.Links {
+				if l != "" {
+					linkSet[l] = true
+				}
+			}
+			for k, v := range p.Metadata {
+				if meta == nil {
+					meta = make(map[string]string)
+				}
+				meta[k] = v
+			}
 		}
+
+		var tags []string
+		if len(tagSet) > 0 {
+			tags = make([]string, 0, len(tagSet))
+			for t := range tagSet {
+				tags = append(tags, t)
+			}
+			sort.Strings(tags)
+		}
+		var links []string
+		if len(linkSet) > 0 {
+			links = make([]string, 0, len(linkSet))
+			for l := range linkSet {
+				links = append(links, l)
+			}
+			sort.Strings(links)
+		}
+
 		return Transaction{
 			ID:           sample.TransactionID,
 			Date:         sample.Date,
@@ -99,6 +140,9 @@ func Build(postings []posting.Posting) []Transaction {
 			Postings:     ps,
 			TagRecurring: tagRecurring,
 			TagPeriod:    tagPeriod,
+			Tags:         tags,
+			Links:        links,
+			Metadata:     meta,
 			BeginLine:    sample.TransactionBeginLine,
 			EndLine:      sample.TransactionEndLine,
 			Note:         sample.TransactionNote,

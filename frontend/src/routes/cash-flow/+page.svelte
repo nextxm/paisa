@@ -203,6 +203,8 @@
   let incomeMonthsWindow = $state<number>(24);
 
   let lastCashFlowAsOf = $state<string | null>(null);
+  let selectedTag = $state("");
+  let availableTags = $state<Array<{ tag: string; count: number }>>([]);
   let reloadCashFlowAsOfFn: ((asOf: string) => Promise<void>) | null = null;
   $effect(() => {
     const g = $globalAsOfDate;
@@ -215,10 +217,11 @@
   onMount(async () => {
     lastCashFlowAsOf = $globalAsOfDate;
     const loadCashflow = async (background = false, asOf = $globalAsOfDate) => {
-      const cfRes = await apiGet<{ cash_flows?: CashFlowRow[] }>(
-        appendAsOfParam("/api/cash_flow", asOf),
-        { background }
-      );
+      const base = appendAsOfParam("/api/cash_flow", asOf);
+      const url = selectedTag
+        ? `${base}${base.includes("?") ? "&" : "?"}tag=${encodeURIComponent(selectedTag)}`
+        : base;
+      const cfRes = await apiGet<{ cash_flows?: CashFlowRow[] }>(url, { background });
       cashFlows = (cfRes.cash_flows || []).map((c) => ({
         ...c,
         income: Math.abs(c.income || 0),
@@ -230,6 +233,10 @@
     };
 
     const loadExpenses = async (background = false, asOf = $globalAsOfDate) => {
+      const base = appendAsOfParam("/api/expense", asOf);
+      const url = selectedTag
+        ? `${base}${base.includes("?") ? "&" : "?"}tag=${encodeURIComponent(selectedTag)}`
+        : base;
       const expRes = await apiGet<{
         month_wise?: {
           incomes?: Record<string, Posting[]>;
@@ -238,7 +245,7 @@
           taxes?: Record<string, Posting[]>;
           liabilities?: Record<string, Posting[]>;
         };
-      }>(appendAsOfParam("/api/expense", asOf), { background });
+      }>(url, { background });
       monthWiseExpenses = expRes.month_wise?.expenses || {};
       monthWiseIncomes = expRes.month_wise?.incomes || {};
       monthWiseInvestments = expRes.month_wise?.investments || {};
@@ -387,6 +394,14 @@
     } finally {
       loading = false;
     }
+
+    void apiGet<{ tags?: Array<{ tag: string; count: number }> }>("/api/tags", {
+      background: true
+    })
+      .then((res) => {
+        availableTags = res.tags || [];
+      })
+      .catch(() => {});
 
     // Prefetch remaining tabs in the background after initial render.
     void Promise.allSettled(
@@ -956,6 +971,20 @@
               </button>
             {/each}
           </div>
+        {/if}
+
+        {#if availableTags.length > 0}
+          <select
+            bind:value={selectedTag}
+            onchange={() => void reloadCashFlowAsOfFn?.($globalAsOfDate)}
+            aria-label="Filter cash flow by tag"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] outline-none"
+          >
+            <option value="">All Tags</option>
+            {#each availableTags as t}
+              <option value={t.tag}>#{t.tag} ({t.count})</option>
+            {/each}
+          </select>
         {/if}
       </div>
     {:else if activeTab === "statement" && statementYears.length > 0}
@@ -1797,6 +1826,20 @@
               {/each}
             </tbody>
           </table>
+        {/if}
+
+        {#if availableTags.length > 0}
+          <select
+            bind:value={selectedTag}
+            onchange={() => void reloadCashFlowAsOfFn?.($globalAsOfDate)}
+            aria-label="Filter cash flow by tag"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] outline-none"
+          >
+            <option value="">All Tags</option>
+            {#each availableTags as t}
+              <option value={t.tag}>#{t.tag} ({t.count})</option>
+            {/each}
+          </select>
         {/if}
       </div>
     </div>

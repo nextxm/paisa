@@ -366,11 +366,13 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 		Status
 		TagRecurring
 		TagPeriod
+		BeanTags
+		BeanLinks
 	)
 	// Stringify decimals to bypass bean-query's precision-losing numeric CSV renderer.
 	// Look up source metadata directly: standalone beanquery's filename and
 	// location columns can fail on generated postings from Beancount 2.
-	output, err := runBeanQuery(journalPath, "csv", "select date,payee,narration,account,currency,str(number(units(position))),str(number(cost(position))),currency(cost(position)),ANY_META('filename'),ANY_META('lineno'),id,flag,ANY_META('recurring'),ANY_META('period')")
+	output, err := runBeanQuery(journalPath, "csv", "select date,payee,narration,account,currency,str(number(units(position))),str(number(cost(position))),currency(cost(position)),ANY_META('filename'),ANY_META('lineno'),id,flag,ANY_META('recurring'),ANY_META('period'),str(tags),str(links)")
 	if err != nil {
 		return nil, err
 	}
@@ -446,6 +448,13 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 			transactionRanges[record[TransactionID]] = r
 		}
 
+		ann := ExtractAnnotations(
+			[]string{payee, narration},
+			nil,
+			record[BeanTags],
+			record[BeanLinks],
+		)
+
 		posting := posting.Posting{
 			Date:           date,
 			Payee:          payee,
@@ -458,6 +467,9 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 			Status:         status,
 			TagRecurring:   strings.TrimSpace(record[TagRecurring]),
 			TagPeriod:      strings.TrimSpace(record[TagPeriod]),
+			Tags:           ann.Tags,
+			Links:          ann.Links,
+			Metadata:       ann.Metadata,
 			Forecast:       false,
 			FileName:       fileName}
 		postings = append(postings, &posting)
@@ -908,6 +920,8 @@ func execLedgerCommand(journalPath string, flags []string) ([]*posting.Posting, 
 			note = utils.ReplaceLast(note, transactionNote, "")
 		}
 
+		ann := ExtractAnnotations([]string{note, transactionNote}, nil, "", "")
+
 		posting := posting.Posting{
 			Date:                 date,
 			Payee:                record[Payee],
@@ -920,6 +934,9 @@ func execLedgerCommand(journalPath string, flags []string) ([]*posting.Posting, 
 			Status:               status,
 			TagRecurring:         tagRecurring,
 			TagPeriod:            tagPeriod,
+			Tags:                 ann.Tags,
+			Links:                ann.Links,
+			Metadata:             ann.Metadata,
 			TransactionBeginLine: transactionBeginLine,
 			TransactionEndLine:   transactionEndLine,
 			Forecast:             forecast,
@@ -1060,6 +1077,11 @@ func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map
 
 	}
 
+	combinedTags := make([][]string, 0, len(t.Tags)+len(p.Tags))
+	combinedTags = append(combinedTags, t.Tags...)
+	combinedTags = append(combinedTags, p.Tags...)
+	ann := ExtractAnnotations([]string{p.Comment, t.Comment}, combinedTags, "", "")
+
 	for _, amount := range p.Amount {
 		totalAmount := decimal.NewFromFloat(amount.Quantity.Value)
 		totalAmountSet := false
@@ -1108,6 +1130,9 @@ func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map
 			Status:               strings.ToLower(t.Status),
 			TagRecurring:         tagRecurring,
 			TagPeriod:            tagPeriod,
+			Tags:                 ann.Tags,
+			Links:                ann.Links,
+			Metadata:             ann.Metadata,
 			TransactionBeginLine: t.TSourcePos[0].SourceLine,
 			TransactionEndLine:   t.TSourcePos[1].SourceLine,
 			Forecast:             forecast,

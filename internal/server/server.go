@@ -313,7 +313,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return
 		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetExpenseAsOf(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParamWithDefault(c.Query("until_year"), asOfDate.Year()), c.Query("report_currency"), asOfDate)
+			return GetExpenseAsOfWithTag(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParamWithDefault(c.Query("until_year"), asOfDate.Year()), c.Query("report_currency"), asOfDate, c.Query("tag"))
 		})
 	})
 	router.GET("/api/expense/daily", FeatureMiddleware("cash_flow", "expenses"), func(c *gin.Context) {
@@ -355,12 +355,19 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		if !ok {
 			return
 		}
+		tag := c.Query("tag")
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			if tag != "" {
+				return GetCashFlowAsOfWithTag(requestDB, asOfDate, tag)
+			}
 			if c.Query("as_of_date") != "" {
 				return GetCashFlowAsOf(requestDB, asOfDate)
 			}
 			return GetCashFlow(requestDB)
 		})
+	})
+	router.GET("/api/tags", func(c *gin.Context) {
+		GetTagsHandler(db, c)
 	})
 	router.GET("/api/income_statement", FeatureMiddleware("cash_flow", "statement"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)

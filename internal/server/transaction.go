@@ -9,6 +9,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/model/transaction"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -68,6 +69,7 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 		q = q.Where("LOWER(payee) LIKE ? OR LOWER(transaction_note) LIKE ? OR LOWER(account) LIKE ?", like, like, like)
 	}
 	postings := q.All()
+	posting_tag.EnrichPostings(db, postings)
 	postings = accounting.PopulateBalance(postings)
 	transactions := transaction.Build(postings)
 
@@ -334,16 +336,20 @@ func newTransactionFilterMatcher(filters transactionFilters) func(transaction.Tr
 		}
 
 		if filters.Tag != "" {
-			tagLower := strings.ToLower(filters.Tag)
-			hashToken := "#" + tagLower
-			hasTag := strings.EqualFold(t.TagRecurring, filters.Tag) ||
-				strings.EqualFold(t.TagPeriod, filters.Tag) ||
+			tagNorm := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(filters.Tag)), "#"), "^")
+			hashToken := "#" + tagNorm
+			hasTag := strings.EqualFold(t.TagRecurring, tagNorm) ||
+				strings.EqualFold(t.TagPeriod, tagNorm) ||
 				containsTagToken(t.Note, hashToken) ||
+				lo.SomeBy(t.Tags, func(tag string) bool { return strings.EqualFold(tag, tagNorm) }) ||
+				lo.SomeBy(t.Links, func(link string) bool { return strings.EqualFold(link, tagNorm) }) ||
 				lo.SomeBy(t.Postings, func(p posting.Posting) bool {
-					return strings.EqualFold(p.TagRecurring, filters.Tag) ||
-						strings.EqualFold(p.TagPeriod, filters.Tag) ||
+					return strings.EqualFold(p.TagRecurring, tagNorm) ||
+						strings.EqualFold(p.TagPeriod, tagNorm) ||
 						containsTagToken(p.Note, hashToken) ||
-						containsTagToken(p.TransactionNote, hashToken)
+						containsTagToken(p.TransactionNote, hashToken) ||
+						lo.SomeBy(p.Tags, func(tag string) bool { return strings.EqualFold(tag, tagNorm) }) ||
+						lo.SomeBy(p.Links, func(link string) bool { return strings.EqualFold(link, tagNorm) })
 				})
 			if !hasTag {
 				return false
@@ -364,6 +370,10 @@ func containsTagToken(note, hashToken string) bool {
 		}
 	}
 	return false
+}
+
+func GetTagsHandler(db *gorm.DB, c *gin.Context) {
+	c.JSON(http.StatusOK, posting_tag.GetSummary(db))
 }
 
 func GetBalancedPostings(db *gorm.DB) gin.H {

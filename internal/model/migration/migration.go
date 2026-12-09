@@ -23,6 +23,7 @@ import (
 	npsModel "github.com/ananthakumaran/paisa/internal/model/nps/scheme"
 	"github.com/ananthakumaran/paisa/internal/model/portfolio"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/model/projection_snapshot"
 	"github.com/ananthakumaran/paisa/internal/model/report_snapshot"
@@ -68,6 +69,7 @@ var steps = []step{
 	{Version: 20, Apply: v20AddCacheHashKeyUniqueIndex},
 	{Version: 21, Apply: v21AddMonthlyAccountBalances},
 	{Version: 22, Apply: v22AddReportSnapshots},
+	{Version: 23, Apply: v23AddPostingAttributes},
 }
 
 // v1Baseline is the initial migration that creates all tables for existing models.
@@ -370,6 +372,13 @@ func v21AddMonthlyAccountBalances(db *gorm.DB) error {
 func v22AddReportSnapshots(db *gorm.DB) error {
 	if err := db.AutoMigrate(&report_snapshot.ReportSnapshot{}); err != nil {
 		return fmt.Errorf("v22: AutoMigrate report_snapshots failed: %w", err)
+	}
+	return nil
+}
+
+func v23AddPostingAttributes(db *gorm.DB) error {
+	if err := db.AutoMigrate(&posting_tag.PostingAttribute{}); err != nil {
+		return fmt.Errorf("v23: AutoMigrate posting_attributes failed: %w", err)
 	}
 	return nil
 }

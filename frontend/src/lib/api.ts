@@ -36,6 +36,8 @@ export interface Posting {
   narration?: string;
   status?: string;
   tags?: string[];
+  links?: string[];
+  metadata?: Record<string, string>;
   note?: string;
 }
 
@@ -46,6 +48,8 @@ export interface Transaction {
   narration: string;
   status?: string;
   tags?: string[];
+  links?: string[];
+  metadata?: Record<string, string>;
   fileName?: string;
   beginLine?: number;
   endLine?: number;

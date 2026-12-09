@@ -6,6 +6,8 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/monthly_account_balance"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/gin-gonic/gin"
@@ -37,6 +39,57 @@ func GetCashFlow(db *gorm.DB) gin.H {
 
 func GetCashFlowAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 	return gin.H{"cash_flows": computeCashFlowAsOf(query.Init(db).NotInactive().UntilDate(asOfDate), decimal.Zero, utils.EndOfDay(asOfDate))}
+}
+
+func postingMatchesTag(p posting.Posting, tagRaw string) bool {
+	tagNorm := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(tagRaw)), "#"), "^")
+	if tagNorm == "" {
+		return true
+	}
+	if strings.EqualFold(p.TagRecurring, tagNorm) || strings.EqualFold(p.TagPeriod, tagNorm) {
+		return true
+	}
+	for _, t := range p.Tags {
+		if strings.EqualFold(t, tagNorm) {
+			return true
+		}
+	}
+	for _, l := range p.Links {
+		if strings.EqualFold(l, tagNorm) {
+			return true
+		}
+	}
+	hashToken := "#" + tagNorm
+	return containsTagToken(p.Note, hashToken) || containsTagToken(p.TransactionNote, hashToken)
+}
+
+func GetCashFlowAsOfWithTag(db *gorm.DB, asOfDate time.Time, tag string) gin.H {
+	if strings.TrimSpace(tag) == "" {
+		return GetCashFlowAsOf(db, asOfDate)
+	}
+	all := query.Init(db).NotInactive().UntilDate(asOfDate).All()
+	posting_tag.EnrichPostings(db, all)
+	filtered := make([]posting.Posting, 0)
+	for _, p := range all {
+		if postingMatchesTag(p, tag) {
+			filtered = append(filtered, p)
+		}
+	}
+	if len(filtered) == 0 {
+		return gin.H{"cash_flows": []CashFlow{}}
+	}
+	checkingAccounts := config.GetConfig().CheckingAccounts
+	byMonth := make(map[string]*cashFlowMonthlySums)
+	for _, p := range filtered {
+		key := p.Date.Format("2006-01")
+		ms := byMonth[key]
+		if ms == nil {
+			ms = &cashFlowMonthlySums{}
+			byMonth[key] = ms
+		}
+		accumulateCashFlowBucket(ms, p.Account, p.Amount, checkingAccounts)
+	}
+	return gin.H{"cash_flows": buildCashFlowSeries(utils.BeginningOfMonth(filtered[0].Date), filtered[len(filtered)-1].Date, byMonth, decimal.Zero, utils.EndOfDay(asOfDate))}
 }
 
 func isInactiveAccount(account string, conf config.Config) bool {

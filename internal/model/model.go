@@ -16,6 +16,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/model/monthly_account_balance"
 	"github.com/ananthakumaran/paisa/internal/model/portfolio"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/scraper"
 	"github.com/ananthakumaran/paisa/internal/scraper/india"
@@ -186,6 +187,9 @@ func SyncJournal(db *gorm.DB, forceJournal bool) (SyncResult, error) {
 			if deltaErr != nil {
 				return deltaErr
 			}
+		}
+		if err := posting_tag.SyncForPostings(tx, postings); err != nil {
+			return err
 		}
 		if err := account_balance.RefreshFromPostings(tx, postings); err != nil {
 			return err

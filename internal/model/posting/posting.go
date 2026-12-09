@@ -53,8 +53,11 @@ type Posting struct {
 	// transaction and is used by DeltaUpsert to skip unchanged transactions.
 	TransactionHash string `gorm:"index" json:"-"`
 
-	MarketAmount decimal.Decimal `gorm:"-:all" json:"market_amount"`
-	Balance      decimal.Decimal `gorm:"-:all" json:"balance"`
+	MarketAmount decimal.Decimal   `gorm:"-:all" json:"market_amount"`
+	Balance      decimal.Decimal   `gorm:"-:all" json:"balance"`
+	Tags         []string          `gorm:"-:all" json:"tags,omitempty"`
+	Links        []string          `gorm:"-:all" json:"links,omitempty"`
+	Metadata     map[string]string `gorm:"-:all" json:"metadata,omitempty"`
 
 	behaviours []string `gorm:"-:all"`
 }

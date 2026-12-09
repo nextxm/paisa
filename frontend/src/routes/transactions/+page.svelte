@@ -48,6 +48,7 @@
   let toDate = $state("");
   let accountFilter = $state($page.url.searchParams.get("account") || "");
   let tagFilter = $state("");
+  let backendTags = $state<string[]>([]);
   let amountMin = $state("");
   let amountMax = $state("");
   let commodityFilter = $state("");
@@ -195,6 +196,17 @@
       const raw = localStorage.getItem("paisa-v2-saved-searches");
       if (raw) savedSearches = JSON.parse(raw);
     } catch {}
+    void apiGet<{ tags?: Array<{ tag: string; count: number }>; links?: string[] }>("/api/tags", {
+      background: true
+    })
+      .then((res) => {
+        const list = [
+          ...(res.tags || []).map((t) => t.tag),
+          ...(res.links || []).map((l) => `^${l}`)
+        ];
+        backendTags = list;
+      })
+      .catch(() => {});
     void loadTransactions();
   });
 
@@ -209,9 +221,10 @@
   });
 
   const allTags = $derived.by(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(backendTags);
     for (const tx of transactions) {
       for (const t of tx.tags || []) set.add(t);
+      for (const l of tx.links || []) set.add(`^${l}`);
     }
     return Array.from(set).sort();
   });
@@ -1137,6 +1150,37 @@
                   {#if tx.narration}
                     <div class="text-xs font-normal text-[var(--muted)] truncate">
                       {tx.narration}
+                    </div>
+                  {/if}
+                  {#if (tx.tags && tx.tags.length > 0) || (tx.links && tx.links.length > 0)}
+                    <div class="flex flex-wrap gap-1 mt-1">
+                      {#each tx.tags || [] as t}
+                        <button
+                          type="button"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            tagFilter = tagFilter === t ? "" : t;
+                            triggerReload(true);
+                          }}
+                          class="px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)] text-[10px] font-medium hover:bg-[var(--accent)]/20 cursor-pointer"
+                        >
+                          #{t}
+                        </button>
+                      {/each}
+                      {#each tx.links || [] as l}
+                        <button
+                          type="button"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            const tok = `^${l}`;
+                            tagFilter = tagFilter === tok ? "" : tok;
+                            triggerReload(true);
+                          }}
+                          class="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[10px] font-medium hover:bg-sky-500/20 cursor-pointer"
+                        >
+                          ^{l}
+                        </button>
+                      {/each}
                     </div>
                   {/if}
                 </td>

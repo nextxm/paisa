@@ -8,6 +8,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/model/transaction"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -251,7 +252,21 @@ func GetExpense(db *gorm.DB, years, untilYear int, reportCurrency string) gin.H 
 }
 
 func GetExpenseAsOf(db *gorm.DB, years, untilYear int, reportCurrency string, asOfDate time.Time) gin.H {
+	return GetExpenseAsOfWithTag(db, years, untilYear, reportCurrency, asOfDate, "")
+}
+
+func GetExpenseAsOfWithTag(db *gorm.DB, years, untilYear int, reportCurrency string, asOfDate time.Time, tag string) gin.H {
 	postings := query.Init(db).UntilDate(asOfDate).All()
+	if strings.TrimSpace(tag) != "" {
+		posting_tag.EnrichPostings(db, postings)
+		filtered := make([]posting.Posting, 0)
+		for _, p := range postings {
+			if postingMatchesTag(p, tag) {
+				filtered = append(filtered, p)
+			}
+		}
+		postings = filtered
+	}
 	requestedYears := years
 	if requestedYears < 1 {
 		requestedYears = 1

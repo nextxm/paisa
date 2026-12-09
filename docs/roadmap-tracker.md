@@ -18,7 +18,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | Theme | Done | Planned | Deferred |
 | :--- | :---: | :---: | :---: |
-| **1. Plain-Text Power & Daily Workflow Parity** | 2 | 4 | 0 |
+| **1. Plain-Text Power & Daily Workflow Parity** | 3 | 3 | 0 |
 | **2. Intelligent Automation & Low-Friction Capture** | 3 | 1 | 0 |
 | **3. Deeper Wealth, Tax & Multi-Entity Scale** | 4 | 0 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
@@ -30,7 +30,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
-| **1.1** | First-Class `#tags`, `^links` & Metadata | 📋 Planned | Now | Parse & persist `#tags`, `^links`, and metadata across dialects; wire tag filters into `/api/cash_flow` & `/api/expense`. ([`implementation_roadmap.md` Step 4.5](./design/implementation_roadmap.md)) |
+| **1.1** | First-Class `#tags`, `^links` & Metadata | ✅ Done | Now | Added `ExtractAnnotations` (`internal/ledger/tags.go`) across `ledger`/`hledger`/`beancount`, `posting_attributes` persistence (`internal/model/posting_tag`, migration `v23`), `GET /api/tags`, `?tag=` filters on `/api/transaction`, `/api/cash_flow`, and `/api/expense`, plus `#tag`/`^link` pills & filters in `/transactions` and `/cash-flow`. |
 | **1.2** | Dialect-Safe Structured Editing & Register Drawer | ✅ Done | Now | Exposed `runtime.ledgerCli`, added `serializeStructuredTransaction` (`transaction_serializer.ts`), wired Status/Narration/Tags into `TransactionDrawer.svelte`, aligned `QuickAddModal.svelte` snake_case keys with `AddTransactionRequest`, and wired `TransactionDrawer` into `accounts/[name]/+page.svelte`. |
 | **1.3** | Classic Bank Reconciliation & Inline `balance` Assertions | ✅ Done | Now | Added `GET /api/account/assertions`, `buildRegisterTimeline`, inline `balance`/`pad` pass/fail badges, `Last reconciled` date, and live `Cleared` / `Pending` / `Selected` / `Projected` / `Difference` counters in `accounts/[name]/+page.svelte`. |
 | **1.4** | File-Watcher Auto-Sync & Built-In Git Versioning | 📋 Planned | **Now** | Optional `fsnotify` watcher on `journal_path` + included files; Git status, diff, commit panel in `/ledger`, plus opt-in Git auto-commit on UI journal writes (Quick Add, Import, Reconcile, Bulk Triage, Close Account). ([`implementation_roadmap.md` Step 4.8](./design/implementation_roadmap.md)) |
