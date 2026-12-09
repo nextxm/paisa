@@ -2,10 +2,10 @@
   import dayjs from "dayjs";
   import { page } from "$app/stores";
   import { onMount } from "svelte";
-  import { ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-svelte";
+  import { ChevronDown, ChevronRight, Download, RefreshCw, Search } from "lucide-svelte";
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { apiGet, apiPost, featuresStore, formatShortDate, runtime } from "$lib/api";
+  import { apiGet, apiPost, authHeaders, featuresStore, formatShortDate, runtime } from "$lib/api";
   import { getFirstEnabledTab, isFeatureEnabled } from "$lib/features";
 
   type MarketTab = "prices" | "fx";
@@ -58,6 +58,51 @@
   let availableSources = $state<string[]>([]);
   let providers = $state<Array<{ code?: string; label?: string; name?: string }>>([]);
   let refreshing = $state(false);
+  let exportFormat = $state<"ledger" | "hledger" | "beancount">(
+    runtime.ledgerCli === "hledger" || runtime.ledgerCli === "beancount"
+      ? runtime.ledgerCli
+      : "ledger"
+  );
+  let exportFrom = $state("");
+  let exportTo = $state("");
+  let exporting = $state(false);
+
+  async function downloadPriceExport() {
+    exporting = true;
+    try {
+      const params = new URLSearchParams();
+      params.set("format", exportFormat);
+      if (filterBase) params.set("base", filterBase);
+      if (filterQuote) params.set("quote", filterQuote);
+      if (filterSource) params.set("source", filterSource);
+      if (exportFrom) params.set("from", exportFrom);
+      if (exportTo) params.set("to", exportTo);
+
+      const res = await fetch(`/api/price/export?${params.toString()}`, {
+        method: "GET",
+        credentials: "same-origin",
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(msg || `Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const extMap = { ledger: "ledger", hledger: "journal", beancount: "beancount" };
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `prices.${extMap[exportFormat]}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to export price history";
+    } finally {
+      exporting = false;
+    }
+  }
 
   const hasActiveFilters = $derived(
     filterBase !== "" || filterQuote !== "" || filterSource !== "" || reportCurrency !== ""
@@ -350,12 +395,40 @@
         {/if}
 
         <div class="ml-auto flex flex-wrap items-center gap-2">
-          <a
-            href="/api/price/export"
-            class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] font-medium"
-          >
-            Export CSV
-          </a>
+          <div class="inline-flex flex-wrap items-center gap-1.5">
+            <select
+              bind:value={exportFormat}
+              aria-label="Price Export Format"
+              class="px-2 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+            >
+              <option value="ledger">Ledger (P)</option>
+              <option value="hledger">hledger (P)</option>
+              <option value="beancount">Beancount (price)</option>
+            </select>
+            <input
+              type="date"
+              bind:value={exportFrom}
+              aria-label="Export From Date"
+              title="From date (optional)"
+              class="px-2 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+            />
+            <input
+              type="date"
+              bind:value={exportTo}
+              aria-label="Export To Date"
+              title="To date (optional)"
+              class="px-2 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+            />
+            <button
+              type="button"
+              disabled={exporting}
+              onclick={downloadPriceExport}
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] font-medium cursor-pointer disabled:opacity-50"
+            >
+              <Download class="w-3.5 h-3.5" />
+              <span>{exporting ? "Exporting…" : "Export Prices"}</span>
+            </button>
+          </div>
           {#if !runtime.readonly}
             <button
               type="button"
@@ -529,7 +602,8 @@
                             {/each}
                             {#if rows.length > 200}
                               <div class="py-1.5 text-[11px] text-[var(--muted)] text-center">
-                                Showing latest 200 of {rows.length} entries (use Export CSV for full history)
+                                Showing latest 200 of {rows.length} entries (use Export Prices for full
+                                history)
                               </div>
                             {/if}
                           </div>
