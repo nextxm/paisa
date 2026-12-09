@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { FileText, Printer } from "lucide-svelte";
   import { apiGet, formatMoney, runtime } from "$lib/api";
+  import TaxPackExportButton from "$lib/components/planning/TaxPackExportButton.svelte";
 
   interface CategoryTotal {
     category: string;
@@ -153,6 +154,8 @@
           Apply
         </button>
       {/if}
+
+      <TaxPackExportButton />
 
       <button
         type="button"

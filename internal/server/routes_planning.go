@@ -91,6 +91,8 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		})
 	})
 
+	router.GET("/api/export/tax_pack", ExportFYTaxPackHandler(db))
+
 	router.GET("/api/schedule_al", FeatureMiddleware("planning", "schedule_al"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetScheduleAL(requestDB)

@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Financial-Year Tax / CA Export Pack (`3.5`)** — Added `GET /api/export/tax_pack` (`internal/server/tax_pack.go`, `internal/server/routes_planning.go`, tested in `internal/server/tax_pack_test.go`) generating a 1-click ZIP archive (`README.txt`, `income_statement.csv`, `balance_sheet.csv`, `capital_gains.csv`, `open_lots.csv`) for a chosen FY and jurisdiction (`IN`/`US`/`UK`/`AU`); added `TaxPackExportButton.svelte` wired into `/reports` (`frontend/src/routes/reports/+page.svelte`) and `/planning?tab=tax` (`TaxLotExplorer.svelte`).
+
 - **Multi-Currency Cost-Basis Depth (`3.4`)** — Added `decomposeMultiCurrencyGain` (`internal/server/fx_decomposition.go`, tested in `internal/server/fx_decomposition_test.go`) decomposing base-currency capital gains into source-currency asset price return (`asset_gain_base`) and realized/unrealized FX gain/loss (`fx_gain_base`) across `/api/tax_lots` (`internal/server/tax_lots.go`) and `/api/capital_gains` (`internal/server/capital_gain.go`), and surfaced source-vs-base FX splits in `TaxLotExplorer.svelte`.
 
 - **Tax-Lot Explorer & Optimization Insights (`3.3`)** — Added `GET /api/tax_lots` (`internal/server/tax_lots.go`, `internal/server/routes_planning.go`, tested in `internal/server/tax_lots_test.go`) returning unified realized and unrealized FIFO lots, `days_to_ltcg` countdowns, `approaching_ltcg` and `tax_loss_harvest` optimization insights, and `IN`/`US`/`UK`/`AU` jurisdiction FY/LTCG presets; added `TaxLotExplorer.svelte` wired as a sub-tab in `/planning?tab=tax` (`PlanningSubtools.svelte`).

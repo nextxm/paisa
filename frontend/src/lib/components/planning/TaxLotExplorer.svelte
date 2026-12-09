@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { apiGet, formatMoney, formatShortDate } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
+  import TaxPackExportButton from "$lib/components/planning/TaxPackExportButton.svelte";
 
   interface JurisdictionPreset {
     code: string;
@@ -203,12 +204,19 @@
       </select>
     </div>
 
-    <input
-      type="search"
-      bind:value={search}
-      placeholder="Filter account or ticker…"
-      class="px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] min-w-[12rem]"
-    />
+    <div class="flex flex-wrap items-center gap-2">
+      <input
+        type="search"
+        bind:value={search}
+        placeholder="Filter account or ticker…"
+        class="px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] min-w-[12rem]"
+      />
+      <TaxPackExportButton
+        defaultFY={selectedFY}
+        defaultJurisdiction={jurisdiction || data?.jurisdiction || ""}
+        availableFYs={data?.available_fys ?? []}
+      />
+    </div>
   </div>
 
   {#if activePreset}

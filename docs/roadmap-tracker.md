@@ -20,7 +20,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | :--- | :---: | :---: | :---: |
 | **1. Plain-Text Power & Daily Workflow Parity** | 2 | 4 | 0 |
 | **2. Intelligent Automation & Low-Friction Capture** | 1 | 3 | 0 |
-| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 3 | 1 | 1 |
+| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 4 | 0 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
 | **5. Developer & Platform Architecture** | 2 | 1 | 2 |
 
@@ -60,7 +60,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **3.2** | Corporate Actions & Portfolio Integrity | ✅ Done | Next / Later | Added `POST /api/corporate_action/{preview,apply}` (`internal/server/corporate_action.go`), `CorporateActionModal.svelte` on `/wealth` (splits, bonus issues, mergers, ticker renames across dialects), and `evaluateLotIntegrity` (`lot_oversold`, `lot_zero_cost_basis`) in `internal/server/doctor.go`. |
 | **3.3** | Tax-Lot Explorer & Optimization Insights | ✅ Done | Next / Later | Added `GET /api/tax_lots` (`internal/server/tax_lots.go`) with unified realized/unrealized FIFO lots, `days_to_ltcg` countdowns, `approaching_ltcg`/`tax_loss_harvest` insights, and `IN`/`US`/`UK`/`AU` jurisdiction presets, plus `TaxLotExplorer.svelte` in `/planning?tab=tax`. |
 | **3.4** | Multi-Currency Cost-Basis Depth | ✅ Done | Later | Added `decomposeMultiCurrencyGain` (`internal/server/fx_decomposition.go`), wired source-vs-base currency `asset_gain_base` / `fx_gain_base` into `/api/tax_lots` and `/api/capital_gains`, and displayed FX splits in `TaxLotExplorer.svelte`. |
-| **3.5** | Financial-Year Tax / CA Export Pack | 📋 Planned | Next | 1-click ZIP export from `/reports` or `/planning?tab=tax` bundling Income Statement, Balance Sheet, Capital Gains, and Open Lots CSVs for a chosen FY. |
+| **3.5** | Financial-Year Tax / CA Export Pack | ✅ Done | Next | Added `GET /api/export/tax_pack` (`internal/server/tax_pack.go`) bundling `income_statement.csv`, `balance_sheet.csv`, `capital_gains.csv`, and `open_lots.csv` into a 1-click ZIP, wired via `TaxPackExportButton.svelte` on `/reports` and `/planning?tab=tax`. |
 
 ---
 
