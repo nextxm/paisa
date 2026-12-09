@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Playwright E2E smoke suite (`5.5`)** — Added `frontend/playwright.config.ts`, `frontend/e2e/smoke.spec.ts` (6 headless Chromium smoke tests covering Dashboard, Transactions account-filtered running balance, Wealth closed-account toggle, Quick Capture snake_case submission, Journal Editor collapsed tree, and Mobile bottom nav **More** overflow + Quick Capture FAB), `"test:e2e"` in `frontend/package.json`, and CI execution in `.github/workflows/test.yml`.
+
 - **Retire legacy `/v1` (`src/`) UI (`5.1`)** — Removed the legacy `src/` Svelte/Bulma app, root `svelte.config.js`/`vite.config.ts`, embedded `web/static/v1` (`web/web.go`), `/v1/*` asset/fallback routes (`internal/server/server.go`), `v1Prefix` service-worker bypass (`frontend/src/service-worker.ts`), and dual-frontend build stages from `Makefile`, `Dockerfile`, `Dockerfile.all`, `Dockerfile.beancount`, and `.github/workflows/{test,linux-app,linux-cli,mac,windows,release}.yml`.
 
 - **Dialect-safe structured editing, QuickAdd payload fix & Account Register drawer (`1.2`)** — Exposed `runtime.ledgerCli` in `frontend/src/lib/api.ts`, extracted dialect-safe `serializeStructuredTransaction` (`frontend/src/lib/transaction_serializer.ts`, tested in `transaction_serializer.test.ts`) supporting Beancount quotes/flags (`*`/`!`), `#tags`/`^links`, and posting comments/actual quantities, updated `TransactionDrawer.svelte` with Status, Narration, and Tags/Links editors, aligned `QuickAddModal.svelte` payload keys (`from_account`, `to_account`, `to_amount`, `to_commodity`, `exchange_rate`) with `AddTransactionRequest`, and wired `TransactionDrawer` into `frontend/src/routes/accounts/[name]/+page.svelte` register rows.

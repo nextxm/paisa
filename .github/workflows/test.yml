@@ -62,6 +62,10 @@ jobs:
       - name: JS unit tests
         run: |
           nix develop --command bash -c 'cd frontend && bun test --preload ./src/happydom.ts src'
+      - name: Install Playwright Chromium & run E2E smoke suite
+        run: |
+          npx --prefix frontend playwright install --with-deps chromium
+          npm --prefix frontend run test:e2e
 
   # ---------------------------------------------------------------------------
   # Job 3: Regression suite

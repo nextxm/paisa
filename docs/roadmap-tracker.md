@@ -8,9 +8,9 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 ## Recommended Next Queue
 
-1. **5.5** — Playwright E2E smoke suite covering core pages and flows.
-2. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
-3. **1.1** — First-Class `#tags`, `^links` & Metadata end-to-end.
+1. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
+2. **1.1** — First-Class `#tags`, `^links` & Metadata end-to-end.
+3. **2.5** — Price Sync Health & Fallback Provider.
 
 ---
 
@@ -22,7 +22,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **2. Intelligent Automation & Low-Friction Capture** | 1 | 3 | 0 |
 | **3. Deeper Wealth, Tax & Multi-Entity Scale** | 0 | 4 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
-| **5. Developer & Platform Architecture** | 1 | 2 | 2 |
+| **5. Developer & Platform Architecture** | 2 | 1 | 2 |
 
 ---
 
@@ -82,7 +82,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **5.2** | Native Go Incremental Ledger Parser | ⏸️ Deferred | Later | Reproducing `ledger`, `hledger`, and `beancount` booking/directives in Go is a multi-year compiler project; rely on real CLIs + **`1.4` (`fsnotify`)** + SQLite caching and targeted directive parsers instead. |
 | **5.3** | Typed API Consolidation (Connect-RPC) | ⏸️ Deferred | Later | Rewriting 40+ working Gin REST endpoints has high churn for low user value; keep Gin REST as primary API and freeze or retire the partial Connect-RPC prototype. |
 | **5.4** | Scoped API Keys & Webhooks | 📋 Planned | Later | Scoped personal API keys, local webhooks (`sync.completed`, `sync.failed`), and provider plugin contracts. |
-| **5.5** | Playwright E2E Smoke Suite | 📋 Planned | Next | 5–8 headless Playwright smoke tests on CI covering Dashboard, Transactions filter/pagination, Wealth, Smart Import, and Quick Capture to catch browser/layout regressions automatically. |
+| **5.5** | Playwright E2E Smoke Suite | ✅ Done | Next | Added `frontend/playwright.config.ts`, 6 Chromium smoke tests in `frontend/e2e/smoke.spec.ts` (Dashboard, Transactions running balance, Wealth closed toggle, Quick Capture payload, Journal Editor tree, Mobile nav/FAB), `test:e2e` script, and CI step in `.github/workflows/test.yml`. |
 
 ---
 

@@ -64,11 +64,14 @@
     }
   }
 
-  onMount(() => {
-    outbox = loadCaptureOutbox();
+  $effect(() => {
     if (!fromAccount && quickAccounts.sources.length > 0) {
       fromAccount = quickAccounts.sources[0];
     }
+  });
+
+  onMount(() => {
+    outbox = loadCaptureOutbox();
     const handleOnline = () => {
       isOnline = true;
       void flushOutbox();
