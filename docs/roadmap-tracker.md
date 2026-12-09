@@ -8,8 +8,8 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 ## Recommended Next Queue
 
-1. **1.2** — Fix `QuickAddModal` payload mismatch (`fromAccount` → `from_account`), dialect-safe `TransactionDrawer`, and register-row click-to-edit.
-2. **5.1** — Retire legacy `/v1` (`src/`) UI to cut maintenance and build surface.
+1. **5.1** — Retire legacy `/v1` (`src/`) UI to cut maintenance and build surface.
+2. **5.5** — Playwright E2E smoke suite covering core pages and flows.
 3. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
 
 ---
@@ -18,7 +18,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | Theme | Done | Planned | Deferred |
 | :--- | :---: | :---: | :---: |
-| **1. Plain-Text Power & Daily Workflow Parity** | 1 | 5 | 0 |
+| **1. Plain-Text Power & Daily Workflow Parity** | 2 | 4 | 0 |
 | **2. Intelligent Automation & Low-Friction Capture** | 1 | 3 | 0 |
 | **3. Deeper Wealth, Tax & Multi-Entity Scale** | 0 | 4 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
@@ -31,7 +31,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
 | **1.1** | First-Class `#tags`, `^links` & Metadata | 📋 Planned | Now | Parse & persist `#tags`, `^links`, and metadata across dialects; wire tag filters into `/api/cash_flow` & `/api/expense`. ([`implementation_roadmap.md` Step 4.5](./design/implementation_roadmap.md)) |
-| **1.2** | Dialect-Safe Structured Editing & Register Drawer | 📋 Planned | **Now (Next)** | Align `QuickAddModal` snake_case keys with `AddTransactionRequest` (bug fix); make `TransactionDrawer.serializeStructured()` dialect-safe; open drawer from account register rows. ([`implementation_roadmap.md` Step 4.6](./design/implementation_roadmap.md)) |
+| **1.2** | Dialect-Safe Structured Editing & Register Drawer | ✅ Done | Now | Exposed `runtime.ledgerCli`, added `serializeStructuredTransaction` (`transaction_serializer.ts`), wired Status/Narration/Tags into `TransactionDrawer.svelte`, aligned `QuickAddModal.svelte` snake_case keys with `AddTransactionRequest`, and wired `TransactionDrawer` into `accounts/[name]/+page.svelte`. |
 | **1.3** | Classic Bank Reconciliation & Inline `balance` Assertions | ✅ Done | Now | Added `GET /api/account/assertions`, `buildRegisterTimeline`, inline `balance`/`pad` pass/fail badges, `Last reconciled` date, and live `Cleared` / `Pending` / `Selected` / `Projected` / `Difference` counters in `accounts/[name]/+page.svelte`. |
 | **1.4** | File-Watcher Auto-Sync & Built-In Git Versioning | 📋 Planned | **Now** | Optional `fsnotify` watcher on `journal_path` + included files; Git status, diff, commit panel in `/ledger`, plus opt-in Git auto-commit on UI journal writes (Quick Add, Import, Reconcile, Bulk Triage, Close Account). ([`implementation_roadmap.md` Step 4.8](./design/implementation_roadmap.md)) |
 | **1.5** | Receipt & Document Attachments (`document` Directive) | 📋 Planned | Next | Parse `document` directives & `receipt:` metadata; authenticated preview + upload in `TransactionDrawer`. ([`implementation_roadmap.md` Step 4.9](./design/implementation_roadmap.md)) |

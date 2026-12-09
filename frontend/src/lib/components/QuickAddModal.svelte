@@ -125,8 +125,8 @@
         date,
         payee: payee.trim(),
         narration: narration.trim(),
-        fromAccount: fromAccount.trim(),
-        toAccount: validSplits[0].account.trim(),
+        from_account: fromAccount.trim(),
+        to_account: validSplits[0].account.trim(),
         amount: String(total),
         commodity: commodity.trim() || runtime.defaultCurrency,
         postings: [
@@ -147,15 +147,15 @@
         date,
         payee: payee.trim(),
         narration: narration.trim(),
-        fromAccount: fromAccount.trim(),
-        toAccount: toAccount.trim(),
+        from_account: fromAccount.trim(),
+        to_account: toAccount.trim(),
         amount: amount.trim(),
         commodity: commodity.trim() || runtime.defaultCurrency,
         ...(showMultiCurrency
           ? {
-              toAmount: toAmount.trim() || undefined,
-              toCommodity: toCommodity.trim() || undefined,
-              exchangeRate: exchangeRate.trim() || undefined
+              to_amount: toAmount.trim() || undefined,
+              to_commodity: toCommodity.trim() || undefined,
+              exchange_rate: exchangeRate.trim() || undefined
             }
           : {})
       };

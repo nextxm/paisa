@@ -16,12 +16,14 @@
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
   import { isAccountClosed } from "$lib/closed_accounts";
+  import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
 
   const accountName = $derived(decodeURIComponent($page.params.name || ""));
 
   let loading = $state(true);
   let error = $state<string | null>(null);
   let transactions = $state<Transaction[]>([]);
+  let selectedTransaction = $state<Transaction | null>(null);
   let noteText = $state("");
   let noteSaving = $state(false);
   let noteStatus = $state<string | null>(null);
@@ -466,9 +468,17 @@
               {#each registerSummary.rows.slice(0, 100) as row}
                 {@const tx = row.tx}
                 {@const amt = row.amount}
-                <tr class="hover:bg-[var(--surface-elevated)]/50">
+                <tr
+                  class="hover:bg-[var(--surface-elevated)]/50 cursor-pointer"
+                  onclick={() => (selectedTransaction = tx)}
+                >
                   {#if reconcileOpen}
-                    <td class="py-2 px-3 text-center">
+                    <td
+                      class="py-2 px-3 text-center"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                      }}
+                    >
                       {#if row.isPending}
                         <input
                           type="checkbox"
@@ -524,3 +534,9 @@
     </div>
   </div>
 </div>
+
+<TransactionDrawer
+  bind:transaction={selectedTransaction}
+  currency={registerSummary.primaryCommodity || runtime.defaultCurrency || "INR"}
+  onSaved={() => void loadAccountData()}
+/>

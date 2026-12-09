@@ -125,10 +125,10 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 #### Step 4.6: Dialect-Safe Structured Editing, Quick-Add Fix & Register Drawer (#2)
 
-- [ ] **Frontend (`TransactionDrawer.svelte`, `QuickAddModal.svelte`, `accounts/[name]/+page.svelte`)**:
-  - [ ] Update `serializeStructured()` in `TransactionDrawer.svelte` to respect `runtime.ledgerCli` (`beancount` quotes + `*`/`!` flag) and preserve `#tags`, `^links`, status, and posting comments/lot costs.
-  - [ ] Align `QuickAddModal.svelte` payload keys (`from_account`, `to_account`, `to_amount`, `to_commodity`, `exchange_rate`) with `AddTransactionRequest` in `internal/server/add.go` and add status/`#tags` inputs.
-  - [ ] Wire `TransactionDrawer` into `frontend/src/routes/accounts/[name]/+page.svelte` so clicking a register row opens the edit drawer directly.
+- [x] **Frontend (`TransactionDrawer.svelte`, `QuickAddModal.svelte`, `accounts/[name]/+page.svelte`)**:
+  - [x] Update `serializeStructured()` in `TransactionDrawer.svelte` to respect `runtime.ledgerCli` (`beancount` quotes + `*`/`!` flag) and preserve `#tags`, `^links`, status, and posting comments/lot costs.
+  - [x] Align `QuickAddModal.svelte` payload keys (`from_account`, `to_account`, `to_amount`, `to_commodity`, `exchange_rate`) with `AddTransactionRequest` in `internal/server/add.go` and add status/`#tags` inputs.
+  - [x] Wire `TransactionDrawer` into `frontend/src/routes/accounts/[name]/+page.svelte` so clicking a register row opens the edit drawer directly.
 
 #### Step 4.7: Classic Bank Reconciliation & Inline `balance` Assertion Visibility (#3)
 

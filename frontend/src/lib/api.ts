@@ -124,6 +124,7 @@ export interface DashboardResponse {
 export interface RuntimeState {
   defaultCurrency: string;
   locale: string;
+  ledgerCli: string;
   readonly: boolean;
   accounts: string[];
   closedAccounts: string[];
@@ -140,6 +141,7 @@ export const featuresStore = writable<FeaturesConfig>({});
 export const runtime: RuntimeState = {
   defaultCurrency: "INR",
   locale: "en-IN",
+  ledgerCli: "ledger",
   readonly: false,
   accounts: [],
   closedAccounts: [],
@@ -178,6 +180,9 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     if (data.config?.locale) {
       runtime.locale = data.config.locale;
     }
+    if (typeof data.config?.ledger_cli === "string" && data.config.ledger_cli) {
+      runtime.ledgerCli = data.config.ledger_cli;
+    }
     runtime.readonly = Boolean(data.config?.readonly);
     runtime.features = (data.config?.features as FeaturesConfig) || {};
     featuresStore.set(runtime.features);
@@ -212,6 +217,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
         config?: {
           default_currency?: string;
           locale?: string;
+          ledger_cli?: string;
           readonly?: boolean;
           features?: FeaturesConfig;
         };
@@ -226,6 +232,9 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       }
       if (data.config?.locale) {
         runtime.locale = data.config.locale;
+      }
+      if (data.config?.ledger_cli) {
+        runtime.ledgerCli = data.config.ledger_cli;
       }
       runtime.readonly = Boolean(data.config?.readonly);
       runtime.features = data.config?.features || {};

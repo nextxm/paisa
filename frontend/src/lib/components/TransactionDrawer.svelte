@@ -11,6 +11,7 @@
     type Transaction
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
+  import { serializeStructuredTransaction } from "$lib/transaction_serializer";
 
   let {
     transaction = $bindable<Transaction | null>(null),
@@ -25,9 +26,13 @@
   let tab = $state<"details" | "structured" | "raw">("details");
   let rawText = $state("");
   let editDate = $state("");
+  let editStatus = $state("*");
   let editPayee = $state("");
   let editNarration = $state("");
-  let editPostings = $state<Array<{ account: string; amount: string; commodity: string }>>([]);
+  let editTags = $state("");
+  let editPostings = $state<
+    Array<{ account: string; amount: string; commodity: string; comment?: string }>
+  >([]);
 
   let loadingRaw = $state(false);
   let saving = $state(false);
@@ -48,12 +53,17 @@
       rawText = "";
       error = null;
       editDate = transaction.date || "";
+      editStatus = transaction.status || "*";
       editPayee = transaction.payee || "";
       editNarration = transaction.narration || "";
+      editTags = (transaction.tags || [])
+        .map((t) => (t.startsWith("#") || t.startsWith("^") ? t : `#${t}`))
+        .join(" ");
       editPostings = (transaction.postings || []).map((p) => ({
         account: p.account,
-        amount: String(p.amount),
-        commodity: p.commodity || runtime.defaultCurrency || currency
+        amount: String(p.quantity !== undefined ? p.quantity : p.amount),
+        commodity: p.commodity || runtime.defaultCurrency || currency,
+        comment: p.note || ""
       }));
     }
   });
@@ -81,11 +91,15 @@
   }
 
   function serializeStructured(): string {
-    const header = `${editDate} ${editPayee || editNarration || "Transaction"}`.trim();
-    const lines = editPostings
-      .filter((p) => p.account.trim())
-      .map((p) => `  ${p.account.trim()}  ${p.amount.trim()} ${p.commodity.trim()}`.trimEnd());
-    return [header, ...lines].join("\n");
+    return serializeStructuredTransaction({
+      dialect: runtime.ledgerCli,
+      date: editDate,
+      status: editStatus,
+      payee: editPayee,
+      narration: editNarration,
+      tags: editTags,
+      postings: editPostings
+    });
   }
 
   async function savePatch(action: "replace" | "delete") {
@@ -255,7 +269,7 @@
           {/if}
 
           <div class="space-y-3 text-xs">
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-[var(--muted)] mb-1" for="ed-date">Date</label>
                 <input
@@ -266,11 +280,46 @@
                 />
               </div>
               <div>
+                <label class="block text-[var(--muted)] mb-1" for="ed-status">Status</label>
+                <select
+                  id="ed-status"
+                  bind:value={editStatus}
+                  class="w-full px-2 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+                >
+                  <option value="*">Cleared (*)</option>
+                  <option value="!">Pending (!)</option>
+                  <option value="">Unmarked</option>
+                </select>
+              </div>
+              <div>
                 <label class="block text-[var(--muted)] mb-1" for="ed-payee">Payee</label>
                 <input
                   id="ed-payee"
                   type="text"
                   bind:value={editPayee}
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[var(--muted)] mb-1" for="ed-narration">Narration</label>
+                <input
+                  id="ed-narration"
+                  type="text"
+                  bind:value={editNarration}
+                  placeholder="Optional description"
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
+                />
+              </div>
+              <div>
+                <label class="block text-[var(--muted)] mb-1" for="ed-tags">Tags / Links</label>
+                <input
+                  id="ed-tags"
+                  type="text"
+                  bind:value={editTags}
+                  placeholder="#trip ^inv-1"
                   class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
                 />
               </div>
