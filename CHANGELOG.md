@@ -2,7 +2,7 @@
 
 ### Unreleased — Future changes
 
-- **Journal Editor tree depth & pane widths** — Updated `frontend/src/lib/components/LedgerEditorPanel.svelte` so nested folders (`depth >= 1`) start collapsed by default (keeping the directory tree expanded to 1 level) and widened default resizable pane widths to `280px` (left) and `420px` (right).
+- **Journal Editor tree depth & pane widths** — Updated `frontend/src/lib/components/LedgerEditorPanel.svelte` so all folders start collapsed by default (showing only root folders and files) and set the default resizable 3-pane split to `20%` (file panel), `50%` (editor), and `30%` (summary).
 
 - **Closed account detection & "Include closed" toggle** — Added `collectClosedAccounts` (`internal/server/account_lifecycle.go`, `internal/server/account_lifecycle_test.go`) to detect Beancount `close` directives, Ledger `; closed ... on ...` markers, and configured `inactive_accounts` / `accounts[].inactive`, exposed `GET /api/account/closed` and `closed_accounts` in `GET /api/config` (`internal/server/server.go`), added `includeClosedAccounts` / `isAccountClosed` (`frontend/src/lib/closed_accounts.ts`, `closed_accounts.test.ts`) and `IncludeClosedToggle.svelte`, filtered closed/inactive accounts out by default across Dashboard Checking Balances (`frontend/src/routes/+page.svelte`), Wealth Assets & Liabilities (`frontend/src/routes/wealth/+page.svelte`), and Transactions account filter (`frontend/src/routes/transactions/+page.svelte`), and added a **Closed** badge on `frontend/src/routes/accounts/[name]/+page.svelte` (with the toggle shown on Wealth and Transactions).
 

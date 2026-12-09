@@ -47,8 +47,8 @@
 
   let leftCollapsed = $state(false);
   let rightCollapsed = $state(false);
-  let leftWidth = $state(280);
-  let rightWidth = $state(420);
+  let leftWidth = $state<number | null>(null);
+  let rightWidth = $state<number | null>(null);
   let collapsedFolders = $state<Record<string, boolean>>({});
   let layoutEl = $state<HTMLDivElement | null>(null);
 
@@ -100,9 +100,9 @@
   function startResizeLeft(e: MouseEvent) {
     e.preventDefault();
     const startX = e.clientX;
-    const startW = leftWidth;
+    const startW = leftWidth ?? Math.round((layoutEl?.clientWidth || 1200) * 0.2);
     const onMove = (ev: MouseEvent) => {
-      leftWidth = Math.max(150, Math.min(480, startW + (ev.clientX - startX)));
+      leftWidth = Math.max(150, Math.min(520, startW + (ev.clientX - startX)));
     };
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
@@ -115,9 +115,9 @@
   function startResizeRight(e: MouseEvent) {
     e.preventDefault();
     const startX = e.clientX;
-    const startW = rightWidth;
+    const startW = rightWidth ?? Math.round((layoutEl?.clientWidth || 1200) * 0.3);
     const onMove = (ev: MouseEvent) => {
-      rightWidth = Math.max(200, Math.min(640, startW - (ev.clientX - startX)));
+      rightWidth = Math.max(200, Math.min(680, startW - (ev.clientX - startX)));
     };
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
@@ -390,7 +390,7 @@
     {#snippet treeNodes(nodes: TreeNode[], depth: number)}
       {#each nodes as node}
         {#if node.isFolder}
-          {@const isClosed = collapsedFolders[node.path] ?? depth >= 1}
+          {@const isClosed = collapsedFolders[node.path] ?? true}
           <div>
             <button
               type="button"
@@ -432,8 +432,8 @@
       <!-- Left: Hierarchical File Browser -->
       {#if !leftCollapsed}
         <div
-          style="width: {leftWidth}px"
-          class="w-full lg:shrink-0 border-b lg:border-b-0 bg-[var(--surface-elevated)]/30 p-3 flex flex-col gap-3 min-h-0"
+          style="--left-pane: {leftWidth !== null ? `${leftWidth}px` : '20%'}"
+          class="w-full lg:w-[var(--left-pane)] lg:shrink-0 border-b lg:border-b-0 bg-[var(--surface-elevated)]/30 p-3 flex flex-col gap-3 min-h-0"
         >
           <div
             class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] shrink-0"
@@ -492,8 +492,8 @@
           class="hidden lg:block w-1.5 shrink-0 bg-[var(--border)]/60 hover:bg-[var(--accent)] cursor-col-resize transition-colors"
         ></button>
         <div
-          style="width: {rightWidth}px"
-          class="w-full lg:shrink-0 border-t lg:border-t-0 bg-[var(--surface-elevated)]/30 p-3 space-y-2.5 flex flex-col min-h-0"
+          style="--right-pane: {rightWidth !== null ? `${rightWidth}px` : '30%'}"
+          class="w-full lg:w-[var(--right-pane)] lg:shrink-0 border-t lg:border-t-0 bg-[var(--surface-elevated)]/30 p-3 space-y-2.5 flex flex-col min-h-0"
         >
           <div class="flex items-center justify-between shrink-0">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
