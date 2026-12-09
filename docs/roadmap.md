@@ -24,6 +24,8 @@ Paisa evolves from a robust local-first desktop finance manager into an intellig
 
 ## Delivery Plan
 
+Live status and completion tracking for all initiatives is maintained in [Roadmap Tracker](./roadmap-tracker.md).
+
 ### Near-Term Execution Backlog (Prioritized Power-User Gaps)
 
 Granular developer tasks are tracked in [Phase 4 of the Implementation Roadmap](./design/implementation_roadmap.md#-phase-4-plaintext-accounting--personal-finance-power-user-gaps):

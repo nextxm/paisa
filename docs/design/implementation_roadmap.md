@@ -132,9 +132,9 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 #### Step 4.7: Classic Bank Reconciliation & Inline `balance` Assertion Visibility (#3)
 
-- [ ] **Backend & Frontend (`internal/server/reconcile.go`, `accounts/[name]/+page.svelte`)**:
-  - [ ] Surface existing `balance` / `pad` assertions inline in the account register with pass/fail status and last-reconciled date.
-  - [ ] Add live **Cleared Balance**, **Pending/Uncleared Total**, and **Statement Difference** counters in the Reconcile Statement panel while toggling items.
+- [x] **Backend & Frontend (`internal/server/reconcile.go`, `accounts/[name]/+page.svelte`)**:
+  - [x] Surface existing `balance` / `pad` assertions inline in the account register with pass/fail status and last-reconciled date.
+  - [x] Add live **Cleared Balance**, **Pending/Uncleared Total**, and **Statement Difference** counters in the Reconcile Statement panel while toggling items.
 
 #### Step 4.8: File Watcher Auto-Sync & Git Integration (#4)
 
