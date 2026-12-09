@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Retire legacy `/v1` (`src/`) UI (`5.1`)** — Removed the legacy `src/` Svelte/Bulma app, root `svelte.config.js`/`vite.config.ts`, embedded `web/static/v1` (`web/web.go`), `/v1/*` asset/fallback routes (`internal/server/server.go`), `v1Prefix` service-worker bypass (`frontend/src/service-worker.ts`), and dual-frontend build stages from `Makefile`, `Dockerfile`, `Dockerfile.all`, `Dockerfile.beancount`, and `.github/workflows/{test,linux-app,linux-cli,mac,windows,release}.yml`.
+
 - **Dialect-safe structured editing, QuickAdd payload fix & Account Register drawer (`1.2`)** — Exposed `runtime.ledgerCli` in `frontend/src/lib/api.ts`, extracted dialect-safe `serializeStructuredTransaction` (`frontend/src/lib/transaction_serializer.ts`, tested in `transaction_serializer.test.ts`) supporting Beancount quotes/flags (`*`/`!`), `#tags`/`^links`, and posting comments/actual quantities, updated `TransactionDrawer.svelte` with Status, Narration, and Tags/Links editors, aligned `QuickAddModal.svelte` payload keys (`from_account`, `to_account`, `to_amount`, `to_commodity`, `exchange_rate`) with `AddTransactionRequest`, and wired `TransactionDrawer` into `frontend/src/routes/accounts/[name]/+page.svelte` register rows.
 
 - **Journal Editor tree depth & pane widths** — Updated `frontend/src/lib/components/LedgerEditorPanel.svelte` so all folders start collapsed by default (showing only root folders and files) and set the default resizable 3-pane split to `20%` (file panel), `50%` (editor), and `30%` (summary).

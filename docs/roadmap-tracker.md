@@ -8,9 +8,9 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 ## Recommended Next Queue
 
-1. **5.1** — Retire legacy `/v1` (`src/`) UI to cut maintenance and build surface.
-2. **5.5** — Playwright E2E smoke suite covering core pages and flows.
-3. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
+1. **5.5** — Playwright E2E smoke suite covering core pages and flows.
+2. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
+3. **1.1** — First-Class `#tags`, `^links` & Metadata end-to-end.
 
 ---
 
@@ -22,7 +22,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **2. Intelligent Automation & Low-Friction Capture** | 1 | 3 | 0 |
 | **3. Deeper Wealth, Tax & Multi-Entity Scale** | 0 | 4 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
-| **5. Developer & Platform Architecture** | 0 | 3 | 2 |
+| **5. Developer & Platform Architecture** | 1 | 2 | 2 |
 
 ---
 
@@ -78,7 +78,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
-| **5.1** | Retire Legacy `/v1` (`src/`) UI | 📋 Planned | **Now** | Verify parity, deprecate, and remove `src/` + `/v1` server/Docker/CI wiring to cut maintenance drag in half. |
+| **5.1** | Retire Legacy `/v1` (`src/`) UI | ✅ Done | Now | Removed legacy `src/` UI, root `svelte.config.js`/`vite.config.ts`, `web/static/v1`, `/v1/*` routes in `server.go`/`web.go`, and dual-frontend build stages across `Makefile`, Dockerfiles, and GitHub Actions workflows. |
 | **5.2** | Native Go Incremental Ledger Parser | ⏸️ Deferred | Later | Reproducing `ledger`, `hledger`, and `beancount` booking/directives in Go is a multi-year compiler project; rely on real CLIs + **`1.4` (`fsnotify`)** + SQLite caching and targeted directive parsers instead. |
 | **5.3** | Typed API Consolidation (Connect-RPC) | ⏸️ Deferred | Later | Rewriting 40+ working Gin REST endpoints has high churn for low user value; keep Gin REST as primary API and freeze or retire the partial Connect-RPC prototype. |
 | **5.4** | Scoped API Keys & Webhooks | 📋 Planned | Later | Scoped personal API keys, local webhooks (`sync.completed`, `sync.failed`), and provider plugin contracts. |

@@ -27,8 +27,6 @@ jobs:
         sudo apt-get install -y sqlite3 libgtk-3-dev libwebkit2gtk-4.0-dev build-essential pkg-config
         npm --prefix frontend install
         PAISA_EMBED=1 npm --prefix frontend run build
-        npm install
-        npm run build
         nix-build ledger.nix
         cp ./result/bin/ledger internal/binary/ledger
         cd desktop

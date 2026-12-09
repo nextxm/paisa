@@ -6,13 +6,13 @@ LDFLAGS := -ldflags="-X 'github.com/ananthakumaran/paisa/cmd.Version=$(VERSION)'
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
 
 develop:
-	./node_modules/.bin/concurrently --names "GO,JS" -c "auto" "make serve" "npm run dev"
+	./node_modules/.bin/concurrently --names "GO,JS" -c "auto" "make serve" "npm --prefix frontend run dev"
 
 serve:
 	./node_modules/.bin/nodemon --signal SIGTERM --delay 2000ms --watch '.' --ext go,json --exec 'go run . serve || exit 1'
 
 debug:
-	./node_modules/.bin/concurrently --names "GO,JS" -c "auto" "make serve-now" "npm run dev"
+	./node_modules/.bin/concurrently --names "GO,JS" -c "auto" "make serve-now" "npm --prefix frontend run dev"
 
 serve-now:
 	./node_modules/.bin/nodemon --signal SIGTERM --delay 2000ms --watch '.' --ext go,json --exec 'TZ=UTC go run . serve --now 2022-02-07 || exit 1'
@@ -48,8 +48,7 @@ sqlc-generate:
 
 lint:
 	$(MAKE) sqlc-generate
-	./node_modules/.bin/prettier --check src frontend/src
-	npm run check
+	./node_modules/.bin/prettier --check frontend/src
 	npm --prefix frontend run check
 	test -z "$$(gofmt -l .)"
 
@@ -58,14 +57,12 @@ regen:
 	unset PAISA_CONFIG && REGENERATE=true TZ=UTC bun test tests
 
 jstest:
-	bun test --preload ./src/happydom.ts src
 	cd frontend && bun test --preload ./src/happydom.ts src
 	go build $(LDFLAGS)
 	unset PAISA_CONFIG && TZ=UTC bun test tests
 
 jsbuild:
 	PAISA_EMBED=1 npm --prefix frontend run build
-	npm run build
 
 test: sqlc-generate jsbuild jstest
 	go test ./...
@@ -82,7 +79,6 @@ deploy:
 
 install:
 	PAISA_EMBED=1 npm --prefix frontend run build
-	npm run build
 	go build $(LDFLAGS)
 	go install $(LDFLAGS)
 

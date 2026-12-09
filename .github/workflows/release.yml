@@ -50,6 +50,4 @@ jobs:
         run: |
           npm --prefix frontend install
           PAISA_EMBED=1 npm --prefix frontend run build
-          npm install
-          npm run build
           go build -v ./...

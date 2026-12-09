@@ -31,8 +31,6 @@ jobs:
         run: |
           nix develop --command npm --prefix frontend install
           PAISA_EMBED=1 nix develop --command npm --prefix frontend run build
-          nix develop --command npm install
-          nix develop --command npm run build
       - name: Run Go tests
         run: nix develop --command go test ./...
 
@@ -63,7 +61,6 @@ jobs:
           nix develop --command npm --prefix frontend run check
       - name: JS unit tests
         run: |
-          nix develop --command bun test --preload ./src/happydom.ts src
           nix develop --command bash -c 'cd frontend && bun test --preload ./src/happydom.ts src'
 
   # ---------------------------------------------------------------------------
@@ -88,8 +85,6 @@ jobs:
         run: |
           nix develop --command npm --prefix frontend install
           PAISA_EMBED=1 nix develop --command npm --prefix frontend run build
-          nix develop --command npm install
-          nix develop --command npm run build
       - name: Build paisa binary
         run: nix develop --command go build
       - name: Run regression tests

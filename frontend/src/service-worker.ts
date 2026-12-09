@@ -11,13 +11,11 @@ const PRECACHE_SET = new Set(PRECACHE_ASSETS);
 function isBypassPath(pathname: string): boolean {
   const apiPrefix = `${base}/api/`;
   const connectPrefix = `${base}/connect/`;
-  const v1Prefix = `${base}/v1/`;
   return (
     pathname.startsWith("/api/") ||
     pathname.startsWith("/connect/") ||
     pathname.startsWith(apiPrefix) ||
-    pathname.startsWith(connectPrefix) ||
-    pathname.startsWith(v1Prefix)
+    pathname.startsWith(connectPrefix)
   );
 }
 
