@@ -31,6 +31,16 @@
     current_unit_price: number | string;
     proceeds_or_value: number | string;
     gain: number | string;
+    base_currency?: string;
+    source_currency?: string;
+    is_multi_currency?: boolean;
+    buy_fx_rate?: number | string;
+    sell_fx_rate?: number | string;
+    source_cost_basis?: number | string;
+    source_proceeds_or_value?: number | string;
+    source_gain?: number | string;
+    asset_gain_base?: number | string;
+    fx_gain_base?: number | string;
   }
 
   interface TaxLotInsight {
@@ -57,6 +67,10 @@
       realized_gain: number | string;
       realized_ltcg: number | string;
       realized_stcg: number | string;
+      realized_asset_gain_base?: number | string;
+      realized_fx_gain_base?: number | string;
+      unrealized_asset_gain_base?: number | string;
+      unrealized_fx_gain_base?: number | string;
       open_cost_basis: number | string;
       open_market_value: number | string;
       total_open_lots: number;
@@ -129,6 +143,7 @@
   let activePreset = $derived(
     (data?.jurisdictions ?? []).find((j) => j.code === (jurisdiction || data?.jurisdiction))
   );
+  let hasMultiCurrencyLots = $derived((data?.lots ?? []).some((lot) => lot.is_multi_currency));
 </script>
 
 <div class="space-y-4">
@@ -227,6 +242,13 @@
             Number(data.summary.unrealized_stcg)
           )}
         </div>
+        {#if hasMultiCurrencyLots}
+          <div class="text-[10px] text-[var(--muted)] mt-0.5">
+            Price: {formatMoney(Number(data.summary.unrealized_asset_gain_base ?? 0))} · FX: {formatMoney(
+              Number(data.summary.unrealized_fx_gain_base ?? 0)
+            )}
+          </div>
+        {/if}
       </div>
 
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
@@ -245,6 +267,13 @@
             Number(data.summary.realized_stcg)
           )}
         </div>
+        {#if hasMultiCurrencyLots}
+          <div class="text-[10px] text-[var(--muted)] mt-0.5">
+            Price: {formatMoney(Number(data.summary.realized_asset_gain_base ?? 0))} · FX: {formatMoney(
+              Number(data.summary.realized_fx_gain_base ?? 0)
+            )}
+          </div>
+        {/if}
       </div>
 
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
@@ -375,7 +404,17 @@
                     ? 'text-[var(--gain)]'
                     : 'text-[var(--loss)]'}"
                 >
-                  {formatMoney(Number(lot.gain))}
+                  <div>{formatMoney(Number(lot.gain))}</div>
+                  {#if lot.is_multi_currency && lot.source_currency}
+                    <div class="text-[10px] font-normal text-[var(--muted)]">
+                      {Number(lot.source_gain ?? 0) >= 0 ? "+" : ""}{Number(
+                        lot.source_gain ?? 0
+                      ).toFixed(2)}
+                      {lot.source_currency} · FX {Number(lot.fx_gain_base ?? 0) >= 0
+                        ? "+"
+                        : ""}{formatMoney(Number(lot.fx_gain_base ?? 0))}
+                    </div>
+                  {/if}
                 </td>
                 <td class="py-2 px-3 text-center">
                   <span

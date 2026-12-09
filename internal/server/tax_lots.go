@@ -35,26 +35,36 @@ type JurisdictionPreset struct {
 }
 
 type TaxLotEntry struct {
-	ID                string          `json:"id"`
-	Status            string          `json:"status"` // "unrealized" | "realized"
-	Account           string          `json:"account"`
-	Commodity         string          `json:"commodity"`
-	TaxCategory       string          `json:"tax_category"`
-	PurchaseDate      time.Time       `json:"purchase_date"`
-	SellDate          *time.Time      `json:"sell_date,omitempty"`
-	FY                string          `json:"fy"`
-	HoldingDays       int             `json:"holding_days"`
-	LTCGThresholdDays int             `json:"ltcg_threshold_days"`
-	DaysToLTCG        int             `json:"days_to_ltcg"`
-	LTCGEligibleDate  time.Time       `json:"ltcg_eligible_date"`
-	Term              string          `json:"term"`
-	Units             decimal.Decimal `json:"units"`
-	PurchaseUnitPrice decimal.Decimal `json:"purchase_unit_price"`
-	CostBasis         decimal.Decimal `json:"cost_basis"`
-	CurrentUnitPrice  decimal.Decimal `json:"current_unit_price"`
-	ProceedsOrValue   decimal.Decimal `json:"proceeds_or_value"`
-	Gain              decimal.Decimal `json:"gain"`
-	Tax               taxation.Tax    `json:"tax"`
+	ID                    string          `json:"id"`
+	Status                string          `json:"status"` // "unrealized" | "realized"
+	Account               string          `json:"account"`
+	Commodity             string          `json:"commodity"`
+	TaxCategory           string          `json:"tax_category"`
+	PurchaseDate          time.Time       `json:"purchase_date"`
+	SellDate              *time.Time      `json:"sell_date,omitempty"`
+	FY                    string          `json:"fy"`
+	HoldingDays           int             `json:"holding_days"`
+	LTCGThresholdDays     int             `json:"ltcg_threshold_days"`
+	DaysToLTCG            int             `json:"days_to_ltcg"`
+	LTCGEligibleDate      time.Time       `json:"ltcg_eligible_date"`
+	Term                  string          `json:"term"`
+	Units                 decimal.Decimal `json:"units"`
+	PurchaseUnitPrice     decimal.Decimal `json:"purchase_unit_price"`
+	CostBasis             decimal.Decimal `json:"cost_basis"`
+	CurrentUnitPrice      decimal.Decimal `json:"current_unit_price"`
+	ProceedsOrValue       decimal.Decimal `json:"proceeds_or_value"`
+	Gain                  decimal.Decimal `json:"gain"`
+	BaseCurrency          string          `json:"base_currency,omitempty"`
+	SourceCurrency        string          `json:"source_currency,omitempty"`
+	IsMultiCurrency       bool            `json:"is_multi_currency"`
+	BuyFXRate             decimal.Decimal `json:"buy_fx_rate,omitempty"`
+	SellFXRate            decimal.Decimal `json:"sell_fx_rate,omitempty"`
+	SourceCostBasis       decimal.Decimal `json:"source_cost_basis,omitempty"`
+	SourceProceedsOrValue decimal.Decimal `json:"source_proceeds_or_value,omitempty"`
+	SourceGain            decimal.Decimal `json:"source_gain,omitempty"`
+	AssetGainBase         decimal.Decimal `json:"asset_gain_base"`
+	FXGainBase            decimal.Decimal `json:"fx_gain_base"`
+	Tax                   taxation.Tax    `json:"tax"`
 }
 
 type TaxLotInsight struct {
@@ -70,18 +80,22 @@ type TaxLotInsight struct {
 }
 
 type TaxLotsSummary struct {
-	UnrealizedGain       decimal.Decimal `json:"unrealized_gain"`
-	UnrealizedLTCG       decimal.Decimal `json:"unrealized_ltcg"`
-	UnrealizedSTCG       decimal.Decimal `json:"unrealized_stcg"`
-	RealizedGain         decimal.Decimal `json:"realized_gain"`
-	RealizedLTCG         decimal.Decimal `json:"realized_ltcg"`
-	RealizedSTCG         decimal.Decimal `json:"realized_stcg"`
-	OpenCostBasis        decimal.Decimal `json:"open_cost_basis"`
-	OpenMarketValue      decimal.Decimal `json:"open_market_value"`
-	TotalOpenLots        int             `json:"total_open_lots"`
-	TotalRealizedLots    int             `json:"total_realized_lots"`
-	ApproachingLTCGCount int             `json:"approaching_ltcg_count"`
-	LossHarvestCount     int             `json:"loss_harvest_count"`
+	UnrealizedGain          decimal.Decimal `json:"unrealized_gain"`
+	UnrealizedLTCG          decimal.Decimal `json:"unrealized_ltcg"`
+	UnrealizedSTCG          decimal.Decimal `json:"unrealized_stcg"`
+	RealizedGain            decimal.Decimal `json:"realized_gain"`
+	RealizedLTCG            decimal.Decimal `json:"realized_ltcg"`
+	RealizedSTCG            decimal.Decimal `json:"realized_stcg"`
+	RealizedAssetGainBase   decimal.Decimal `json:"realized_asset_gain_base"`
+	RealizedFXGainBase      decimal.Decimal `json:"realized_fx_gain_base"`
+	UnrealizedAssetGainBase decimal.Decimal `json:"unrealized_asset_gain_base"`
+	UnrealizedFXGainBase    decimal.Decimal `json:"unrealized_fx_gain_base"`
+	OpenCostBasis           decimal.Decimal `json:"open_cost_basis"`
+	OpenMarketValue         decimal.Decimal `json:"open_market_value"`
+	TotalOpenLots           int             `json:"total_open_lots"`
+	TotalRealizedLots       int             `json:"total_realized_lots"`
+	ApproachingLTCGCount    int             `json:"approaching_ltcg_count"`
+	LossHarvestCount        int             `json:"loss_harvest_count"`
 }
 
 type TaxLotsResponse struct {
@@ -294,27 +308,38 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 				}
 
 				sellDateCopy := p.Date
+				fx := decomposeMultiCurrencyGain(db, key.Commodity, first.Date, p.Date, costBasis, proceeds)
 				lots = append(lots, TaxLotEntry{
-					ID:                fmt.Sprintf("realized:%d:%d:%d", first.ID, p.ID, lotIdx),
-					Status:            "realized",
-					Account:           key.Account,
-					Commodity:         key.Commodity,
-					TaxCategory:       string(commCfg.TaxCategory),
-					PurchaseDate:      first.Date,
-					SellDate:          &sellDateCopy,
-					FY:                fy,
-					HoldingDays:       holdingDays,
-					LTCGThresholdDays: thresholdDays,
-					DaysToLTCG:        0,
-					LTCGEligibleDate:  first.Date.AddDate(0, 0, thresholdDays),
-					Term:              term,
-					Units:             q,
-					PurchaseUnitPrice: unitCost,
-					CostBasis:         costBasis,
-					CurrentUnitPrice:  sellUnitPrice,
-					ProceedsOrValue:   proceeds,
-					Gain:              gain,
-					Tax:               tax,
+					ID:                    fmt.Sprintf("realized:%d:%d:%d", first.ID, p.ID, lotIdx),
+					Status:                "realized",
+					Account:               key.Account,
+					Commodity:             key.Commodity,
+					TaxCategory:           string(commCfg.TaxCategory),
+					PurchaseDate:          first.Date,
+					SellDate:              &sellDateCopy,
+					FY:                    fy,
+					HoldingDays:           holdingDays,
+					LTCGThresholdDays:     thresholdDays,
+					DaysToLTCG:            0,
+					LTCGEligibleDate:      first.Date.AddDate(0, 0, thresholdDays),
+					Term:                  term,
+					Units:                 q,
+					PurchaseUnitPrice:     unitCost,
+					CostBasis:             costBasis,
+					CurrentUnitPrice:      sellUnitPrice,
+					ProceedsOrValue:       proceeds,
+					Gain:                  gain,
+					BaseCurrency:          fx.BaseCurrency,
+					SourceCurrency:        fx.SourceCurrency,
+					IsMultiCurrency:       fx.IsMultiCurrency,
+					BuyFXRate:             fx.BuyFXRate,
+					SellFXRate:            fx.SellFXRate,
+					SourceCostBasis:       fx.SourceCostBasis,
+					SourceProceedsOrValue: fx.SourceProceedsOrValue,
+					SourceGain:            fx.SourceGain,
+					AssetGainBase:         fx.AssetGainBase,
+					FXGainBase:            fx.FXGainBase,
+					Tax:                   tax,
 				})
 			}
 		}
@@ -349,26 +374,37 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 				}
 			}
 
+			fx := decomposeMultiCurrencyGain(db, key.Commodity, lot.Date, asOfDate, costBasis, marketValue)
 			lots = append(lots, TaxLotEntry{
-				ID:                fmt.Sprintf("open:%d:%d", lot.ID, idx),
-				Status:            "unrealized",
-				Account:           key.Account,
-				Commodity:         key.Commodity,
-				TaxCategory:       string(commCfg.TaxCategory),
-				PurchaseDate:      lot.Date,
-				FY:                formatJurisdictionFY(jurisdiction, asOfDate),
-				HoldingDays:       holdingDays,
-				LTCGThresholdDays: thresholdDays,
-				DaysToLTCG:        daysToLTCG,
-				LTCGEligibleDate:  lot.Date.AddDate(0, 0, thresholdDays),
-				Term:              term,
-				Units:             lot.Quantity,
-				PurchaseUnitPrice: unitCost,
-				CostBasis:         costBasis,
-				CurrentUnitPrice:  currentPrice.Value,
-				ProceedsOrValue:   marketValue,
-				Gain:              gain,
-				Tax:               tax,
+				ID:                    fmt.Sprintf("open:%d:%d", lot.ID, idx),
+				Status:                "unrealized",
+				Account:               key.Account,
+				Commodity:             key.Commodity,
+				TaxCategory:           string(commCfg.TaxCategory),
+				PurchaseDate:          lot.Date,
+				FY:                    formatJurisdictionFY(jurisdiction, asOfDate),
+				HoldingDays:           holdingDays,
+				LTCGThresholdDays:     thresholdDays,
+				DaysToLTCG:            daysToLTCG,
+				LTCGEligibleDate:      lot.Date.AddDate(0, 0, thresholdDays),
+				Term:                  term,
+				Units:                 lot.Quantity,
+				PurchaseUnitPrice:     unitCost,
+				CostBasis:             costBasis,
+				CurrentUnitPrice:      currentPrice.Value,
+				ProceedsOrValue:       marketValue,
+				Gain:                  gain,
+				BaseCurrency:          fx.BaseCurrency,
+				SourceCurrency:        fx.SourceCurrency,
+				IsMultiCurrency:       fx.IsMultiCurrency,
+				BuyFXRate:             fx.BuyFXRate,
+				SellFXRate:            fx.SellFXRate,
+				SourceCostBasis:       fx.SourceCostBasis,
+				SourceProceedsOrValue: fx.SourceProceedsOrValue,
+				SourceGain:            fx.SourceGain,
+				AssetGainBase:         fx.AssetGainBase,
+				FXGainBase:            fx.FXGainBase,
+				Tax:                   tax,
 			})
 
 			if daysToLTCG > 0 && daysToLTCG <= 60 && gain.GreaterThan(decimal.Zero) {
@@ -408,6 +444,8 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 			summary.OpenCostBasis = summary.OpenCostBasis.Add(lot.CostBasis)
 			summary.OpenMarketValue = summary.OpenMarketValue.Add(lot.ProceedsOrValue)
 			summary.UnrealizedGain = summary.UnrealizedGain.Add(lot.Gain)
+			summary.UnrealizedAssetGainBase = summary.UnrealizedAssetGainBase.Add(lot.AssetGainBase)
+			summary.UnrealizedFXGainBase = summary.UnrealizedFXGainBase.Add(lot.FXGainBase)
 			if lot.Term == "LTCG" || lot.Term == "LONG" {
 				summary.UnrealizedLTCG = summary.UnrealizedLTCG.Add(lot.Gain)
 			} else {
@@ -422,6 +460,8 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 		} else {
 			summary.TotalRealizedLots++
 			summary.RealizedGain = summary.RealizedGain.Add(lot.Gain)
+			summary.RealizedAssetGainBase = summary.RealizedAssetGainBase.Add(lot.AssetGainBase)
+			summary.RealizedFXGainBase = summary.RealizedFXGainBase.Add(lot.FXGainBase)
 			if lot.Term == "LTCG" || lot.Term == "LONG" {
 				summary.RealizedLTCG = summary.RealizedLTCG.Add(lot.Gain)
 			} else {

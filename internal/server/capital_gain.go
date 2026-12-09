@@ -14,15 +14,18 @@ import (
 )
 
 type PostingPair struct {
-	Purchase posting.Posting `json:"purchase"`
-	Sell     posting.Posting `json:"sell"`
-	Tax      taxation.Tax    `json:"tax"`
+	Purchase    posting.Posting      `json:"purchase"`
+	Sell        posting.Posting      `json:"sell"`
+	Tax         taxation.Tax         `json:"tax"`
+	FXBreakdown FXCostBasisBreakdown `json:"fx_breakdown"`
 }
 
 type FYCapitalGain struct {
 	Units         decimal.Decimal `json:"units"`
 	PurchasePrice decimal.Decimal `json:"purchase_price"`
 	SellPrice     decimal.Decimal `json:"sell_price"`
+	AssetGainBase decimal.Decimal `json:"asset_gain_base"`
+	FXGainBase    decimal.Decimal `json:"fx_gain_base"`
 	Tax           taxation.Tax    `json:"tax"`
 	PostingPairs  []PostingPair   `json:"posting_pairs"`
 }
@@ -66,6 +69,8 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 			quantity := p.Quantity.Neg()
 			totalTax := taxation.Tax{}
 			purchasePrice := decimal.Zero
+			assetGainBase := decimal.Zero
+			fxGainBase := decimal.Zero
 			postingPairs := make([]PostingPair, 0)
 			for quantity.GreaterThan(decimal.Zero) && len(available) > 0 {
 				first := available[0]
@@ -82,10 +87,15 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 					available = available[1:]
 				}
 
-				purchasePrice = purchasePrice.Add(q.Mul(first.Price()))
+				pairCost := q.Mul(first.Price())
+				pairProceeds := q.Mul(p.Price())
+				purchasePrice = purchasePrice.Add(pairCost)
 				tax := taxation.Calculate(db, q, commodity, first.Price(), first.Date, p.Price(), p.Date)
 				totalTax = taxation.Add(totalTax, tax)
-				postingPair := PostingPair{Purchase: first.WithQuantity(q), Sell: p.WithQuantity(q.Neg()), Tax: tax}
+				fxBreakdown := decomposeMultiCurrencyGain(db, commodity.Name, first.Date, p.Date, pairCost, pairProceeds)
+				assetGainBase = assetGainBase.Add(fxBreakdown.AssetGainBase)
+				fxGainBase = fxGainBase.Add(fxBreakdown.FXGainBase)
+				postingPair := PostingPair{Purchase: first.WithQuantity(q), Sell: p.WithQuantity(q.Neg()), Tax: tax, FXBreakdown: fxBreakdown}
 				postingPairs = append(postingPairs, postingPair)
 
 			}
@@ -95,6 +105,8 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 			fyCapitalGain.Units = fyCapitalGain.Units.Add(p.Quantity.Neg())
 			fyCapitalGain.PurchasePrice = fyCapitalGain.PurchasePrice.Add(purchasePrice)
 			fyCapitalGain.SellPrice = fyCapitalGain.SellPrice.Add(p.Amount.Neg())
+			fyCapitalGain.AssetGainBase = fyCapitalGain.AssetGainBase.Add(assetGainBase)
+			fyCapitalGain.FXGainBase = fyCapitalGain.FXGainBase.Add(fxGainBase)
 			fyCapitalGain.PostingPairs = append(fyCapitalGain.PostingPairs, postingPairs...)
 
 			capitalGain.FY[fy] = fyCapitalGain
