@@ -135,13 +135,19 @@ func ExtractAnnotations(
 
 func parseBeanCollection(raw string) []string {
 	s := strings.TrimSpace(raw)
-	if s == "" || s == "set()" || s == "[]" || s == "{}" || s == "None" {
+	if s == "" || s == "set()" || s == "frozenset()" || s == "[]" || s == "{}" || s == "None" {
 		return nil
+	}
+	if strings.HasPrefix(s, "frozenset(") && strings.HasSuffix(s, ")") {
+		s = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(s, "frozenset("), ")"))
 	}
 	s = strings.TrimPrefix(s, "{")
 	s = strings.TrimSuffix(s, "}")
 	s = strings.TrimPrefix(s, "[")
 	s = strings.TrimSuffix(s, "]")
+	if s == "" {
+		return nil
+	}
 	parts := strings.Split(s, ",")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {

@@ -1409,6 +1409,28 @@
                     "string",
                     "integer"
                   ]
+                },
+                "fallback_provider": {
+                  "type": "string",
+                  "description": "Optional fallback price provider if the primary provider fails",
+                  "enum": [
+                    "",
+                    "in-mfapi",
+                    "com-finbodhi-mutualfund",
+                    "com-yahoo",
+                    "com-finbodhi-stock",
+                    "com-finbodhi-nps",
+                    "com-finbodhi-sif",
+                    "com-finbodhi-metal",
+                    "co-alphavantage"
+                  ]
+                },
+                "fallback_code": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "description": "Optional commodity code for the fallback provider (defaults to primary code)"
                 }
               },
               "required": [

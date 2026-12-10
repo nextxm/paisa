@@ -26,7 +26,10 @@
           "note": "Posting note\n",
           "transaction_note": "\nGlobal note\n:interest:\n",
           "market_amount": 0,
-          "balance": -1000
+          "balance": -1000,
+          "tags": [
+            "interest"
+          ]
         },
         {
           "id": 27,
@@ -48,7 +51,10 @@
           "note": "",
           "transaction_note": "\nGlobal note\n:interest:\n",
           "market_amount": 0,
-          "balance": 20717.7696
+          "balance": 20717.7696,
+          "tags": [
+            "interest"
+          ]
         }
       ],
       "tag_recurring": "",
@@ -56,7 +62,10 @@
       "beginLine": 54,
       "endLine": 59,
       "fileName": "main.ledger",
-      "note": "\nGlobal note\n:interest:\n"
+      "note": "\nGlobal note\n:interest:\n",
+      "tags": [
+        "interest"
+      ]
     },
     {
       "id": "8",

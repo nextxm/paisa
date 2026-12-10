@@ -28,4 +28,12 @@ func TestExtractAnnotations(t *testing.T) {
 	assert.Equal(t, "monthly", res.Metadata["Recurring"])
 	_, hasInternal := res.Metadata["_generated-transaction"]
 	assert.False(t, hasInternal)
+
+	emptyBean := ExtractAnnotations(nil, nil, "frozenset()", "frozenset()")
+	assert.Empty(t, emptyBean.Tags)
+	assert.Empty(t, emptyBean.Links)
+
+	nonEmptyBean := ExtractAnnotations(nil, nil, "frozenset({'Trip', 'work'})", "frozenset({'inv-1'})")
+	assert.Equal(t, []string{"trip", "work"}, nonEmptyBean.Tags)
+	assert.Equal(t, []string{"inv-1"}, nonEmptyBean.Links)
 }
