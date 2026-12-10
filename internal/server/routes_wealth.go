@@ -12,6 +12,10 @@ import (
 // registerWealthRoutes mounts networth, assets, investments, gains, liabilities,
 // credit card, and account note routes.
 func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *gorm.DB) {
+	router.GET("/api/explain", func(c *gin.Context) {
+		GetExplainHandler(db, c)
+	})
+
 	router.GET("/api/networth", func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {

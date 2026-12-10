@@ -21,7 +21,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **1. Plain-Text Power & Daily Workflow Parity** | 3 | 3 | 0 |
 | **2. Intelligent Automation & Low-Friction Capture** | 3 | 1 | 0 |
 | **3. Deeper Wealth, Tax & Multi-Entity Scale** | 4 | 0 | 1 |
-| **4. Onboarding, Explainability & Companion Sync** | 0 | 2 | 1 |
+| **4. Onboarding, Explainability & Companion Sync** | 1 | 1 | 1 |
 | **5. Developer & Platform Architecture** | 2 | 1 | 2 |
 
 ---
@@ -69,7 +69,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
 | **4.1** | Lightweight Setup / Health Check Banner | 📋 Planned | Next | Right-sized from a full wizard: show actionable checks and quick fixes when `journal_path`, dialect CLI, or config is missing/misconfigured. |
-| **4.2** | Explainable Numbers ("Show Your Work") | 📋 Planned | Later | Clickable audit drawers on XIRR, TWR, Alpha, Budget Pace, and Net Worth showing formulas, date windows, and FX rates. |
+| **4.2** | Explainable Numbers ("Show Your Work") | ✅ Done | Later | Added `GET /api/explain` (`internal/server/explain.go`, `routes_wealth.go`), `buildBudgetPaceExplain` (`frontend/src/lib/explain.ts`), `ExplainDrawer.svelte`, and clickable audit triggers on Net Worth, XIRR, TWR, Alpha, and Budget Pace across Dashboard, `/wealth`, and `BudgetTab.svelte`. |
 | **4.3** | Optional Encrypted Multi-Device Sync | ⏸️ Deferred | Later | Custom E2EE sync & conflict resolution is high-risk to maintain; rely on **Git (`1.4`)**, **Syncthing**, or **Tailscale + PWA (`2.1`)** plus a short setup guide instead. |
 
 ---

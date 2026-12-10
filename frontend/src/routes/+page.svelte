@@ -1,7 +1,17 @@
 <script lang="ts">
   import dayjs from "dayjs";
   import { onMount } from "svelte";
-  import { AlertTriangle, ArrowUpRight, GripVertical, SlidersHorizontal, X } from "lucide-svelte";
+  import {
+    AlertTriangle,
+    ArrowUpRight,
+    GripVertical,
+    Info,
+    SlidersHorizontal,
+    X
+  } from "lucide-svelte";
+  import ExplainDrawer from "$lib/components/ExplainDrawer.svelte";
+  import type { ExplainData, FetchExplainParams } from "$lib/explain";
+  import { fetchExplain } from "$lib/explain_api";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
   import BarTrendChart from "$lib/components/BarTrendChart.svelte";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
@@ -222,6 +232,28 @@
 
   const networth = $derived(dashboard?.networth?.networth);
   const xirr = $derived(dashboard?.networth?.xirr ?? 0);
+
+  let explainOpen = $state(false);
+  let explainLoading = $state(false);
+  let explainError = $state<string | null>(null);
+  let explainData = $state<ExplainData | null>(null);
+
+  async function openExplain(params: FetchExplainParams) {
+    explainOpen = true;
+    explainLoading = true;
+    explainError = null;
+    explainData = null;
+    try {
+      explainData = await fetchExplain({
+        ...params,
+        asOfDate: $globalAsOfDate || undefined
+      });
+    } catch (e) {
+      explainError = e instanceof Error ? e.message : "Failed to load audit breakdown.";
+    } finally {
+      explainLoading = false;
+    }
+  }
   const checkingAccounts = $derived(
     (Object.values(dashboard?.checkingBalances?.asset_breakdowns || {}) as AssetBreakdown[])
       .filter((a) => !a.inactive && !isAccountClosed(a.group, runtime.closedAccounts))
@@ -390,16 +422,22 @@
               </a>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div
-                class="sm:col-span-2 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] border-l-2 border-l-[var(--accent)] px-3.5 py-2.5"
+              <button
+                type="button"
+                onclick={() => openExplain({ metric: "networth", scope: "networth" })}
+                class="sm:col-span-2 text-left rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] border-l-2 border-l-[var(--accent)] px-3.5 py-2.5 hover:border-[var(--accent)] transition-colors cursor-pointer group/audit"
+                title="Show Net Worth calculation"
               >
-                <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
-                  Total Net Worth
+                <div
+                  class="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]"
+                >
+                  <span>Total Net Worth</span>
+                  <Info class="w-3.5 h-3.5 opacity-50 group-hover/audit:opacity-100" />
                 </div>
                 <div class="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums mt-0.5">
                   {formatMoney(networth?.balanceAmount || 0)}
                 </div>
-              </div>
+              </button>
               <div
                 class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex flex-col justify-between"
               >
@@ -419,11 +457,17 @@
                   </span>
                 </div>
               </div>
-              <div
-                class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex flex-col justify-between"
+              <button
+                type="button"
+                onclick={() => openExplain({ metric: "xirr", scope: "networth" })}
+                class="text-left rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex flex-col justify-between hover:border-[var(--accent)] transition-colors cursor-pointer group/audit"
+                title="Show XIRR calculation"
               >
-                <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
-                  XIRR
+                <div
+                  class="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]"
+                >
+                  <span>XIRR</span>
+                  <Info class="w-3.5 h-3.5 opacity-50 group-hover/audit:opacity-100" />
                 </div>
                 <div class="mt-1">
                   <span
@@ -435,7 +479,7 @@
                     {xirr > 0 ? "+" : ""}{xirr.toFixed(1)}%
                   </span>
                 </div>
-              </div>
+              </button>
             </div>
           </section>
         {:else if key === "checking"}
@@ -891,3 +935,9 @@
 {/if}
 
 <TransactionDrawer bind:transaction={selectedTransaction} onSaved={loadDashboard} />
+<ExplainDrawer
+  bind:open={explainOpen}
+  loading={explainLoading}
+  error={explainError}
+  data={explainData}
+/>

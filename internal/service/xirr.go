@@ -18,6 +18,11 @@ import (
 
 // buildXIRRCashflows constructs the cashflow slice used by both XIRR and
 // WarmXIRRCache so the two functions stay consistent.
+// BuildXIRRCashflowsAt constructs the dated cashflow slice used for XIRR as of `asOfDate`.
+func BuildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) []xirr.Cashflow {
+	return buildXIRRCashflowsAt(db, ps, asOfDate)
+}
+
 func buildXIRRCashflows(db *gorm.DB, ps []posting.Posting) []xirr.Cashflow {
 	return buildXIRRCashflowsAt(db, ps, utils.EndOfToday())
 }

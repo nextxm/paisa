@@ -1,6 +1,8 @@
 <script lang="ts">
   import dayjs from "dayjs";
-  import { ChevronDown, ChevronRight } from "lucide-svelte";
+  import { ChevronDown, ChevronRight, Info } from "lucide-svelte";
+  import ExplainDrawer from "$lib/components/ExplainDrawer.svelte";
+  import { buildBudgetPaceExplain, type ExplainData } from "$lib/explain";
   import { apiPost, formatMoney, runtime } from "$lib/api";
   import {
     buildBudgetTree,
@@ -50,6 +52,32 @@
   let expandedParents = $state<Record<string, boolean>>({});
   let saving = $state(false);
   let saveError = $state<string | null>(null);
+
+  let explainOpen = $state(false);
+  let explainData = $state<ExplainData | null>(null);
+
+  function openBudgetPaceExplain(opts: {
+    account: string;
+    forecast: number;
+    actual: number;
+    available: number;
+    rollover?: number;
+    cadence?: string;
+    sinking_fund?: boolean;
+  }) {
+    explainData = buildBudgetPaceExplain({
+      account: opts.account,
+      forecast: opts.forecast,
+      actual: opts.actual,
+      available: opts.available,
+      rollover: opts.rollover,
+      cadence: opts.cadence,
+      sinkingFund: opts.sinking_fund,
+      selectedMonth,
+      currency: runtime.defaultCurrency || "INR"
+    });
+    explainOpen = true;
+  }
 
   function openEditor() {
     const byAcc = new Map<string, BudgetTarget>();
@@ -424,16 +452,29 @@
                   Sinking
                 </span>
               {/if}
-              <span
-                class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 {displayPace.status ===
+              <button
+                type="button"
+                onclick={() =>
+                  openBudgetPaceExplain({
+                    account: node.account,
+                    forecast: node.rolledUpForecast,
+                    actual: node.rolledUpActual,
+                    available: node.rolledUpAvailable,
+                    rollover: node.rolledUpRollover,
+                    cadence: node.item?.cadence,
+                    sinking_fund: node.item?.sinking_fund
+                  })}
+                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 cursor-pointer hover:opacity-80 {displayPace.status ===
                 'over'
                   ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
                   : displayPace.status === 'watch'
                     ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
                     : 'bg-[var(--gain)]/15 text-[var(--gain)]'}"
+                title="Show Budget Pace calculation"
               >
-                {displayPace.label}
-              </span>
+                <span>{displayPace.label}</span>
+                <Info class="w-2.5 h-2.5" />
+              </button>
             </div>
             <span
               class="text-xs font-semibold tabular-nums shrink-0 {node.rolledUpAvailable >= 0
@@ -513,16 +554,29 @@
                           Sinking
                         </span>
                       {/if}
-                      <span
-                        class="px-1.5 py-0.5 rounded text-[10px] font-medium {childPace.status ===
+                      <button
+                        type="button"
+                        onclick={() =>
+                          openBudgetPaceExplain({
+                            account: child.account,
+                            forecast: child.rolledUpForecast,
+                            actual: child.rolledUpActual,
+                            available: child.rolledUpAvailable,
+                            rollover: child.rolledUpRollover,
+                            cadence: childItem?.cadence,
+                            sinking_fund: childItem?.sinking_fund
+                          })}
+                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer hover:opacity-80 {childPace.status ===
                         'over'
                           ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
                           : childPace.status === 'watch'
                             ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
                             : 'bg-[var(--gain)]/15 text-[var(--gain)]'}"
+                        title="Show Budget Pace calculation"
                       >
-                        {childPace.label}
-                      </span>
+                        <span>{childPace.label}</span>
+                        <Info class="w-2.5 h-2.5" />
+                      </button>
                     </div>
                     <span class="tabular-nums text-[var(--muted)]">
                       {formatMoney(child.rolledUpActual)} / {formatMoney(child.rolledUpForecast)}
@@ -553,3 +607,5 @@
     </div>
   {/if}
 </div>
+
+<ExplainDrawer bind:open={explainOpen} data={explainData} />

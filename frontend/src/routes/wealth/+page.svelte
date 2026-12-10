@@ -2,6 +2,10 @@
   import dayjs from "dayjs";
   import { page } from "$app/stores";
   import { onMount } from "svelte";
+  import { Info } from "lucide-svelte";
+  import ExplainDrawer from "$lib/components/ExplainDrawer.svelte";
+  import type { ExplainData, FetchExplainParams } from "$lib/explain";
+  import { fetchExplain } from "$lib/explain_api";
   import LineAreaChart from "$lib/components/LineAreaChart.svelte";
   import type { NetworthPoint } from "$lib/networth_chart";
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
@@ -321,6 +325,28 @@
 
   let timeline = $state<NetworthPoint[]>([]);
   let xirr = $state(0);
+
+  let explainOpen = $state(false);
+  let explainLoading = $state(false);
+  let explainError = $state<string | null>(null);
+  let explainData = $state<ExplainData | null>(null);
+
+  async function openExplain(params: FetchExplainParams) {
+    explainOpen = true;
+    explainLoading = true;
+    explainError = null;
+    explainData = null;
+    try {
+      explainData = await fetchExplain({
+        ...params,
+        asOfDate: $globalAsOfDate || undefined
+      });
+    } catch (e) {
+      explainError = e instanceof Error ? e.message : "Failed to load audit breakdown.";
+    } finally {
+      explainLoading = false;
+    }
+  }
   let assetBreakdowns = $state<AssetBreakdown[]>([]);
   let gains = $state<GainRow[]>([]);
   let normalizedGains = $derived(gains.map((g) => normalizeGainRow(g as unknown as RawGainRow)));
@@ -1095,16 +1121,27 @@
     </div>
   {:else if activeTab === "overview"}
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-      <div
-        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4"
+      <button
+        type="button"
+        onclick={() =>
+          openExplain({
+            metric: "networth",
+            scope: "networth",
+            reportCurrency: reportCurrency || undefined
+          })}
+        class="text-left rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4 hover:border-[var(--accent)] transition-colors cursor-pointer group/audit"
+        title="Show Net Worth calculation"
       >
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Net Worth
+        <div
+          class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]"
+        >
+          <span>Net Worth</span>
+          <Info class="w-3.5 h-3.5 opacity-50 group-hover/audit:opacity-100" />
         </div>
         <div class="text-2xl font-bold tracking-tight tabular-nums mt-1">
           {formatMoney(latestPoint?.balanceAmount || 0)}
         </div>
-      </div>
+      </button>
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
           Total Gain
@@ -1154,9 +1191,17 @@
           </span>
         </div>
       </div>
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Portfolio XIRR
+      <button
+        type="button"
+        onclick={() => openExplain({ metric: "xirr", scope: "networth" })}
+        class="text-left rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 hover:border-[var(--accent)] transition-colors cursor-pointer group/audit"
+        title="Show Portfolio XIRR calculation"
+      >
+        <div
+          class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]"
+        >
+          <span>Portfolio XIRR</span>
+          <Info class="w-3.5 h-3.5 opacity-50 group-hover/audit:opacity-100" />
         </div>
         <div class="mt-1.5">
           <span
@@ -1168,7 +1213,7 @@
             {xirr > 0 ? "+" : ""}{xirr.toFixed(1)}%
           </span>
         </div>
-      </div>
+      </button>
     </div>
 
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
@@ -1433,10 +1478,20 @@
               <span class="text-[var(--muted)]">{portfolioBenchmark.benchmark} XIRR:</span>
               <strong class="ml-1">{Number(portfolioBenchmark.benchmark_xirr).toFixed(2)}%</strong>
             </span>
-            <span>
+            <button
+              type="button"
+              onclick={() =>
+                openExplain({
+                  metric: "alpha",
+                  scope: "portfolio",
+                  benchmark: portfolioBenchmark?.benchmark
+                })}
+              class="inline-flex items-center gap-1 hover:underline cursor-pointer"
+              title="Show Alpha calculation"
+            >
               <span class="text-[var(--muted)]">Portfolio Alpha:</span>
               <strong
-                class="ml-1 {Number(portfolioBenchmark.alpha) >= 0
+                class="ml-0.5 {Number(portfolioBenchmark.alpha) >= 0
                   ? 'text-[var(--gain)]'
                   : 'text-[var(--loss)]'}"
               >
@@ -1444,7 +1499,8 @@
                   portfolioBenchmark.alpha
                 ).toFixed(2)}%
               </strong>
-            </span>
+              <Info class="w-3 h-3 text-[var(--muted)]" />
+            </button>
             <span>
               <span class="text-[var(--muted)]">Simulated Value:</span>
               <strong class="ml-1">{formatMoney(Number(portfolioBenchmark.benchmark_value))}</strong
@@ -1626,19 +1682,58 @@
                   <td class="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
                     {g.ttmYield ? `${g.ttmYield.toFixed(2)}%` : "—"}
                   </td>
-                  <td class="py-2.5 px-3 text-right">{g.twr.toFixed(1)}%</td>
-                  <td class="py-2.5 px-4 text-right">{g.xirr.toFixed(1)}%</td>
+                  <td class="py-2.5 px-3 text-right">
+                    <button
+                      type="button"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        openExplain({ metric: "twr", scope: "account", account: g.account });
+                      }}
+                      class="hover:underline decoration-dotted cursor-pointer"
+                      title="Show TWR calculation"
+                    >
+                      {g.twr.toFixed(1)}%
+                    </button>
+                  </td>
+                  <td class="py-2.5 px-4 text-right">
+                    <button
+                      type="button"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        openExplain({ metric: "xirr", scope: "account", account: g.account });
+                      }}
+                      class="hover:underline decoration-dotted cursor-pointer"
+                      title="Show XIRR calculation"
+                    >
+                      {g.xirr.toFixed(1)}%
+                    </button>
+                  </td>
                   {#if benchmark}
                     <td class="py-2.5 px-4 text-right text-xs">
                       {#if g.benchmark}
-                        <span>{g.benchmark.benchmark_xirr.toFixed(1)}%</span>
-                        <span
-                          class="ml-1 {g.benchmark.alpha >= 0
-                            ? 'text-[var(--gain)]'
-                            : 'text-[var(--loss)]'}"
+                        <button
+                          type="button"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            openExplain({
+                              metric: "alpha",
+                              scope: "account",
+                              account: g.account,
+                              benchmark
+                            });
+                          }}
+                          class="hover:underline decoration-dotted cursor-pointer"
+                          title="Show Alpha calculation"
                         >
-                          ({g.benchmark.alpha >= 0 ? "+" : ""}{g.benchmark.alpha.toFixed(1)}%)
-                        </span>
+                          <span>{g.benchmark.benchmark_xirr.toFixed(1)}%</span>
+                          <span
+                            class="ml-1 {g.benchmark.alpha >= 0
+                              ? 'text-[var(--gain)]'
+                              : 'text-[var(--loss)]'}"
+                          >
+                            ({g.benchmark.alpha >= 0 ? "+" : ""}{g.benchmark.alpha.toFixed(1)}%)
+                          </span>
+                        </button>
                       {:else}
                         <span class="text-[var(--muted)]">—</span>
                       {/if}
@@ -1678,8 +1773,26 @@
               class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
             >
               <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">XIRR / TWR</div>
-              <div class="font-semibold text-sm mt-0.5">
-                {Number(gd.xirr || 0).toFixed(1)}% / {Number(gd.twr || 0).toFixed(1)}%
+              <div class="font-semibold text-sm mt-0.5 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick={() =>
+                    openExplain({ metric: "xirr", scope: "account", account: selectedHolding! })}
+                  class="hover:underline decoration-dotted cursor-pointer"
+                  title="Show XIRR calculation"
+                >
+                  {Number(gd.xirr || 0).toFixed(1)}%
+                </button>
+                <span class="text-[var(--muted)]">/</span>
+                <button
+                  type="button"
+                  onclick={() =>
+                    openExplain({ metric: "twr", scope: "account", account: selectedHolding! })}
+                  class="hover:underline decoration-dotted cursor-pointer"
+                  title="Show TWR calculation"
+                >
+                  {Number(gd.twr || 0).toFixed(1)}%
+                </button>
               </div>
             </div>
             <div
@@ -1701,11 +1814,23 @@
               </div>
             </div>
             {#if gd.benchmark?.benchmark}
-              <div
-                class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
+              <button
+                type="button"
+                onclick={() =>
+                  openExplain({
+                    metric: "alpha",
+                    scope: "account",
+                    account: selectedHolding!,
+                    benchmark: gd.benchmark!.benchmark
+                  })}
+                class="text-left rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3 hover:border-[var(--accent)] transition-colors cursor-pointer"
+                title="Show Alpha calculation"
               >
-                <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
-                  vs {gd.benchmark.benchmark}
+                <div
+                  class="flex items-center justify-between text-[var(--muted)] uppercase tracking-wider text-[10px]"
+                >
+                  <span>vs {gd.benchmark.benchmark}</span>
+                  <Info class="w-3 h-3" />
                 </div>
                 <div class="font-semibold text-sm mt-0.5">
                   {Number(gd.benchmark.benchmark_xirr || 0).toFixed(1)}% (Alpha {Number(
@@ -1714,7 +1839,7 @@
                     ? "+"
                     : ""}{Number(gd.benchmark.alpha || 0).toFixed(1)}%)
                 </div>
-              </div>
+              </button>
             {/if}
           </div>
         {/if}
@@ -2860,5 +2985,12 @@
     initialCommodity={corpActionCommodity}
     onClose={() => (corpActionOpen = false)}
     onApplied={() => void reloadGainsForBenchmark()}
+  />
+
+  <ExplainDrawer
+    bind:open={explainOpen}
+    loading={explainLoading}
+    error={explainError}
+    data={explainData}
   />
 </div>
