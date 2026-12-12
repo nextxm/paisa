@@ -91,6 +91,16 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		})
 	})
 
+	router.GET("/api/wealth/maturity_and_fees", FeatureAnyMiddleware([2]string{"wealth", "investments"}, [2]string{"wealth", "income"}), func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetMaturityAndFeesAsOf(requestDB, asOfDate)
+		})
+	})
+
 	router.GET("/api/account/:account/balance", func(c *gin.Context) {
 		account := c.Param("account")
 		asOfDate, ok := parseAsOfDate(c)

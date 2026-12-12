@@ -192,13 +192,13 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 - [x] **Frontend (`frontend/src/routes/wealth/+page.svelte`)**:
   - [x] Show `Est. Tax Drag` column and cash-injection vs. sell-tax comparison in the Rebalance table.
 
-### Step 5.5: Foreign Asset Disclosure (Schedule FA) & Fixed-Income Maturity Ladder (`3.10`)
+### Step 5.5: Foreign Asset Disclosure (Schedule FA) & Fixed-Income Maturity Ladder (`3.10`) ✅
 
-- [ ] **Config & Backend (`internal/server/schedule_fa.go`, `internal/config/config.go`)**:
-  - [ ] Add `GET /api/tax/schedule_fa?year=YYYY` computing Calendar-Year (Jan 1 – Dec 31) initial value, daily **peak balance**, closing balance, gross sale proceeds, and dividend/interest income for non-base-currency foreign holdings (exportable as CSV and bundled in Tax Pack ZIP).
-  - [ ] Add optional `maturity_date`, `interest_rate`, `lock_in_until`, and `expense_ratio` metadata on accounts/commodities to compute a **Maturity & Lock-in Calendar**, **Idle Cash Drag**, **Annual TER Fee Drag**, and **Passive Income Yield-on-Cost**.
-- [ ] **Frontend (`/planning?tab=tax`, `/wealth`)**:
-  - [ ] Add Schedule FA view/export and a Fixed-Income Maturity & Fee Drag panel.
+- [x] **Config & Backend (`internal/server/schedule_fa.go`, `internal/config/config.go`)**:
+  - [x] Add `GET /api/tax/schedule_fa?year=YYYY` computing Calendar-Year (Jan 1 – Dec 31) initial value, daily **peak balance**, closing balance, gross sale proceeds, and dividend/interest income for non-base-currency foreign holdings (exportable as CSV and bundled in Tax Pack ZIP).
+  - [x] Add optional `maturity_date`, `interest_rate`, `lock_in_until`, and `expense_ratio` metadata on accounts/commodities to compute a **Maturity & Lock-in Calendar**, **Idle Cash Drag**, **Annual TER Fee Drag**, and **Passive Income Yield-on-Cost**.
+- [x] **Frontend (`/planning?tab=tax`, `/wealth`)**:
+  - [x] Add Schedule FA view/export and a Fixed-Income Maturity & Fee Drag panel.
 
 ### Step 5.6: Investable vs. Total Net Worth & Financial Health Scorecard (`6.1`)
 

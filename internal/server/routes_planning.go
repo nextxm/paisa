@@ -101,6 +101,8 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		})
 	})
 
+	router.GET("/api/tax/schedule_fa", FeatureAnyMiddleware([2]string{"planning", "capital_gains"}, [2]string{"planning", "schedule_al"}), GetScheduleFAHandler(db))
+
 	router.GET("/api/export/tax_pack", ExportFYTaxPackHandler(db))
 
 	router.GET("/api/schedule_al", FeatureMiddleware("planning", "schedule_al"), func(c *gin.Context) {

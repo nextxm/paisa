@@ -61,18 +61,25 @@ type Price struct {
 }
 
 type Commodity struct {
-	Name        string          `json:"name" yaml:"name"`
-	Type        CommodityType   `json:"type" yaml:"type"`
-	Price       Price           `json:"price" yaml:"price"`
-	Harvest     int             `json:"harvest" yaml:"harvest"`
-	TaxCategory TaxCategoryType `json:"tax_category" yaml:"tax_category"`
+	Name         string          `json:"name" yaml:"name"`
+	Type         CommodityType   `json:"type" yaml:"type"`
+	Price        Price           `json:"price" yaml:"price"`
+	Harvest      int             `json:"harvest" yaml:"harvest"`
+	TaxCategory  TaxCategoryType `json:"tax_category" yaml:"tax_category"`
+	ExpenseRatio float64         `json:"expense_ratio,omitempty" yaml:"expense_ratio,omitempty"`
+	MaturityDate string          `json:"maturity_date,omitempty" yaml:"maturity_date,omitempty"`
+	LockInUntil  string          `json:"lock_in_until,omitempty" yaml:"lock_in_until,omitempty"`
+	InterestRate float64         `json:"interest_rate,omitempty" yaml:"interest_rate,omitempty"`
 }
 
 type Account struct {
-	Name       string `json:"name" yaml:"name"`
-	Icon       string `json:"icon" yaml:"icon"`
-	Inactive   bool   `json:"inactive" yaml:"inactive"`
-	TaxWrapper string `json:"tax_wrapper,omitempty" yaml:"tax_wrapper,omitempty"`
+	Name         string  `json:"name" yaml:"name"`
+	Icon         string  `json:"icon" yaml:"icon"`
+	Inactive     bool    `json:"inactive" yaml:"inactive"`
+	TaxWrapper   string  `json:"tax_wrapper,omitempty" yaml:"tax_wrapper,omitempty"`
+	MaturityDate string  `json:"maturity_date,omitempty" yaml:"maturity_date,omitempty"`
+	LockInUntil  string  `json:"lock_in_until,omitempty" yaml:"lock_in_until,omitempty"`
+	InterestRate float64 `json:"interest_rate,omitempty" yaml:"interest_rate,omitempty"`
 }
 
 type UserAccount struct {

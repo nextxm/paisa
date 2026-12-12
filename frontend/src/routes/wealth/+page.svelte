@@ -13,6 +13,7 @@
   import IncludeClosedToggle from "$lib/components/IncludeClosedToggle.svelte";
   import { filterClosedItems, includeClosedAccounts, isAccountClosed } from "$lib/closed_accounts";
   import CorporateActionModal from "$lib/components/wealth/CorporateActionModal.svelte";
+  import MaturityAndFeesPanel from "$lib/components/wealth/MaturityAndFeesPanel.svelte";
   import PortfolioTab, {
     type AssetLocationSummary,
     type ConcentrationWarning
@@ -2731,6 +2732,7 @@
     />
   {:else if activeTab === "income"}
     <div class="space-y-5">
+      <MaturityAndFeesPanel />
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div
           class="rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4"

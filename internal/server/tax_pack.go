@@ -359,6 +359,15 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 		return "", nil, err
 	}
 
+	// 6. schedule_fa.csv (Calendar Year foreign asset disclosure if any foreign holdings exist)
+	faResp := GetScheduleFA(db, fyStart.Year(), fyEnd)
+	if len(faResp.Entries) > 0 {
+		faHeaders, faRows := buildScheduleFACSV(faResp)
+		if err := writeCSVFileToZip(zw, "schedule_fa.csv", faHeaders, faRows); err != nil {
+			return "", nil, err
+		}
+	}
+
 	if err := zw.Close(); err != nil {
 		return "", nil, err
 	}

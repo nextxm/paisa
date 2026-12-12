@@ -1213,6 +1213,25 @@
           "tax_category": {
             "type": "string",
             "enum": ["", "debt", "listed_debt", "equity", "equity65", "equity35", "unlisted_equity"]
+          },
+          "expense_ratio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Annual fund expense ratio / TER percentage (e.g. 0.55)"
+          },
+          "maturity_date": {
+            "type": "string",
+            "description": "Optional maturity date in YYYY-MM-DD format"
+          },
+          "lock_in_until": {
+            "type": "string",
+            "description": "Optional lock-in expiry date in YYYY-MM-DD format"
+          },
+          "interest_rate": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Optional annual coupon or interest rate percentage"
           }
         },
         "required": ["name", "type", "price"],
@@ -1279,6 +1298,19 @@
             "type": "string",
             "enum": ["", "taxable", "tax_deferred", "tax_exempt"],
             "description": "Tax wrapper classification for Asset Location reporting"
+          },
+          "maturity_date": {
+            "type": "string",
+            "description": "Optional fixed-income maturity date in YYYY-MM-DD format"
+          },
+          "lock_in_until": {
+            "type": "string",
+            "description": "Optional lock-in expiry date in YYYY-MM-DD format"
+          },
+          "interest_rate": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Optional annual interest or coupon rate percentage"
           }
         },
         "required": ["name"],
