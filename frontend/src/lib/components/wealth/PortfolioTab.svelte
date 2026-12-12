@@ -15,6 +15,22 @@
     }>;
   }
 
+  export interface ConcentrationWarning {
+    kind: string;
+    severity: string;
+    name: string;
+    percentage: number | string;
+    message: string;
+  }
+
+  export interface AssetLocationSummary {
+    wrapper: string;
+    label: string;
+    amount: number | string;
+    percentage: number | string;
+    account_count: number;
+  }
+
   let {
     portfolioSecurityType,
     portfolioRating,
@@ -22,6 +38,8 @@
     portfolioNameAndType,
     portfolioCommodities,
     selectedPortfolioCommodities = $bindable([]),
+    concentrationWarnings = [],
+    assetLocation = [],
     palette
   }: {
     portfolioSecurityType: PortfolioAggregate[];
@@ -30,6 +48,8 @@
     portfolioNameAndType: PortfolioAggregate[];
     portfolioCommodities: string[];
     selectedPortfolioCommodities: string[];
+    concentrationWarnings?: ConcentrationWarning[];
+    assetLocation?: AssetLocationSummary[];
     palette: string[];
   } = $props();
 
@@ -97,7 +117,7 @@
   }
 </script>
 
-{#if portfolioSecurityType.length === 0 && portfolioRating.length === 0 && portfolioIndustry.length === 0 && portfolioNameAndType.length === 0}
+{#if portfolioSecurityType.length === 0 && portfolioRating.length === 0 && portfolioIndustry.length === 0 && portfolioNameAndType.length === 0 && assetLocation.length === 0}
   <div
     class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
   >
@@ -119,6 +139,63 @@
     }
   ].filter((g) => portfolioGroupTab === "all" || portfolioGroupTab === g.id)}
   <div class="space-y-5">
+    {#if assetLocation.length > 0}
+      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Asset Location (Tax Wrappers)
+          </h4>
+          <span class="text-[11px] text-[var(--muted)]">
+            Configure <code class="px-1 rounded bg-[var(--surface-elevated)]"
+              >accounts[].tax_wrapper</code
+            > to override auto-detection
+          </span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
+          {#each assetLocation as loc}
+            <div
+              class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/50 p-3"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium">{loc.label}</span>
+                <span class="font-semibold">{Number(loc.percentage).toFixed(1)}%</span>
+              </div>
+              <div class="text-sm font-semibold mt-1">{formatMoney(Number(loc.amount))}</div>
+              <div class="text-[10px] text-[var(--muted)] mt-0.5">
+                {loc.account_count} account{loc.account_count === 1 ? "" : "s"}
+              </div>
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
+    {#if concentrationWarnings.length > 0}
+      <div class="rounded-xl bg-[var(--surface)] border border-amber-500/30 p-4 space-y-2 text-xs">
+        <h4
+          class="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400"
+        >
+          Concentration Risk Signals ({concentrationWarnings.length})
+        </h4>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {#each concentrationWarnings as w}
+            <div
+              class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/50 px-3 py-2 flex items-start justify-between gap-2"
+            >
+              <span>{w.message}</span>
+              <span
+                class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold {w.severity ===
+                'warning'
+                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                  : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}"
+              >
+                {Number(w.percentage).toFixed(1)}%
+              </span>
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
     <div
       class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
     >

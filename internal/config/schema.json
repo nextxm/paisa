@@ -1274,6 +1274,11 @@
           "inactive": {
             "type": "boolean",
             "description": "Flag the account as inactive"
+          },
+          "tax_wrapper": {
+            "type": "string",
+            "enum": ["", "taxable", "tax_deferred", "tax_exempt"],
+            "description": "Tax wrapper classification for Asset Location reporting"
           }
         },
         "required": ["name"],

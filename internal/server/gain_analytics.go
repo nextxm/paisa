@@ -29,6 +29,189 @@ type BenchmarkComparison struct {
 	Timeline       []BenchmarkPoint `json:"timeline,omitempty"`
 }
 
+// RiskMetrics captures portfolio/holding risk-adjusted performance derived from the daily TWR wealth index.
+type RiskMetrics struct {
+	MaxDrawdownPct decimal.Decimal  `json:"max_drawdown_pct"`
+	RecoveryDays   int              `json:"recovery_days"`
+	InDrawdown     bool             `json:"in_drawdown"`
+	VolatilityPct  decimal.Decimal  `json:"volatility_pct"`
+	SharpeRatio    decimal.Decimal  `json:"sharpe_ratio"`
+	SortinoRatio   decimal.Decimal  `json:"sortino_ratio"`
+	Rolling1YPct   *decimal.Decimal `json:"rolling_1y_pct,omitempty"`
+	Rolling3YPct   *decimal.Decimal `json:"rolling_3y_pct,omitempty"`
+	Rolling5YPct   *decimal.Decimal `json:"rolling_5y_pct,omitempty"`
+}
+
+// computeRiskMetrics computes Max Drawdown, Volatility, Sharpe/Sortino ratios, and 1Y/3Y/5Y rolling returns
+// from a daily cashflow-adjusted Networth timeline.
+func computeRiskMetrics(timeline []Networth, riskFreeRatePct float64) *RiskMetrics {
+	if len(timeline) < 3 {
+		return nil
+	}
+
+	type wealthPoint struct {
+		date  time.Time
+		index float64
+	}
+	wealth := make([]wealthPoint, 0, len(timeline))
+	dailyReturns := make([]float64, 0, len(timeline))
+	idx := 1.0
+	started := false
+
+	for i := 1; i < len(timeline); i++ {
+		prev := timeline[i-1]
+		curr := timeline[i]
+		prevVal := prev.BalanceAmount.InexactFloat64()
+		if prevVal <= 0 {
+			continue
+		}
+		if !started {
+			wealth = append(wealth, wealthPoint{date: prev.Date, index: 1.0})
+			started = true
+		}
+		currVal := curr.BalanceAmount.InexactFloat64()
+		netFlow := curr.NetInvestmentAmount.Sub(prev.NetInvestmentAmount).InexactFloat64()
+		subReturn := (currVal - netFlow - prevVal) / prevVal
+		if 1.0+subReturn <= 0 || math.IsNaN(subReturn) || math.IsInf(subReturn, 0) {
+			continue
+		}
+		idx *= 1.0 + subReturn
+		dailyReturns = append(dailyReturns, subReturn)
+		wealth = append(wealth, wealthPoint{date: curr.Date, index: idx})
+	}
+
+	if len(dailyReturns) < 2 || len(wealth) < 2 {
+		return nil
+	}
+
+	// Max Drawdown & Recovery Duration
+	peak := wealth[0].index
+	peakDate := wealth[0].date
+	maxDD := 0.0
+	maxDDRecoveryDays := 0
+	inPeakDD := false
+	maxDDPeakDate := peakDate
+
+	for _, wp := range wealth {
+		if wp.index >= peak {
+			if inPeakDD {
+				recDays := int(wp.date.Sub(maxDDPeakDate).Hours() / 24)
+				if recDays > maxDDRecoveryDays {
+					maxDDRecoveryDays = recDays
+				}
+				inPeakDD = false
+			}
+			peak = wp.index
+			peakDate = wp.date
+		} else {
+			dd := (wp.index - peak) / peak // negative
+			if dd < maxDD {
+				maxDD = dd
+				maxDDPeakDate = peakDate
+				inPeakDD = true
+			}
+		}
+	}
+	currentlyInDrawdown := wealth[len(wealth)-1].index < peak
+
+	// Volatility, Sharpe & Sortino
+	n := float64(len(dailyReturns))
+	mean := 0.0
+	for _, r := range dailyReturns {
+		mean += r
+	}
+	mean /= n
+
+	varSum := 0.0
+	downsideSum := 0.0
+	rfDaily := (riskFreeRatePct / 100.0) / 252.0
+	for _, r := range dailyReturns {
+		diff := r - mean
+		varSum += diff * diff
+		if r < rfDaily {
+			d := r - rfDaily
+			downsideSum += d * d
+		}
+	}
+	dailyVol := math.Sqrt(varSum / (n - 1.0))
+	annVol := dailyVol * math.Sqrt(252.0) * 100.0
+	annDownside := math.Sqrt(downsideSum/n) * math.Sqrt(252.0) * 100.0
+
+	totalDays := wealth[len(wealth)-1].date.Sub(wealth[0].date).Hours() / 24.0
+	annReturn := 0.0
+	if totalDays > 0 && idx > 0 {
+		years := totalDays / 365.25
+		if years >= 0.25 {
+			annReturn = (math.Pow(idx, 1.0/years) - 1.0) * 100.0
+		} else {
+			annReturn = (idx - 1.0) * 100.0
+		}
+	}
+
+	sharpe := 0.0
+	if annVol > 0.0001 {
+		sharpe = (annReturn - riskFreeRatePct) / annVol
+	}
+	sortino := 0.0
+	if annDownside > 0.0001 {
+		sortino = (annReturn - riskFreeRatePct) / annDownside
+	}
+
+	// Trailing Rolling Returns (1Y, 3Y, 5Y)
+	last := wealth[len(wealth)-1]
+	calcRolling := func(years int) *decimal.Decimal {
+		targetDate := last.date.AddDate(-years, 0, 0)
+		if wealth[0].date.After(targetDate.AddDate(0, 0, 10)) {
+			return nil
+		}
+		// Find point closest to targetDate
+		bestIdx := -1
+		for i := len(wealth) - 1; i >= 0; i-- {
+			if !wealth[i].date.After(targetDate) {
+				bestIdx = i
+				break
+			}
+		}
+		if bestIdx < 0 || wealth[bestIdx].index <= 0 {
+			return nil
+		}
+		ratio := last.index / wealth[bestIdx].index
+		if ratio <= 0 {
+			return nil
+		}
+		var pct float64
+		if years == 1 {
+			pct = (ratio - 1.0) * 100.0
+		} else {
+			pct = (math.Pow(ratio, 1.0/float64(years)) - 1.0) * 100.0
+		}
+		if math.IsNaN(pct) || math.IsInf(pct, 0) {
+			return nil
+		}
+		d := decimal.NewFromFloat(pct).Round(2)
+		return &d
+	}
+
+	safeDec := func(v float64) decimal.Decimal {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return decimal.Zero
+		}
+		return decimal.NewFromFloat(v).Round(2)
+	}
+
+	return &RiskMetrics{
+		MaxDrawdownPct: safeDec(maxDD * 100.0),
+		RecoveryDays:   maxDDRecoveryDays,
+		InDrawdown:     currentlyInDrawdown,
+		VolatilityPct:  safeDec(annVol),
+		SharpeRatio:    safeDec(sharpe),
+		SortinoRatio:   safeDec(sortino),
+		Rolling1YPct:   calcRolling(1),
+		Rolling3YPct:   calcRolling(3),
+		Rolling5YPct:   calcRolling(5),
+	}
+}
+
 // computeTWR computes the Time-Weighted Return (percentage) from a daily Networth timeline
 // by linking daily sub-period returns adjusted for external cashflows.
 // For horizons >= 1 year it returns the annualized TWR %; for shorter horizons, cumulative TWR %.

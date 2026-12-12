@@ -175,14 +175,14 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 - [x] **Frontend (`/planning?tab=tax`)**:
   - [x] Render quarterly Advance Tax checkpoint cards and deduction/contribution cap progress bars with remaining FY headroom.
 
-### Step 5.3: Portfolio Risk Analytics & Unified Look-Through (`3.8`)
+### Step 5.3: Portfolio Risk Analytics & Unified Look-Through (`3.8`) ✅
 
-- [ ] **Backend (`internal/server/gain_analytics.go`, `internal/server/portfolio.go`, `internal/config/config.go`)**:
-  - [ ] Extend `gain_analytics.go` to compute **Max Drawdown %** (and recovery duration), **Annualized Volatility**, **Sharpe / Sortino Ratio**, and **1Y/3Y/5Y Rolling Returns** from the daily TWR series.
-  - [ ] Merge direct `Stock` postings with mutual-fund look-through holdings in `portfolio.go` to surface unified single-issuer and sector concentration warnings (e.g., >5–10% issuer, >25% sector).
-  - [ ] Add optional account `tax_wrapper` (`taxable` | `tax_deferred` | `tax_exempt`) metadata for Asset Location reporting.
-- [ ] **Frontend (`frontend/src/routes/wealth/+page.svelte`, `PortfolioTab.svelte`)**:
-  - [ ] Display risk metrics alongside TWR/XIRR/Alpha, add a Unified Exposure & Concentration Warnings panel, and show Asset Location breakdown.
+- [x] **Backend (`internal/server/gain_analytics.go`, `internal/server/portfolio.go`, `internal/config/config.go`)**:
+  - [x] Extend `gain_analytics.go` to compute **Max Drawdown %** (and recovery duration), **Annualized Volatility**, **Sharpe / Sortino Ratio**, and **1Y/3Y/5Y Rolling Returns** from the daily TWR series.
+  - [x] Merge direct `Stock` postings with mutual-fund look-through holdings in `portfolio.go` to surface unified single-issuer and sector concentration warnings (e.g., >5–10% issuer, >25% sector).
+  - [x] Add optional account `tax_wrapper` (`taxable` | `tax_deferred` | `tax_exempt`) metadata for Asset Location reporting.
+- [x] **Frontend (`frontend/src/routes/wealth/+page.svelte`, `PortfolioTab.svelte`)**:
+  - [x] Display risk metrics alongside TWR/XIRR/Alpha, add a Unified Exposure & Concentration Warnings panel, and show Asset Location breakdown.
 
 ### Step 5.4: Tax-Aware Rebalancing & Explicit Lot Matching (`3.9`)
 

@@ -50,12 +50,30 @@ type PortfolioAggregate struct {
 	Breakdowns []CommodityBreakdown `json:"breakdowns"`
 }
 
+type ConcentrationWarning struct {
+	Kind       string          `json:"kind"`     // "single_issuer" | "sector" | "top5"
+	Severity   string          `json:"severity"` // "warning" | "info"
+	Name       string          `json:"name"`
+	Percentage decimal.Decimal `json:"percentage"`
+	Message    string          `json:"message"`
+}
+
+type AssetLocationSummary struct {
+	Wrapper      string          `json:"wrapper"` // "taxable" | "tax_deferred" | "tax_exempt"
+	Label        string          `json:"label"`
+	Amount       decimal.Decimal `json:"amount"`
+	Percentage   decimal.Decimal `json:"percentage"`
+	AccountCount int             `json:"account_count"`
+}
+
 type PortfolioAllocationGroups struct {
-	Commomdities        []string             `json:"commodities"`
-	NameAndSecurityType []PortfolioAggregate `json:"name_and_security_type"`
-	SecurityType        []PortfolioAggregate `json:"security_type"`
-	Rating              []PortfolioAggregate `json:"rating"`
-	Industry            []PortfolioAggregate `json:"industry"`
+	Commomdities          []string               `json:"commodities"`
+	NameAndSecurityType   []PortfolioAggregate   `json:"name_and_security_type"`
+	SecurityType          []PortfolioAggregate   `json:"security_type"`
+	Rating                []PortfolioAggregate   `json:"rating"`
+	Industry              []PortfolioAggregate   `json:"industry"`
+	ConcentrationWarnings []ConcentrationWarning `json:"concentration_warnings"`
+	AssetLocation         []AssetLocationSummary `json:"asset_location"`
 }
 
 func GetPortfolioAllocation(db *gorm.DB) gin.H {
@@ -70,6 +88,8 @@ func GetPortfolioAllocationAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 		"security_type":          groups.SecurityType,
 		"rating":                 groups.Rating,
 		"industry":               groups.Industry,
+		"concentration_warnings": groups.ConcentrationWarnings,
+		"asset_location":         groups.AssetLocation,
 	}
 }
 
@@ -80,8 +100,11 @@ func GetAccountPortfolioAllocation(db *gorm.DB, account string) PortfolioAllocat
 func GetAccountPortfolioAllocationAsOf(db *gorm.DB, account string, asOfDate time.Time) PortfolioAllocationGroups {
 	commoditieCodes := portfolio.GetAllParentCommodityIDs(db)
 	commodities := lo.Map(commoditieCodes, func(code string, _ int) config.Commodity { return commodity.FindByCode(code) })
-	postings := query.Init(db).UntilDate(asOfDate).AccountPrefix(account).Commodities(commodities).All()
-	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
+	var postings []posting.Posting
+	if len(commodities) > 0 {
+		postings = query.Init(db).UntilDate(asOfDate).AccountPrefix(account).Commodities(commodities).All()
+		postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
+	}
 	byCommodity := lo.GroupBy(postings, func(p posting.Posting) string { return p.Commodity })
 
 	supportedCommodities := lo.Keys(byCommodity)
@@ -96,56 +119,100 @@ func GetAccountPortfolioAllocationAsOf(db *gorm.DB, account string, asOfDate tim
 		return computePortfolioAggregate(db, commodity, balance)
 	})
 
+	// Merge direct Stock holdings into the unified look-through breakdown
+	mfNameSet := make(map[string]bool, len(supportedCommodities))
+	for _, name := range supportedCommodities {
+		mfNameSet[name] = true
+	}
+	directStockComms := lo.Filter(commodity.All(), func(c config.Commodity, _ int) bool {
+		return c.Type == config.Stock && !mfNameSet[c.Name]
+	})
+	if len(directStockComms) > 0 {
+		stockPostings := query.Init(db).UntilDate(asOfDate).AccountPrefix(account).Commodities(directStockComms).All()
+		stockPostings = service.PopulateMarketPriceAt(db, stockPostings, asOfDate)
+		stockByComm := lo.GroupBy(stockPostings, func(p posting.Posting) string { return p.Commodity })
+		for commName, ps := range stockByComm {
+			balance := accounting.CurrentBalance(ps)
+			if balance.LessThanOrEqual(decimal.NewFromFloat(0.0001)) {
+				continue
+			}
+			supportedCommodities = append(supportedCommodities, commName)
+			cbs = append(cbs, CommodityBreakdown{
+				ParentCommodityID: commName,
+				CommodityName:     commName,
+				SecurityName:      commName,
+				SecurityIndustry:  "Direct Equity",
+				SecurityType:      "equity",
+				Percentage:        decimal.NewFromInt(100),
+				Amount:            balance,
+			})
+		}
+	}
+	sort.Strings(supportedCommodities)
+
+	nameAndSecType := rollupPortfolioAggregate(PortfolioDimension{
+		FilterFn: func(c CommodityBreakdown, _ int) bool {
+			return true
+		},
+		Group: "SecurityName",
+		GroupFn: func(c CommodityBreakdown) string {
+			return c.SecurityName
+		},
+		SubGroup: "SecurityType",
+		SubGroupFn: func(c CommodityBreakdown) string {
+			return orUnknown(c.SecurityType)
+		}}, cbs)
+
+	secType := rollupPortfolioAggregate(PortfolioDimension{
+		FilterFn: func(c CommodityBreakdown, _ int) bool {
+			return true
+		},
+		Group: "SecurityType",
+		GroupFn: func(c CommodityBreakdown) string {
+			return orUnknown(c.SecurityType)
+		},
+		SubGroup: "SecurityType",
+		SubGroupFn: func(c CommodityBreakdown) string {
+			return orUnknown(c.SecurityType)
+		}}, cbs)
+
+	rating := rollupPortfolioAggregate(PortfolioDimension{
+		FilterFn: func(c CommodityBreakdown, _ int) bool {
+			return c.SecurityType == "debt"
+		},
+		Group: "Rating",
+		GroupFn: func(c CommodityBreakdown) string {
+			return orUnknown(c.SecurityRating)
+		},
+		SubGroup: "Rating",
+		SubGroupFn: func(c CommodityBreakdown) string {
+			return orUnknown(c.SecurityRating)
+		}}, cbs)
+
+	industry := rollupPortfolioAggregate(PortfolioDimension{
+		FilterFn: func(c CommodityBreakdown, _ int) bool {
+			return c.SecurityType == "equity"
+		},
+		Group: "Industry",
+		GroupFn: func(c CommodityBreakdown) string {
+			return orUnknown(c.SecurityIndustry)
+		},
+		SubGroup: "Industry",
+		SubGroupFn: func(c CommodityBreakdown) string {
+			return orUnknown(c.SecurityIndustry)
+		}}, cbs)
+
+	warnings := evaluateConcentrationWarnings(nameAndSecType, industry)
+	assetLoc := computeAssetLocation(db, account, asOfDate)
+
 	return PortfolioAllocationGroups{
-		Commomdities: supportedCommodities,
-		NameAndSecurityType: rollupPortfolioAggregate(PortfolioDimension{
-			FilterFn: func(c CommodityBreakdown, _ int) bool {
-				return true
-			},
-			Group: "SecurityName",
-			GroupFn: func(c CommodityBreakdown) string {
-				return c.SecurityName
-			},
-			SubGroup: "SecurityType",
-			SubGroupFn: func(c CommodityBreakdown) string {
-				return orUnknown(c.SecurityType)
-			}}, cbs),
-		SecurityType: rollupPortfolioAggregate(PortfolioDimension{
-			FilterFn: func(c CommodityBreakdown, _ int) bool {
-				return true
-			},
-			Group: "SecurityType",
-			GroupFn: func(c CommodityBreakdown) string {
-				return orUnknown(c.SecurityType)
-			},
-			SubGroup: "SecurityType",
-			SubGroupFn: func(c CommodityBreakdown) string {
-				return orUnknown(c.SecurityType)
-			}}, cbs),
-		Rating: rollupPortfolioAggregate(PortfolioDimension{
-			FilterFn: func(c CommodityBreakdown, _ int) bool {
-				return c.SecurityType == "debt"
-			},
-			Group: "Rating",
-			GroupFn: func(c CommodityBreakdown) string {
-				return orUnknown(c.SecurityRating)
-			},
-			SubGroup: "Rating",
-			SubGroupFn: func(c CommodityBreakdown) string {
-				return orUnknown(c.SecurityRating)
-			}}, cbs),
-		Industry: rollupPortfolioAggregate(PortfolioDimension{
-			FilterFn: func(c CommodityBreakdown, _ int) bool {
-				return c.SecurityType == "equity"
-			},
-			Group: "Industry",
-			GroupFn: func(c CommodityBreakdown) string {
-				return orUnknown(c.SecurityIndustry)
-			},
-			SubGroup: "Industry",
-			SubGroupFn: func(c CommodityBreakdown) string {
-				return orUnknown(c.SecurityIndustry)
-			}}, cbs),
+		Commomdities:          supportedCommodities,
+		NameAndSecurityType:   nameAndSecType,
+		SecurityType:          secType,
+		Rating:                rating,
+		Industry:              industry,
+		ConcentrationWarnings: warnings,
+		AssetLocation:         assetLoc,
 	}
 }
 
@@ -212,4 +279,139 @@ func orUnknown(str string) string {
 		return "unknown"
 	}
 	return str
+}
+
+func evaluateConcentrationWarnings(securities, industries []PortfolioAggregate) []ConcentrationWarning {
+	warnings := make([]ConcentrationWarning, 0)
+	ten := decimal.NewFromInt(10)
+	fifteen := decimal.NewFromInt(15)
+	twentyFive := decimal.NewFromInt(25)
+
+	for _, sec := range securities {
+		if sec.Percentage.GreaterThanOrEqual(ten) {
+			sev := "info"
+			if sec.Percentage.GreaterThanOrEqual(fifteen) {
+				sev = "warning"
+			}
+			warnings = append(warnings, ConcentrationWarning{
+				Kind:       "single_issuer",
+				Severity:   sev,
+				Name:       sec.Group,
+				Percentage: sec.Percentage.Round(2),
+				Message:    sec.Group + " accounts for " + sec.Percentage.StringFixed(1) + "% of look-through holdings (threshold: 10%).",
+			})
+		}
+	}
+
+	for _, ind := range industries {
+		if strings.EqualFold(ind.Group, "unknown") || strings.EqualFold(ind.Group, "Direct Equity") {
+			continue
+		}
+		if ind.Percentage.GreaterThanOrEqual(twentyFive) {
+			warnings = append(warnings, ConcentrationWarning{
+				Kind:       "sector",
+				Severity:   "warning",
+				Name:       ind.Group,
+				Percentage: ind.Percentage.Round(2),
+				Message:    ind.Group + " sector accounts for " + ind.Percentage.StringFixed(1) + "% of equity exposure (threshold: 25%).",
+			})
+		}
+	}
+
+	if len(securities) >= 5 {
+		top5 := decimal.Zero
+		for i := 0; i < 5; i++ {
+			top5 = top5.Add(securities[i].Percentage)
+		}
+		if top5.GreaterThanOrEqual(decimal.NewFromInt(50)) {
+			warnings = append(warnings, ConcentrationWarning{
+				Kind:       "top5",
+				Severity:   "info",
+				Name:       "Top 5 Holdings",
+				Percentage: top5.Round(2),
+				Message:    "Top 5 holdings represent " + top5.StringFixed(1) + "% of total look-through exposure.",
+			})
+		}
+	}
+
+	return warnings
+}
+
+func resolveAccountTaxWrapper(account string) string {
+	for _, cfg := range config.GetConfig().Accounts {
+		if cfg.TaxWrapper == "" {
+			continue
+		}
+		if cfg.Name == account || utils.MatchAccount(account, cfg.Name) {
+			return cfg.TaxWrapper
+		}
+	}
+	lower := strings.ToLower(account)
+	if strings.Contains(lower, "ppf") || strings.Contains(lower, "roth") || strings.Contains(lower, ":isa") || strings.Contains(lower, "ssy") {
+		return "tax_exempt"
+	}
+	if strings.Contains(lower, "epf") || strings.Contains(lower, "nps") || strings.Contains(lower, "401k") || strings.Contains(lower, ":ira") || strings.Contains(lower, "super") {
+		return "tax_deferred"
+	}
+	return "taxable"
+}
+
+func computeAssetLocation(db *gorm.DB, accountPrefix string, asOfDate time.Time) []AssetLocationSummary {
+	allPostings := query.Init(db).UntilDate(asOfDate).AccountPrefix(accountPrefix).All()
+	if len(allPostings) == 0 {
+		return []AssetLocationSummary{}
+	}
+	allPostings = service.PopulateMarketPriceAt(db, allPostings, asOfDate)
+	byAcc := lo.GroupBy(allPostings, func(p posting.Posting) string { return p.Account })
+
+	totals := map[string]decimal.Decimal{
+		"taxable":      decimal.Zero,
+		"tax_deferred": decimal.Zero,
+		"tax_exempt":   decimal.Zero,
+	}
+	counts := map[string]int{}
+	grandTotal := decimal.Zero
+
+	for acc, ps := range byAcc {
+		if utils.IsInactiveAccount(acc) {
+			continue
+		}
+		bal := accounting.CurrentBalance(ps)
+		if !bal.GreaterThan(decimal.Zero) {
+			continue
+		}
+		w := resolveAccountTaxWrapper(acc)
+		totals[w] = totals[w].Add(bal)
+		counts[w]++
+		grandTotal = grandTotal.Add(bal)
+	}
+
+	if !grandTotal.GreaterThan(decimal.Zero) {
+		return []AssetLocationSummary{}
+	}
+
+	order := []struct {
+		key   string
+		label string
+	}{
+		{"taxable", "Taxable"},
+		{"tax_deferred", "Tax-Deferred (EPF / NPS / 401k)"},
+		{"tax_exempt", "Tax-Exempt (PPF / Roth / ISA)"},
+	}
+	res := make([]AssetLocationSummary, 0, len(order))
+	for _, o := range order {
+		amt := totals[o.key]
+		if amt.IsZero() && counts[o.key] == 0 {
+			continue
+		}
+		pct := amt.Div(grandTotal).Mul(decimal.NewFromInt(100)).Round(1)
+		res = append(res, AssetLocationSummary{
+			Wrapper:      o.key,
+			Label:        o.label,
+			Amount:       amt.Round(2),
+			Percentage:   pct,
+			AccountCount: counts[o.key],
+		})
+	}
+	return res
 }

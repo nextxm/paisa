@@ -5,6 +5,18 @@ export interface BenchmarkSummary {
   benchmark_value: number;
 }
 
+export interface RiskMetrics {
+  max_drawdown_pct: number | string;
+  recovery_days: number;
+  in_drawdown: boolean;
+  volatility_pct: number | string;
+  sharpe_ratio: number | string;
+  sortino_ratio: number | string;
+  rolling_1y_pct?: number | string | null;
+  rolling_3y_pct?: number | string | null;
+  rolling_5y_pct?: number | string | null;
+}
+
 export interface BenchmarkPoint {
   date: string;
   portfolio_value: number;

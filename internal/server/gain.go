@@ -30,6 +30,7 @@ type Gain struct {
 	TotalReturn       decimal.Decimal      `json:"total_return"`
 	TTMYield          decimal.Decimal      `json:"ttm_yield"`
 	Benchmark         *BenchmarkComparison `json:"benchmark,omitempty"`
+	Risk              *RiskMetrics         `json:"risk,omitempty"`
 }
 
 type AccountGain struct {
@@ -45,6 +46,7 @@ type AccountGain struct {
 	TotalReturn       decimal.Decimal      `json:"total_return"`
 	TTMYield          decimal.Decimal      `json:"ttm_yield"`
 	Benchmark         *BenchmarkComparison `json:"benchmark,omitempty"`
+	Risk              *RiskMetrics         `json:"risk,omitempty"`
 }
 
 func GetGain(db *gorm.DB) gin.H {
@@ -161,6 +163,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		totalReturn := priceAppreciation.Add(incomeReceived)
 		xirrVal := service.XIRRAsOf(db, ps, asOfDate)
 		twrVal := computeTWR(timeline)
+		riskMetrics := computeRiskMetrics(timeline, 6.0)
 		var benchComp *BenchmarkComparison
 		if benchmark != "" {
 			benchComp = computeBenchmarkPME(db, ps, xirrVal, timeline, benchmark, asOfDate, false)
@@ -178,15 +181,21 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 			TotalReturn:       totalReturn,
 			TTMYield:          ttmYield,
 			Benchmark:         benchComp,
+			Risk:              riskMetrics,
 		})
 	}
 
 	res := gin.H{"gain_breakdown": gains}
-	if benchmark != "" && len(includedPostings) > 0 {
+	if len(includedPostings) > 0 {
 		portfolioTimeline := computeNetworthTimeline(db, includedPostings, false, asOfDate)
-		portfolioXIRR := service.XIRRAsOf(db, includedPostings, asOfDate)
-		if pBench := computeBenchmarkPME(db, includedPostings, portfolioXIRR, portfolioTimeline, benchmark, asOfDate, false); pBench != nil {
-			res["portfolio_benchmark"] = pBench
+		if pRisk := computeRiskMetrics(portfolioTimeline, 6.0); pRisk != nil {
+			res["portfolio_risk"] = pRisk
+		}
+		if benchmark != "" {
+			portfolioXIRR := service.XIRRAsOf(db, includedPostings, asOfDate)
+			if pBench := computeBenchmarkPME(db, includedPostings, portfolioXIRR, portfolioTimeline, benchmark, asOfDate, false); pBench != nil {
+				res["portfolio_benchmark"] = pBench
+			}
 		}
 	}
 	return res
@@ -220,6 +229,7 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	totalReturn := priceAppreciation.Add(incomeReceived)
 	xirrVal := service.XIRRAsOf(db, postings, asOfDate)
 	twrVal := computeTWR(networthTimeline)
+	riskMetrics := computeRiskMetrics(networthTimeline, 6.0)
 	var benchComp *BenchmarkComparison
 	if benchmark != "" {
 		benchComp = computeBenchmarkPME(db, postings, xirrVal, networthTimeline, benchmark, asOfDate, true)
@@ -237,6 +247,7 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 		TotalReturn:       totalReturn,
 		TTMYield:          ttmYield,
 		Benchmark:         benchComp,
+		Risk:              riskMetrics,
 	}
 
 	commodities := lo.Uniq(lo.Map(postings, func(p posting.Posting, _ int) string { return p.Commodity }))

@@ -69,9 +69,10 @@ type Commodity struct {
 }
 
 type Account struct {
-	Name     string `json:"name" yaml:"name"`
-	Icon     string `json:"icon" yaml:"icon"`
-	Inactive bool   `json:"inactive" yaml:"inactive"`
+	Name       string `json:"name" yaml:"name"`
+	Icon       string `json:"icon" yaml:"icon"`
+	Inactive   bool   `json:"inactive" yaml:"inactive"`
+	TaxWrapper string `json:"tax_wrapper,omitempty" yaml:"tax_wrapper,omitempty"`
 }
 
 type UserAccount struct {

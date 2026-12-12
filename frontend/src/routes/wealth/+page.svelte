@@ -13,7 +13,10 @@
   import IncludeClosedToggle from "$lib/components/IncludeClosedToggle.svelte";
   import { filterClosedItems, includeClosedAccounts, isAccountClosed } from "$lib/closed_accounts";
   import CorporateActionModal from "$lib/components/wealth/CorporateActionModal.svelte";
-  import PortfolioTab from "$lib/components/wealth/PortfolioTab.svelte";
+  import PortfolioTab, {
+    type AssetLocationSummary,
+    type ConcentrationWarning
+  } from "$lib/components/wealth/PortfolioTab.svelte";
   import {
     formatRebalanceMode,
     normalizeRebalancePlan,
@@ -32,7 +35,8 @@
     type BenchmarkPoint,
     type BenchmarkSummary,
     type GainSortField,
-    type RawGainRow
+    type RawGainRow,
+    type RiskMetrics
   } from "$lib/gain_helpers";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import {
@@ -262,6 +266,9 @@
   let benchmark = $state("");
   let benchmarkOptions = $state<string[]>([]);
   let portfolioBenchmark = $state<BenchmarkSummary | null>(null);
+  let portfolioRisk = $state<RiskMetrics | null>(null);
+  let portfolioConcentrationWarnings = $state<ConcentrationWarning[]>([]);
+  let portfolioAssetLocation = $state<AssetLocationSummary[]>([]);
   let holdingBenchChart = $derived(
     buildBenchmarkChartPaths(holdingDetail?.gain_timeline_breakdown?.benchmark?.timeline || [])
   );
@@ -437,9 +444,11 @@
     const gainRes = await apiGet<{
       gain_breakdown?: GainRow[];
       portfolio_benchmark?: BenchmarkSummary | null;
+      portfolio_risk?: RiskMetrics | null;
     }>(buildGainUrl("/api/gain"), { background: true }).catch(() => ({
       gain_breakdown: [] as GainRow[],
-      portfolio_benchmark: null
+      portfolio_benchmark: null,
+      portfolio_risk: null
     }));
     gains = (gainRes.gain_breakdown || []).sort(
       (a, b) =>
@@ -447,6 +456,7 @@
         (Number(a.marketAmount ?? (a as unknown as RawGainRow).networth?.marketAmount) || 0)
     );
     portfolioBenchmark = gainRes.portfolio_benchmark || null;
+    portfolioRisk = gainRes.portfolio_risk || null;
     if (selectedHolding) {
       await loadHoldingDetail(selectedHolding);
     }
@@ -521,11 +531,13 @@
         apiGet<{
           gain_breakdown?: GainRow[];
           portfolio_benchmark?: BenchmarkSummary | null;
+          portfolio_risk?: RiskMetrics | null;
         }>(buildGainUrl("/api/gain", asOf, benchmark), {
           background
         }).catch(() => ({
           gain_breakdown: [] as GainRow[],
-          portfolio_benchmark: null
+          portfolio_benchmark: null,
+          portfolio_risk: null
         })),
         benchmarkOptions.length === 0
           ? apiGet<{ bases?: string[] }>("/api/price/filters", { background: true }).catch(() => ({
@@ -547,6 +559,7 @@
           ) || 0)
       );
       portfolioBenchmark = gainRes.portfolio_benchmark || null;
+      portfolioRisk = gainRes.portfolio_risk || null;
       if (Array.isArray(filtersRes.bases) && filtersRes.bases.length > 0) {
         benchmarkOptions = filtersRes.bases;
       }
@@ -619,12 +632,16 @@
         security_type?: PortfolioAggregate[];
         rating?: PortfolioAggregate[];
         industry?: PortfolioAggregate[];
+        concentration_warnings?: ConcentrationWarning[];
+        asset_location?: AssetLocationSummary[];
       }>(appendAsOfParam("/api/portfolio_allocation", asOf), { background }).catch(() => ({
         commodities: [] as string[],
         name_and_security_type: [] as PortfolioAggregate[],
         security_type: [] as PortfolioAggregate[],
         rating: [] as PortfolioAggregate[],
-        industry: [] as PortfolioAggregate[]
+        industry: [] as PortfolioAggregate[],
+        concentration_warnings: [] as ConcentrationWarning[],
+        asset_location: [] as AssetLocationSummary[]
       }));
       portfolioCommodities = portRes.commodities || [];
       selectedPortfolioCommodities = [...portfolioCommodities];
@@ -632,6 +649,8 @@
       portfolioSecurityType = portRes.security_type || [];
       portfolioRating = portRes.rating || [];
       portfolioIndustry = portRes.industry || [];
+      portfolioConcentrationWarnings = portRes.concentration_warnings || [];
+      portfolioAssetLocation = portRes.asset_location || [];
     };
 
     const loadIncome = async (background = false, asOf = $globalAsOfDate) => {
@@ -1509,6 +1528,62 @@
           </div>
         {/if}
       </div>
+
+      {#if portfolioRisk}
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs tabular-nums"
+        >
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Portfolio Risk
+          </span>
+          <span>
+            <span class="text-[var(--muted)]">Max DD:</span>
+            <strong class="ml-1 text-[var(--loss)]"
+              >{Number(portfolioRisk.max_drawdown_pct).toFixed(2)}%</strong
+            >
+            {#if portfolioRisk.recovery_days > 0}
+              <span class="text-[10px] text-[var(--muted)] ml-1"
+                >({portfolioRisk.recovery_days}d rec.)</span
+              >
+            {/if}
+          </span>
+          <span>
+            <span class="text-[var(--muted)]">Volatility:</span>
+            <strong class="ml-1">{Number(portfolioRisk.volatility_pct).toFixed(2)}%</strong>
+          </span>
+          <span>
+            <span class="text-[var(--muted)]">Sharpe:</span>
+            <strong class="ml-1">{Number(portfolioRisk.sharpe_ratio).toFixed(2)}</strong>
+          </span>
+          <span>
+            <span class="text-[var(--muted)]">Sortino:</span>
+            <strong class="ml-1">{Number(portfolioRisk.sortino_ratio).toFixed(2)}</strong>
+          </span>
+          {#if portfolioRisk.rolling_1y_pct != null}
+            <span>
+              <span class="text-[var(--muted)]">1Y:</span>
+              <strong
+                class="ml-1 {Number(portfolioRisk.rolling_1y_pct) >= 0
+                  ? 'text-[var(--gain)]'
+                  : 'text-[var(--loss)]'}"
+                >{Number(portfolioRisk.rolling_1y_pct).toFixed(1)}%</strong
+              >
+            </span>
+          {/if}
+          {#if portfolioRisk.rolling_3y_pct != null}
+            <span>
+              <span class="text-[var(--muted)]">3Y CAGR:</span>
+              <strong class="ml-1">{Number(portfolioRisk.rolling_3y_pct).toFixed(1)}%</strong>
+            </span>
+          {/if}
+          {#if portfolioRisk.rolling_5y_pct != null}
+            <span>
+              <span class="text-[var(--muted)]">5Y CAGR:</span>
+              <strong class="ml-1">{Number(portfolioRisk.rolling_5y_pct).toFixed(1)}%</strong>
+            </span>
+          {/if}
+        </div>
+      {/if}
     </div>
 
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
@@ -2627,6 +2702,8 @@
       {portfolioIndustry}
       {portfolioNameAndType}
       {portfolioCommodities}
+      concentrationWarnings={portfolioConcentrationWarnings}
+      assetLocation={portfolioAssetLocation}
       bind:selectedPortfolioCommodities
       palette={invPalette}
     />
