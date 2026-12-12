@@ -10,10 +10,12 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
+	c "github.com/ananthakumaran/paisa/internal/model/commodity"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
+	"github.com/ananthakumaran/paisa/internal/taxation"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -66,14 +68,18 @@ type RebalanceItem struct {
 	Action       string          `json:"action"` // "BUY", "SELL", "HOLD"
 	Amount       decimal.Decimal `json:"amount"` // absolute amount
 	NewPercent   decimal.Decimal `json:"new_percent"`
+	EstimatedTax decimal.Decimal `json:"estimated_tax"`
+	TaxDragPct   decimal.Decimal `json:"tax_drag_pct"`
+	TaxNote      string          `json:"tax_note,omitempty"`
 }
 
 type RebalancePlan struct {
-	Mode        string          `json:"mode"` // "cash_injection" or "full_rebalance"
-	CashAmount  decimal.Decimal `json:"cash_amount"`
-	TotalBefore decimal.Decimal `json:"total_before"`
-	TotalAfter  decimal.Decimal `json:"total_after"`
-	Items       []RebalanceItem `json:"items"`
+	Mode              string          `json:"mode"` // "cash_injection" or "full_rebalance"
+	CashAmount        decimal.Decimal `json:"cash_amount"`
+	TotalBefore       decimal.Decimal `json:"total_before"`
+	TotalAfter        decimal.Decimal `json:"total_after"`
+	TotalEstimatedTax decimal.Decimal `json:"total_estimated_tax"`
+	Items             []RebalanceItem `json:"items"`
 }
 
 type RebalanceRequest struct {
@@ -98,7 +104,8 @@ func GetAllocationAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 	allocation_targets := computeAllocationTargets(db, postings)
 	res := gin.H{"aggregates": aggregates, "aggregates_timeline": aggregates_timeline, "allocation_targets": allocation_targets}
 	if len(allocation_targets) > 0 {
-		res["rebalance"] = ComputeRebalancePlan(allocation_targets, decimal.Zero, "full_rebalance")
+		plan := ComputeRebalancePlan(allocation_targets, decimal.Zero, "full_rebalance")
+		res["rebalance"] = EnrichRebalancePlanWithTax(db, plan, allocation_targets, postings, endOfAsOf)
 		res["unallocated"] = computeUnallocated(postings, config.GetConfig().AllocationTargets)
 	}
 	return res
@@ -481,6 +488,138 @@ func ComputeRebalancePlan(targets []AllocationTarget, cash decimal.Decimal, mode
 	}
 }
 
+// EnrichRebalancePlanWithTax estimates capital-gains tax drag for SELL actions in a RebalancePlan
+// by simulating tax-optimal lot selection (loss lots -> LTCG lots -> STCG lots) using taxation.EstimateSale.
+func EnrichRebalancePlanWithTax(
+	db *gorm.DB,
+	plan RebalancePlan,
+	targets []AllocationTarget,
+	postings []posting.Posting,
+	asOfDate time.Time,
+) RebalancePlan {
+	if db == nil || len(plan.Items) == 0 {
+		return plan
+	}
+	targetByName := make(map[string]AllocationTarget, len(targets))
+	for _, t := range targets {
+		targetByName[t.Name] = t
+	}
+
+	totalTax := decimal.Zero
+	for idx, item := range plan.Items {
+		if item.Action != "SELL" || !item.Amount.GreaterThan(decimal.Zero) {
+			if item.Action == "BUY" && plan.Mode == "cash_injection" {
+				plan.Items[idx].TaxNote = "No tax impact (cash injection)"
+			}
+			continue
+		}
+		target, ok := targetByName[item.Name]
+		if !ok {
+			continue
+		}
+
+		// Filter postings belonging to this target bucket
+		bucketPostings := accounting.FilterByGlob(postings, target.Accounts)
+		if len(target.Commodities) > 0 {
+			commSet := make(map[string]bool, len(target.Commodities))
+			for _, cm := range target.Commodities {
+				commSet[cm] = true
+			}
+			bucketPostings = lo.Filter(bucketPostings, func(p posting.Posting, _ int) bool {
+				return commSet[p.Commodity]
+			})
+		}
+
+		type taxCandidate struct {
+			lot         posting.Posting
+			comm        config.Commodity
+			unitPrice   decimal.Decimal
+			marketValue decimal.Decimal
+			estTaxTotal decimal.Decimal
+			taxPerRupee decimal.Decimal
+		}
+
+		byAccComm := lo.GroupBy(bucketPostings, func(p posting.Posting) string {
+			return p.Account + "|" + p.Commodity
+		})
+		candidates := make([]taxCandidate, 0)
+		for _, ps := range byAccComm {
+			if len(ps) == 0 {
+				continue
+			}
+			commCfg := c.FindByName(ps[0].Commodity)
+			if commCfg.TaxCategory == "" {
+				continue
+			}
+			openLots := accounting.FIFO(ps)
+			unitPrice := service.GetUnitPrice(db, ps[0].Commodity, asOfDate).Value
+			if !unitPrice.GreaterThan(decimal.Zero) {
+				continue
+			}
+			for _, lot := range openLots {
+				if !lot.Quantity.GreaterThan(decimal.Zero) {
+					continue
+				}
+				mv := lot.Quantity.Mul(unitPrice)
+				if !mv.GreaterThan(decimal.Zero) {
+					continue
+				}
+				tax := taxation.EstimateSale(db, lot, commCfg, lot.Quantity, unitPrice, asOfDate)
+				lotTax := tax.LongTerm.Add(tax.ShortTerm).Add(tax.Slab.Mul(decimal.NewFromFloat(0.30)))
+				if lotTax.IsNegative() {
+					lotTax = decimal.Zero
+				}
+				candidates = append(candidates, taxCandidate{
+					lot:         lot,
+					comm:        commCfg,
+					unitPrice:   unitPrice,
+					marketValue: mv,
+					estTaxTotal: lotTax,
+					taxPerRupee: lotTax.Div(mv),
+				})
+			}
+		}
+
+		// Sort lowest tax drag per rupee first (loss / zero-tax -> LTCG -> STCG)
+		sort.Slice(candidates, func(i, j int) bool {
+			return candidates[i].taxPerRupee.LessThan(candidates[j].taxPerRupee)
+		})
+
+		remainingSell := item.Amount
+		bucketTax := decimal.Zero
+		for _, cand := range candidates {
+			if !remainingSell.GreaterThan(decimal.Zero) {
+				break
+			}
+			if cand.marketValue.LessThanOrEqual(remainingSell) {
+				bucketTax = bucketTax.Add(cand.estTaxTotal)
+				remainingSell = remainingSell.Sub(cand.marketValue)
+			} else {
+				frac := remainingSell.Div(cand.marketValue)
+				bucketTax = bucketTax.Add(cand.estTaxTotal.Mul(frac))
+				remainingSell = decimal.Zero
+			}
+		}
+
+		bucketTax = bucketTax.Round(2)
+		dragPct := decimal.Zero
+		if item.Amount.GreaterThan(decimal.Zero) {
+			dragPct = bucketTax.Div(item.Amount).Mul(decimal.NewFromInt(100)).Round(2)
+		}
+		plan.Items[idx].EstimatedTax = bucketTax
+		plan.Items[idx].TaxDragPct = dragPct
+		if bucketTax.GreaterThan(decimal.Zero) {
+			plan.Items[idx].TaxNote = "Tax-optimal lot order (loss/LTCG first)"
+		} else {
+			plan.Items[idx].TaxNote = "Est. zero tax drag"
+		}
+		totalTax = totalTax.Add(bucketTax)
+	}
+
+	plan.TotalEstimatedTax = totalTax.Round(2)
+	return plan
+}
+
 func RebalanceHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req RebalanceRequest
@@ -497,6 +636,7 @@ func RebalanceHandler(db *gorm.DB) gin.HandlerFunc {
 		})
 		targets := computeAllocationTargets(db, postings)
 		plan := ComputeRebalancePlan(targets, decimal.NewFromFloat(req.Cash), req.Mode)
+		plan = EnrichRebalancePlanWithTax(db, plan, targets, postings, now)
 		c.JSON(200, plan)
 	}
 }

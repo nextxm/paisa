@@ -77,7 +77,7 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 
 	router.GET("/api/capital_gains", FeatureMiddleware("planning", "capital_gains"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetCapitalGains(requestDB)
+			return GetCapitalGains(requestDB, c.Query("jurisdiction"))
 		})
 	})
 

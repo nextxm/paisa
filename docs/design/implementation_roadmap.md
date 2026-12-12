@@ -184,13 +184,13 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 - [x] **Frontend (`frontend/src/routes/wealth/+page.svelte`, `PortfolioTab.svelte`)**:
   - [x] Display risk metrics alongside TWR/XIRR/Alpha, add a Unified Exposure & Concentration Warnings panel, and show Asset Location breakdown.
 
-### Step 5.4: Tax-Aware Rebalancing & Explicit Lot Matching (`3.9`)
+### Step 5.4: Tax-Aware Rebalancing & Explicit Lot Matching (`3.9`) ✅
 
-- [ ] **Backend (`internal/server/allocation.go`, `internal/server/capital_gain.go`, `internal/server/tax_lots.go`)**:
-  - [ ] Wire `taxation.EstimateSale` into `ComputeRebalancePlan` (`full_rebalance`) to estimate capital-gains tax drag per `SELL` action and prefer LTCG/loss lots.
-  - [ ] Respect explicit Beancount `{cost, date}` lot matches where present before falling back to FIFO, and unify jurisdiction/FY helpers across `/api/capital_gains` and `/api/tax_lots`.
-- [ ] **Frontend (`frontend/src/routes/wealth/+page.svelte`)**:
-  - [ ] Show `Est. Tax Drag` column and cash-injection vs. sell-tax comparison in the Rebalance table.
+- [x] **Backend (`internal/server/allocation.go`, `internal/server/capital_gain.go`, `internal/server/tax_lots.go`)**:
+  - [x] Wire `taxation.EstimateSale` into `ComputeRebalancePlan` (`full_rebalance`) to estimate capital-gains tax drag per `SELL` action and prefer LTCG/loss lots.
+  - [x] Respect explicit Beancount `{cost, date}` lot matches where present before falling back to FIFO, and unify jurisdiction/FY helpers across `/api/capital_gains` and `/api/tax_lots`.
+- [x] **Frontend (`frontend/src/routes/wealth/+page.svelte`)**:
+  - [x] Show `Est. Tax Drag` column and cash-injection vs. sell-tax comparison in the Rebalance table.
 
 ### Step 5.5: Foreign Asset Disclosure (Schedule FA) & Fixed-Income Maturity Ladder (`3.10`)
 

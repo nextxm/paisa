@@ -10,7 +10,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 1. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
 2. **1.6** — Refunds, Reimbursements & Receivable Matching (`Assets:Receivable:*` / `#reimbursable` / `^link` + **Net Spend** toggle).
-3. **3.9** — Tax-Aware Rebalancing (estimated capital-gains tax drag on `SELL` actions) & Beancount Explicit Lot Matching (SpecID).
+3. **3.10** — Foreign Asset Disclosure (India Schedule FA) & Fixed-Income Maturity Ladder / TER Fee Drag.
 4. **6.1** — Investable vs. Total Net Worth (excluding primary home/illiquid assets from FIRE) & Financial Health Scorecard.
 5. **4.1** — Lightweight Setup / Health Check Banner.
 
@@ -22,7 +22,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | :--- | :---: | :---: | :---: |
 | **1. Plain-Text Power & Daily Workflow Parity** | 3 | 3 | 0 |
 | **2. Intelligent Automation & Low-Friction Capture** | 3 | 1 | 0 |
-| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 7 | 2 | 1 |
+| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 8 | 1 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 1 | 1 | 1 |
 | **5. Developer & Platform Architecture** | 2 | 1 | 2 |
 | **6. Personal Finance Resilience & Planning** | 0 | 3 | 0 |
@@ -67,7 +67,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **3.6** | Tax Harvesting v2: Annual LTCG Exemption, Loss Set-Off & Wash-Sale Guard | ✅ Done | **Now** | Added `tax` config (`annual_ltcg_exemption`, `wash_sale_window_days`, `carry_forward_losses`), India-first Sec 112A ₹1.25L LTCG exemption headroom, STCL/LTCL set-off & carry-forward absorption, `tax_gain_harvest` & `wash_sale_warning` insights in `internal/server/tax_lots.go`, and headroom/set-off UI in `TaxLotExplorer.svelte`. ([`implementation_roadmap.md` Step 5.1](./design/implementation_roadmap.md)) |
 | **3.7** | Advance Tax / Quarterly Estimated Tax & Tax-Bucket Limit Tracker | ✅ Done | Next | Added `tax.buckets`/`tax.tax_paid_accounts` config, `GET /api/tax/summary` (`internal/server/tax_summary.go`) with India quarterly Advance Tax checkpoints (Jun/Sep/Dec/Mar), Old vs. New Regime breakeven comparison, and 80C/80CCD(1B)/80D cap tracking, plus `TaxSummaryPanel.svelte` in `/planning?tab=tax`. ([`implementation_roadmap.md` Step 5.2](./design/implementation_roadmap.md)) |
 | **3.8** | Portfolio Risk Analytics & Unified Look-Through | ✅ Done | Next | Added `computeRiskMetrics` (Max Drawdown, recovery days, Volatility, Sharpe/Sortino, 1Y/3Y/5Y Rolling Returns) in `gain_analytics.go`, merged direct `Stock` holdings with MF look-through + `concentration_warnings` + `asset_location` (`accounts[].tax_wrapper`) in `portfolio.go`, and wired into `/wealth` & `PortfolioTab.svelte`. ([`implementation_roadmap.md` Step 5.3](./design/implementation_roadmap.md)) |
-| **3.9** | Tax-Aware Rebalancing & Explicit Lot Matching (SpecID) | 📋 Planned | Next | Wire `taxation.EstimateSale` into `ComputeRebalancePlan` (`allocation.go`) to display estimated tax drag on `SELL` actions and prefer tax-optimal lots; respect Beancount explicit `{cost, date}` lot matches before FIFO fallback and unify FY/jurisdiction handling across `/api/capital_gains` and `/api/tax_lots`. ([`implementation_roadmap.md` Step 5.4](./design/implementation_roadmap.md)) |
+| **3.9** | Tax-Aware Rebalancing & Explicit Lot Matching (SpecID) | ✅ Done | Next | Added `EnrichRebalancePlanWithTax` (`allocation.go`) with tax-optimal lot selection & `Est. Tax Drag` column on `/wealth`, plus `matchSellAgainstLots` (`lot_matching.go`) honoring Beancount `{cost, date}` / metadata SpecID hints before FIFO fallback and unified `?jurisdiction=` FY support across `/api/capital_gains` & `/api/tax_lots`. ([`implementation_roadmap.md` Step 5.4](./design/implementation_roadmap.md)) |
 | **3.10** | Foreign Asset Disclosure (Schedule FA) & Fixed-Income Maturity Ladder | 📋 Planned | Later | **India-first** Calendar-Year (Jan–Dec) Schedule FA CSV export (initial, peak, closing balance, gross proceeds, dividends for foreign holdings using daily prices + FX); optional `maturity_date`/`interest_rate`/`lock_in_until`/`expense_ratio` metadata powering a Maturity Calendar, Idle Cash Drag, Annual TER Fee Drag, and Passive Income Yield-on-Cost view. ([`implementation_roadmap.md` Step 5.5](./design/implementation_roadmap.md)) |
 
 ---

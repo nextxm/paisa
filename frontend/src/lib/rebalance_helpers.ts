@@ -8,6 +8,9 @@ export interface RawRebalanceItem {
   action?: string;
   amount?: number | string;
   new_percent?: number | string;
+  estimated_tax?: number | string;
+  tax_drag_pct?: number | string;
+  tax_note?: string;
 }
 
 export interface RawRebalancePlan {
@@ -15,6 +18,7 @@ export interface RawRebalancePlan {
   cash_amount?: number | string;
   total_before?: number | string;
   total_after?: number | string;
+  total_estimated_tax?: number | string;
   items?: RawRebalanceItem[];
   suggestions?: RawRebalanceItem[];
   allocations?: RawRebalanceItem[];
@@ -31,6 +35,9 @@ export interface NormalizedRebalanceItem {
   action: RebalanceAction;
   amount: number;
   newPercent: number;
+  estimatedTax: number;
+  taxDragPct: number;
+  taxNote: string;
 }
 
 export interface NormalizedRebalancePlan {
@@ -38,6 +45,7 @@ export interface NormalizedRebalancePlan {
   cashAmount: number;
   totalBefore: number;
   totalAfter: number;
+  totalEstimatedTax: number;
   items: NormalizedRebalanceItem[];
 }
 
@@ -81,7 +89,10 @@ export function normalizeRebalancePlan(
       targetAmount: toNumber(item.target_amount),
       action: normalizeAction(item.action, amount),
       amount,
-      newPercent: toNumber(item.new_percent)
+      newPercent: toNumber(item.new_percent),
+      estimatedTax: toNumber(item.estimated_tax),
+      taxDragPct: toNumber(item.tax_drag_pct),
+      taxNote: item.tax_note || ""
     };
   });
 
@@ -90,6 +101,7 @@ export function normalizeRebalancePlan(
     cashAmount: toNumber(raw.cash_amount),
     totalBefore: toNumber(raw.total_before),
     totalAfter: toNumber(raw.total_after),
+    totalEstimatedTax: toNumber(raw.total_estimated_tax),
     items
   };
 }

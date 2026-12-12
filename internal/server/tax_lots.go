@@ -64,6 +64,7 @@ type TaxLotEntry struct {
 	SourceGain            decimal.Decimal `json:"source_gain,omitempty"`
 	AssetGainBase         decimal.Decimal `json:"asset_gain_base"`
 	FXGainBase            decimal.Decimal `json:"fx_gain_base"`
+	MatchMethod           string          `json:"match_method,omitempty"` // "spec_id" | "fifo"
 	WashSaleRisk          bool            `json:"wash_sale_risk,omitempty"`
 	Tax                   taxation.Tax    `json:"tax"`
 }
@@ -451,29 +452,18 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 				continue
 			}
 
-			// Realized sell matched FIFO
+			// Realized sell matched via SpecID (if explicit lot hint) or FIFO fallback
 			sellQty := p.Quantity.Neg()
 			sellUnitPrice := p.Price()
 			if sellUnitPrice.IsZero() && !sellQty.IsZero() && !p.Amount.IsZero() {
 				sellUnitPrice = p.Amount.Abs().Div(sellQty)
 			}
 
-			lotIdx := 0
-			for sellQty.GreaterThan(decimal.Zero) && len(available) > 0 {
-				first := available[0]
-				var q decimal.Decimal
-				if first.Quantity.GreaterThan(sellQty) {
-					first.AddQuantity(sellQty.Neg())
-					q = sellQty
-					available[0] = first
-					sellQty = decimal.Zero
-				} else {
-					q = first.Quantity
-					sellQty = sellQty.Sub(first.Quantity)
-					available = available[1:]
-				}
-
-				lotIdx++
+			var matchedSlices []matchedLotSlice
+			matchedSlices, available = matchSellAgainstLots(available, p, sellQty)
+			for lotIdx, ms := range matchedSlices {
+				first := ms.Lot
+				q := ms.Quantity
 				unitCost := first.Price()
 				costBasis := unitCost.Mul(q)
 				proceeds := sellUnitPrice.Mul(q)
@@ -502,7 +492,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 				fx := decomposeMultiCurrencyGain(db, key.Commodity, first.Date, p.Date, costBasis, proceeds)
 				washRisk := gain.IsNegative() && hasBuyWithinWindow(buyDatesByCommodity[key.Commodity], p.Date, washSaleWindow, &first.Date)
 				lots = append(lots, TaxLotEntry{
-					ID:                    fmt.Sprintf("realized:%d:%d:%d", first.ID, p.ID, lotIdx),
+					ID:                    fmt.Sprintf("realized:%d:%d:%d", first.ID, p.ID, lotIdx+1),
 					Status:                "realized",
 					Account:               key.Account,
 					Commodity:             key.Commodity,
@@ -531,6 +521,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 					SourceGain:            fx.SourceGain,
 					AssetGainBase:         fx.AssetGainBase,
 					FXGainBase:            fx.FXGainBase,
+					MatchMethod:           ms.MatchMethod,
 					WashSaleRisk:          washRisk,
 					Tax:                   tax,
 				})

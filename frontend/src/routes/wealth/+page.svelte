@@ -2567,6 +2567,13 @@
                 >{formatMoney(rebalancePlan.totalAfter)}</strong
               ></span
             >
+            {#if rebalancePlan.totalEstimatedTax > 0}
+              <span
+                >Est. Tax Drag: <strong class="text-[var(--loss)]"
+                  >{formatMoney(rebalancePlan.totalEstimatedTax)}</strong
+                ></span
+              >
+            {/if}
           </div>
         </div>
 
@@ -2582,6 +2589,7 @@
                   <th class="py-2.5 px-4 text-right font-medium">Target</th>
                   <th class="py-2.5 px-4 text-center font-medium">Action</th>
                   <th class="py-2.5 px-4 text-right font-medium">Amount</th>
+                  <th class="py-2.5 px-4 text-right font-medium">Est. Tax</th>
                   <th class="py-2.5 px-4 text-right font-medium">After</th>
                 </tr>
               </thead>
@@ -2623,6 +2631,20 @@
                           : 'text-[var(--muted)]'}"
                     >
                       {item.action === "HOLD" ? "—" : formatMoney(item.amount)}
+                    </td>
+                    <td class="py-2 px-4 text-right text-xs">
+                      {#if item.action === "SELL" && item.estimatedTax > 0}
+                        <span class="text-[var(--loss)] font-medium" title={item.taxNote}>
+                          {formatMoney(item.estimatedTax)}
+                        </span>
+                        <span class="text-[10px] text-[var(--muted)] ml-1"
+                          >({item.taxDragPct.toFixed(1)}%)</span
+                        >
+                      {:else if item.action === "SELL"}
+                        <span class="text-[var(--muted)]" title={item.taxNote}>₹0</span>
+                      {:else}
+                        <span class="text-[var(--muted)]">—</span>
+                      {/if}
                     </td>
                     <td class="py-2 px-4 text-right text-[var(--muted)]">
                       {item.newPercent.toFixed(1)}%

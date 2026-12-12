@@ -18,6 +18,7 @@ type PostingPair struct {
 	Sell        posting.Posting      `json:"sell"`
 	Tax         taxation.Tax         `json:"tax"`
 	FXBreakdown FXCostBasisBreakdown `json:"fx_breakdown"`
+	MatchMethod string               `json:"match_method,omitempty"`
 }
 
 type FYCapitalGain struct {
@@ -36,7 +37,11 @@ type CapitalGain struct {
 	FY          map[string]FYCapitalGain `json:"fy"`
 }
 
-func GetCapitalGains(db *gorm.DB) gin.H {
+func GetCapitalGains(db *gorm.DB, jurisdictionOpt ...string) gin.H {
+	jurisdictionRaw := ""
+	if len(jurisdictionOpt) > 0 {
+		jurisdictionRaw = jurisdictionOpt[0]
+	}
 	commodities := lo.Filter(c.All(), func(c config.Commodity, _ int) bool {
 		if c.Type != config.MutualFund && c.Type != config.Stock {
 			return false
@@ -54,12 +59,16 @@ func GetCapitalGains(db *gorm.DB) gin.H {
 	postings := query.Init(db).Like("Assets:%").Commodities(commodities).All()
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
 	capitalGains := lo.MapValues(byAccount, func(postings []posting.Posting, account string) CapitalGain {
-		return computeCapitalGains(db, account, c.FindByName(postings[0].Commodity), postings)
+		return computeCapitalGains(db, account, c.FindByName(postings[0].Commodity), postings, jurisdictionRaw)
 	})
 	return gin.H{"capital_gains": capitalGains}
 }
 
-func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity, postings []posting.Posting) CapitalGain {
+func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity, postings []posting.Posting, jurisdictionOpt ...string) CapitalGain {
+	jurisdictionRaw := ""
+	if len(jurisdictionOpt) > 0 {
+		jurisdictionRaw = jurisdictionOpt[0]
+	}
 	capitalGain := CapitalGain{Account: account, TaxCategory: string(commodity.TaxCategory), FY: make(map[string]FYCapitalGain)}
 	var available []posting.Posting
 	for _, p := range postings {
@@ -72,21 +81,11 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 			assetGainBase := decimal.Zero
 			fxGainBase := decimal.Zero
 			postingPairs := make([]PostingPair, 0)
-			for quantity.GreaterThan(decimal.Zero) && len(available) > 0 {
-				first := available[0]
-				q := decimal.Zero
-
-				if first.Quantity.GreaterThan(quantity) {
-					first.AddQuantity(quantity.Neg())
-					q = quantity
-					available[0] = first
-					quantity = decimal.Zero
-				} else {
-					quantity = quantity.Sub(first.Quantity)
-					q = first.Quantity
-					available = available[1:]
-				}
-
+			var matched []matchedLotSlice
+			matched, available = matchSellAgainstLots(available, p, quantity)
+			for _, ms := range matched {
+				first := ms.Lot
+				q := ms.Quantity
 				pairCost := q.Mul(first.Price())
 				pairProceeds := q.Mul(p.Price())
 				purchasePrice = purchasePrice.Add(pairCost)
@@ -95,11 +94,13 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 				fxBreakdown := decomposeMultiCurrencyGain(db, commodity.Name, first.Date, p.Date, pairCost, pairProceeds)
 				assetGainBase = assetGainBase.Add(fxBreakdown.AssetGainBase)
 				fxGainBase = fxGainBase.Add(fxBreakdown.FXGainBase)
-				postingPair := PostingPair{Purchase: first.WithQuantity(q), Sell: p.WithQuantity(q.Neg()), Tax: tax, FXBreakdown: fxBreakdown}
+				postingPair := PostingPair{Purchase: first.WithQuantity(q), Sell: p.WithQuantity(q.Neg()), Tax: tax, FXBreakdown: fxBreakdown, MatchMethod: ms.MatchMethod}
 				postingPairs = append(postingPairs, postingPair)
-
 			}
 			fy := utils.FY(p.Date)
+			if jurisdictionRaw != "" {
+				fy = formatJurisdictionFY(resolveJurisdiction(jurisdictionRaw), p.Date)
+			}
 			fyCapitalGain := capitalGain.FY[fy]
 			fyCapitalGain.Tax = taxation.Add(fyCapitalGain.Tax, totalTax)
 			fyCapitalGain.Units = fyCapitalGain.Units.Add(p.Quantity.Neg())
