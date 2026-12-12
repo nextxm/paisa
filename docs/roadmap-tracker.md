@@ -10,7 +10,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 1. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
 2. **1.6** — Refunds, Reimbursements & Receivable Matching (`Assets:Receivable:*` / `#reimbursable` / `^link` + **Net Spend** toggle).
-3. **3.6** — Tax Harvesting v2: India-first annual LTCG exemption headroom (Sec 112A ₹1.25L), STCL/LTCL set-off & carry-forward, and wash-sale guardrails.
+3. **3.7** — Advance Tax / Quarterly Estimated Tax & Tax-Bucket Limit Tracker (India-first).
 4. **6.1** — Investable vs. Total Net Worth (excluding primary home/illiquid assets from FIRE) & Financial Health Scorecard.
 5. **4.1** — Lightweight Setup / Health Check Banner.
 
@@ -22,7 +22,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | :--- | :---: | :---: | :---: |
 | **1. Plain-Text Power & Daily Workflow Parity** | 3 | 3 | 0 |
 | **2. Intelligent Automation & Low-Friction Capture** | 3 | 1 | 0 |
-| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 4 | 5 | 1 |
+| **3. Deeper Wealth, Tax & Multi-Entity Scale** | 5 | 4 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 1 | 1 | 1 |
 | **5. Developer & Platform Architecture** | 2 | 1 | 2 |
 | **6. Personal Finance Resilience & Planning** | 0 | 3 | 0 |
@@ -64,7 +64,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **3.3** | Tax-Lot Explorer & Optimization Insights | ✅ Done | Next / Later | Added `GET /api/tax_lots` (`internal/server/tax_lots.go`) with unified realized/unrealized FIFO lots, `days_to_ltcg` countdowns, `approaching_ltcg`/`tax_loss_harvest` insights, and `IN`/`US`/`UK`/`AU` jurisdiction presets, plus `TaxLotExplorer.svelte` in `/planning?tab=tax`. |
 | **3.4** | Multi-Currency Cost-Basis Depth | ✅ Done | Later | Added `decomposeMultiCurrencyGain` (`internal/server/fx_decomposition.go`), wired source-vs-base currency `asset_gain_base` / `fx_gain_base` into `/api/tax_lots` and `/api/capital_gains`, and displayed FX splits in `TaxLotExplorer.svelte`. |
 | **3.5** | Financial-Year Tax / CA Export Pack | ✅ Done | Next | Added `GET /api/export/tax_pack` (`internal/server/tax_pack.go`) bundling `income_statement.csv`, `balance_sheet.csv`, `capital_gains.csv`, and `open_lots.csv` into a 1-click ZIP, wired via `TaxPackExportButton.svelte` on `/reports` and `/planning?tab=tax`. |
-| **3.6** | Tax Harvesting v2: Annual LTCG Exemption, Loss Set-Off & Wash-Sale Guard | 📋 Planned | **Now** | **India-first** defaults (Sec 112A ₹1.25L annual LTCG exemption headroom, STCL/LTCL set-off rules, 8-year carry-forward loss config) with config-driven templates for other jurisdictions + optional 30-day wash-sale warning in `TaxLotExplorer`. ([`implementation_roadmap.md` Step 5.1](./design/implementation_roadmap.md)) |
+| **3.6** | Tax Harvesting v2: Annual LTCG Exemption, Loss Set-Off & Wash-Sale Guard | ✅ Done | **Now** | Added `tax` config (`annual_ltcg_exemption`, `wash_sale_window_days`, `carry_forward_losses`), India-first Sec 112A ₹1.25L LTCG exemption headroom, STCL/LTCL set-off & carry-forward absorption, `tax_gain_harvest` & `wash_sale_warning` insights in `internal/server/tax_lots.go`, and headroom/set-off UI in `TaxLotExplorer.svelte`. ([`implementation_roadmap.md` Step 5.1](./design/implementation_roadmap.md)) |
 | **3.7** | Advance Tax / Quarterly Estimated Tax & Tax-Bucket Limit Tracker | 📋 Planned | Next | **India-first** quarterly Advance Tax checkpoints (Jun 15 / Sep 15 / Dec 15 / Mar 15) comparing estimated FY tax on capital gains + dividend/interest/other income against `Expenses:Tax:TDS:*`/`AdvanceTax:*`, plus config-driven deduction/contribution cap tracker (80C, 80CCD(1B), 80D, Old vs. New Regime breakeven; extensible to 401k/IRA/HSA/ISA). ([`implementation_roadmap.md` Step 5.2](./design/implementation_roadmap.md)) |
 | **3.8** | Portfolio Risk Analytics & Unified Look-Through | 📋 Planned | Next | Extend `gain_analytics.go` with Max Drawdown (peak-to-trough % & recovery), Annualized Volatility, Sharpe/Sortino, and 1Y/3Y/5Y Rolling Returns; merge direct `Stock` postings with mutual-fund look-through in `portfolio.go` for true single-issuer/sector concentration warnings + asset-location (`taxable`/`tax_deferred`/`tax_exempt`) breakdown. ([`implementation_roadmap.md` Step 5.3](./design/implementation_roadmap.md)) |
 | **3.9** | Tax-Aware Rebalancing & Explicit Lot Matching (SpecID) | 📋 Planned | Next | Wire `taxation.EstimateSale` into `ComputeRebalancePlan` (`allocation.go`) to display estimated tax drag on `SELL` actions and prefer tax-optimal lots; respect Beancount explicit `{cost, date}` lot matches before FIFO fallback and unify FY/jurisdiction handling across `/api/capital_gains` and `/api/tax_lots`. ([`implementation_roadmap.md` Step 5.4](./design/implementation_roadmap.md)) |

@@ -158,14 +158,14 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 **Focus**: Elevating Paisa from historical bookkeeping to advisor-grade tax optimization, portfolio risk diagnostics, and personal finance resilience, with India-first defaults and config-driven templates for other jurisdictions.
 
-### Step 5.1: Tax Harvesting v2 — Annual LTCG Exemption, Loss Set-Off & Wash-Sale Guard (`3.6`)
+### Step 5.1: Tax Harvesting v2 — Annual LTCG Exemption, Loss Set-Off & Wash-Sale Guard (`3.6`) ✅
 
-- [ ] **Config & Backend (`internal/config/config.go`, `internal/taxation/`, `internal/server/tax_lots.go`, `internal/server/harvest.go`)**:
-  - [ ] Add optional `tax` config for annual LTCG exemption (India default: Sec 112A `125000`) and per-FY carried-forward STCL/LTCL balances.
-  - [ ] Compute **FY Exemption Headroom** (realized LTCG vs. annual allowance) and **Net Taxable Capital Gain** after applying set-off rules (STCL offsets STCG + LTCG; LTCL offsets LTCG only).
-  - [ ] Flag tax-gain harvesting opportunities (up to remaining exemption headroom) and optional 30-day wash-sale / bed-and-breakfast warnings.
-- [ ] **Frontend (`TaxLotExplorer.svelte`, `/planning?tab=tax`)**:
-  - [ ] Add an FY **LTCG Exemption Headroom** progress bar, Net Taxable Gain after Set-Off summary, and tax-gain vs. tax-loss harvest recommendation badges.
+- [x] **Config & Backend (`internal/config/config.go`, `internal/taxation/`, `internal/server/tax_lots.go`, `internal/server/harvest.go`)**:
+  - [x] Add optional `tax` config for annual LTCG exemption (India default: Sec 112A `125000`) and per-FY carried-forward STCL/LTCL balances.
+  - [x] Compute **FY Exemption Headroom** (realized LTCG vs. annual allowance) and **Net Taxable Capital Gain** after applying set-off rules (STCL offsets STCG + LTCG; LTCL offsets LTCG only).
+  - [x] Flag tax-gain harvesting opportunities (up to remaining exemption headroom) and optional 30-day wash-sale / bed-and-breakfast warnings.
+- [x] **Frontend (`TaxLotExplorer.svelte`, `/planning?tab=tax`)**:
+  - [x] Add an FY **LTCG Exemption Headroom** progress bar, Net Taxable Gain after Set-Off summary, and tax-gain vs. tax-loss harvest recommendation badges.
 
 ### Step 5.2: Advance Tax / Quarterly Estimated Tax & Tax-Bucket Limit Tracker (`3.7`)
 

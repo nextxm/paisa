@@ -1564,6 +1564,39 @@
       },
       "additionalProperties": false
     },
+    "tax": {
+      "type": "object",
+      "description": "Tax harvesting, exemption, and loss carry-forward configuration (India-first defaults with overrides for other jurisdictions).",
+      "properties": {
+        "annual_ltcg_exemption": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "Annual tax-free LTCG exemption limit (defaults to 125000 for India Sec 112A, 3000 for UK)."
+        },
+        "wash_sale_window_days": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 365,
+          "description": "Wash-sale / bed-and-breakfast window in days (defaults to 30 for US/UK, 0 for IN/AU)."
+        },
+        "carry_forward_losses": {
+          "type": "array",
+          "description": "Carried-forward capital losses from prior financial years.",
+          "default": [],
+          "items": {
+            "type": "object",
+            "properties": {
+              "fy": { "type": "string", "minLength": 1 },
+              "stcl": { "type": "number", "minimum": 0 },
+              "ltcl": { "type": "number", "minimum": 0 }
+            },
+            "required": ["fy"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "labs": {
       "type": "object",
       "description": "Experimental features (Labs)",

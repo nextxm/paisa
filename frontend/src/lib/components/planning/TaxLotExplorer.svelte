@@ -42,6 +42,29 @@
     source_gain?: number | string;
     asset_gain_base?: number | string;
     fx_gain_base?: number | string;
+    wash_sale_risk?: boolean;
+  }
+
+  interface TaxHarvestAnalysis {
+    active_fy: string;
+    ltcg_exemption_limit: number | string;
+    ltcg_exemption_used: number | string;
+    ltcg_exemption_remaining: number | string;
+    harvestable_unrealized_ltcg: number | string;
+    recommended_gain_harvest: number | string;
+    gross_realized_stcg: number | string;
+    gross_realized_stcl: number | string;
+    gross_realized_ltcg: number | string;
+    gross_realized_ltcl: number | string;
+    carry_forward_stcl: number | string;
+    carry_forward_ltcl: number | string;
+    set_off_applied: number | string;
+    net_stcg: number | string;
+    net_ltcg: number | string;
+    net_taxable_ltcg: number | string;
+    unused_stcl_carry_forward: number | string;
+    unused_ltcl_carry_forward: number | string;
+    wash_sale_window_days: number;
   }
 
   interface TaxLotInsight {
@@ -78,7 +101,10 @@
       total_realized_lots: number;
       approaching_ltcg_count: number;
       loss_harvest_count: number;
+      gain_harvest_count?: number;
+      wash_sale_warning_count?: number;
     };
+    harvest?: TaxHarvestAnalysis;
     lots: TaxLotEntry[];
     insights: TaxLotInsight[];
   }
@@ -86,7 +112,7 @@
   let jurisdiction = $state("");
   let selectedFY = $state("");
   let statusFilter = $state<"all" | "unrealized" | "realized">("all");
-  let termFilter = $state<"all" | "LTCG" | "STCG" | "approaching" | "loss">("all");
+  let termFilter = $state<"all" | "LTCG" | "STCG" | "approaching" | "loss" | "gain_harvest">("all");
   let search = $state("");
   let loading = $state(true);
   let data = $state<TaxLotsResponse | null>(null);
@@ -134,6 +160,15 @@
       )
         return false;
       if (termFilter === "loss" && Number(lot.gain) >= 0) return false;
+      if (
+        termFilter === "gain_harvest" &&
+        !(
+          lot.status === "unrealized" &&
+          (lot.term === "LTCG" || lot.term === "LONG") &&
+          Number(lot.gain) > 100
+        )
+      )
+        return false;
       if (q && !lot.account.toLowerCase().includes(q) && !lot.commodity.toLowerCase().includes(q)) {
         return false;
       }
@@ -201,6 +236,7 @@
         <option value="STCG">Short-Term (STCG / Slab)</option>
         <option value="approaching">Approaching LTCG (≤ 60d)</option>
         <option value="loss">Loss Harvest Candidates</option>
+        <option value="gain_harvest">Gain Harvest Candidates (LTCG)</option>
       </select>
     </div>
 
@@ -302,12 +338,108 @@
         </div>
         <div class="text-base font-semibold mt-1">
           {data.summary.approaching_ltcg_count} near LTCG · {data.summary.loss_harvest_count} loss
+          {#if (data.summary.gain_harvest_count ?? 0) > 0}
+            · {data.summary.gain_harvest_count} gain
+          {/if}
         </div>
         <div class="text-[11px] text-[var(--muted)] mt-0.5">
-          Lots ≤60d to LTCG or with harvestable loss
+          {#if (data.summary.wash_sale_warning_count ?? 0) > 0}
+            <span class="text-rose-500 font-medium"
+              >{data.summary.wash_sale_warning_count} wash-sale warning(s)</span
+            >
+          {:else}
+            Lots ≤60d to LTCG, loss, or tax-free gain harvest
+          {/if}
         </div>
       </div>
     </div>
+
+    <!-- FY Exemption Headroom & Loss Set-Off -->
+    {#if data.harvest}
+      {@const h = data.harvest}
+      {@const exLimit = Number(h.ltcg_exemption_limit)}
+      {@const exUsed = Number(h.ltcg_exemption_used)}
+      {@const exRem = Number(h.ltcg_exemption_remaining)}
+      {@const exPct = exLimit > 0 ? Math.min(100, (exUsed / exLimit) * 100) : 0}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs tabular-nums"
+      >
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold uppercase tracking-wider text-[10px] text-[var(--muted)]">
+              FY {h.active_fy} LTCG Exemption Headroom
+            </span>
+            {#if exLimit > 0}
+              <span class="text-[11px] font-medium">
+                {formatMoney(exUsed)} / {formatMoney(exLimit)} used
+              </span>
+            {:else}
+              <span class="text-[11px] text-[var(--muted)]">Not configured</span>
+            {/if}
+          </div>
+          {#if exLimit > 0}
+            <div class="h-2 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
+              <div
+                class="h-full rounded-full transition-all {exPct >= 95
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-500'}"
+                style="width: {exPct.toFixed(1)}%"
+              ></div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span class="text-[var(--muted)]">
+                Remaining tax-free headroom:
+                <strong class="text-[var(--text)]">{formatMoney(exRem)}</strong>
+              </span>
+              {#if Number(h.recommended_gain_harvest) > 0}
+                <span class="text-emerald-600 dark:text-emerald-400 font-medium">
+                  Harvest up to {formatMoney(Number(h.recommended_gain_harvest))} tax-free
+                </span>
+              {/if}
+            </div>
+          {:else}
+            <p class="text-[11px] text-[var(--muted)]">
+              Set <code class="px-1 rounded bg-[var(--surface-elevated)]"
+                >tax.annual_ltcg_exemption</code
+              >
+              in <code class="px-1 rounded bg-[var(--surface-elevated)]">paisa.yaml</code> to track annual
+              exemption headroom.
+            </p>
+          {/if}
+        </div>
+
+        <div
+          class="space-y-1.5 border-t lg:border-t-0 lg:border-l border-[var(--border)] pt-3 lg:pt-0 lg:pl-4"
+        >
+          <div class="font-semibold uppercase tracking-wider text-[10px] text-[var(--muted)]">
+            Loss Set-Off & Net Taxable Summary (FY {h.active_fy})
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+            <div>
+              <div class="text-[10px] text-[var(--muted)]">Net STCG</div>
+              <div class="font-semibold">{formatMoney(Number(h.net_stcg))}</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-[var(--muted)]">Net Taxable LTCG</div>
+              <div class="font-semibold">{formatMoney(Number(h.net_taxable_ltcg))}</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-[var(--muted)]">Set-Off Applied</div>
+              <div class="font-semibold text-sky-600 dark:text-sky-400">
+                {formatMoney(Number(h.set_off_applied))}
+              </div>
+            </div>
+          </div>
+          {#if Number(h.unused_stcl_carry_forward) > 0 || Number(h.unused_ltcl_carry_forward) > 0}
+            <div class="text-[11px] text-[var(--muted)] pt-0.5">
+              Carry-forward losses remaining — STCL:
+              <strong>{formatMoney(Number(h.unused_stcl_carry_forward))}</strong> · LTCL:
+              <strong>{formatMoney(Number(h.unused_ltcl_carry_forward))}</strong>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {/if}
 
     <!-- Optimization Insights -->
     {#if data.insights && data.insights.length > 0}
@@ -326,9 +458,19 @@
                   class="px-2 py-0.5 rounded-full text-[10px] font-medium {ins.kind ===
                   'approaching_ltcg'
                     ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                    : 'bg-sky-500/15 text-sky-600 dark:text-sky-400'}"
+                    : ins.kind === 'tax_gain_harvest'
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : ins.kind === 'wash_sale_warning'
+                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                        : 'bg-sky-500/15 text-sky-600 dark:text-sky-400'}"
                 >
-                  {ins.kind === "approaching_ltcg" ? `${ins.days_to_ltcg}d left` : "Loss Harvest"}
+                  {ins.kind === "approaching_ltcg"
+                    ? `${ins.days_to_ltcg}d left`
+                    : ins.kind === "tax_gain_harvest"
+                      ? "Gain Harvest"
+                      : ins.kind === "wash_sale_warning"
+                        ? "Wash Sale"
+                        : "Loss Harvest"}
                 </span>
               </div>
               <p class="text-[11px] text-[var(--muted)]">{ins.description}</p>
@@ -425,14 +567,23 @@
                   {/if}
                 </td>
                 <td class="py-2 px-3 text-center">
-                  <span
-                    class="px-2 py-0.5 rounded text-[10px] font-semibold {lot.term === 'LTCG' ||
-                    lot.term === 'LONG'
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}"
-                  >
-                    {lot.term}
-                  </span>
+                  <div class="inline-flex flex-col items-center gap-1">
+                    <span
+                      class="px-2 py-0.5 rounded text-[10px] font-semibold {lot.term === 'LTCG' ||
+                      lot.term === 'LONG'
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}"
+                    >
+                      {lot.term}
+                    </span>
+                    {#if lot.wash_sale_risk}
+                      <span
+                        class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                      >
+                        Wash Sale
+                      </span>
+                    {/if}
+                  </div>
                 </td>
               </tr>
             {/each}

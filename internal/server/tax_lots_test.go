@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/shopspring/decimal"
@@ -87,4 +88,99 @@ func TestGetTaxLots_UnifiedRealizedUnrealizedAndCountdown(t *testing.T) {
 	assert.Equal(t, JurisdictionUS, resUS.Jurisdiction)
 	assert.Contains(t, resUS.AvailableFYs, "2026")
 	assert.Equal(t, 1, resUS.Summary.TotalRealizedLots)
+}
+
+func TestComputeTaxHarvestAnalysis_IndiaExemptionAndLossSetOff(t *testing.T) {
+	lots := []TaxLotEntry{
+		// Realized in FY 2026-27
+		{Status: "realized", FY: "2026-27", Term: "LTCG", Gain: decimal.NewFromInt(200000)},
+		{Status: "realized", FY: "2026-27", Term: "STCG", Gain: decimal.NewFromInt(30000)},
+		{Status: "realized", FY: "2026-27", Term: "STCG", Gain: decimal.NewFromInt(-50000)}, // 50k STCL: offsets 30k STCG + 20k LTCG
+		{Status: "realized", FY: "2026-27", Term: "LTCG", Gain: decimal.NewFromInt(-10000)}, // 10k LTCL: offsets LTCG
+		// Unrealized open LTCG lot
+		{Status: "unrealized", FY: "2026-27", Term: "LTCG", Gain: decimal.NewFromInt(80000)},
+	}
+	cfg := config.TaxConfig{
+		CarryForwardLosses: []config.TaxCarryForwardLoss{
+			{FY: "2025-26", STCL: 0, LTCL: 30000}, // prior FY LTCL offsets LTCG
+			{FY: "2026-27", STCL: 99999},          // same FY ignored as carry-forward
+		},
+	}
+
+	h := computeTaxHarvestAnalysis(JurisdictionIN, "2026-27", lots, cfg)
+	assert.Equal(t, "2026-27", h.ActiveFY)
+	assert.True(t, h.LTCGExemptionLimit.Equal(decimal.NewFromInt(125000)))
+	// Gross STCG 30k offset by 30k of 50k STCL -> NetSTCG = 0, remaining STCL = 20k
+	// Gross LTCG 200k offset by 20k STCL + 10k current LTCL + 30k CF LTCL = 60k -> NetLTCG = 140k
+	assert.True(t, h.NetSTCG.IsZero())
+	assert.True(t, h.NetLTCG.Equal(decimal.NewFromInt(140000)))
+	assert.True(t, h.SetOffApplied.Equal(decimal.NewFromInt(90000)))
+	// 125k exemption used, 15k net taxable LTCG, 0 remaining headroom
+	assert.True(t, h.LTCGExemptionUsed.Equal(decimal.NewFromInt(125000)))
+	assert.True(t, h.LTCGExemptionRemaining.IsZero())
+	assert.True(t, h.NetTaxableLTCG.Equal(decimal.NewFromInt(15000)))
+	assert.True(t, h.RecommendedGainHarvest.IsZero())
+}
+
+func TestGetTaxLots_IndiaGainHarvestAndUSWashSale(t *testing.T) {
+	db := openTestDB(t)
+	asOf := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+
+	// Long-term gain lot (held > 365 days)
+	require.NoError(t, db.Create(&posting.Posting{
+		ID:        10,
+		Account:   "Assets:Stocks:INFY",
+		Commodity: "INFY",
+		Quantity:  decimal.NewFromInt(100),
+		Amount:    decimal.NewFromInt(100000),
+		Date:      time.Date(2024, 1, 10, 0, 0, 0, 0, time.UTC),
+	}).Error)
+	require.NoError(t, db.Create(&price.Price{
+		CommodityName:  "INFY",
+		QuoteCommodity: "INR",
+		Value:          decimal.NewFromInt(1500), // 50k unrealized LTCG
+		Date:           asOf,
+	}).Error)
+
+	// Wash sale scenario for US: sell at a loss on May 20, rebuy on May 25 (5 days apart)
+	require.NoError(t, db.Create(&posting.Posting{
+		ID:        11,
+		Account:   "Assets:Stocks:WASH",
+		Commodity: "WASH",
+		Quantity:  decimal.NewFromInt(10),
+		Amount:    decimal.NewFromInt(10000),
+		Date:      time.Date(2025, 1, 10, 0, 0, 0, 0, time.UTC),
+	}).Error)
+	require.NoError(t, db.Create(&posting.Posting{
+		ID:        12,
+		Account:   "Assets:Stocks:WASH",
+		Commodity: "WASH",
+		Quantity:  decimal.NewFromInt(-10),
+		Amount:    decimal.NewFromInt(-7000), // -3000 realized loss
+		Date:      time.Date(2026, 5, 20, 0, 0, 0, 0, time.UTC),
+	}).Error)
+	require.NoError(t, db.Create(&posting.Posting{
+		ID:        13,
+		Account:   "Assets:Stocks:WASH",
+		Commodity: "WASH",
+		Quantity:  decimal.NewFromInt(10),
+		Amount:    decimal.NewFromInt(7200), // rebuy within 30d
+		Date:      time.Date(2026, 5, 25, 0, 0, 0, 0, time.UTC),
+	}).Error)
+	require.NoError(t, db.Create(&price.Price{
+		CommodityName:  "WASH",
+		QuoteCommodity: "INR",
+		Value:          decimal.NewFromInt(700),
+		Date:           asOf,
+	}).Error)
+
+	resIN := GetTaxLots(db, "IN", "2026-27", asOf)
+	assert.True(t, resIN.Harvest.LTCGExemptionRemaining.Equal(decimal.NewFromInt(125000)))
+	assert.True(t, resIN.Harvest.RecommendedGainHarvest.Equal(decimal.NewFromInt(50000)))
+	assert.Equal(t, 1, resIN.Summary.GainHarvestCount)
+	assert.Equal(t, 0, resIN.Summary.WashSaleWarningCount)
+
+	resUS := GetTaxLots(db, "US", "2026", asOf)
+	assert.Equal(t, 30, resUS.Harvest.WashSaleWindowDays)
+	assert.GreaterOrEqual(t, resUS.Summary.WashSaleWarningCount, 1)
 }

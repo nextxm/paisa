@@ -126,6 +126,18 @@ type ScheduleAL struct {
 	Accounts []string `json:"accounts" yaml:"accounts"`
 }
 
+type TaxCarryForwardLoss struct {
+	FY   string  `json:"fy" yaml:"fy"`
+	STCL float64 `json:"stcl,omitempty" yaml:"stcl,omitempty"`
+	LTCL float64 `json:"ltcl,omitempty" yaml:"ltcl,omitempty"`
+}
+
+type TaxConfig struct {
+	AnnualLTCGExemption *float64              `json:"annual_ltcg_exemption,omitempty" yaml:"annual_ltcg_exemption,omitempty"`
+	WashSaleWindowDays  *int                  `json:"wash_sale_window_days,omitempty" yaml:"wash_sale_window_days,omitempty"`
+	CarryForwardLosses  []TaxCarryForwardLoss `json:"carry_forward_losses,omitempty" yaml:"carry_forward_losses,omitempty"`
+}
+
 type BudgetTarget struct {
 	Account     string  `json:"account" yaml:"account"`
 	Amount      float64 `json:"amount" yaml:"amount"`
@@ -196,6 +208,8 @@ type Config struct {
 	Doctor DoctorConfig `json:"doctor" yaml:"doctor"`
 
 	ScheduleALs []ScheduleAL `json:"schedule_al" yaml:"schedule_al"`
+
+	Tax TaxConfig `json:"tax,omitzero" yaml:"tax,omitempty"`
 
 	AllocationTargets []AllocationTarget `json:"allocation_targets" yaml:"allocation_targets"`
 

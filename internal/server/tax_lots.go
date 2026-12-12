@@ -64,11 +64,12 @@ type TaxLotEntry struct {
 	SourceGain            decimal.Decimal `json:"source_gain,omitempty"`
 	AssetGainBase         decimal.Decimal `json:"asset_gain_base"`
 	FXGainBase            decimal.Decimal `json:"fx_gain_base"`
+	WashSaleRisk          bool            `json:"wash_sale_risk,omitempty"`
 	Tax                   taxation.Tax    `json:"tax"`
 }
 
 type TaxLotInsight struct {
-	Kind        string          `json:"kind"` // "approaching_ltcg" | "tax_loss_harvest"
+	Kind        string          `json:"kind"` // "approaching_ltcg" | "tax_loss_harvest" | "tax_gain_harvest" | "wash_sale_warning"
 	Severity    string          `json:"severity"`
 	Title       string          `json:"title"`
 	Description string          `json:"description"`
@@ -77,6 +78,28 @@ type TaxLotInsight struct {
 	Units       decimal.Decimal `json:"units"`
 	Gain        decimal.Decimal `json:"gain"`
 	DaysToLTCG  int             `json:"days_to_ltcg,omitempty"`
+}
+
+type TaxHarvestAnalysis struct {
+	ActiveFY                  string          `json:"active_fy"`
+	LTCGExemptionLimit        decimal.Decimal `json:"ltcg_exemption_limit"`
+	LTCGExemptionUsed         decimal.Decimal `json:"ltcg_exemption_used"`
+	LTCGExemptionRemaining    decimal.Decimal `json:"ltcg_exemption_remaining"`
+	HarvestableUnrealizedLTCG decimal.Decimal `json:"harvestable_unrealized_ltcg"`
+	RecommendedGainHarvest    decimal.Decimal `json:"recommended_gain_harvest"`
+	GrossRealizedSTCG         decimal.Decimal `json:"gross_realized_stcg"`
+	GrossRealizedSTCL         decimal.Decimal `json:"gross_realized_stcl"`
+	GrossRealizedLTCG         decimal.Decimal `json:"gross_realized_ltcg"`
+	GrossRealizedLTCL         decimal.Decimal `json:"gross_realized_ltcl"`
+	CarryForwardSTCL          decimal.Decimal `json:"carry_forward_stcl"`
+	CarryForwardLTCL          decimal.Decimal `json:"carry_forward_ltcl"`
+	SetOffApplied             decimal.Decimal `json:"set_off_applied"`
+	NetSTCG                   decimal.Decimal `json:"net_stcg"`
+	NetLTCG                   decimal.Decimal `json:"net_ltcg"`
+	NetTaxableLTCG            decimal.Decimal `json:"net_taxable_ltcg"`
+	UnusedSTCLCarryForward    decimal.Decimal `json:"unused_stcl_carry_forward"`
+	UnusedLTCLCarryForward    decimal.Decimal `json:"unused_ltcl_carry_forward"`
+	WashSaleWindowDays        int             `json:"wash_sale_window_days"`
 }
 
 type TaxLotsSummary struct {
@@ -96,6 +119,8 @@ type TaxLotsSummary struct {
 	TotalRealizedLots       int             `json:"total_realized_lots"`
 	ApproachingLTCGCount    int             `json:"approaching_ltcg_count"`
 	LossHarvestCount        int             `json:"loss_harvest_count"`
+	GainHarvestCount        int             `json:"gain_harvest_count"`
+	WashSaleWarningCount    int             `json:"wash_sale_warning_count"`
 }
 
 type TaxLotsResponse struct {
@@ -104,6 +129,7 @@ type TaxLotsResponse struct {
 	AvailableFYs  []string             `json:"available_fys"`
 	SelectedFY    string               `json:"selected_fy"`
 	Summary       TaxLotsSummary       `json:"summary"`
+	Harvest       TaxHarvestAnalysis   `json:"harvest"`
 	Lots          []TaxLotEntry        `json:"lots"`
 	Insights      []TaxLotInsight      `json:"insights"`
 }
@@ -210,11 +236,176 @@ func ltcgThresholdDaysFor(jurisdiction TaxJurisdiction, category config.TaxCateg
 	return 365
 }
 
+func resolveAnnualLTCGExemption(jurisdiction TaxJurisdiction, taxCfg config.TaxConfig) decimal.Decimal {
+	if taxCfg.AnnualLTCGExemption != nil {
+		if *taxCfg.AnnualLTCGExemption <= 0 {
+			return decimal.Zero
+		}
+		return decimal.NewFromFloat(*taxCfg.AnnualLTCGExemption)
+	}
+	switch jurisdiction {
+	case JurisdictionIN:
+		return decimal.NewFromInt(125000) // India Section 112A annual LTCG exemption
+	case JurisdictionUK:
+		return decimal.NewFromInt(3000) // UK annual CGT allowance
+	default:
+		return decimal.Zero
+	}
+}
+
+func resolveWashSaleWindowDays(jurisdiction TaxJurisdiction, taxCfg config.TaxConfig) int {
+	if taxCfg.WashSaleWindowDays != nil {
+		if *taxCfg.WashSaleWindowDays < 0 {
+			return 0
+		}
+		return *taxCfg.WashSaleWindowDays
+	}
+	switch jurisdiction {
+	case JurisdictionUS, JurisdictionUK:
+		return 30
+	default:
+		return 0
+	}
+}
+
+func hasBuyWithinWindow(buyDates []time.Time, refDate time.Time, windowDays int, excludeDate *time.Time) bool {
+	if windowDays <= 0 || len(buyDates) == 0 {
+		return false
+	}
+	for _, d := range buyDates {
+		if excludeDate != nil && d.Equal(*excludeDate) {
+			continue
+		}
+		diff := int(refDate.Sub(d).Hours() / 24)
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff <= windowDays {
+			return true
+		}
+	}
+	return false
+}
+
+// computeTaxHarvestAnalysis applies India-first STCL/LTCL set-off rules (Sec 70/71/74),
+// carry-forward loss absorption, and annual LTCG exemption headroom for activeFY.
+func computeTaxHarvestAnalysis(
+	jurisdiction TaxJurisdiction,
+	activeFY string,
+	lots []TaxLotEntry,
+	taxCfg config.TaxConfig,
+) TaxHarvestAnalysis {
+	exemptionLimit := resolveAnnualLTCGExemption(jurisdiction, taxCfg)
+	washWindow := resolveWashSaleWindowDays(jurisdiction, taxCfg)
+
+	out := TaxHarvestAnalysis{
+		ActiveFY:           activeFY,
+		LTCGExemptionLimit: exemptionLimit,
+		WashSaleWindowDays: washWindow,
+	}
+
+	for _, lot := range lots {
+		if lot.Status == "unrealized" {
+			if (lot.Term == "LTCG" || lot.Term == "LONG") && lot.Gain.GreaterThan(decimal.Zero) {
+				out.HarvestableUnrealizedLTCG = out.HarvestableUnrealizedLTCG.Add(lot.Gain)
+			}
+			continue
+		}
+		if lot.FY != activeFY {
+			continue
+		}
+		isLong := lot.Term == "LTCG" || lot.Term == "LONG"
+		if isLong {
+			if lot.Gain.GreaterThanOrEqual(decimal.Zero) {
+				out.GrossRealizedLTCG = out.GrossRealizedLTCG.Add(lot.Gain)
+			} else {
+				out.GrossRealizedLTCL = out.GrossRealizedLTCL.Add(lot.Gain.Abs())
+			}
+		} else {
+			if lot.Gain.GreaterThanOrEqual(decimal.Zero) {
+				out.GrossRealizedSTCG = out.GrossRealizedSTCG.Add(lot.Gain)
+			} else {
+				out.GrossRealizedSTCL = out.GrossRealizedSTCL.Add(lot.Gain.Abs())
+			}
+		}
+	}
+
+	for _, cf := range taxCfg.CarryForwardLosses {
+		fy := strings.TrimSpace(cf.FY)
+		if fy == "" || fy >= activeFY {
+			continue
+		}
+		if cf.STCL > 0 {
+			out.CarryForwardSTCL = out.CarryForwardSTCL.Add(decimal.NewFromFloat(cf.STCL))
+		}
+		if cf.LTCL > 0 {
+			out.CarryForwardLTCL = out.CarryForwardLTCL.Add(decimal.NewFromFloat(cf.LTCL))
+		}
+	}
+
+	// Set-off rules:
+	// 1. Total STCL (current + carry-forward) offsets STCG first, then remaining STCL offsets LTCG.
+	// 2. Total LTCL (current + carry-forward) offsets remaining LTCG only.
+	availSTCL := out.GrossRealizedSTCL.Add(out.CarryForwardSTCL)
+	availLTCL := out.GrossRealizedLTCL.Add(out.CarryForwardLTCL)
+
+	netSTCG := out.GrossRealizedSTCG
+	netLTCG := out.GrossRealizedLTCG
+	setOff := decimal.Zero
+
+	if availSTCL.GreaterThan(decimal.Zero) && netSTCG.GreaterThan(decimal.Zero) {
+		used := decimal.Min(availSTCL, netSTCG)
+		netSTCG = netSTCG.Sub(used)
+		availSTCL = availSTCL.Sub(used)
+		setOff = setOff.Add(used)
+	}
+	if availSTCL.GreaterThan(decimal.Zero) && netLTCG.GreaterThan(decimal.Zero) {
+		used := decimal.Min(availSTCL, netLTCG)
+		netLTCG = netLTCG.Sub(used)
+		availSTCL = availSTCL.Sub(used)
+		setOff = setOff.Add(used)
+	}
+	if availLTCL.GreaterThan(decimal.Zero) && netLTCG.GreaterThan(decimal.Zero) {
+		used := decimal.Min(availLTCL, netLTCG)
+		netLTCG = netLTCG.Sub(used)
+		availLTCL = availLTCL.Sub(used)
+		setOff = setOff.Add(used)
+	}
+
+	out.SetOffApplied = setOff
+	out.NetSTCG = netSTCG
+	out.NetLTCG = netLTCG
+	out.UnusedSTCLCarryForward = availSTCL
+	out.UnusedLTCLCarryForward = availLTCL
+
+	if exemptionLimit.GreaterThan(decimal.Zero) {
+		out.LTCGExemptionUsed = decimal.Min(netLTCG, exemptionLimit)
+		out.LTCGExemptionRemaining = exemptionLimit.Sub(out.LTCGExemptionUsed)
+		out.NetTaxableLTCG = netLTCG.Sub(out.LTCGExemptionUsed)
+		if out.NetTaxableLTCG.IsNegative() {
+			out.NetTaxableLTCG = decimal.Zero
+		}
+		out.RecommendedGainHarvest = decimal.Min(out.LTCGExemptionRemaining, out.HarvestableUnrealizedLTCG)
+	} else {
+		out.NetTaxableLTCG = netLTCG
+	}
+
+	return out
+}
+
 func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Time) TaxLotsResponse {
 	jurisdiction := resolveJurisdiction(jurisdictionRaw)
 	presets := getJurisdictionPresets()
+	taxCfg := config.GetConfig().Tax
+	washSaleWindow := resolveWashSaleWindowDays(jurisdiction, taxCfg)
 
 	assets := query.Init(db).Like("Assets:%").UntilDate(asOfDate).All()
+	buyDatesByCommodity := make(map[string][]time.Time)
+	for _, p := range assets {
+		if p.Quantity.GreaterThan(decimal.Zero) {
+			buyDatesByCommodity[p.Commodity] = append(buyDatesByCommodity[p.Commodity], p.Date)
+		}
+	}
 	grouped := lo.GroupBy(assets, func(p posting.Posting) accountCommodityKey {
 		return accountCommodityKey{Account: p.Account, Commodity: p.Commodity}
 	})
@@ -309,6 +500,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 
 				sellDateCopy := p.Date
 				fx := decomposeMultiCurrencyGain(db, key.Commodity, first.Date, p.Date, costBasis, proceeds)
+				washRisk := gain.IsNegative() && hasBuyWithinWindow(buyDatesByCommodity[key.Commodity], p.Date, washSaleWindow, &first.Date)
 				lots = append(lots, TaxLotEntry{
 					ID:                    fmt.Sprintf("realized:%d:%d:%d", first.ID, p.ID, lotIdx),
 					Status:                "realized",
@@ -339,8 +531,21 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 					SourceGain:            fx.SourceGain,
 					AssetGainBase:         fx.AssetGainBase,
 					FXGainBase:            fx.FXGainBase,
+					WashSaleRisk:          washRisk,
 					Tax:                   tax,
 				})
+				if washRisk {
+					insights = append(insights, TaxLotInsight{
+						Kind:        "wash_sale_warning",
+						Severity:    "warning",
+						Title:       fmt.Sprintf("Potential wash sale on %s", key.Commodity),
+						Description: fmt.Sprintf("Realized loss of %s on %s has another purchase of %s within ±%d days.", gain.StringFixed(2), p.Date.Format("2006-01-02"), key.Commodity, washSaleWindow),
+						Account:     key.Account,
+						Commodity:   key.Commodity,
+						Units:       q,
+						Gain:        gain,
+					})
+				}
 			}
 		}
 
@@ -375,6 +580,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 			}
 
 			fx := decomposeMultiCurrencyGain(db, key.Commodity, lot.Date, asOfDate, costBasis, marketValue)
+			openWashRisk := gain.LessThan(decimal.NewFromInt(-100)) && hasBuyWithinWindow(buyDatesByCommodity[key.Commodity], asOfDate, washSaleWindow, nil)
 			lots = append(lots, TaxLotEntry{
 				ID:                    fmt.Sprintf("open:%d:%d", lot.ID, idx),
 				Status:                "unrealized",
@@ -404,6 +610,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 				SourceGain:            fx.SourceGain,
 				AssetGainBase:         fx.AssetGainBase,
 				FXGainBase:            fx.FXGainBase,
+				WashSaleRisk:          openWashRisk,
 				Tax:                   tax,
 			})
 
@@ -430,6 +637,18 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 					Units:       lot.Quantity,
 					Gain:        gain,
 				})
+				if openWashRisk {
+					insights = append(insights, TaxLotInsight{
+						Kind:        "wash_sale_warning",
+						Severity:    "warning",
+						Title:       fmt.Sprintf("Wash-sale window active on %s", key.Commodity),
+						Description: fmt.Sprintf("A purchase of %s occurred within the last %d days; harvesting a loss now may trigger a wash-sale disallowance.", key.Commodity, washSaleWindow),
+						Account:     key.Account,
+						Commodity:   key.Commodity,
+						Units:       lot.Quantity,
+						Gain:        gain,
+					})
+				}
 			}
 		}
 	}
@@ -437,8 +656,40 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 	availableFYs := lo.Keys(fySet)
 	sort.Sort(sort.Reverse(sort.StringSlice(availableFYs)))
 
+	activeFY := fyFilter
+	if activeFY == "" {
+		activeFY = formatJurisdictionFY(jurisdiction, asOfDate)
+	}
+	harvest := computeTaxHarvestAnalysis(jurisdiction, activeFY, lots, taxCfg)
+
+	if harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) {
+		remaining := harvest.LTCGExemptionRemaining
+		for _, lot := range lots {
+			if remaining.LessThanOrEqual(decimal.Zero) {
+				break
+			}
+			if lot.Status == "unrealized" && (lot.Term == "LTCG" || lot.Term == "LONG") && lot.Gain.GreaterThan(decimal.NewFromInt(100)) {
+				harvestAmt := decimal.Min(lot.Gain, remaining)
+				insights = append(insights, TaxLotInsight{
+					Kind:        "tax_gain_harvest",
+					Severity:    "opportunity",
+					Title:       fmt.Sprintf("Tax-gain harvest candidate: %s", lot.Commodity),
+					Description: fmt.Sprintf("Realize up to %s of tax-free LTCG from %s (%s) within your remaining %s FY exemption to step up cost basis.", harvestAmt.StringFixed(2), lot.Account, lot.PurchaseDate.Format("2006-01-02"), activeFY),
+					Account:     lot.Account,
+					Commodity:   lot.Commodity,
+					Units:       lot.Units,
+					Gain:        harvestAmt,
+				})
+				remaining = remaining.Sub(harvestAmt)
+			}
+		}
+	}
+
 	var summary TaxLotsSummary
 	for _, lot := range lots {
+		if lot.WashSaleRisk {
+			summary.WashSaleWarningCount++
+		}
 		if lot.Status == "unrealized" {
 			summary.TotalOpenLots++
 			summary.OpenCostBasis = summary.OpenCostBasis.Add(lot.CostBasis)
@@ -448,6 +699,9 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 			summary.UnrealizedFXGainBase = summary.UnrealizedFXGainBase.Add(lot.FXGainBase)
 			if lot.Term == "LTCG" || lot.Term == "LONG" {
 				summary.UnrealizedLTCG = summary.UnrealizedLTCG.Add(lot.Gain)
+				if lot.Gain.GreaterThan(decimal.NewFromInt(100)) && harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) {
+					summary.GainHarvestCount++
+				}
 			} else {
 				summary.UnrealizedSTCG = summary.UnrealizedSTCG.Add(lot.Gain)
 			}
@@ -476,6 +730,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 		AvailableFYs:  availableFYs,
 		SelectedFY:    fyFilter,
 		Summary:       summary,
+		Harvest:       harvest,
 		Lots:          lots,
 		Insights:      insights,
 	}
