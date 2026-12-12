@@ -1593,6 +1593,34 @@
             "required": ["fy"],
             "additionalProperties": false
           }
+        },
+        "buckets": {
+          "type": "array",
+          "description": "Deduction and tax-advantaged contribution cap trackers (e.g. India 80C/80CCD(1B)/80D, US 401k/IRA/HSA).",
+          "default": [],
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "code": { "type": "string" },
+              "annual_limit": { "type": "number", "minimum": 0 },
+              "accounts": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "tags": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "required": ["name", "annual_limit"],
+            "additionalProperties": false
+          }
+        },
+        "tax_paid_accounts": {
+          "type": "array",
+          "description": "Account patterns representing TDS and Advance Tax payments (defaults to Expenses:Tax:*).",
+          "items": { "type": "string" }
         }
       },
       "additionalProperties": false

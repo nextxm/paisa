@@ -1,0 +1,433 @@
+package server
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ananthakumaran/paisa/internal/config"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/query"
+	"github.com/ananthakumaran/paisa/internal/utils"
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+)
+
+type AdvanceTaxInstallment struct {
+	Label            string          `json:"label"`
+	DueDate          string          `json:"due_date"`
+	CumulativePct    int             `json:"cumulative_pct"`
+	CumulativeTarget decimal.Decimal `json:"cumulative_target"`
+	PaidByDueDate    decimal.Decimal `json:"paid_by_due_date"`
+	Shortfall        decimal.Decimal `json:"shortfall"`
+	Status           string          `json:"status"` // "paid" | "due_soon" | "overdue" | "upcoming"
+}
+
+type TaxBucketProgress struct {
+	Name           string          `json:"name"`
+	Code           string          `json:"code"`
+	AnnualLimit    decimal.Decimal `json:"annual_limit"`
+	Contributed    decimal.Decimal `json:"contributed"`
+	Remaining      decimal.Decimal `json:"remaining"`
+	UtilizationPct decimal.Decimal `json:"utilization_pct"`
+	AutoDetected   bool            `json:"auto_detected"`
+}
+
+type IndiaRegimeComparison struct {
+	OrdinaryIncome      decimal.Decimal `json:"ordinary_income"`
+	OldRegimeDeductions decimal.Decimal `json:"old_regime_deductions"`
+	NewRegimeTax        decimal.Decimal `json:"new_regime_tax"`
+	OldRegimeTax        decimal.Decimal `json:"old_regime_tax"`
+	RecommendedRegime   string          `json:"recommended_regime"` // "new" | "old"
+	TaxSavings          decimal.Decimal `json:"tax_savings"`
+	BreakevenDeductions decimal.Decimal `json:"breakeven_deductions"`
+}
+
+type TaxPlanningSummary struct {
+	FY                        string                  `json:"fy"`
+	AvailableFYs              []string                `json:"available_fys"`
+	FYStartDate               string                  `json:"fy_start_date"`
+	FYEndDate                 string                  `json:"fy_end_date"`
+	OtherOrdinaryIncome       decimal.Decimal         `json:"other_ordinary_income"`
+	DividendAndInterestIncome decimal.Decimal         `json:"dividend_and_interest_income"`
+	RealizedNetSTCG           decimal.Decimal         `json:"realized_net_stcg"`
+	RealizedNetTaxableLTCG    decimal.Decimal         `json:"realized_net_taxable_ltcg"`
+	EstimatedCapitalGainsTax  decimal.Decimal         `json:"estimated_capital_gains_tax"`
+	EstimatedOrdinaryTax      decimal.Decimal         `json:"estimated_ordinary_tax"`
+	TotalEstimatedTax         decimal.Decimal         `json:"total_estimated_tax"`
+	TaxAlreadyPaid            decimal.Decimal         `json:"tax_already_paid"`
+	EstimatedBalanceDue       decimal.Decimal         `json:"estimated_balance_due"`
+	RegimeComparison          IndiaRegimeComparison   `json:"regime_comparison"`
+	AdvanceTaxSchedule        []AdvanceTaxInstallment `json:"advance_tax_schedule"`
+	Buckets                   []TaxBucketProgress     `json:"buckets"`
+}
+
+// parseIndiaFYWindow parses "YYYY-YY" (e.g. "2026-27") into April 1 start and March 31 end.
+func parseIndiaFYWindow(fy string, fallbackDate time.Time) (string, time.Time, time.Time) {
+	trimmed := strings.TrimSpace(fy)
+	if len(trimmed) >= 4 {
+		if startYear, err := strconv.Atoi(trimmed[:4]); err == nil && startYear >= 1970 && startYear <= 2200 {
+			start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, time.UTC)
+			end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, time.UTC)
+			return fmt.Sprintf("%d-%02d", startYear, (startYear+1)%100), start, end
+		}
+	}
+	fyLabel := formatJurisdictionFY(JurisdictionIN, fallbackDate)
+	startYear, _ := strconv.Atoi(fyLabel[:4])
+	start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, time.UTC)
+	return fyLabel, start, end
+}
+
+// computeIndiaNewRegimeTax computes FY 2025-26/2026-27 New Tax Regime slab tax (with ₹75k std deduction & 4% cess).
+func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal) decimal.Decimal {
+	stdDed := decimal.NewFromInt(75000)
+	taxable := grossOrdinary.Sub(stdDed)
+	if !taxable.GreaterThan(decimal.Zero) {
+		return decimal.Zero
+	}
+	// Sec 87A rebate: up to ₹12L taxable income -> zero tax under FY25-26+ New Regime
+	if taxable.LessThanOrEqual(decimal.NewFromInt(1200000)) {
+		return decimal.Zero
+	}
+
+	type slab struct {
+		limit int64
+		rate  float64
+	}
+	slabs := []slab{
+		{400000, 0.00},
+		{800000, 0.05},
+		{1200000, 0.10},
+		{1600000, 0.15},
+		{2000000, 0.20},
+		{2400000, 0.25},
+		{1<<62 - 1, 0.30},
+	}
+
+	tax := decimal.Zero
+	prev := decimal.Zero
+	for _, s := range slabs {
+		upper := decimal.NewFromInt(s.limit)
+		if taxable.LessThanOrEqual(prev) {
+			break
+		}
+		chunk := decimal.Min(taxable, upper).Sub(prev)
+		if chunk.GreaterThan(decimal.Zero) && s.rate > 0 {
+			tax = tax.Add(chunk.Mul(decimal.NewFromFloat(s.rate)))
+		}
+		prev = upper
+	}
+	// 4% Health & Education Cess
+	return tax.Mul(decimal.NewFromFloat(1.04)).Round(2)
+}
+
+// computeIndiaOldRegimeTax computes India Old Tax Regime slab tax (with ₹50k std deduction + deductions & 4% cess).
+func computeIndiaOldRegimeTax(grossOrdinary, deductions decimal.Decimal) decimal.Decimal {
+	stdDed := decimal.NewFromInt(50000)
+	taxable := grossOrdinary.Sub(stdDed).Sub(deductions)
+	if !taxable.GreaterThan(decimal.Zero) {
+		return decimal.Zero
+	}
+	// Sec 87A rebate under Old Regime: taxable <= ₹5L -> zero tax
+	if taxable.LessThanOrEqual(decimal.NewFromInt(500000)) {
+		return decimal.Zero
+	}
+
+	type slab struct {
+		limit int64
+		rate  float64
+	}
+	slabs := []slab{
+		{250000, 0.00},
+		{500000, 0.05},
+		{1000000, 0.20},
+		{1<<62 - 1, 0.30},
+	}
+
+	tax := decimal.Zero
+	prev := decimal.Zero
+	for _, s := range slabs {
+		upper := decimal.NewFromInt(s.limit)
+		if taxable.LessThanOrEqual(prev) {
+			break
+		}
+		chunk := decimal.Min(taxable, upper).Sub(prev)
+		if chunk.GreaterThan(decimal.Zero) && s.rate > 0 {
+			tax = tax.Add(chunk.Mul(decimal.NewFromFloat(s.rate)))
+		}
+		prev = upper
+	}
+	return tax.Mul(decimal.NewFromFloat(1.04)).Round(2)
+}
+
+func computeIndiaRegimeComparison(ordinaryIncome, deductions decimal.Decimal) IndiaRegimeComparison {
+	newTax := computeIndiaNewRegimeTax(ordinaryIncome)
+	oldTax := computeIndiaOldRegimeTax(ordinaryIncome, deductions)
+
+	rec := "new"
+	savings := oldTax.Sub(newTax)
+	if oldTax.LessThan(newTax) {
+		rec = "old"
+		savings = newTax.Sub(oldTax)
+	}
+
+	// Binary search approximate total deductions required for Old Regime <= New Regime
+	breakeven := decimal.Zero
+	if oldTax.GreaterThan(newTax) && ordinaryIncome.GreaterThan(decimal.Zero) {
+		lo := decimal.Zero
+		hi := ordinaryIncome
+		for i := 0; i < 24; i++ {
+			mid := lo.Add(hi).Div(decimal.NewFromInt(2))
+			if computeIndiaOldRegimeTax(ordinaryIncome, mid).LessThanOrEqual(newTax) {
+				hi = mid
+			} else {
+				lo = mid
+			}
+		}
+		breakeven = hi.Round(0)
+	}
+
+	return IndiaRegimeComparison{
+		OrdinaryIncome:      ordinaryIncome.Round(2),
+		OldRegimeDeductions: deductions.Round(2),
+		NewRegimeTax:        newTax,
+		OldRegimeTax:        oldTax,
+		RecommendedRegime:   rec,
+		TaxSavings:          savings.Round(2),
+		BreakevenDeductions: breakeven,
+	}
+}
+
+func defaultIndiaTaxBuckets() []config.TaxBucket {
+	return []config.TaxBucket{
+		{
+			Name:        "Section 80C (PPF / ELSS / EPF)",
+			Code:        "80C",
+			AnnualLimit: 150000,
+			Accounts:    []string{"*PPF*", "*ELSS*", "*EPF*", "*80C*"},
+		},
+		{
+			Name:        "Section 80CCD(1B) (NPS)",
+			Code:        "80CCD(1B)",
+			AnnualLimit: 50000,
+			Accounts:    []string{"*NPS*"},
+		},
+		{
+			Name:        "Section 80D (Health Insurance)",
+			Code:        "80D",
+			AnnualLimit: 25000,
+			Accounts:    []string{"Expenses:*Health*Insurance*", "Expenses:*Medical*Insurance*", "*80D*"},
+		},
+	}
+}
+
+func matchesAnyPattern(account string, patterns []string) bool {
+	lowerAcc := strings.ToLower(account)
+	for _, pat := range patterns {
+		p := strings.TrimSpace(pat)
+		if p == "" {
+			continue
+		}
+		if utils.MatchAccount(account, p) || utils.MatchAccount(lowerAcc, strings.ToLower(p)) {
+			return true
+		}
+	}
+	return false
+}
+
+func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPlanningSummary {
+	fy, fyStart, fyEnd := parseIndiaFYWindow(fyRaw, asOfDate)
+	effectiveEnd := fyEnd
+	if asOfDate.Before(effectiveEnd) {
+		effectiveEnd = asOfDate
+	}
+
+	// Capital gains & available FYs from TaxLots engine (India-first)
+	taxLots := GetTaxLots(db, string(JurisdictionIN), fy, effectiveEnd)
+	fySet := map[string]bool{fy: true, formatJurisdictionFY(JurisdictionIN, asOfDate): true}
+	for _, f := range taxLots.AvailableFYs {
+		fySet[f] = true
+	}
+
+	// Pull all FY postings up to effectiveEnd
+	fyPostings := query.Init(db).Where("date >= ? AND date <= ?", fyStart, effectiveEnd).All()
+	for _, p := range fyPostings {
+		fySet[formatJurisdictionFY(JurisdictionIN, p.Date)] = true
+	}
+
+	availableFYs := make([]string, 0, len(fySet))
+	for f := range fySet {
+		availableFYs = append(availableFYs, f)
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(availableFYs)))
+
+	taxCfg := config.GetConfig().Tax
+	taxPaidPatterns := taxCfg.TaxPaidAccounts
+	if len(taxPaidPatterns) == 0 {
+		taxPaidPatterns = []string{"Expenses:Tax:*", "Expenses:Taxes:*"}
+	}
+
+	dividendAndInterest := decimal.Zero
+	otherOrdinary := decimal.Zero
+	taxPaidTotal := decimal.Zero
+	var taxPaidPostings []posting.Posting
+
+	for _, p := range fyPostings {
+		if strings.HasPrefix(p.Account, "Income:CapitalGains") {
+			continue
+		}
+		if strings.HasPrefix(p.Account, "Income:Dividend") ||
+			strings.HasPrefix(p.Account, "Income:Interest") ||
+			strings.HasPrefix(p.Account, "Income:Distribution") {
+			dividendAndInterest = dividendAndInterest.Add(p.Amount.Neg())
+			continue
+		}
+		if strings.HasPrefix(p.Account, "Income:") {
+			otherOrdinary = otherOrdinary.Add(p.Amount.Neg())
+			continue
+		}
+		if matchesAnyPattern(p.Account, taxPaidPatterns) {
+			taxPaidTotal = taxPaidTotal.Add(p.Amount)
+			taxPaidPostings = append(taxPaidPostings, p)
+		}
+	}
+
+	if dividendAndInterest.IsNegative() {
+		dividendAndInterest = decimal.Zero
+	}
+	if otherOrdinary.IsNegative() {
+		otherOrdinary = decimal.Zero
+	}
+	if taxPaidTotal.IsNegative() {
+		taxPaidTotal = decimal.Zero
+	}
+
+	// Evaluate deduction / contribution buckets
+	bucketsCfg := taxCfg.Buckets
+	autoDetected := false
+	if len(bucketsCfg) == 0 {
+		bucketsCfg = defaultIndiaTaxBuckets()
+		autoDetected = true
+	}
+
+	buckets := make([]TaxBucketProgress, 0, len(bucketsCfg))
+	totalOldDeductions := decimal.Zero
+	for _, b := range bucketsCfg {
+		limit := decimal.NewFromFloat(b.AnnualLimit)
+		contributed := decimal.Zero
+		for _, p := range fyPostings {
+			if p.Amount.GreaterThan(decimal.Zero) && matchesAnyPattern(p.Account, b.Accounts) {
+				contributed = contributed.Add(p.Amount)
+			}
+		}
+		remaining := limit.Sub(contributed)
+		if remaining.IsNegative() {
+			remaining = decimal.Zero
+		}
+		utilPct := decimal.Zero
+		if limit.GreaterThan(decimal.Zero) {
+			utilPct = contributed.Div(limit).Mul(decimal.NewFromInt(100)).Round(1)
+			if utilPct.GreaterThan(decimal.NewFromInt(100)) {
+				utilPct = decimal.NewFromInt(100)
+			}
+		}
+		eligible := decimal.Min(contributed, limit)
+		totalOldDeductions = totalOldDeductions.Add(eligible)
+
+		buckets = append(buckets, TaxBucketProgress{
+			Name:           b.Name,
+			Code:           b.Code,
+			AnnualLimit:    limit.Round(2),
+			Contributed:    contributed.Round(2),
+			Remaining:      remaining.Round(2),
+			UtilizationPct: utilPct,
+			AutoDetected:   autoDetected,
+		})
+	}
+
+	ordinaryTotal := otherOrdinary.Add(dividendAndInterest)
+	regime := computeIndiaRegimeComparison(ordinaryTotal, totalOldDeductions)
+	estOrdinaryTax := regime.NewRegimeTax
+	if regime.RecommendedRegime == "old" {
+		estOrdinaryTax = regime.OldRegimeTax
+	}
+
+	// India capital gains tax (post July 2024: STCG 20%, Net Taxable LTCG 12.5%, + 4% cess)
+	netSTCG := taxLots.Harvest.NetSTCG
+	netTaxableLTCG := taxLots.Harvest.NetTaxableLTCG
+	cgTaxBase := netSTCG.Mul(decimal.NewFromFloat(0.20)).Add(netTaxableLTCG.Mul(decimal.NewFromFloat(0.125)))
+	estCGTax := cgTaxBase.Mul(decimal.NewFromFloat(1.04)).Round(2)
+
+	totalEstTax := estOrdinaryTax.Add(estCGTax).Round(2)
+	balanceDue := totalEstTax.Sub(taxPaidTotal)
+	if balanceDue.IsNegative() {
+		balanceDue = decimal.Zero
+	}
+
+	// Build India quarterly Advance Tax schedule (Jun 15: 15%, Sep 15: 45%, Dec 15: 75%, Mar 15: 100%)
+	startYear := fyStart.Year()
+	quarters := []struct {
+		label string
+		date  time.Time
+		pct   int
+	}{
+		{"Q1 (15%)", time.Date(startYear, time.June, 15, 23, 59, 59, 0, time.UTC), 15},
+		{"Q2 (45%)", time.Date(startYear, time.September, 15, 23, 59, 59, 0, time.UTC), 45},
+		{"Q3 (75%)", time.Date(startYear, time.December, 15, 23, 59, 59, 0, time.UTC), 75},
+		{"Q4 (100%)", time.Date(startYear+1, time.March, 15, 23, 59, 59, 0, time.UTC), 100},
+	}
+
+	schedule := make([]AdvanceTaxInstallment, 0, len(quarters))
+	for _, q := range quarters {
+		target := totalEstTax.Mul(decimal.NewFromInt(int64(q.pct))).Div(decimal.NewFromInt(100)).Round(2)
+		paidByDue := decimal.Zero
+		for _, p := range taxPaidPostings {
+			if !p.Date.After(q.date) {
+				paidByDue = paidByDue.Add(p.Amount)
+			}
+		}
+		shortfall := target.Sub(paidByDue)
+		if shortfall.IsNegative() {
+			shortfall = decimal.Zero
+		}
+		status := "upcoming"
+		if shortfall.IsZero() {
+			status = "paid"
+		} else if asOfDate.After(q.date) {
+			status = "overdue"
+		} else if int(q.date.Sub(asOfDate).Hours()/24) <= 21 {
+			status = "due_soon"
+		}
+		schedule = append(schedule, AdvanceTaxInstallment{
+			Label:            q.label,
+			DueDate:          q.date.Format("2006-01-02"),
+			CumulativePct:    q.pct,
+			CumulativeTarget: target,
+			PaidByDueDate:    paidByDue.Round(2),
+			Shortfall:        shortfall.Round(2),
+			Status:           status,
+		})
+	}
+
+	return TaxPlanningSummary{
+		FY:                        fy,
+		AvailableFYs:              availableFYs,
+		FYStartDate:               fyStart.Format("2006-01-02"),
+		FYEndDate:                 fyEnd.Format("2006-01-02"),
+		OtherOrdinaryIncome:       otherOrdinary.Round(2),
+		DividendAndInterestIncome: dividendAndInterest.Round(2),
+		RealizedNetSTCG:           netSTCG.Round(2),
+		RealizedNetTaxableLTCG:    netTaxableLTCG.Round(2),
+		EstimatedCapitalGainsTax:  estCGTax,
+		EstimatedOrdinaryTax:      estOrdinaryTax,
+		TotalEstimatedTax:         totalEstTax,
+		TaxAlreadyPaid:            taxPaidTotal.Round(2),
+		EstimatedBalanceDue:       balanceDue.Round(2),
+		RegimeComparison:          regime,
+		AdvanceTaxSchedule:        schedule,
+		Buckets:                   buckets,
+	}
+}

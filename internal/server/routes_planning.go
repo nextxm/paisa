@@ -91,6 +91,16 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		})
 	})
 
+	router.GET("/api/tax/summary", FeatureAnyMiddleware([2]string{"planning", "capital_gains"}, [2]string{"planning", "harvest"}), func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetTaxPlanningSummary(requestDB, c.Query("fy"), asOfDate)
+		})
+	})
+
 	router.GET("/api/export/tax_pack", ExportFYTaxPackHandler(db))
 
 	router.GET("/api/schedule_al", FeatureMiddleware("planning", "schedule_al"), func(c *gin.Context) {

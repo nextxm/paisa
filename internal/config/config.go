@@ -132,10 +132,20 @@ type TaxCarryForwardLoss struct {
 	LTCL float64 `json:"ltcl,omitempty" yaml:"ltcl,omitempty"`
 }
 
+type TaxBucket struct {
+	Name        string   `json:"name" yaml:"name"`
+	Code        string   `json:"code,omitempty" yaml:"code,omitempty"`
+	AnnualLimit float64  `json:"annual_limit" yaml:"annual_limit"`
+	Accounts    []string `json:"accounts,omitempty" yaml:"accounts,omitempty"`
+	Tags        []string `json:"tags,omitempty" yaml:"tags,omitempty"`
+}
+
 type TaxConfig struct {
 	AnnualLTCGExemption *float64              `json:"annual_ltcg_exemption,omitempty" yaml:"annual_ltcg_exemption,omitempty"`
 	WashSaleWindowDays  *int                  `json:"wash_sale_window_days,omitempty" yaml:"wash_sale_window_days,omitempty"`
 	CarryForwardLosses  []TaxCarryForwardLoss `json:"carry_forward_losses,omitempty" yaml:"carry_forward_losses,omitempty"`
+	Buckets             []TaxBucket           `json:"buckets,omitempty" yaml:"buckets,omitempty"`
+	TaxPaidAccounts     []string              `json:"tax_paid_accounts,omitempty" yaml:"tax_paid_accounts,omitempty"`
 }
 
 type BudgetTarget struct {

@@ -167,13 +167,13 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 - [x] **Frontend (`TaxLotExplorer.svelte`, `/planning?tab=tax`)**:
   - [x] Add an FY **LTCG Exemption Headroom** progress bar, Net Taxable Gain after Set-Off summary, and tax-gain vs. tax-loss harvest recommendation badges.
 
-### Step 5.2: Advance Tax / Quarterly Estimated Tax & Tax-Bucket Limit Tracker (`3.7`)
+### Step 5.2: Advance Tax / Quarterly Estimated Tax & Tax-Bucket Limit Tracker (`3.7`) ✅
 
-- [ ] **Config & Backend (`internal/config/config.go`, `internal/server/routes_planning.go`)**:
-  - [ ] Add config-driven `tax.buckets` mapping ledger accounts/tags to annual deduction/contribution caps (India presets: `80C`, `80CCD(1B)`, `80D`; extensible to `401k`/`IRA`/`HSA`/`ISA`).
-  - [ ] Add `GET /api/tax/summary?fy=...` aggregating realized capital gains, taxable dividends/interest, and configured tax-paid accounts (`Expenses:Tax:TDS:*`, `Expenses:Tax:AdvanceTax:*`) against India quarterly Advance Tax installments (Jun 15 `15%`, Sep 15 `45%`, Dec 15 `75%`, Mar 15 `100%`) plus an Old vs. New Regime breakeven helper.
-- [ ] **Frontend (`/planning?tab=tax`)**:
-  - [ ] Render quarterly Advance Tax checkpoint cards and deduction/contribution cap progress bars with remaining FY headroom.
+- [x] **Config & Backend (`internal/config/config.go`, `internal/server/routes_planning.go`)**:
+  - [x] Add config-driven `tax.buckets` mapping ledger accounts/tags to annual deduction/contribution caps (India presets: `80C`, `80CCD(1B)`, `80D`; extensible to `401k`/`IRA`/`HSA`/`ISA`).
+  - [x] Add `GET /api/tax/summary?fy=...` aggregating realized capital gains, taxable dividends/interest, and configured tax-paid accounts (`Expenses:Tax:TDS:*`, `Expenses:Tax:AdvanceTax:*`) against India quarterly Advance Tax installments (Jun 15 `15%`, Sep 15 `45%`, Dec 15 `75%`, Mar 15 `100%`) plus an Old vs. New Regime breakeven helper.
+- [x] **Frontend (`/planning?tab=tax`)**:
+  - [x] Render quarterly Advance Tax checkpoint cards and deduction/contribution cap progress bars with remaining FY headroom.
 
 ### Step 5.3: Portfolio Risk Analytics & Unified Look-Through (`3.8`)
 
