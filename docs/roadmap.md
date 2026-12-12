@@ -1,8 +1,8 @@
 # Paisa Product Roadmap (2026-2028)
 
-Date: 2026-03-18
+Date: 2026-12-12
 
-This is the single source of truth for Paisa roadmap planning. It combines long-term product direction with practical quarter-by-quarter delivery goals, while preserving Paisa's local-first and plain-text ledger model.
+This is the single source of truth for Paisa roadmap planning. It combines long-term product direction with practical horizon-based delivery goals, while preserving Paisa's local-first and plain-text ledger model.
 
 ## Vision
 
@@ -26,17 +26,27 @@ Paisa evolves from a robust local-first desktop finance manager into an intellig
 
 Live status and completion tracking for all initiatives is maintained in [Roadmap Tracker](./roadmap-tracker.md).
 
-### Near-Term Execution Backlog (Prioritized Power-User Gaps)
+### Near-Term Execution Backlog (2027–2028 Advisory, Tax & Workflow Priorities)
 
-Granular developer tasks are tracked in [Phase 4 of the Implementation Roadmap](./design/implementation_roadmap.md#-phase-4-plaintext-accounting--personal-finance-power-user-gaps):
+Granular developer tasks are tracked in [Phase 4](./design/implementation_roadmap.md#-phase-4-plaintext-accounting--personal-finance-power-user-gaps) and [Phase 5](./design/implementation_roadmap.md#-phase-5-advisory-tax--personal-finance-intelligence-india-first) of the Implementation Roadmap:
 
-1. **Wave 1 (Immediate Priority)**:
-   - **#10 Global "As-Of Date" Time Travel & Consolidated Financial Reports** — Propagate `as_of_date` across Dashboard, Net Worth, Cash Flow, and Income Statement, plus a printable Monthly/Annual Financial Review.
-   - **#8 Budgeting Hierarchy Rollups & Sinking Funds** — Parent/child category rollups and quarterly/annual sinking-fund targets without distorting monthly burn-rate pace.
-   - **#7 Server-Side Transaction Pagination & Advanced Querying** — Replace client-side `slice(0, 250)` with paginated `/api/transaction` loading and expose `amount_min`/`amount_max`/`commodity`/`status` filters.
-   - **#6 Investment Benchmarking, TWR & FX Attribution** — Add Time-Weighted Return (TWR), benchmark index comparison (PME), and FX vs. price return decomposition.
-2. **Wave 2 (Next Priority)**:
-   - **#1** First-class `#tags`, `^links`, and custom metadata end-to-end; **#2** Dialect-safe structured editing, Quick-Add payload alignment, and account-register drawer editing; **#3** Classic cleared-vs-statement reconciliation and inline `balance` assertion visibility; **#4** File-watcher auto-sync & Git diff/commit tools; **#5** Receipt/document attachments; **#9** Refunds & reimbursement matching.
+1. **Horizon 1 — Now (High-Impact Workflow, Tax & CFP Foundations)**:
+   - **1.4 File-Watcher Auto-Sync & Built-In Git Versioning** — Optional `fsnotify` watcher on `journal_path` + included files and Git status/diff/commit tools in `/ledger` with opt-in auto-commit on UI writes.
+   - **1.6 Refunds, Reimbursements & Receivable Matching** — Track `Assets:Receivable:*` / `#reimbursable` / `^link` pairs and add a **Net Spend** toggle so reimbursements don't distort budgets, savings rate, or FIRE baselines.
+   - **3.6 Tax Harvesting v2 (India-first)** — Annual Sec 112A ₹1.25L LTCG exemption headroom meter, STCL/LTCL set-off & 8-year carry-forward tracking (with config-driven templates for other jurisdictions), plus optional 30-day wash-sale warnings.
+   - **6.1 Investable vs. Total Net Worth & Financial Health Scorecard** — Classify accounts by liquidity (`liquid`/`investable`/`illiquid`/`primary_residence`) so FIRE excludes primary home/illiquid assets, and surface Emergency Fund Runway, Essential vs. Discretionary (50/30/20) split, DTI, Lifestyle Creep, and Passive Income Coverage.
+   - **4.1 Lightweight Setup / Health Check Banner** — Actionable startup checks when `journal_path`, dialect CLI, or config is missing/misconfigured.
+2. **Horizon 2 — Next (Advisor-Grade Risk, Tax Planning & Forward Cashflow)**:
+   - **2.3 Proactive Alerts & Digests** — Budget pace, spending anomalies, recurring/CC due dates, Advance Tax deadlines, LTCG harvest windows, FD/bond maturities, allocation drift, and stale prices via local webhook/email/ntfy.
+   - **3.7 Advance Tax & Tax-Bucket Limit Tracker (India-first)** — Quarterly Advance Tax checkpoints (Jun/Sep/Dec/Mar) vs. TDS/AdvanceTax paid, plus config-driven deduction/contribution cap tracking (80C, 80CCD(1B), 80D, Old vs. New Regime breakeven; extensible to 401k/IRA/HSA/ISA).
+   - **3.8 Portfolio Risk Analytics & Unified Look-Through** — Max Drawdown, Volatility, Sharpe/Sortino, Rolling Returns (1Y/3Y/5Y), unified Direct Stock + Mutual Fund look-through concentration alerts, and asset-location (`taxable`/`tax_deferred`/`tax_exempt`) breakdown.
+   - **3.9 Tax-Aware Rebalancing & Explicit Lot Matching** — Estimated capital-gains tax drag on rebalance `SELL` actions and Beancount `{cost, date}` SpecID lot matching before FIFO fallback.
+   - **6.2 Debt Payoff Planner & 30/60/90-Day Liquidity Forecast** — Avalanche vs. Snowball payoff simulator, prepayment vs. invest trade-off, CC >30% utilization alerts, and forward checking-balance runway.
+3. **Horizon 3 — Later (Comprehensive Compliance, Retirement & Ecosystem)**:
+   - **3.10 Foreign Asset Disclosure (Schedule FA) & Fixed-Income Maturity Ladder** — India-first Calendar-Year (Jan–Dec) Schedule FA CSV (initial, peak, closing balance, proceeds, dividends), plus FD/bond/ELSS lock-in maturity calendar, idle cash drag, annual TER fee drag, and Passive Income Yield-on-Cost.
+   - **6.3 Retirement & Monte Carlo v2 + Protection/Estate Checklist** — Real (inflation-adjusted) returns toggle, withdrawal tax drag %, glide-path allocation, post-FIRE income streams, historical crash stress tests, and lightweight Term/Health insurance & nominee readiness checklist.
+   - **1.5 Receipt & Document Attachments (`document` Directive)** — Parse/upload receipts for expense & tax audit trails.
+   - **5.4 Scoped API Keys & Webhooks** — Scoped tokens and event hooks (`sync.completed`, `sync.failed`) for external automations.
 
 ### Q2 2026: Onboarding and Data Flow
 

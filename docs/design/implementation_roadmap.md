@@ -115,13 +115,13 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 ### Wave 2 — Next Priority (#1, #2, #3, #4, #5, #9)
 
-#### Step 4.5: First-Class `#tags`, `^links` & Custom Metadata End-to-End (#1)
+#### Step 4.5: First-Class `#tags`, `^links` & Custom Metadata End-to-End (#1) ✅
 
-- [ ] **Backend (`internal/ledger/ledger.go`, `internal/model/posting/posting.go`, `internal/model/transaction/transaction.go`)**:
-  - [ ] Parse and persist general `#tags`, Beancount `^links`, and key-value `metadata` (with SQLite migration) across `ledger`, `hledger`, and `beancount` dialects.
-  - [ ] Populate `tags` on `GET /api/transaction` and add tag filtering to `/api/cash_flow` and `/api/expense`.
-- [ ] **Frontend**:
-  - [ ] Wire `allTags` and `tagFilter` in `frontend/src/routes/transactions/+page.svelte` to real backend tags and add tag pills on transaction rows and `TransactionDrawer.svelte`.
+- [x] **Backend (`internal/ledger/tags.go`, `internal/ledger/ledger.go`, `internal/model/posting_tag/`, `internal/model/transaction/transaction.go`)**:
+  - [x] Parse and persist general `#tags`, Beancount `^links`, and key-value `metadata` (migration `v23`) across `ledger`, `hledger`, and `beancount` dialects.
+  - [x] Populate `tags` on `GET /api/transaction` and add `GET /api/tags` + `?tag=` filtering to `/api/cash_flow` and `/api/expense`.
+- [x] **Frontend**:
+  - [x] Wire `allTags` and `tagFilter` in `frontend/src/routes/transactions/+page.svelte` and `/cash-flow` to real backend tags and add tag/link pills on transaction rows and `TransactionDrawer.svelte`.
 
 #### Step 4.6: Dialect-Safe Structured Editing, Quick-Add Fix & Register Drawer (#2)
 
@@ -151,3 +151,77 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 
 - [ ] **Backend & Frontend**:
   - [ ] Track open reimbursements (`Assets:Receivable:*` or `#reimbursable` / `^link`) and add a **Net Spend** toggle (gross expense minus matched refunds) in Cash Flow & Budgets.
+
+---
+
+## 🧭 Phase 5: Advisory, Tax & Personal Finance Intelligence (India-First)
+
+**Focus**: Elevating Paisa from historical bookkeeping to advisor-grade tax optimization, portfolio risk diagnostics, and personal finance resilience, with India-first defaults and config-driven templates for other jurisdictions.
+
+### Step 5.1: Tax Harvesting v2 — Annual LTCG Exemption, Loss Set-Off & Wash-Sale Guard (`3.6`)
+
+- [ ] **Config & Backend (`internal/config/config.go`, `internal/taxation/`, `internal/server/tax_lots.go`, `internal/server/harvest.go`)**:
+  - [ ] Add optional `tax` config for annual LTCG exemption (India default: Sec 112A `125000`) and per-FY carried-forward STCL/LTCL balances.
+  - [ ] Compute **FY Exemption Headroom** (realized LTCG vs. annual allowance) and **Net Taxable Capital Gain** after applying set-off rules (STCL offsets STCG + LTCG; LTCL offsets LTCG only).
+  - [ ] Flag tax-gain harvesting opportunities (up to remaining exemption headroom) and optional 30-day wash-sale / bed-and-breakfast warnings.
+- [ ] **Frontend (`TaxLotExplorer.svelte`, `/planning?tab=tax`)**:
+  - [ ] Add an FY **LTCG Exemption Headroom** progress bar, Net Taxable Gain after Set-Off summary, and tax-gain vs. tax-loss harvest recommendation badges.
+
+### Step 5.2: Advance Tax / Quarterly Estimated Tax & Tax-Bucket Limit Tracker (`3.7`)
+
+- [ ] **Config & Backend (`internal/config/config.go`, `internal/server/routes_planning.go`)**:
+  - [ ] Add config-driven `tax.buckets` mapping ledger accounts/tags to annual deduction/contribution caps (India presets: `80C`, `80CCD(1B)`, `80D`; extensible to `401k`/`IRA`/`HSA`/`ISA`).
+  - [ ] Add `GET /api/tax/summary?fy=...` aggregating realized capital gains, taxable dividends/interest, and configured tax-paid accounts (`Expenses:Tax:TDS:*`, `Expenses:Tax:AdvanceTax:*`) against India quarterly Advance Tax installments (Jun 15 `15%`, Sep 15 `45%`, Dec 15 `75%`, Mar 15 `100%`) plus an Old vs. New Regime breakeven helper.
+- [ ] **Frontend (`/planning?tab=tax`)**:
+  - [ ] Render quarterly Advance Tax checkpoint cards and deduction/contribution cap progress bars with remaining FY headroom.
+
+### Step 5.3: Portfolio Risk Analytics & Unified Look-Through (`3.8`)
+
+- [ ] **Backend (`internal/server/gain_analytics.go`, `internal/server/portfolio.go`, `internal/config/config.go`)**:
+  - [ ] Extend `gain_analytics.go` to compute **Max Drawdown %** (and recovery duration), **Annualized Volatility**, **Sharpe / Sortino Ratio**, and **1Y/3Y/5Y Rolling Returns** from the daily TWR series.
+  - [ ] Merge direct `Stock` postings with mutual-fund look-through holdings in `portfolio.go` to surface unified single-issuer and sector concentration warnings (e.g., >5–10% issuer, >25% sector).
+  - [ ] Add optional account `tax_wrapper` (`taxable` | `tax_deferred` | `tax_exempt`) metadata for Asset Location reporting.
+- [ ] **Frontend (`frontend/src/routes/wealth/+page.svelte`, `PortfolioTab.svelte`)**:
+  - [ ] Display risk metrics alongside TWR/XIRR/Alpha, add a Unified Exposure & Concentration Warnings panel, and show Asset Location breakdown.
+
+### Step 5.4: Tax-Aware Rebalancing & Explicit Lot Matching (`3.9`)
+
+- [ ] **Backend (`internal/server/allocation.go`, `internal/server/capital_gain.go`, `internal/server/tax_lots.go`)**:
+  - [ ] Wire `taxation.EstimateSale` into `ComputeRebalancePlan` (`full_rebalance`) to estimate capital-gains tax drag per `SELL` action and prefer LTCG/loss lots.
+  - [ ] Respect explicit Beancount `{cost, date}` lot matches where present before falling back to FIFO, and unify jurisdiction/FY helpers across `/api/capital_gains` and `/api/tax_lots`.
+- [ ] **Frontend (`frontend/src/routes/wealth/+page.svelte`)**:
+  - [ ] Show `Est. Tax Drag` column and cash-injection vs. sell-tax comparison in the Rebalance table.
+
+### Step 5.5: Foreign Asset Disclosure (Schedule FA) & Fixed-Income Maturity Ladder (`3.10`)
+
+- [ ] **Config & Backend (`internal/server/schedule_fa.go`, `internal/config/config.go`)**:
+  - [ ] Add `GET /api/tax/schedule_fa?year=YYYY` computing Calendar-Year (Jan 1 – Dec 31) initial value, daily **peak balance**, closing balance, gross sale proceeds, and dividend/interest income for non-base-currency foreign holdings (exportable as CSV and bundled in Tax Pack ZIP).
+  - [ ] Add optional `maturity_date`, `interest_rate`, `lock_in_until`, and `expense_ratio` metadata on accounts/commodities to compute a **Maturity & Lock-in Calendar**, **Idle Cash Drag**, **Annual TER Fee Drag**, and **Passive Income Yield-on-Cost**.
+- [ ] **Frontend (`/planning?tab=tax`, `/wealth`)**:
+  - [ ] Add Schedule FA view/export and a Fixed-Income Maturity & Fee Drag panel.
+
+### Step 5.6: Investable vs. Total Net Worth & Financial Health Scorecard (`6.1`)
+
+- [ ] **Config & Backend (`internal/config/config.go`, `internal/projection/dna/dna.go`, `internal/server/dashboard.go`, `internal/server/report_summary.go`)**:
+  - [ ] Add optional account liquidity classification (`liquid` | `investable` | `illiquid` | `primary_residence`) and expense classification (`essential` | `discretionary`).
+  - [ ] Compute **Investable Net Worth** separately from **Total Net Worth** and use Investable Net Worth as the default starting corpus in `dna.ExtractProfile` / FIRE projections.
+  - [ ] Add a Financial Health Ratios payload: Emergency Fund Runway (months of essential expenses), 50/30/20 Needs/Wants/Savings split, DTI, Debt-to-Asset, Lifestyle Creep (expense vs. income CAGR), Passive Income Coverage %, and Investable FIRE %.
+- [ ] **Frontend (`+page.svelte`, `/reports`, `/planning`)**:
+  - [ ] Surface the Financial Health Scorecard widget on Dashboard and `/reports`, and show Total vs. Investable Net Worth toggle in Wealth/Planning.
+
+### Step 5.7: Debt Payoff Planner & 30/60/90-Day Liquidity Forecast (`6.2`)
+
+- [ ] **Config & Backend (`internal/config/config.go`, `internal/server/liabilities/`, `internal/server/recurring.go`)**:
+  - [ ] Add optional `interest_rate` and `min_payment` (`emi`) on liability accounts; build a Debt Payoff simulator comparing **Avalanche** vs. **Snowball**, extra prepayment interest savings, and **"Prepay Loan vs. Invest"** post-tax comparison.
+  - [ ] Add Credit Card utilization % (`balance / credit_limit`) warnings (`>30%`).
+  - [ ] Build a **30/60/90-Day Liquidity Forecast** endpoint projecting checking account balances using `Recurring` bills, upcoming CC due dates, and expected income.
+- [ ] **Frontend (`/wealth?tab=liabilities`, `/cash-flow`)**:
+  - [ ] Add the Debt Payoff & Prepayment tab/panel and the 30/60/90-day checking balance runway chart.
+
+### Step 5.8: Retirement & Monte Carlo v2 + Protection/Estate Checklist (`6.3`)
+
+- [ ] **Backend (`internal/projection/simulator/simulator.go`, `internal/config/config.go`)**:
+  - [ ] Add **Real (inflation-adjusted) Returns** mode, **Withdrawal Tax Drag %**, **Glide-Path** return/volatility schedule, **Post-FIRE Income Streams** (pension, rental, NPS annuity), and **Historical Stress Tests** (2000/2008 sequence-of-returns paths).
+  - [ ] Add lightweight local config for **Protection & Estate Readiness** (Term Life & Health cover amounts/renewals, account `nominee_verified` status).
+- [ ] **Frontend (`/planning`, `/reports`)**:
+  - [ ] Expose Real vs. Nominal toggle, post-FIRE income streams, stress-test overlays in Planning, and a Protection & Nominee Readiness card in `/reports`.
