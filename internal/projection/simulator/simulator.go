@@ -15,18 +15,33 @@ import (
 
 // SimulationConfig holds all parameters for a Monte Carlo simulation run.
 type SimulationConfig struct {
-	Iterations       int             `json:"iterations"`
-	MonthsToProject  int             `json:"months_to_project"`
-	StartDate        time.Time       `json:"start_date"`
-	CurrentNetworth  decimal.Decimal `json:"current_networth"`
-	MonthlyContrib   decimal.Decimal `json:"monthly_contribution"`
-	ContribGrowthPct decimal.Decimal `json:"contribution_growth_rate"` // annual %, e.g. 5.0
-	ExpectedReturn   decimal.Decimal `json:"expected_return"`          // annual %, e.g. 12.0
-	ReturnVolatility decimal.Decimal `json:"return_volatility"`        // annual %, e.g. 18.0
-	InflationRate    decimal.Decimal `json:"inflation_rate"`           // annual %, e.g. 6.0
-	SWR              decimal.Decimal `json:"swr"`                      // %, e.g. 4.0
-	AnnualExpenses   decimal.Decimal `json:"annual_expenses"`          // current annual expenses
-	Goals            []GoalCashflow  `json:"goals"`
+	Iterations             int             `json:"iterations"`
+	MonthsToProject        int             `json:"months_to_project"`
+	StartDate              time.Time       `json:"start_date"`
+	CurrentNetworth        decimal.Decimal `json:"current_networth"`
+	MonthlyContrib         decimal.Decimal `json:"monthly_contribution"`
+	ContribGrowthPct       decimal.Decimal `json:"contribution_growth_rate"` // annual %, e.g. 5.0
+	ExpectedReturn         decimal.Decimal `json:"expected_return"`          // annual %, e.g. 12.0
+	ReturnVolatility       decimal.Decimal `json:"return_volatility"`        // annual %, e.g. 18.0
+	InflationRate          decimal.Decimal `json:"inflation_rate"`           // annual %, e.g. 6.0
+	SWR                    decimal.Decimal `json:"swr"`                      // %, e.g. 4.0
+	AnnualExpenses         decimal.Decimal `json:"annual_expenses"`          // current annual expenses
+	RealTerms              bool            `json:"real_terms,omitempty"`
+	WithdrawalTaxDragPct   decimal.Decimal `json:"withdrawal_tax_drag_pct,omitempty"`
+	PostFIREMonthlyIncome  decimal.Decimal `json:"post_fire_monthly_income,omitempty"`
+	GlidePathReturnPct     decimal.Decimal `json:"glide_path_return_pct,omitempty"`
+	GlidePathVolatilityPct decimal.Decimal `json:"glide_path_volatility_pct,omitempty"`
+	Goals                  []GoalCashflow  `json:"goals"`
+}
+
+// StressTestResult holds the outcome of a deterministic historical sequence-of-returns stress test.
+type StressTestResult struct {
+	Name         string          `json:"name"`
+	Description  string          `json:"description"`
+	FinalBalance decimal.Decimal `json:"final_balance"`
+	MinBalance   decimal.Decimal `json:"min_balance"`
+	Survived     bool            `json:"survived"`
+	FIREYear     int             `json:"fire_year"`
 }
 
 // GoalCashflow represents a scheduled outflow for a goal at a specific month.
@@ -61,7 +76,9 @@ type SimulationResult struct {
 	FIREYearP25       int                       `json:"fire_year_p25"`
 	FIREYearP75       int                       `json:"fire_year_p75"`
 	TargetCorpus      decimal.Decimal           `json:"target_corpus"`
+	RealTerms         bool                      `json:"real_terms"`
 	GoalProbabilities []GoalProbability         `json:"goal_probabilities"`
+	StressTests       []StressTestResult        `json:"stress_tests,omitempty"`
 	Iterations        int                       `json:"iterations"`
 	MonthsProjected   int                       `json:"months_projected"`
 }
@@ -124,11 +141,37 @@ func Run(cfg SimulationConfig) SimulationResult {
 	currentNW, _ := cfg.CurrentNetworth.Float64()
 	annualExpenses, _ := cfg.AnnualExpenses.Float64()
 	swrPct, _ := cfg.SWR.Div(decimal.NewFromInt(100)).Float64()
+	taxDragPct, _ := cfg.WithdrawalTaxDragPct.Div(decimal.NewFromInt(100)).Float64()
+	if taxDragPct < 0 {
+		taxDragPct = 0
+	}
+	if taxDragPct > 0.5 {
+		taxDragPct = 0.5
+	}
+	postFIREAnnualIncome := cfg.PostFIREMonthlyIncome.InexactFloat64() * 12.0
+	if postFIREAnnualIncome < 0 {
+		postFIREAnnualIncome = 0
+	}
 
-	// Compute FIRE target corpus
+	glideReturnAnnual := annualReturn
+	glideVolAnnual := annualVol
+	if cfg.GlidePathReturnPct.GreaterThan(decimal.Zero) {
+		glideReturnAnnual, _ = cfg.GlidePathReturnPct.Div(decimal.NewFromInt(100)).Float64()
+	}
+	if cfg.GlidePathVolatilityPct.GreaterThan(decimal.Zero) {
+		glideVolAnnual, _ = cfg.GlidePathVolatilityPct.Div(decimal.NewFromInt(100)).Float64()
+	}
+	glideMonthlyMu := math.Log(1+glideReturnAnnual) / 12.0
+	glideMonthlySigma := glideVolAnnual / math.Sqrt(12.0)
+
+	netAnnualGap := math.Max(0, annualExpenses-postFIREAnnualIncome)
+	grossAnnualWithdrawal := netAnnualGap
+	if taxDragPct > 0 && taxDragPct < 1 {
+		grossAnnualWithdrawal = netAnnualGap / (1.0 - taxDragPct)
+	}
 	var targetCorpus float64
-	if swrPct > 0 && annualExpenses > 0 {
-		targetCorpus = annualExpenses / swrPct
+	if swrPct > 0 && grossAnnualWithdrawal > 0 {
+		targetCorpus = grossAnnualWithdrawal / swrPct
 	}
 
 	// Pre-index goal outflows by month for fast lookup
@@ -185,9 +228,13 @@ func Run(cfg SimulationConfig) SimulationResult {
 		goalFailed := make(map[string]bool)
 
 		for m := 0; m < cfg.MonthsToProject; m++ {
-			// Sample monthly return from log-normal distribution
+			// Sample monthly return from log-normal distribution (use glide-path after FIRE)
 			z := rng.NormFloat64()
-			monthlyReturn := math.Exp(monthlyMu-0.5*monthlySigma*monthlySigma+monthlySigma*z) - 1.0
+			mu, sigma := monthlyMu, monthlySigma
+			if fireMonth != -1 {
+				mu, sigma = glideMonthlyMu, glideMonthlySigma
+			}
+			monthlyReturn := math.Exp(mu-0.5*sigma*sigma+sigma*z) - 1.0
 
 			// Apply return
 			balance = balance * (1.0 + monthlyReturn)
@@ -236,6 +283,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 		Iterations:      cfg.Iterations,
 		MonthsProjected: cfg.MonthsToProject,
 		TargetCorpus:    decimal.NewFromFloat(targetCorpus).Round(0),
+		RealTerms:       cfg.RealTerms,
 	}
 
 	percentiles := []struct {
@@ -262,13 +310,29 @@ func Run(cfg SimulationConfig) SimulationResult {
 			if idx >= cfg.Iterations {
 				idx = cfg.Iterations - 1
 			}
+			val := monthBalances[idx]
+			if cfg.RealTerms && globalInflationAnnual > 0 {
+				deflator := math.Pow(1+globalInflationAnnual, float64(m+1)/12.0)
+				val = val / deflator
+			}
 			points[m] = MonthlyPoint{
 				Date:          cfg.StartDate.AddDate(0, m+1, 0),
-				BalanceAmount: decimal.NewFromFloat(monthBalances[idx]).Round(0),
+				BalanceAmount: decimal.NewFromFloat(val).Round(0),
 			}
 		}
 		result.Bands[p.label] = points
 	}
+
+	result.StressTests = runHistoricalStressTests(
+		currentNW,
+		monthlyContrib,
+		monthlyContribGrowth,
+		annualReturn,
+		globalInflationAnnual,
+		targetCorpus,
+		cfg.MonthsToProject,
+		cfg.RealTerms,
+	)
 
 	// FIRE probability and year percentiles
 	fireCount := 0
@@ -305,6 +369,89 @@ func Run(cfg SimulationConfig) SimulationResult {
 
 	setCachedResult(cacheKey, result)
 	return result
+}
+
+func runHistoricalStressTests(
+	startNW, monthlyContrib, monthlyContribGrowth, baseAnnualReturn, baseInflation, targetCorpus float64,
+	months int,
+	realTerms bool,
+) []StressTestResult {
+	scenarios := []struct {
+		name         string
+		description  string
+		annualShocks []float64
+		extraInfl    float64
+	}{
+		{
+			name:         "2000 Dot-Com Crash",
+			description:  "3-year bear market (-9%, -12%, -22%) followed by baseline returns",
+			annualShocks: []float64{-0.09, -0.12, -0.22},
+		},
+		{
+			name:         "2008 Global Financial Crisis",
+			description:  "Sharp -37% drawdown in Year 1 followed by recovery (+26%, +15%)",
+			annualShocks: []float64{-0.37, 0.26, 0.15},
+		},
+		{
+			name:         "Stagflation Shock",
+			description:  "2 down years (-15%, -10%) paired with +3% higher inflation for 3 years",
+			annualShocks: []float64{-0.15, -0.10, 0.04},
+			extraInfl:    0.03,
+		},
+	}
+
+	results := make([]StressTestResult, 0, len(scenarios))
+	for _, sc := range scenarios {
+		bal := startNW
+		contrib := monthlyContrib
+		minBal := bal
+		fireYear := 0
+		cumInfl := 1.0
+
+		for m := 0; m < months; m++ {
+			yrIdx := m / 12
+			annRet := baseAnnualReturn
+			if yrIdx < len(sc.annualShocks) {
+				annRet = sc.annualShocks[yrIdx]
+			}
+			annInfl := baseInflation
+			if yrIdx < len(sc.annualShocks) {
+				annInfl += sc.extraInfl
+			}
+			mRet := math.Pow(1+annRet, 1.0/12.0) - 1.0
+			mInfl := math.Pow(1+annInfl, 1.0/12.0) - 1.0
+			cumInfl *= (1.0 + mInfl)
+
+			bal = bal*(1.0+mRet) + contrib
+			contrib *= (1.0 + monthlyContribGrowth)
+
+			if bal < minBal {
+				minBal = bal
+			}
+			if fireYear == 0 && targetCorpus > 0 && bal >= targetCorpus*cumInfl {
+				fireYear = (m + 6) / 12
+				if fireYear == 0 {
+					fireYear = 1
+				}
+			}
+		}
+
+		finalOut := bal
+		minOut := minBal
+		if realTerms && cumInfl > 0 {
+			finalOut = bal / cumInfl
+		}
+
+		results = append(results, StressTestResult{
+			Name:         sc.name,
+			Description:  sc.description,
+			FinalBalance: decimal.NewFromFloat(finalOut).Round(0),
+			MinBalance:   decimal.NewFromFloat(minOut).Round(0),
+			Survived:     minBal > 0,
+			FIREYear:     fireYear,
+		})
+	}
+	return results
 }
 
 func simulationCacheKey(cfg SimulationConfig) string {

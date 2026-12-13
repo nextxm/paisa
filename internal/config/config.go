@@ -73,16 +73,30 @@ type Commodity struct {
 }
 
 type Account struct {
-	Name         string  `json:"name" yaml:"name"`
-	Icon         string  `json:"icon" yaml:"icon"`
-	Inactive     bool    `json:"inactive" yaml:"inactive"`
-	TaxWrapper   string  `json:"tax_wrapper,omitempty" yaml:"tax_wrapper,omitempty"`
-	Liquidity    string  `json:"liquidity,omitempty" yaml:"liquidity,omitempty"`
-	ExpenseClass string  `json:"expense_class,omitempty" yaml:"expense_class,omitempty"`
-	MaturityDate string  `json:"maturity_date,omitempty" yaml:"maturity_date,omitempty"`
-	LockInUntil  string  `json:"lock_in_until,omitempty" yaml:"lock_in_until,omitempty"`
-	InterestRate float64 `json:"interest_rate,omitempty" yaml:"interest_rate,omitempty"`
-	MinPayment   float64 `json:"min_payment,omitempty" yaml:"min_payment,omitempty"`
+	Name            string  `json:"name" yaml:"name"`
+	Icon            string  `json:"icon" yaml:"icon"`
+	Inactive        bool    `json:"inactive" yaml:"inactive"`
+	TaxWrapper      string  `json:"tax_wrapper,omitempty" yaml:"tax_wrapper,omitempty"`
+	Liquidity       string  `json:"liquidity,omitempty" yaml:"liquidity,omitempty"`
+	ExpenseClass    string  `json:"expense_class,omitempty" yaml:"expense_class,omitempty"`
+	MaturityDate    string  `json:"maturity_date,omitempty" yaml:"maturity_date,omitempty"`
+	LockInUntil     string  `json:"lock_in_until,omitempty" yaml:"lock_in_until,omitempty"`
+	InterestRate    float64 `json:"interest_rate,omitempty" yaml:"interest_rate,omitempty"`
+	MinPayment      float64 `json:"min_payment,omitempty" yaml:"min_payment,omitempty"`
+	NomineeVerified *bool   `json:"nominee_verified,omitempty" yaml:"nominee_verified,omitempty"`
+}
+
+type InsurancePolicy struct {
+	Name        string  `json:"name" yaml:"name"`
+	Type        string  `json:"type" yaml:"type"` // "term_life" | "health" | "other"
+	CoverAmount float64 `json:"cover_amount" yaml:"cover_amount"`
+	RenewalDate string  `json:"renewal_date,omitempty" yaml:"renewal_date,omitempty"`
+}
+
+type ProtectionConfig struct {
+	TermLifeCover float64           `json:"term_life_cover,omitempty" yaml:"term_life_cover,omitempty"`
+	HealthCover   float64           `json:"health_cover,omitempty" yaml:"health_cover,omitempty"`
+	Policies      []InsurancePolicy `json:"policies,omitempty" yaml:"policies,omitempty"`
 }
 
 type UserAccount struct {
@@ -231,6 +245,8 @@ type Config struct {
 	ScheduleALs []ScheduleAL `json:"schedule_al" yaml:"schedule_al"`
 
 	Tax TaxConfig `json:"tax,omitzero" yaml:"tax,omitempty"`
+
+	Protection ProtectionConfig `json:"protection,omitzero" yaml:"protection,omitempty"`
 
 	AllocationTargets []AllocationTarget `json:"allocation_targets" yaml:"allocation_targets"`
 

@@ -14,14 +14,20 @@ import (
 // SimulateRequest allows the frontend to override simulation parameters.
 // Zero values use defaults derived from the user's Financial DNA.
 type SimulateRequest struct {
-	Iterations       int     `json:"iterations"`
-	MonthsToProject  int     `json:"months_to_project"`
-	MonthlyContrib   float64 `json:"monthly_contribution"`
-	ContribGrowthPct float64 `json:"contribution_growth_rate"`
-	ExpectedReturn   float64 `json:"expected_return"`
-	ReturnVolatility float64 `json:"return_volatility"`
-	InflationRate    float64 `json:"inflation_rate"`
-	SWR              float64 `json:"swr"`
+	Iterations             int     `json:"iterations"`
+	MonthsToProject        int     `json:"months_to_project"`
+	MonthlyContrib         float64 `json:"monthly_contribution"`
+	ContribGrowthPct       float64 `json:"contribution_growth_rate"`
+	ExpectedReturn         float64 `json:"expected_return"`
+	ReturnVolatility       float64 `json:"return_volatility"`
+	InflationRate          float64 `json:"inflation_rate"`
+	SWR                    float64 `json:"swr"`
+	UseInvestableNetworth  bool    `json:"use_investable_networth"`
+	RealTerms              bool    `json:"real_terms"`
+	WithdrawalTaxDragPct   float64 `json:"withdrawal_tax_drag_pct"`
+	PostFIREMonthlyIncome  float64 `json:"post_fire_monthly_income"`
+	GlidePathReturnPct     float64 `json:"glide_path_return_pct"`
+	GlidePathVolatilityPct float64 `json:"glide_path_volatility_pct"`
 }
 
 // GetProjectionSimulate runs a Monte Carlo simulation using the user's
@@ -43,9 +49,26 @@ func buildProjectionSimulationConfig(db *gorm.DB, req SimulateRequest) (dna.Fina
 
 	cfg := simulator.DefaultConfig()
 	cfg.StartDate = utils.ToDate(utils.Now())
-	cfg.CurrentNetworth = profile.CurrentNetworth
+	if req.UseInvestableNetworth && !profile.InvestableNetworth.IsZero() {
+		cfg.CurrentNetworth = profile.InvestableNetworth
+	} else {
+		cfg.CurrentNetworth = profile.CurrentNetworth
+	}
 	cfg.MonthlyContrib = profile.MonthlyContribution
 	cfg.AnnualExpenses = profile.AnnualExpenses
+	cfg.RealTerms = req.RealTerms
+	if req.WithdrawalTaxDragPct > 0 {
+		cfg.WithdrawalTaxDragPct = decimal.NewFromFloat(req.WithdrawalTaxDragPct)
+	}
+	if req.PostFIREMonthlyIncome > 0 {
+		cfg.PostFIREMonthlyIncome = decimal.NewFromFloat(req.PostFIREMonthlyIncome)
+	}
+	if req.GlidePathReturnPct > 0 {
+		cfg.GlidePathReturnPct = decimal.NewFromFloat(req.GlidePathReturnPct)
+	}
+	if req.GlidePathVolatilityPct > 0 {
+		cfg.GlidePathVolatilityPct = decimal.NewFromFloat(req.GlidePathVolatilityPct)
+	}
 
 	if !profile.HistoricalReturn.IsZero() {
 		cfg.ExpectedReturn = profile.HistoricalReturn

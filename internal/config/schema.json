@@ -1326,6 +1326,10 @@
             "type": "number",
             "minimum": 0,
             "description": "Optional monthly EMI or minimum debt payment for Debt Payoff Planner"
+          },
+          "nominee_verified": {
+            "type": ["boolean", "null"],
+            "description": "Whether account nominee / beneficiary details have been verified"
           }
         },
         "required": ["name"],
@@ -1673,6 +1677,30 @@
           "type": "array",
           "description": "Account patterns representing TDS and Advance Tax payments (defaults to Expenses:Tax:*).",
           "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "protection": {
+      "type": "object",
+      "description": "Term life, health insurance, and estate readiness checklist configuration.",
+      "properties": {
+        "term_life_cover": { "type": "number", "minimum": 0 },
+        "health_cover": { "type": "number", "minimum": 0 },
+        "policies": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "type": { "type": "string", "enum": ["term_life", "health", "other"] },
+              "cover_amount": { "type": "number", "minimum": 0 },
+              "renewal_date": { "type": "string" }
+            },
+            "required": ["name", "type"],
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

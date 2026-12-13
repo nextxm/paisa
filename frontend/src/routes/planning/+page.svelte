@@ -58,6 +58,15 @@
     swr: number;
   }
 
+  interface StressTestResult {
+    name: string;
+    description: string;
+    final_balance: number | string;
+    min_balance: number | string;
+    survived: boolean;
+    fire_year: number;
+  }
+
   interface SimResponse {
     simulation: {
       target_corpus: number;
@@ -65,6 +74,8 @@
       fire_year_p50: number;
       fire_year_p75: number;
       fire_probability: number;
+      real_terms?: boolean;
+      stress_tests?: StressTestResult[];
       bands: {
         p10: Array<{ date: string; balance_amount: number }>;
         p25: Array<{ date: string; balance_amount: number }>;
@@ -475,6 +486,10 @@
     });
   });
 
+  let useInvestableNW = $state(true);
+  let withdrawalTaxDrag = $state(0);
+  let postFireMonthlyIncome = $state(0);
+
   async function runMonteCarlo() {
     simLoading = true;
     try {
@@ -488,7 +503,11 @@
           expected_return: expectedCagr,
           return_volatility: volatility,
           inflation_rate: inflationRate,
-          swr
+          swr,
+          use_investable_networth: useInvestableNW,
+          real_terms: adjustForInflation,
+          withdrawal_tax_drag_pct: withdrawalTaxDrag,
+          post_fire_monthly_income: postFireMonthlyIncome
         },
         { background: true }
       );
@@ -507,6 +526,10 @@
       const _v = volatility;
       const _s = swr;
       const _i = inflationRate;
+      const _r = adjustForInflation;
+      const _inv = useInvestableNW;
+      const _td = withdrawalTaxDrag;
+      const _pf = postFireMonthlyIncome;
       void runMonteCarlo();
     }
   });
@@ -772,6 +795,51 @@
       </div>
     </div>
 
+    <!-- Historical Crash Stress Tests (Monte Carlo) -->
+    {#if mode === "montecarlo" && simData?.simulation?.stress_tests && simData.simulation.stress_tests.length > 0}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-2.5 text-xs"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Historical Crash Stress Tests (Sequence-of-Returns)
+          </h3>
+          <span class="text-[11px] text-[var(--muted)]">
+            {simData.simulation.real_terms ? "Shown in today's purchasing power" : "Nominal values"}
+          </span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 tabular-nums">
+          {#each simData.simulation.stress_tests as st}
+            <div
+              class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-3 space-y-1"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold">{st.name}</span>
+                <span
+                  class="px-2 py-0.5 rounded-full text-[10px] font-semibold {st.survived
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'}"
+                >
+                  {st.survived ? "Survived" : "Depleted"}
+                </span>
+              </div>
+              <p class="text-[11px] text-[var(--muted)]">{st.description}</p>
+              <div class="pt-1 flex justify-between text-[11px]">
+                <span class="text-[var(--muted)]">Ending Balance:</span>
+                <strong class="font-semibold">{formatMoney(Number(st.final_balance))}</strong>
+              </div>
+              {#if st.fire_year > 0}
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-[var(--muted)]">FIRE Reached:</span>
+                  <span>Year {st.fire_year}</span>
+                </div>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
     <!-- Levers + Chart -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div
@@ -806,6 +874,47 @@
               class="w-full accent-[var(--accent)]"
             />
           </div>
+          {#if mode === "montecarlo"}
+            <div class="pt-2 border-t border-[var(--border)] space-y-2.5">
+              <label class="flex items-center justify-between gap-2 cursor-pointer">
+                <span class="font-medium">Use Investable Net Worth</span>
+                <input
+                  type="checkbox"
+                  bind:checked={useInvestableNW}
+                  class="accent-[var(--accent)]"
+                />
+              </label>
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="font-medium">Withdrawal Tax Drag %</span>
+                  <span class="tabular-nums font-semibold">{withdrawalTaxDrag}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="30"
+                  step="1"
+                  bind:value={withdrawalTaxDrag}
+                  class="w-full accent-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="font-medium">Post-FIRE Income / mo</span>
+                  <span class="tabular-nums font-semibold"
+                    >{formatMoney(postFireMonthlyIncome)}</span
+                  >
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="5000"
+                  bind:value={postFireMonthlyIncome}
+                  class="w-full px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+                />
+              </div>
+            </div>
+          {/if}
           {#if mode === "simple"}
             <div>
               <div class="flex justify-between mb-1">
