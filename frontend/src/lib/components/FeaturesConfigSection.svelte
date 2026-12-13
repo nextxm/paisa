@@ -77,6 +77,7 @@
     if (preset === "essential") {
       const next: FeaturesConfig = {
         planning: { enabled: false },
+        tax: { enabled: false },
         ledger: { enabled: false },
         market_data: { enabled: false },
         cash_flow: {
@@ -105,10 +106,10 @@
     }
     if (preset === "no-india-tax") {
       const next = cloneFeatures(features);
-      const mc = next.planning || {};
-      mc.tabs = { ...(mc.tabs || {}), schedule_al: false };
-      next.planning = mc;
-      expanded = { ...expanded, planning: true };
+      const mc = next.tax || {};
+      mc.tabs = { ...(mc.tabs || {}), schedule_al: false, schedule_fa: false };
+      next.tax = mc;
+      expanded = { ...expanded, tax: true };
       onChange(normalizeFeaturesForSave(next));
     }
   }

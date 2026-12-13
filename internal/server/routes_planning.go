@@ -69,19 +69,19 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		c.JSON(200, result)
 	})
 
-	router.GET("/api/harvest", FeatureMiddleware("planning", "harvest"), func(c *gin.Context) {
+	router.GET("/api/harvest", FeatureMiddleware("tax", "harvest"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetHarvest(requestDB)
 		})
 	})
 
-	router.GET("/api/capital_gains", FeatureMiddleware("planning", "capital_gains"), func(c *gin.Context) {
+	router.GET("/api/capital_gains", FeatureMiddleware("tax", "capital_gains"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetCapitalGains(requestDB, c.Query("jurisdiction"))
 		})
 	})
 
-	router.GET("/api/tax_lots", FeatureAnyMiddleware([2]string{"planning", "capital_gains"}, [2]string{"planning", "harvest"}), func(c *gin.Context) {
+	router.GET("/api/tax_lots", FeatureAnyMiddleware([2]string{"tax", "lot_explorer"}, [2]string{"tax", "capital_gains"}, [2]string{"tax", "harvest"}), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -91,7 +91,7 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		})
 	})
 
-	router.GET("/api/tax/summary", FeatureAnyMiddleware([2]string{"planning", "capital_gains"}, [2]string{"planning", "harvest"}), func(c *gin.Context) {
+	router.GET("/api/tax/summary", FeatureAnyMiddleware([2]string{"tax", "tax_planner"}, [2]string{"tax", "capital_gains"}, [2]string{"tax", "harvest"}), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {
 			return
@@ -101,11 +101,11 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		})
 	})
 
-	router.GET("/api/tax/schedule_fa", FeatureAnyMiddleware([2]string{"planning", "capital_gains"}, [2]string{"planning", "schedule_al"}), GetScheduleFAHandler(db))
+	router.GET("/api/tax/schedule_fa", FeatureAnyMiddleware([2]string{"tax", "schedule_fa"}, [2]string{"tax", "capital_gains"}, [2]string{"tax", "schedule_al"}), GetScheduleFAHandler(db))
 
 	router.GET("/api/export/tax_pack", ExportFYTaxPackHandler(db))
 
-	router.GET("/api/schedule_al", FeatureMiddleware("planning", "schedule_al"), func(c *gin.Context) {
+	router.GET("/api/schedule_al", FeatureMiddleware("tax", "schedule_al"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetScheduleAL(requestDB)
 		})

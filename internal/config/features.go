@@ -16,6 +16,7 @@ type FeaturesConfig struct {
 	CashFlow          ModuleFeatureConfig `json:"cash_flow,omitzero" yaml:"cash_flow,omitempty"`
 	Wealth            ModuleFeatureConfig `json:"wealth,omitzero" yaml:"wealth,omitempty"`
 	Planning          ModuleFeatureConfig `json:"planning,omitzero" yaml:"planning,omitempty"`
+	Tax               ModuleFeatureConfig `json:"tax,omitzero" yaml:"tax,omitempty"`
 	Ledger            ModuleFeatureConfig `json:"ledger,omitzero" yaml:"ledger,omitempty"`
 	MarketData        ModuleFeatureConfig `json:"market_data,omitzero" yaml:"market_data,omitempty"`
 	TransactionsTools ModuleFeatureConfig `json:"transactions_tools,omitzero" yaml:"transactions_tools,omitempty"`
@@ -26,6 +27,7 @@ const (
 	FeatureModuleCashFlow          = "cash_flow"
 	FeatureModuleWealth            = "wealth"
 	FeatureModulePlanning          = "planning"
+	FeatureModuleTax               = "tax"
 	FeatureModuleLedger            = "ledger"
 	FeatureModuleMarketData        = "market_data"
 	FeatureModuleTransactionsTools = "transactions_tools"
@@ -62,6 +64,8 @@ func (f FeaturesConfig) moduleConfig(module string) (ModuleFeatureConfig, bool) 
 		return f.Wealth, true
 	case FeatureModulePlanning:
 		return f.Planning, true
+	case FeatureModuleTax:
+		return f.Tax, true
 	case FeatureModuleLedger:
 		return f.Ledger, true
 	case FeatureModuleMarketData:
@@ -108,6 +112,12 @@ func (f FeaturesConfig) IsEnabled(module, tab string) bool {
 	}
 	if val, exists := mc.Tabs[tab]; exists {
 		return val
+	}
+	// Backwards compatibility: honor legacy tax tab toggles stored under features.planning.tabs
+	if module == FeatureModuleTax {
+		if val, exists := f.Planning.Tabs[tab]; exists {
+			return val
+		}
 	}
 	return true
 }

@@ -18,6 +18,7 @@
     Moon,
     MoreHorizontal,
     Plus,
+    Receipt,
     RefreshCw,
     Search,
     Settings,
@@ -120,6 +121,7 @@
     { label: "Cash Flow", href: "/cash-flow", icon: TrendingUp, featureModule: "cash_flow" },
     { label: "Wealth", href: "/wealth", icon: Landmark, featureModule: "wealth" },
     { label: "Planning", href: "/planning", icon: Compass, featureModule: "planning" },
+    { label: "Tax", href: "/tax", icon: Receipt, featureModule: "tax" },
     { label: "Reports", href: "/reports", icon: FileText },
     { label: "Ledger", href: "/ledger", icon: BookOpen, featureModule: "ledger" },
     { label: "Market Data", href: "/market-data", icon: Coins, featureModule: "market_data" },
@@ -299,10 +301,52 @@
       feature: ["global_ui", "quick_add"]
     },
     {
-      label: "Tax",
-      parent: "Planning",
-      href: "/planning?tab=tax",
-      icon: Compass
+      label: "Tax Harvesting",
+      parent: "Tax",
+      href: "/tax?tab=harvest",
+      icon: Receipt,
+      keywords: "loss gain harvesting",
+      feature: ["tax", "harvest"]
+    },
+    {
+      label: "Tax-Lot Explorer",
+      parent: "Tax",
+      href: "/tax?tab=lot_explorer",
+      icon: Receipt,
+      keywords: "fifo specid lots wash sale",
+      feature: ["tax", "lot_explorer"]
+    },
+    {
+      label: "Advance Tax & Deductions",
+      parent: "Tax",
+      href: "/tax?tab=tax_planner",
+      icon: Receipt,
+      keywords: "80c 401k tds advance tax",
+      feature: ["tax", "tax_planner"]
+    },
+    {
+      label: "Capital Gains",
+      parent: "Tax",
+      href: "/tax?tab=capital_gains",
+      icon: Receipt,
+      keywords: "stcg ltcg realized gains",
+      feature: ["tax", "capital_gains"]
+    },
+    {
+      label: "Schedule AL",
+      parent: "Tax",
+      href: "/tax?tab=schedule_al",
+      icon: Receipt,
+      keywords: "itr india assets liabilities",
+      feature: ["tax", "schedule_al"]
+    },
+    {
+      label: "Schedule FA",
+      parent: "Tax",
+      href: "/tax?tab=schedule_fa",
+      icon: Receipt,
+      keywords: "itr india foreign assets",
+      feature: ["tax", "schedule_fa"]
     },
     {
       label: "Import",
@@ -384,6 +428,7 @@
   const currentRouteDisabled = $derived.by(() => {
     const clean = base && pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
     if (clean.startsWith("/planning")) return !hasAnyEnabledTab("planning");
+    if (clean.startsWith("/tax")) return !hasAnyEnabledTab("tax");
     if (clean.startsWith("/ledger")) return !hasAnyEnabledTab("ledger");
     if (clean.startsWith("/market-data")) return !hasAnyEnabledTab("market_data");
     return false;
@@ -395,16 +440,9 @@
     )
   );
   const visibleTabItems = $derived(
-    tabItems.filter((item) => {
-      if (item.href === "/planning?tab=tax") {
-        return (
-          isFeatureEnabled($featuresStore, "planning", "capital_gains") ||
-          isFeatureEnabled($featuresStore, "planning", "harvest") ||
-          isFeatureEnabled($featuresStore, "planning", "schedule_al")
-        );
-      }
-      return !item.feature || isFeatureEnabled($featuresStore, item.feature[0], item.feature[1]);
-    })
+    tabItems.filter(
+      (item) => !item.feature || isFeatureEnabled($featuresStore, item.feature[0], item.feature[1])
+    )
   );
   const filteredTabs = $derived.by(() => {
     const q = cmdQuery.trim().toLowerCase();

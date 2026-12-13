@@ -1,6 +1,7 @@
 <script lang="ts">
   import dayjs from "dayjs";
   import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { ChevronDown, ChevronUp, Dna, Info, Sparkles } from "lucide-svelte";
   import ProjectionChart, {
@@ -21,7 +22,7 @@
     runtime,
     updateConfig
   } from "$lib/api";
-  import { isAnyFeatureEnabled, isFeatureEnabled } from "$lib/features";
+  import { isFeatureEnabled } from "$lib/features";
   import {
     buildGoalOutflowsByMonth,
     buildProjectionSeries,
@@ -29,7 +30,7 @@
     type LifeGoalConfig
   } from "$lib/projection_helpers";
 
-  type PlanningTab = "projection" | "goals" | "whatif" | "drawdown" | "tax";
+  type PlanningTab = "projection" | "goals" | "whatif" | "drawdown";
   type ProjectionMode = "simple" | "montecarlo";
   type ScenarioKey = "expected" | "conservative" | "optimistic";
 
@@ -95,21 +96,18 @@
     targetDate: string;
   }
 
-  const planningTabs: readonly PlanningTab[] = ["projection", "goals", "whatif", "drawdown", "tax"];
+  const planningTabs: readonly PlanningTab[] = ["projection", "goals", "whatif", "drawdown"];
 
   function isPlanningTabEnabled(tab: PlanningTab): boolean {
-    if (tab === "tax") {
-      return isAnyFeatureEnabled($featuresStore, [
-        ["planning", "harvest"],
-        ["planning", "capital_gains"],
-        ["planning", "schedule_al"]
-      ]);
-    }
     return isFeatureEnabled($featuresStore, "planning", tab);
   }
 
   let activeTab = $state<PlanningTab>(readTabParam($page.url, planningTabs, "projection"));
   $effect(() => {
+    if ($page.url.searchParams.get("tab") === "tax") {
+      void goto(appPath("/tax"), { replaceState: true });
+      return;
+    }
     const requested = readTabParam($page.url, planningTabs, "projection");
     if (isPlanningTabEnabled(requested)) {
       activeTab = requested;
@@ -679,17 +677,6 @@
         onclick={() => selectTab("drawdown")}
       >
         Drawdown
-      </button>
-    {/if}
-    {#if runtime.defaultCurrency === "INR" && isPlanningTabEnabled("tax")}
-      <button
-        type="button"
-        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'tax'
-          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-          : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => selectTab("tax")}
-      >
-        Tax
       </button>
     {/if}
   </div>

@@ -7,6 +7,7 @@ export type FeatureModuleId =
   | "cash_flow"
   | "wealth"
   | "planning"
+  | "tax"
   | "ledger"
   | "market_data"
   | "transactions_tools"
@@ -165,7 +166,7 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
     id: "planning",
     label: "Planning",
     route: "/planning",
-    description: "Projections, financial goals, retirement drawdown, and tax tools",
+    description: "Projections, financial goals, what-if scenarios, and retirement drawdown",
     tabs: [
       {
         id: "projection",
@@ -186,21 +187,44 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
         id: "drawdown",
         label: "Drawdown",
         description: "Post-retirement withdrawal simulation"
+      }
+    ]
+  },
+  {
+    id: "tax",
+    label: "Tax",
+    route: "/tax",
+    description: "Tax harvesting, lot explorer, advance tax, capital gains, and schedules",
+    tabs: [
+      {
+        id: "harvest",
+        label: "Tax Harvesting",
+        description: "Tax-loss and tax-gain harvesting opportunities"
+      },
+      {
+        id: "lot_explorer",
+        label: "Tax-Lot Explorer",
+        description: "Holding-period FIFO/SpecID lots and wash-sale alerts"
+      },
+      {
+        id: "tax_planner",
+        label: "Advance Tax & Deductions",
+        description: "Deduction cap trackers and advance tax instalment pacing"
       },
       {
         id: "capital_gains",
-        label: "Tax: Capital Gains",
+        label: "Capital Gains",
         description: "STCG / LTCG realized gains by financial year"
       },
       {
-        id: "harvest",
-        label: "Tax: Loss Harvesting",
-        description: "Tax-loss harvesting opportunities"
+        id: "schedule_al",
+        label: "Schedule AL",
+        description: "Indian Income Tax Schedule AL reporting"
       },
       {
-        id: "schedule_al",
-        label: "Tax: Schedule AL",
-        description: "Indian Income Tax Schedule AL reporting"
+        id: "schedule_fa",
+        label: "Schedule FA",
+        description: "Indian ITR Schedule FA foreign assets disclosure"
       }
     ]
   },
@@ -365,7 +389,11 @@ export function isFeatureEnabled(
   if (!isModuleEnabled(features, moduleId)) return false;
   if (!tabId) return true;
   const val = features?.[moduleId]?.tabs?.[tabId];
-  return val !== false;
+  if (val !== undefined) return val !== false;
+  if (moduleId === "tax" && features?.planning?.tabs?.[tabId] === false) {
+    return false;
+  }
+  return true;
 }
 
 export function isAnyFeatureEnabled(

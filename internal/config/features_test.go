@@ -26,6 +26,16 @@ func TestFeaturesDefaultsAndTwoLevelToggle(t *testing.T) {
 	assert.False(t, f.IsModuleEnabled(FeatureModulePlanning))
 	assert.False(t, f.IsEnabled(FeatureModulePlanning, "projection"))
 	assert.False(t, f.IsEnabled(FeatureModulePlanning, "goals"))
+
+	// Tax module defaults to enabled and honors legacy planning.tabs fallback
+	assert.True(t, f.IsModuleEnabled(FeatureModuleTax))
+	assert.True(t, f.IsEnabled(FeatureModuleTax, "harvest"))
+	assert.False(t, f.IsEnabled(FeatureModuleTax, "schedule_al"))
+
+	// Disabling tax module disables all tax tabs
+	f.Tax.Enabled = &disabled
+	assert.False(t, f.IsModuleEnabled(FeatureModuleTax))
+	assert.False(t, f.IsEnabled(FeatureModuleTax, "harvest"))
 }
 
 func TestFeaturesCoreProtectionAndNormalization(t *testing.T) {

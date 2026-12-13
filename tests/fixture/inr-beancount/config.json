@@ -816,6 +816,21 @@
             },
             "type": "object"
           },
+          "tax": {
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
           "transactions_tools": {
             "additionalProperties": false,
             "properties": {

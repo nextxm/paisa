@@ -1573,6 +1573,17 @@
           },
           "additionalProperties": false
         },
+        "tax": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tabs": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
         "ledger": {
           "type": "object",
           "properties": {
