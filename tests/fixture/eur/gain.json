@@ -45,7 +45,23 @@
       "ttm_yield": 0,
       "twr": 0.2,
       "asset_return": 20,
-      "fx_return": 0
+      "fx_return": 0,
+      "risk": {
+        "max_drawdown_pct": 0,
+        "recovery_days": 0,
+        "in_drawdown": false,
+        "volatility_pct": 0.55,
+        "sharpe_ratio": -10.5,
+        "sortino_ratio": -15.58
+      }
     }
-  ]
+  ],
+  "portfolio_risk": {
+    "max_drawdown_pct": 0,
+    "recovery_days": 0,
+    "in_drawdown": false,
+    "volatility_pct": 0.55,
+    "sharpe_ratio": -10.5,
+    "sortino_ratio": -15.58
+  }
 }

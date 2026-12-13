@@ -37,6 +37,7 @@ describe("normalizeRebalancePlan", () => {
       cashAmount: 50000,
       totalBefore: 100000,
       totalAfter: 150000,
+      totalEstimatedTax: 0,
       items: [
         {
           name: "Equity",
@@ -46,7 +47,10 @@ describe("normalizeRebalancePlan", () => {
           targetAmount: 90000,
           action: "BUY",
           amount: 40000,
-          newPercent: 60
+          newPercent: 60,
+          estimatedTax: 0,
+          taxDragPct: 0,
+          taxNote: ""
         },
         {
           name: "Debt",
@@ -56,7 +60,10 @@ describe("normalizeRebalancePlan", () => {
           targetAmount: 60000,
           action: "BUY",
           amount: 10000,
-          newPercent: 40
+          newPercent: 40,
+          estimatedTax: 0,
+          taxDragPct: 0,
+          taxNote: ""
         }
       ]
     });
@@ -77,6 +84,7 @@ describe("normalizeRebalancePlan", () => {
       cashAmount: 0,
       totalBefore: 0,
       totalAfter: 0,
+      totalEstimatedTax: 0,
       items: []
     });
   });

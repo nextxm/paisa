@@ -45,7 +45,15 @@
       "ttm_yield": 0,
       "twr": 0,
       "asset_return": 0,
-      "fx_return": 0
+      "fx_return": 0,
+      "risk": {
+        "max_drawdown_pct": 0,
+        "recovery_days": 0,
+        "in_drawdown": false,
+        "volatility_pct": 0,
+        "sharpe_ratio": 0,
+        "sortino_ratio": -15.87
+      }
     },
     {
       "account": "Assets:Equity:AAPL",
@@ -183,7 +191,15 @@
       "ttm_yield": 0,
       "twr": 0,
       "asset_return": 0,
-      "fx_return": 0
+      "fx_return": 0,
+      "risk": {
+        "max_drawdown_pct": 0,
+        "recovery_days": 0,
+        "in_drawdown": false,
+        "volatility_pct": 0,
+        "sharpe_ratio": 0,
+        "sortino_ratio": -15.87
+      }
     },
     {
       "account": "Assets:Equity:NIFTY",
@@ -230,7 +246,23 @@
       "ttm_yield": 0,
       "twr": 0.27,
       "asset_return": 218.4,
-      "fx_return": 0
+      "fx_return": 0,
+      "risk": {
+        "max_drawdown_pct": 0,
+        "recovery_days": 0,
+        "in_drawdown": false,
+        "volatility_pct": 0.78,
+        "sharpe_ratio": -7.36,
+        "sortino_ratio": -15.4
+      }
     }
-  ]
+  ],
+  "portfolio_risk": {
+    "max_drawdown_pct": 0,
+    "recovery_days": 0,
+    "in_drawdown": false,
+    "volatility_pct": 0.75,
+    "sharpe_ratio": -7.66,
+    "sortino_ratio": -15.51
+  }
 }
