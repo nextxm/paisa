@@ -5,7 +5,6 @@
   import { apiGet, formatMoney, runtime } from "$lib/api";
   import TaxPackExportButton from "$lib/components/planning/TaxPackExportButton.svelte";
   import FinancialHealthScorecard from "$lib/components/FinancialHealthScorecard.svelte";
-  import ProtectionChecklistCard from "$lib/components/ProtectionChecklistCard.svelte";
 
   interface CategoryTotal {
     category: string;
@@ -184,7 +183,6 @@
     </div>
   {:else if summary}
     <FinancialHealthScorecard />
-    <ProtectionChecklistCard />
 
     <!-- Printable Header -->
     <div

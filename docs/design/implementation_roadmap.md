@@ -218,10 +218,9 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 - [x] **Frontend (`/wealth?tab=liabilities`, `/cash-flow`)**:
   - [x] Add the Debt Payoff & Prepayment tab/panel and the 30/60/90-day checking balance runway chart.
 
-### Step 5.8: Retirement & Monte Carlo v2 + Protection/Estate Checklist (`6.3`) ✅
+### Step 5.8: Retirement & Monte Carlo v2 (`6.3`) ✅
 
-- [x] **Backend (`internal/projection/simulator/simulator.go`, `internal/config/config.go`)**:
+- [x] **Backend (`internal/projection/simulator/simulator.go`, `internal/server/projection_simulate.go`)**:
   - [x] Add **Real (inflation-adjusted) Returns** mode, **Withdrawal Tax Drag %**, **Glide-Path** return/volatility schedule, **Post-FIRE Income Streams** (pension, rental, NPS annuity), and **Historical Stress Tests** (2000/2008 sequence-of-returns paths).
-  - [x] Add lightweight local config for **Protection & Estate Readiness** (Term Life & Health cover amounts/renewals, account `nominee_verified` status).
-- [x] **Frontend (`/planning`, `/reports`)**:
-  - [x] Expose Real vs. Nominal toggle, post-FIRE income streams, stress-test overlays in Planning, and a Protection & Nominee Readiness card in `/reports`.
+- [x] **Frontend (`/planning`)**:
+  - [x] Expose Real vs. Nominal toggle, post-FIRE income streams, and stress-test overlays in Planning.

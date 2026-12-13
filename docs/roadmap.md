@@ -44,7 +44,7 @@ Granular developer tasks are tracked in [Phase 4](./design/implementation_roadma
    - **6.2 Debt Payoff Planner & 30/60/90-Day Liquidity Forecast** — Avalanche vs. Snowball payoff simulator, prepayment vs. invest trade-off, CC >30% utilization alerts, and forward checking-balance runway.
 3. **Horizon 3 — Later (Comprehensive Compliance, Retirement & Ecosystem)**:
    - **3.10 Foreign Asset Disclosure (Schedule FA) & Fixed-Income Maturity Ladder** — India-first Calendar-Year (Jan–Dec) Schedule FA CSV (initial, peak, closing balance, proceeds, dividends), plus FD/bond/ELSS lock-in maturity calendar, idle cash drag, annual TER fee drag, and Passive Income Yield-on-Cost.
-   - **6.3 Retirement & Monte Carlo v2 + Protection/Estate Checklist** — Real (inflation-adjusted) returns toggle, withdrawal tax drag %, glide-path allocation, post-FIRE income streams, historical crash stress tests, and lightweight Term/Health insurance & nominee readiness checklist.
+   - **6.3 Retirement & Monte Carlo v2** — Real (inflation-adjusted) returns toggle, withdrawal tax drag %, glide-path allocation, post-FIRE income streams, and historical crash stress tests.
    - **1.5 Receipt & Document Attachments (`document` Directive)** — Parse/upload receipts for expense & tax audit trails.
    - **5.4 Scoped API Keys & Webhooks** — Scoped tokens and event hooks (`sync.completed`, `sync.failed`) for external automations.
 

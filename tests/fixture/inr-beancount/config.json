@@ -170,13 +170,6 @@
               "minLength": 1,
               "type": "string"
             },
-            "nominee_verified": {
-              "description": "Whether account nominee / beneficiary details have been verified",
-              "type": [
-                "boolean",
-                "null"
-              ]
-            },
             "tax_wrapper": {
               "description": "Tax wrapper classification for Asset Location reporting",
               "enum": [
@@ -1237,54 +1230,6 @@
         "description": "The locale used to format numbers. The list of locales supported depends on your browser. It's known to work well with en-US and en-IN.",
         "pattern": "^[a-z]{2}-[A-Z]{2}$",
         "type": "string"
-      },
-      "protection": {
-        "additionalProperties": false,
-        "description": "Term life, health insurance, and estate readiness checklist configuration.",
-        "properties": {
-          "health_cover": {
-            "minimum": 0,
-            "type": "number"
-          },
-          "policies": {
-            "default": [],
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "cover_amount": {
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "name": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "renewal_date": {
-                  "type": "string"
-                },
-                "type": {
-                  "enum": [
-                    "term_life",
-                    "health",
-                    "other"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name",
-                "type"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "term_life_cover": {
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "type": "object"
       },
       "provider_debug_http": {
         "default": false,
