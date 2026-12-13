@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/ananthakumaran/paisa/internal/server/assets"
 	"github.com/ananthakumaran/paisa/internal/server/liabilities"
@@ -139,6 +140,18 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return liabilities.GetBalanceAsOf(requestDB, asOfDate)
+		})
+	})
+
+	router.GET("/api/liabilities/payoff", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		extra, _ := strconv.ParseFloat(c.Query("extra_monthly"), 64)
+		expRet, _ := strconv.ParseFloat(c.Query("expected_invest_return"), 64)
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetDebtPayoffAsOf(requestDB, extra, expRet, asOfDate)
 		})
 	})
 

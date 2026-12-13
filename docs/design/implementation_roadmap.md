@@ -209,14 +209,14 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 - [x] **Frontend (`+page.svelte`, `/reports`, `/planning`)**:
   - [x] Surface the Financial Health Scorecard widget on Dashboard and `/reports`, and show Total vs. Investable Net Worth toggle in Wealth/Planning.
 
-### Step 5.7: Debt Payoff Planner & 30/60/90-Day Liquidity Forecast (`6.2`)
+### Step 5.7: Debt Payoff Planner & 30/60/90-Day Liquidity Forecast (`6.2`) ✅
 
-- [ ] **Config & Backend (`internal/config/config.go`, `internal/server/liabilities/`, `internal/server/recurring.go`)**:
-  - [ ] Add optional `interest_rate` and `min_payment` (`emi`) on liability accounts; build a Debt Payoff simulator comparing **Avalanche** vs. **Snowball**, extra prepayment interest savings, and **"Prepay Loan vs. Invest"** post-tax comparison.
-  - [ ] Add Credit Card utilization % (`balance / credit_limit`) warnings (`>30%`).
-  - [ ] Build a **30/60/90-Day Liquidity Forecast** endpoint projecting checking account balances using `Recurring` bills, upcoming CC due dates, and expected income.
-- [ ] **Frontend (`/wealth?tab=liabilities`, `/cash-flow`)**:
-  - [ ] Add the Debt Payoff & Prepayment tab/panel and the 30/60/90-day checking balance runway chart.
+- [x] **Config & Backend (`internal/config/config.go`, `internal/server/liabilities/`, `internal/server/recurring.go`)**:
+  - [x] Add optional `interest_rate` and `min_payment` (`emi`) on liability accounts; build a Debt Payoff simulator comparing **Avalanche** vs. **Snowball**, extra prepayment interest savings, and **"Prepay Loan vs. Invest"** post-tax comparison.
+  - [x] Add Credit Card utilization % (`balance / credit_limit`) warnings (`>30%`).
+  - [x] Build a **30/60/90-Day Liquidity Forecast** endpoint projecting checking account balances using `Recurring` bills, upcoming CC due dates, and expected income.
+- [x] **Frontend (`/wealth?tab=liabilities`, `/cash-flow`)**:
+  - [x] Add the Debt Payoff & Prepayment tab/panel and the 30/60/90-day checking balance runway chart.
 
 ### Step 5.8: Retirement & Monte Carlo v2 + Protection/Estate Checklist (`6.3`)
 

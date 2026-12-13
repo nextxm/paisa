@@ -82,6 +82,7 @@ type Account struct {
 	MaturityDate string  `json:"maturity_date,omitempty" yaml:"maturity_date,omitempty"`
 	LockInUntil  string  `json:"lock_in_until,omitempty" yaml:"lock_in_until,omitempty"`
 	InterestRate float64 `json:"interest_rate,omitempty" yaml:"interest_rate,omitempty"`
+	MinPayment   float64 `json:"min_payment,omitempty" yaml:"min_payment,omitempty"`
 }
 
 type UserAccount struct {

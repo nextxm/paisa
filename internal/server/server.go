@@ -391,6 +391,16 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetRecurringTransactionsAsOf(requestDB, asOfDate)
 		})
 	})
+	router.GET("/api/cash_flow/liquidity_forecast", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		days, _ := strconv.Atoi(c.Query("days"))
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetLiquidityForecastAsOf(requestDB, days, asOfDate)
+		})
+	})
 	router.GET("/api/allocation", FeatureMiddleware("wealth", "allocation"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {

@@ -8,6 +8,7 @@
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import BudgetTab from "$lib/components/cash-flow/BudgetTab.svelte";
+  import LiquidityForecastPanel from "$lib/components/cash-flow/LiquidityForecastPanel.svelte";
   import RecurringTab from "$lib/components/cash-flow/RecurringTab.svelte";
   import SankeyTab from "$lib/components/cash-flow/SankeyTab.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
@@ -2195,6 +2196,9 @@
       onSaved={() => reloadBudgetFn?.()}
     />
   {:else}
-    <RecurringTab {recurringItems} bind:recurringView onPosted={() => reloadRecurringFn?.()} />
+    <div class="space-y-5">
+      <LiquidityForecastPanel />
+      <RecurringTab {recurringItems} bind:recurringView onPosted={() => reloadRecurringFn?.()} />
+    </div>
   {/if}
 </div>

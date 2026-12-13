@@ -13,6 +13,7 @@
   import IncludeClosedToggle from "$lib/components/IncludeClosedToggle.svelte";
   import { filterClosedItems, includeClosedAccounts, isAccountClosed } from "$lib/closed_accounts";
   import CorporateActionModal from "$lib/components/wealth/CorporateActionModal.svelte";
+  import DebtPayoffPanel from "$lib/components/wealth/DebtPayoffPanel.svelte";
   import MaturityAndFeesPanel from "$lib/components/wealth/MaturityAndFeesPanel.svelte";
   import PortfolioTab, {
     type AssetLocationSummary,
@@ -2985,6 +2986,7 @@
         {/if}
       {/if}
 
+      <DebtPayoffPanel />
       <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
         {#if visibleLiabilities.length === 0}
           <div class="p-8 text-center text-sm text-[var(--muted)]">No liabilities recorded.</div>

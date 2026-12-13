@@ -1321,6 +1321,11 @@
             "type": "number",
             "minimum": 0,
             "description": "Optional annual interest or coupon rate percentage"
+          },
+          "min_payment": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Optional monthly EMI or minimum debt payment for Debt Payoff Planner"
           }
         },
         "required": ["name"],
