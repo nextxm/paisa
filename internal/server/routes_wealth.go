@@ -16,6 +16,16 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		GetExplainHandler(db, c)
 	})
 
+	router.GET("/api/health/scorecard", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetFinancialHealthScorecardAsOf(requestDB, asOfDate)
+		})
+	})
+
 	router.GET("/api/networth", func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)
 		if !ok {

@@ -77,6 +77,8 @@ type Account struct {
 	Icon         string  `json:"icon" yaml:"icon"`
 	Inactive     bool    `json:"inactive" yaml:"inactive"`
 	TaxWrapper   string  `json:"tax_wrapper,omitempty" yaml:"tax_wrapper,omitempty"`
+	Liquidity    string  `json:"liquidity,omitempty" yaml:"liquidity,omitempty"`
+	ExpenseClass string  `json:"expense_class,omitempty" yaml:"expense_class,omitempty"`
 	MaturityDate string  `json:"maturity_date,omitempty" yaml:"maturity_date,omitempty"`
 	LockInUntil  string  `json:"lock_in_until,omitempty" yaml:"lock_in_until,omitempty"`
 	InterestRate float64 `json:"interest_rate,omitempty" yaml:"interest_rate,omitempty"`
@@ -271,6 +273,64 @@ type Config struct {
 
 	CheckingAccounts []string `json:"checking_accounts" yaml:"checking_accounts"`
 	InactiveAccounts []string `json:"inactive_accounts" yaml:"inactive_accounts"`
+}
+
+// ClassifyAccountLiquidity returns "liquid", "investable", "illiquid", or "primary_residence"
+// for an Assets account, honoring explicit accounts[].liquidity config with smart auto-inference.
+func ClassifyAccountLiquidity(account string) string {
+	for _, a := range config.Accounts {
+		if a.Liquidity == "" {
+			continue
+		}
+		if a.Name == account || strings.HasPrefix(account, a.Name+":") {
+			return a.Liquidity
+		}
+	}
+	lower := strings.ToLower(account)
+	if strings.Contains(lower, "primaryresidence") || strings.Contains(lower, "primary_residence") || strings.Contains(lower, ":home") {
+		return "primary_residence"
+	}
+	if strings.Contains(lower, "realestate") || strings.Contains(lower, "real_estate") || strings.Contains(lower, "property") ||
+		strings.Contains(lower, "vehicle") || strings.Contains(lower, ":car") || strings.Contains(lower, "jewel") {
+		return "illiquid"
+	}
+	if strings.Contains(lower, "checking") || strings.Contains(lower, "savings") || strings.Contains(lower, ":cash") ||
+		strings.Contains(lower, "liquid") || strings.Contains(lower, "moneymarket") {
+		return "liquid"
+	}
+	for _, pat := range config.CheckingAccounts {
+		p := strings.TrimSuffix(strings.ToLower(pat), "*")
+		if p != "" && strings.HasPrefix(lower, p) {
+			return "liquid"
+		}
+	}
+	return "investable"
+}
+
+// ClassifyExpenseAccount returns "essential" or "discretionary" for an Expenses account,
+// honoring explicit accounts[].expense_class config with smart auto-inference.
+func ClassifyExpenseAccount(account string) string {
+	for _, a := range config.Accounts {
+		if a.ExpenseClass == "" {
+			continue
+		}
+		if a.Name == account || strings.HasPrefix(account, a.Name+":") {
+			return a.ExpenseClass
+		}
+	}
+	lower := strings.ToLower(account)
+	essentialKeywords := []string{
+		"rent", "housing", "mortgage", "grocer", "supermarket", "utilit", "electric",
+		"water", "gas", "internet", "broadband", "phone", "mobile", "health", "medical",
+		"pharmacy", "doctor", "hospital", "insurance", "education", "school", "tuition",
+		"childcare", "daycare", "fuel", "petrol", "commute", "transport", "emi", "maintenance",
+	}
+	for _, kw := range essentialKeywords {
+		if strings.Contains(lower, kw) {
+			return "essential"
+		}
+	}
+	return "discretionary"
 }
 
 var config Config

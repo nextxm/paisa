@@ -4,6 +4,7 @@
   import { FileText, Printer } from "lucide-svelte";
   import { apiGet, formatMoney, runtime } from "$lib/api";
   import TaxPackExportButton from "$lib/components/planning/TaxPackExportButton.svelte";
+  import FinancialHealthScorecard from "$lib/components/FinancialHealthScorecard.svelte";
 
   interface CategoryTotal {
     category: string;
@@ -181,6 +182,8 @@
       {error}
     </div>
   {:else if summary}
+    <FinancialHealthScorecard />
+
     <!-- Printable Header -->
     <div
       class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-6 print:border-slate-300"

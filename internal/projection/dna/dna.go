@@ -3,9 +3,11 @@ package dna
 import (
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/query"
@@ -21,6 +23,7 @@ import (
 type FinancialProfile struct {
 	// Current state
 	CurrentNetworth     decimal.Decimal `json:"current_networth"`
+	InvestableNetworth  decimal.Decimal `json:"investable_networth"`
 	MonthlyContribution decimal.Decimal `json:"monthly_contribution"`
 	SavingsRate         decimal.Decimal `json:"savings_rate"`
 	AnnualExpenses      decimal.Decimal `json:"annual_expenses"`
@@ -45,7 +48,7 @@ func ExtractProfile(db *gorm.DB) FinancialProfile {
 	profile := FinancialProfile{}
 
 	now := utils.Now()
-	profile.CurrentNetworth = computeCurrentNetworth(db)
+	profile.CurrentNetworth, profile.InvestableNetworth = computeNetworthBreakdown(db)
 	profile.AnnualIncome, profile.IncomeGrowthRate, profile.IncomeYearsCovered = computeIncomeMetrics(db, now)
 	profile.AnnualExpenses, profile.ExpenseGrowthRate, profile.ExpenseYearsCovered = computeExpenseMetrics(db, now)
 	profile.MonthlyContribution, profile.SavingsRate = computeSavingsMetrics(db, now)
@@ -54,15 +57,23 @@ func ExtractProfile(db *gorm.DB) FinancialProfile {
 	return profile
 }
 
-// computeCurrentNetworth calculates the current net worth from all assets,
-// liabilities, and unrealized capital gains, with market prices applied.
-func computeCurrentNetworth(db *gorm.DB) decimal.Decimal {
+// computeNetworthBreakdown calculates both Total Net Worth and Investable Net Worth
+// (excluding primary residence and illiquid assets that cannot fund SWR withdrawals).
+func computeNetworthBreakdown(db *gorm.DB) (total, investable decimal.Decimal) {
 	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%", "Liabilities:%").UntilToday().All()
 	postings = service.PopulateMarketPrice(db, postings)
 
-	return utils.SumBy(postings, func(p posting.Posting) decimal.Decimal {
-		return p.MarketAmount
-	})
+	for _, p := range postings {
+		total = total.Add(p.MarketAmount)
+		if strings.HasPrefix(p.Account, "Assets:") {
+			liq := config.ClassifyAccountLiquidity(p.Account)
+			if liq == "primary_residence" || liq == "illiquid" {
+				continue
+			}
+		}
+		investable = investable.Add(p.MarketAmount)
+	}
+	return total, investable
 }
 
 // computeIncomeMetrics calculates annual income and year-over-year growth.

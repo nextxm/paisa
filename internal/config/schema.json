@@ -1299,6 +1299,16 @@
             "enum": ["", "taxable", "tax_deferred", "tax_exempt"],
             "description": "Tax wrapper classification for Asset Location reporting"
           },
+          "liquidity": {
+            "type": "string",
+            "enum": ["", "liquid", "investable", "illiquid", "primary_residence"],
+            "description": "Asset liquidity classification for Investable Net Worth & Emergency Fund Runway"
+          },
+          "expense_class": {
+            "type": "string",
+            "enum": ["", "essential", "discretionary"],
+            "description": "Expense classification for 50/30/20 Needs/Wants & Emergency Runway"
+          },
           "maturity_date": {
             "type": "string",
             "description": "Optional fixed-income maturity date in YYYY-MM-DD format"

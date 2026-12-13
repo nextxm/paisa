@@ -10,7 +10,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 1. **1.4** — `fsnotify` file-watcher auto-sync + Git diff/commit panel in `/ledger` (with opt-in auto-commit on UI writes).
 2. **1.6** — Refunds, Reimbursements & Receivable Matching (`Assets:Receivable:*` / `#reimbursable` / `^link` + **Net Spend** toggle).
-3. **6.1** — Investable vs. Total Net Worth (excluding primary home/illiquid assets from FIRE) & Financial Health Scorecard.
+3. **6.2** — Debt Payoff Planner (Avalanche/Snowball & Prepayment Impact) + 30/60/90-Day Liquidity Forecast.
 4. **4.1** — Lightweight Setup / Health Check Banner.
 
 ---
@@ -24,7 +24,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | **3. Deeper Wealth, Tax & Multi-Entity Scale** | 9 | 0 | 1 |
 | **4. Onboarding, Explainability & Companion Sync** | 1 | 1 | 1 |
 | **5. Developer & Platform Architecture** | 2 | 1 | 2 |
-| **6. Personal Finance Resilience & Planning** | 0 | 3 | 0 |
+| **6. Personal Finance Resilience & Planning** | 1 | 2 | 0 |
 
 ---
 
@@ -97,7 +97,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
-| **6.1** | Investable vs. Total Net Worth & Financial Health Scorecard | 📋 Planned | **Now** | Add account/asset liquidity classification (`liquid`, `investable`, `illiquid`, `primary_residence`) so FIRE/Monte Carlo (`dna.go`) excludes primary home & illiquid assets; add Dashboard & `/reports` Financial Health Scorecard (Emergency Fund Runway in months of *essential* expenses, Essential vs. Discretionary 50/30/20 split, DTI, Debt-to-Asset, Lifestyle Creep, Passive Income Coverage, Investable FIRE %). ([`implementation_roadmap.md` Step 5.6](./design/implementation_roadmap.md)) |
+| **6.1** | Investable vs. Total Net Worth & Financial Health Scorecard | ✅ Done | **Now** | Added `accounts[].liquidity` & `expense_class` config + classifiers (`config.go`), `InvestableNetworth` in `dna.go`, `GET /api/health/scorecard` (`health_scorecard.go`) with Emergency Runway, 50/30/20 split, DTI, Passive Coverage, Investable FIRE % & composite Health Score, and `FinancialHealthScorecard.svelte` on `/reports`. ([`implementation_roadmap.md` Step 5.6](./design/implementation_roadmap.md)) |
 | **6.2** | Debt Payoff Planner & 30/60/90-Day Liquidity Forecast | 📋 Planned | Next | Add optional `interest_rate` and `min_payment`/`emi` on liability accounts for Avalanche vs. Snowball payoff comparison, extra prepayment interest savings, "Prepay vs. Invest" post-tax trade-off, and Credit Card >30% utilization alerts; project checking balances 30/60/90 days forward using Recurring bills, CC due dates, and expected income. ([`implementation_roadmap.md` Step 5.7](./design/implementation_roadmap.md)) |
 | **6.3** | Retirement & Monte Carlo v2 + Protection/Estate Checklist | 📋 Planned | Later | Upgrade `simulator.go` with Real (inflation-adjusted) XIRR/Net Worth toggle, withdrawal tax drag %, glide-path allocation, post-FIRE income streams (pension/rental/NPS annuity), and historical crash stress tests (2000/2008); add lightweight local Protection & Estate Checklist (Term Life/Health cover adequacy, policy renewals, account nominee verification status). ([`implementation_roadmap.md` Step 5.8](./design/implementation_roadmap.md)) |
 

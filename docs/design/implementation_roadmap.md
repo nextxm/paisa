@@ -200,14 +200,14 @@ This document is the granular execution roadmap for the Paisa architecture evolu
 - [x] **Frontend (`/planning?tab=tax`, `/wealth`)**:
   - [x] Add Schedule FA view/export and a Fixed-Income Maturity & Fee Drag panel.
 
-### Step 5.6: Investable vs. Total Net Worth & Financial Health Scorecard (`6.1`)
+### Step 5.6: Investable vs. Total Net Worth & Financial Health Scorecard (`6.1`) ✅
 
-- [ ] **Config & Backend (`internal/config/config.go`, `internal/projection/dna/dna.go`, `internal/server/dashboard.go`, `internal/server/report_summary.go`)**:
-  - [ ] Add optional account liquidity classification (`liquid` | `investable` | `illiquid` | `primary_residence`) and expense classification (`essential` | `discretionary`).
-  - [ ] Compute **Investable Net Worth** separately from **Total Net Worth** and use Investable Net Worth as the default starting corpus in `dna.ExtractProfile` / FIRE projections.
-  - [ ] Add a Financial Health Ratios payload: Emergency Fund Runway (months of essential expenses), 50/30/20 Needs/Wants/Savings split, DTI, Debt-to-Asset, Lifestyle Creep (expense vs. income CAGR), Passive Income Coverage %, and Investable FIRE %.
-- [ ] **Frontend (`+page.svelte`, `/reports`, `/planning`)**:
-  - [ ] Surface the Financial Health Scorecard widget on Dashboard and `/reports`, and show Total vs. Investable Net Worth toggle in Wealth/Planning.
+- [x] **Config & Backend (`internal/config/config.go`, `internal/projection/dna/dna.go`, `internal/server/dashboard.go`, `internal/server/report_summary.go`)**:
+  - [x] Add optional account liquidity classification (`liquid` | `investable` | `illiquid` | `primary_residence`) and expense classification (`essential` | `discretionary`).
+  - [x] Compute **Investable Net Worth** separately from **Total Net Worth** and use Investable Net Worth as the default starting corpus in `dna.ExtractProfile` / FIRE projections.
+  - [x] Add a Financial Health Ratios payload: Emergency Fund Runway (months of essential expenses), 50/30/20 Needs/Wants/Savings split, DTI, Debt-to-Asset, Lifestyle Creep (expense vs. income CAGR), Passive Income Coverage %, and Investable FIRE %.
+- [x] **Frontend (`+page.svelte`, `/reports`, `/planning`)**:
+  - [x] Surface the Financial Health Scorecard widget on Dashboard and `/reports`, and show Total vs. Investable Net Worth toggle in Wealth/Planning.
 
 ### Step 5.7: Debt Payoff Planner & 30/60/90-Day Liquidity Forecast (`6.2`)
 
