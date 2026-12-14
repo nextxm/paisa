@@ -62,6 +62,16 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 		configAbs, _ := filepath.Abs(configDir)
 		journalAbs, _ := filepath.Abs(journalDir)
 
+		if resolved, err := filepath.EvalSymlinks(targetAbs); err == nil {
+			targetAbs = resolved
+		}
+		if resolved, err := filepath.EvalSymlinks(configAbs); err == nil {
+			configAbs = resolved
+		}
+		if resolved, err := filepath.EvalSymlinks(journalAbs); err == nil {
+			journalAbs = resolved
+		}
+
 		targetClean := strings.ToLower(filepath.Clean(targetAbs))
 		configClean := strings.ToLower(filepath.Clean(configAbs))
 		journalClean := strings.ToLower(filepath.Clean(journalAbs))
@@ -127,14 +137,17 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 			if !includeSecrets {
 				// Sanitize password hashes
 				var cfg config.Config
-				if err := yaml.Unmarshal(content, &cfg); err == nil {
-					for i := range cfg.UserAccounts {
-						cfg.UserAccounts[i].Password = "[REDACTED]"
-					}
-					if sanitizedYAML, err := yaml.Marshal(cfg); err == nil {
-						finalConfigContent = sanitizedYAML
-					}
+				if err := yaml.Unmarshal(content, &cfg); err != nil {
+					return nil, "", fmt.Errorf("failed to sanitize config for backup: %w", err)
 				}
+				for i := range cfg.UserAccounts {
+					cfg.UserAccounts[i].Password = "[REDACTED]"
+				}
+				sanitizedYAML, err := yaml.Marshal(cfg)
+				if err != nil {
+					return nil, "", fmt.Errorf("failed to marshal sanitized config for backup: %w", err)
+				}
+				finalConfigContent = sanitizedYAML
 			}
 
 			_ = addFileToZip("config/paisa.yaml", finalConfigContent, modTime)

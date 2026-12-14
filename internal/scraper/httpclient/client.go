@@ -12,6 +12,10 @@ import (
 
 const maxLoggedBodyBytes = 8192
 
+var defaultHTTPClient = &http.Client{
+	Timeout: 30 * time.Second,
+}
+
 func Get(url string) (*http.Response, error) {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
@@ -26,7 +30,7 @@ func Do(req *http.Request) (*http.Response, error) {
 	logRequest(req, requestBody)
 
 	startedAt := time.Now()
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := defaultHTTPClient.Do(req)
 	duration := time.Since(startedAt)
 	if err != nil {
 		log.WithFields(log.Fields{

@@ -3,6 +3,7 @@ package local
 import (
 	"testing"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,12 +26,13 @@ func TestParseLocalPrices_HappyPath(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, prices, 2)
 
-	assert.Equal(t, "2024-01-01", prices[0].Date.UTC().Format("2006-01-02"))
+	tz := config.TimeZone()
+	assert.Equal(t, "2024-01-01", prices[0].Date.In(tz).Format("2006-01-02"))
 	assert.True(t, prices[0].Value.Equal(decimal.NewFromFloat(123.45)))
 	assert.Equal(t, "MYFUND", prices[0].CommodityName)
 	assert.Equal(t, "INR", prices[0].QuoteCommodity)
 
-	assert.Equal(t, "2024-02-01", prices[1].Date.UTC().Format("2006-01-02"))
+	assert.Equal(t, "2024-02-01", prices[1].Date.In(tz).Format("2006-01-02"))
 	assert.True(t, prices[1].Value.Equal(decimal.NewFromFloat(124.00)))
 }
 

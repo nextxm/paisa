@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/ananthakumaran/paisa/internal/accounting"
+	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/config"
 	v1 "github.com/ananthakumaran/paisa/internal/gen/paisa/v1"
 	"github.com/ananthakumaran/paisa/internal/gen/paisa/v1/paisav1connect"
@@ -101,7 +102,9 @@ func (s *paisaServiceServer) UpdateConfig(
 		connectErr.Meta().Set("x-http-code", "400")
 		return nil, connectErr
 	}
+	cache.Clear()
 	invalidateJournalDirtyCache()
+	markAllSnapshotsDirty(s.db)
 	applyNewlyEnabledFeatures(s.db, s.registry, prevFeatures, config.GetConfig().Features)
 
 	return connect.NewResponse(&v1.UpdateConfigResponse{Success: true}), nil

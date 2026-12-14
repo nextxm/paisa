@@ -309,6 +309,7 @@ func ClearPriceCache(db *gorm.DB) gin.H {
 		return gin.H{"success": false, "message": result.Message}
 	}
 
+	cache.Clear()
 	markAllSnapshotsDirty(db)
 	return gin.H{"success": true}
 }

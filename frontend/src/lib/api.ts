@@ -191,8 +191,16 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     runtime.features = (data.config?.features as FeaturesConfig) || {};
     featuresStore.set(runtime.features);
     runtime.accounts = data.accounts || [];
-    runtime.commodities = data.commodities || [];
-    runtime.lastPriceUpdate = data.last_price_update || "";
+    runtime.lastPriceUpdate = data.lastPriceUpdate ?? data.last_price_update ?? "";
+    if (Array.isArray(data.commodities)) {
+      runtime.commodities = data.commodities;
+    } else if (Array.isArray(data.config?.commodities)) {
+      runtime.commodities = (data.config.commodities as Array<{ name?: string }>)
+        .map((c) => c?.name || "")
+        .filter(Boolean);
+    } else {
+      runtime.commodities = [];
+    }
     runtime.now = data.now ?? null;
     try {
       const closedRes = await fetch(appPath("/api/account/closed"), {
@@ -484,12 +492,12 @@ export async function triggerSync(
       const jobRes = await fetch(appPath(`/api/jobs/${encodeURIComponent(data.job_id)}`), {
         headers: { Accept: "application/json", ...authHeaders() }
       });
-      if (!jobRes.ok) return true;
+      if (!jobRes.ok) return false;
       const job = (await jobRes.json().catch(() => ({}))) as { status?: string };
       if (job.status === "completed") return true;
       if (job.status === "failed") return false;
     }
-    return true;
+    return false;
   } catch {
     return false;
   }

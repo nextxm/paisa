@@ -85,15 +85,19 @@ func ensureInterestRepaymentCacheLoaded(db *gorm.DB) {
 }
 
 func ClearInterestCache() {
+	icache.loadMu.Lock()
 	icache.mu.Lock()
 	icache.loaded = false
 	icache.postings = nil
 	icache.mu.Unlock()
+	icache.loadMu.Unlock()
 
+	irepaymentCache.loadMu.Lock()
 	irepaymentCache.mu.Lock()
 	irepaymentCache.loaded = false
 	irepaymentCache.postings = nil
 	irepaymentCache.mu.Unlock()
+	irepaymentCache.loadMu.Unlock()
 }
 
 func CapitalGainsSourceAccount(account string) string {

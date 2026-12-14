@@ -141,9 +141,11 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 		}
 	}
 
-	// Warm the market price and FX-rate in-memory caches synchronously so the
-	// subsequent XIRR/snapshot stages and the first API request after sync do
-	// not race on lazy initialization.
+	// Clear any caches that may have been repopulated mid-sync by concurrent
+	// requests, then warm the market price and FX-rate in-memory caches
+	// synchronously so the subsequent XIRR/snapshot stages and the first API
+	// request after sync do not race on lazy initialization.
+	cache.Clear()
 	service.WarmCacheSync(db)
 
 	// Wrap XIRR calculations in the job flow: pre-compute XIRR for every

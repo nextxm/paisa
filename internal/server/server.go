@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
+	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/gen/paisa/v1/paisav1connect"
 	"github.com/ananthakumaran/paisa/internal/generator"
@@ -160,7 +161,9 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
 		}
+		cache.Clear()
 		invalidateJournalDirtyCache()
+		markAllSnapshotsDirty(db)
 		applyNewlyEnabledFeatures(db, registry, prevFeatures, config.GetConfig().Features)
 
 		c.JSON(200, gin.H{"success": true})
@@ -181,12 +184,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return
 		}
 
-		if existing, ok := registry.FindActiveByType("sync"); ok {
-			c.JSON(http.StatusAccepted, gin.H{"job_id": existing.ID, "deduplicated": true})
-			return
-		}
-
-		jobID, err := registry.SubmitRecoverable(context.Background(), "sync", syncRequest, map[string]any{
+		jobID, deduplicated, err := registry.SubmitUniqueRecoverable(context.Background(), "sync", syncRequest, map[string]any{
 			"journal":         syncRequest.Journal,
 			"prices":          syncRequest.Prices,
 			"force_prices":    syncRequest.ForcePrices,
@@ -195,6 +193,10 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		})
 		if err != nil {
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
+			return
+		}
+		if deduplicated {
+			c.JSON(http.StatusAccepted, gin.H{"job_id": jobID, "deduplicated": true})
 			return
 		}
 
@@ -215,13 +217,13 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.Header("Connection", "keep-alive")
 		c.Header("X-Accel-Buffering", "no")
 
+		events, cancel := registry.Subscribe()
+		defer cancel()
+
 		for _, job := range registry.List() {
 			c.SSEvent("job", job)
 		}
 		c.Writer.Flush()
-
-		events, cancel := registry.Subscribe()
-		defer cancel()
 
 		for {
 			select {
@@ -638,16 +640,9 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		// The login endpoint is always accessible so callers can obtain a token.
-		if c.Request.URL.Path == "/api/auth/login" {
+		// Login and logout endpoints are always accessible so callers can obtain or clear a session.
+		if c.Request.URL.Path == "/api/auth/login" || c.Request.URL.Path == "/api/auth/logout" {
 			c.Next()
-			return
-		}
-
-		rateKey := "auth:" + c.ClientIP()
-		_, detail, _ := rateLimiter.RateLimitCtx(c.Request.Context(), rateKey, 0)
-		if detail.Remaining <= 0 {
-			AbortWithError(c, http.StatusTooManyRequests, ErrCodeTooManyRequests, "Too many requests")
 			return
 		}
 
@@ -657,32 +652,40 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 				authHeader = cookieToken
 			}
 		}
-		if authHeader == "" {
-			rateLimiter.RateLimitCtx(c.Request.Context(), rateKey, 1)
-			AbortWithError(c, http.StatusUnauthorized, ErrCodeUnauthorized, "Missing credentials")
-			return
-		}
 
-		// Session token path: UUIDs contain only hex digits and hyphens, never colons.
-		if !strings.Contains(authHeader, ":") {
-			if isValidSessionToken(db, authHeader) {
-				c.Next()
-				return
-			}
-		} else if config.GetConfig().AllowLegacyAuth {
-			// Legacy username:password path – only active when explicitly enabled.
-			tokens := strings.SplitN(authHeader, ":", 2)
-			hashed := utils.Sha256(tokens[1])
-			for _, userAccount := range userAccounts {
-				if subtle.ConstantTimeCompare([]byte(userAccount.Username), []byte(tokens[0])) == 1 &&
-					subtle.ConstantTimeCompare([]byte(userAccount.Password), []byte("sha256:"+hashed)) == 1 {
+		// Validate credentials BEFORE charging the auth rate limiter so valid
+		// authenticated requests are never blocked by prior unauthenticated calls.
+		if authHeader != "" {
+			if !strings.Contains(authHeader, ":") {
+				if isValidSessionToken(db, authHeader) {
 					c.Next()
 					return
+				}
+			} else if config.GetConfig().AllowLegacyAuth {
+				tokens := strings.SplitN(authHeader, ":", 2)
+				hashed := utils.Sha256(tokens[1])
+				for _, userAccount := range userAccounts {
+					if subtle.ConstantTimeCompare([]byte(userAccount.Username), []byte(tokens[0])) == 1 &&
+						subtle.ConstantTimeCompare([]byte(userAccount.Password), []byte("sha256:"+hashed)) == 1 {
+						c.Next()
+						return
+					}
 				}
 			}
 		}
 
-		rateLimiter.RateLimitCtx(c.Request.Context(), rateKey, 1)
+		rateKey := "auth:" + c.ClientIP()
+		reached, _, _ := rateLimiter.RateLimitCtx(c.Request.Context(), rateKey, 1)
+		if reached {
+			AbortWithError(c, http.StatusTooManyRequests, ErrCodeTooManyRequests, "Too many requests")
+			return
+		}
+
+		if authHeader == "" {
+			AbortWithError(c, http.StatusUnauthorized, ErrCodeUnauthorized, "Missing credentials")
+			return
+		}
+
 		AbortWithError(c, http.StatusUnauthorized, ErrCodeUnauthorized, "Invalid username or password")
 
 	}

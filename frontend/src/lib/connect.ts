@@ -2,8 +2,10 @@ import { apiPost } from "./api";
 
 export interface AccountNode {
   name: string;
-  full_name: string;
-  is_leaf: boolean;
+  full_name?: string;
+  fullName?: string;
+  is_leaf?: boolean;
+  isLeaf?: boolean;
   children?: AccountNode[];
 }
 
@@ -22,7 +24,9 @@ export interface GetConfigResponse {
   accounts?: string[];
   commodities?: string[];
   last_price_update?: string;
+  lastPriceUpdate?: string;
   is_journal_dirty?: boolean;
+  isJournalDirty?: boolean;
   now?: string;
 }
 

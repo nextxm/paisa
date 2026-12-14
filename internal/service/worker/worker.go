@@ -304,6 +304,64 @@ func (r *Registry) SubmitRecoverable(
 	})
 }
 
+// SubmitUniqueRecoverable atomically checks for an active job of jobType and,
+// if none exists, submits a new recoverable job under the registry mutex.
+func (r *Registry) SubmitUniqueRecoverable(
+	ctx context.Context,
+	jobType string,
+	payload any,
+	metadata map[string]any,
+) (string, bool, error) {
+	r.mu.RLock()
+	handler := r.recoverable[jobType]
+	r.mu.RUnlock()
+	if handler == nil {
+		return "", false, fmt.Errorf("worker: no recoverable handler registered for type %q", jobType)
+	}
+
+	rawPayload, err := json.Marshal(payload)
+	if err != nil {
+		return "", false, fmt.Errorf("worker: marshal recoverable payload: %w", err)
+	}
+
+	id, err := uuid.NewV4()
+	if err != nil {
+		return "", false, fmt.Errorf("worker: unable to generate job ID: %w", err)
+	}
+
+	job := &Job{
+		ID:        id.String(),
+		Type:      jobType,
+		Payload:   string(rawPayload),
+		Status:    StatusPending,
+		CreatedAt: time.Now().UTC(),
+		Metadata:  cloneMetadata(metadata),
+	}
+
+	r.mu.Lock()
+	for _, existing := range r.jobs {
+		if existing.Type == jobType && !existing.Status.IsTerminal() {
+			existingID := existing.ID
+			r.mu.Unlock()
+			return existingID, true, nil
+		}
+	}
+	r.jobs[job.ID] = job
+	if err := r.saveLocked(job); err != nil {
+		delete(r.jobs, job.ID)
+		r.mu.Unlock()
+		return "", false, err
+	}
+	r.notifyLocked(cloneJob(*job))
+	r.mu.Unlock()
+
+	go r.runDetailed(ctx, job.ID, func(ctx context.Context, progress func(int, int)) ([]string, error) {
+		return handler(ctx, rawPayload, progress)
+	})
+
+	return job.ID, false, nil
+}
+
 func (r *Registry) submitDetailedInternal(
 	ctx context.Context,
 	metadata map[string]any,

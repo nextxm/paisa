@@ -787,7 +787,7 @@
                       await apiPost("/api/jobs/clear", undefined, { background: true }).catch(
                         () => {}
                       );
-                      jobs = [];
+                      jobs = jobs.filter((j) => j.status === "pending" || j.status === "running");
                     }}
                   >
                     Clear

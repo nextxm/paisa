@@ -280,7 +280,12 @@ type Config struct {
 // ClassifyAccountLiquidity returns "liquid", "investable", "illiquid", or "primary_residence"
 // for an Assets account, honoring explicit accounts[].liquidity config with smart auto-inference.
 func ClassifyAccountLiquidity(account string) string {
-	for _, a := range config.Accounts {
+	configMu.RLock()
+	accounts := config.Accounts
+	checking := config.CheckingAccounts
+	configMu.RUnlock()
+
+	for _, a := range accounts {
 		if a.Liquidity == "" {
 			continue
 		}
@@ -300,7 +305,7 @@ func ClassifyAccountLiquidity(account string) string {
 		strings.Contains(lower, "liquid") || strings.Contains(lower, "moneymarket") {
 		return "liquid"
 	}
-	for _, pat := range config.CheckingAccounts {
+	for _, pat := range checking {
 		p := strings.TrimSuffix(strings.ToLower(pat), "*")
 		if p != "" && strings.HasPrefix(lower, p) {
 			return "liquid"
@@ -312,7 +317,11 @@ func ClassifyAccountLiquidity(account string) string {
 // ClassifyExpenseAccount returns "essential" or "discretionary" for an Expenses account,
 // honoring explicit accounts[].expense_class config with smart auto-inference.
 func ClassifyExpenseAccount(account string) string {
-	for _, a := range config.Accounts {
+	configMu.RLock()
+	accounts := config.Accounts
+	configMu.RUnlock()
+
+	for _, a := range accounts {
 		if a.ExpenseClass == "" {
 			continue
 		}
@@ -570,6 +579,8 @@ func stripDeprecatedKeys(root map[string]interface{}) []string {
 }
 
 func GetDeprecatedConfigKeys() []string {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	out := make([]string, len(deprecatedConfigKeys))
 	copy(out, deprecatedConfigKeys)
 	return out
