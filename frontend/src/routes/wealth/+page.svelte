@@ -54,6 +54,7 @@
     featuresStore,
     formatMoney,
     formatShortDate,
+    getFullConfig,
     runtime,
     type AssetBreakdown,
     type Posting
@@ -238,6 +239,9 @@
   let assetSortAsc = $state(false);
   let targetsEditing = $state(false);
   let targetDraft = $state<Record<string, number>>({});
+  let existingTargetMeta = $state<
+    Record<string, { drift?: number; accounts?: string[]; commodities?: string[] }>
+  >({});
   let targetsSaving = $state(false);
   let targetsMessage = $state<string | null>(null);
 
@@ -2272,14 +2276,42 @@
           </h3>
           <button
             type="button"
-            onclick={() => {
+            onclick={async () => {
               if (!targetsEditing) {
                 const next: Record<string, number> = {};
-                for (const a of allocationItems) {
-                  const key = a.name || a.account || "Asset";
-                  next[key] =
-                    totalAllocation > 0 ? Math.round((a.market_amount / totalAllocation) * 100) : 0;
+                const metaMap: Record<
+                  string,
+                  { drift?: number; accounts?: string[]; commodities?: string[] }
+                > = {};
+                try {
+                  const cfg = (await getFullConfig({ background: true })) as {
+                    allocation_targets?: Array<{
+                      name: string;
+                      target?: number;
+                      drift?: number;
+                      accounts?: string[];
+                      commodities?: string[];
+                    }>;
+                  };
+                  for (const t of cfg.allocation_targets || []) {
+                    next[t.name] = Number(t.target ?? 0);
+                    metaMap[t.name] = {
+                      drift: t.drift ?? 5,
+                      accounts: t.accounts || [],
+                      commodities: t.commodities || []
+                    };
+                  }
+                } catch {}
+                if (Object.keys(next).length === 0) {
+                  for (const a of allocationItems) {
+                    const key = a.name || a.account || "Asset";
+                    next[key] =
+                      totalAllocation > 0
+                        ? Math.round((a.market_amount / totalAllocation) * 100)
+                        : 0;
+                  }
                 }
+                existingTargetMeta = metaMap;
                 targetDraft = next;
               }
               targetsEditing = !targetsEditing;
@@ -2315,13 +2347,16 @@
                 disabled={targetsSaving}
                 onclick={async () => {
                   targetsSaving = true;
-                  const payload = Object.entries(targetDraft).map(([name, target]) => ({
-                    name,
-                    target: Number(target) || 0,
-                    drift: 5,
-                    accounts: [],
-                    commodities: []
-                  }));
+                  const payload = Object.entries(targetDraft).map(([name, target]) => {
+                    const meta = existingTargetMeta[name];
+                    return {
+                      name,
+                      target: Number(target) || 0,
+                      drift: meta?.drift ?? 5,
+                      accounts: meta?.accounts ?? [],
+                      commodities: meta?.commodities ?? []
+                    };
+                  });
                   try {
                     await apiPost("/api/allocation/targets", payload, { background: true });
                     targetsMessage = "Targets saved.";
@@ -2859,7 +2894,7 @@
                     <td class="py-2.5 px-3 text-right">{formatMoney(h.current_balance || 0)}</td>
                     <td class="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
                       {(h.ttm_yield ?? h.yield)
-                        ? `${((h.ttm_yield ?? h.yield ?? 0) * 100).toFixed(2)}%`
+                        ? `${Number(h.ttm_yield ?? h.yield ?? 0).toFixed(2)}%`
                         : "—"}
                     </td>
                     <td class="py-2.5 px-4 text-right">

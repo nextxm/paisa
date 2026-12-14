@@ -113,7 +113,7 @@ func legacyComputeReturnMetrics(db *gorm.DB, now time.Time) (annualReturn, volat
 
 		newContribs := query.Init(db).Like("Assets:%").
 			NotAccountPrefix("Assets:Checking").
-			Where("date between ? AND ?", monthStart, monthEnd).All()
+			Where("date > ? AND date <= ?", monthStart, monthEnd).All()
 		contribAmount := accounting.CostSum(newContribs)
 
 		startValue := accounting.CurrentBalance(startPostings)
@@ -265,8 +265,21 @@ func TestMonthlyReturnsFromPostingsBoundarySemantics(t *testing.T) {
 	returns := monthlyReturnsFromPostings(postings, []time.Time{b0, b1, b2}, valueAt)
 	assert.Equal(t, []int{2, 3, 3}, seen, "valueAt called once per boundary with date<=boundary prefix")
 	require.Len(t, returns, 2)
-	// Month 0: start=1100, end=1150, contrib=150 => (1150-1100-150)/1100
-	assert.InDelta(t, -100.0/1100.0, returns[0], 1e-12)
-	// Month 1: start=1150, end=1150, contrib=50 => -50/1150
-	assert.InDelta(t, -50.0/1150.0, returns[1], 1e-12)
+	// Month 0: start=1100 (includes b0=100), end=1150, contrib=50 (only b1=50 strictly after b0) => (1150-1100-50)/1100 = 0
+	assert.InDelta(t, 0.0, returns[0], 1e-12)
+	// Month 1: start=1150, end=1150, contrib=0 => 0
+	assert.InDelta(t, 0.0, returns[1], 1e-12)
+}
+
+func TestComputeNetworthBreakdown_ExcludesCapitalGains(t *testing.T) {
+	loadTestConfig(t)
+	db := openTestDB(t)
+
+	d := date(2025, time.January, 15)
+	seedPosting(t, db, d, "Assets:Bank", config.DefaultCurrency(), 100000, 100000)
+	seedPosting(t, db, d, "Income:CapitalGains:Equity", config.DefaultCurrency(), -25000, -25000)
+
+	total, investable := computeNetworthBreakdown(db)
+	assert.True(t, total.Equal(decimal.NewFromInt(100000)), "expected 100000, got %s", total)
+	assert.True(t, investable.Equal(decimal.NewFromInt(100000)), "expected 100000, got %s", investable)
 }

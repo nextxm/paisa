@@ -60,7 +60,7 @@ func ExtractProfile(db *gorm.DB) FinancialProfile {
 // computeNetworthBreakdown calculates both Total Net Worth and Investable Net Worth
 // (excluding primary residence and illiquid assets that cannot fund SWR withdrawals).
 func computeNetworthBreakdown(db *gorm.DB) (total, investable decimal.Decimal) {
-	postings := query.Init(db).Like("Assets:%", "Income:CapitalGains:%", "Liabilities:%").UntilToday().All()
+	postings := query.Init(db).Like("Assets:%", "Liabilities:%").UntilToday().All()
 	postings = service.PopulateMarketPrice(db, postings)
 
 	for _, p := range postings {
@@ -230,7 +230,13 @@ func computeReturnMetrics(db *gorm.DB, now time.Time) (annualReturn, volatility 
 	meanMonthly := sum / float64(monthsCovered)
 
 	// Annualize: (1 + mean_monthly)^12 - 1
-	annualReturnFloat := math.Pow(1+meanMonthly, 12) - 1
+	annualReturnFloat := -1.0
+	if meanMonthly > -1.0 {
+		annualReturnFloat = math.Pow(1+meanMonthly, 12) - 1
+	}
+	if math.IsNaN(annualReturnFloat) || math.IsInf(annualReturnFloat, 0) {
+		annualReturnFloat = 0
+	}
 	annualReturn = decimal.NewFromFloat(annualReturnFloat * 100).Round(2)
 
 	// Volatility: annualized std deviation
@@ -241,6 +247,9 @@ func computeReturnMetrics(db *gorm.DB, now time.Time) (annualReturn, volatility 
 	}
 	stdMonthly := math.Sqrt(sumSqDiff / float64(monthsCovered-1))
 	volatilityFloat := stdMonthly * math.Sqrt(12)
+	if math.IsNaN(volatilityFloat) || math.IsInf(volatilityFloat, 0) {
+		volatilityFloat = 0
+	}
 	volatility = decimal.NewFromFloat(volatilityFloat * 100).Round(2)
 
 	return annualReturn, volatility, monthsCovered
@@ -300,10 +309,6 @@ func monthlyReturnsFromPostings(postings []posting.Posting, boundaries []time.Ti
 	upTo := func(d time.Time) int {
 		return sort.Search(len(sorted), func(i int) bool { return sorted[i].Date.After(d) })
 	}
-	// from returns the index of the first posting with date >= d.
-	from := func(d time.Time) int {
-		return sort.Search(len(sorted), func(i int) bool { return !sorted[i].Date.Before(d) })
-	}
 
 	values := make([]decimal.Decimal, len(boundaries))
 	ends := make([]int, len(boundaries))
@@ -316,7 +321,8 @@ func monthlyReturnsFromPostings(postings []posting.Posting, boundaries []time.Ti
 	for i := 0; i+1 < len(boundaries); i++ {
 		startValue := values[i]
 		endValue := values[i+1]
-		contribAmount := accounting.CostSum(sorted[from(boundaries[i]):ends[i+1]])
+		// Only postings strictly after boundaries[i] (since startValue already includes <= boundaries[i])
+		contribAmount := accounting.CostSum(sorted[ends[i]:ends[i+1]])
 
 		if startValue.GreaterThan(decimal.Zero) {
 			// Time-weighted return: (end - start - contributions) / start

@@ -40,3 +40,11 @@ func TestAccountCache_ConcurrentReadAndClear(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestFilterByGlob_EmptyPatternDoesNotPanic(t *testing.T) {
+	ps := []posting.Posting{{Account: "Assets:Checking"}}
+	assert.NotPanics(t, func() {
+		res := FilterByGlob(ps, []string{""})
+		assert.Empty(t, res)
+	})
+}

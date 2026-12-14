@@ -137,16 +137,27 @@ func AvailableAssetAccounts(db *gorm.DB) []string {
 }
 
 func AvailableAssetMetadata(db *gorm.DB) []AssetAccount {
-	byAccount := supportedAssetPostingsByAccount(db)
-	assets := make([]AssetAccount, 0, len(byAccount))
-	for account, accountLots := range byAccount {
+	grouped := supportedAssetPostingsByAccount(db)
+	assets := make([]AssetAccount, 0, len(grouped))
+	seen := make(map[string]bool)
+	for key, accountLots := range grouped {
+		sort.SliceStable(accountLots, func(i, j int) bool {
+			if !accountLots[i].Date.Equal(accountLots[j].Date) {
+				return accountLots[i].Date.Before(accountLots[j].Date)
+			}
+			return accountLots[i].ID < accountLots[j].ID
+		})
 		fifo := accounting.FIFO(accountLots)
 		if len(fifo) == 0 {
 			continue
 		}
-		commodity := c.FindByName(fifo[0].Commodity)
+		if seen[key.Account] {
+			continue
+		}
+		seen[key.Account] = true
+		commodity := c.FindByName(key.Commodity)
 		assets = append(assets, AssetAccount{
-			Account:     account,
+			Account:     key.Account,
 			TaxCategory: commodity.TaxCategory,
 		})
 	}
@@ -156,7 +167,12 @@ func AvailableAssetMetadata(db *gorm.DB) []AssetAccount {
 	return assets
 }
 
-func supportedAssetPostingsByAccount(db *gorm.DB) map[string][]posting.Posting {
+type accountCommodityKey struct {
+	Account   string
+	Commodity string
+}
+
+func supportedAssetPostingsByAccount(db *gorm.DB) map[accountCommodityKey][]posting.Posting {
 	commodities := c.All()
 	eligible := make([]config.Commodity, 0, len(commodities))
 	for _, commodity := range commodities {
@@ -165,36 +181,47 @@ func supportedAssetPostingsByAccount(db *gorm.DB) map[string][]posting.Posting {
 		}
 	}
 	if len(eligible) == 0 {
-		return map[string][]posting.Posting{}
+		return map[accountCommodityKey][]posting.Posting{}
 	}
 
 	postings := query.Init(db).Like("Assets:%").Commodities(eligible).All()
-	byAccount := map[string][]posting.Posting{}
+	grouped := map[accountCommodityKey][]posting.Posting{}
 	for _, p := range postings {
-		if p.Quantity.GreaterThan(decimal.Zero) {
-			byAccount[p.Account] = append(byAccount[p.Account], p)
+		if p.Quantity.IsZero() {
+			continue
 		}
+		key := accountCommodityKey{Account: p.Account, Commodity: p.Commodity}
+		grouped[key] = append(grouped[key], p)
 	}
 
-	return byAccount
+	return grouped
 }
 
 func collectAvailableLots(db *gorm.DB, buckets []DrawdownBucket) []availableLot {
-	byAccount := supportedAssetPostingsByAccount(db)
+	grouped := supportedAssetPostingsByAccount(db)
 
 	priceDate := utils.EndOfToday()
 	lots := []availableLot{}
-	for _, accountLots := range byAccount {
+	for key, accountLots := range grouped {
+		sort.SliceStable(accountLots, func(i, j int) bool {
+			if !accountLots[i].Date.Equal(accountLots[j].Date) {
+				return accountLots[i].Date.Before(accountLots[j].Date)
+			}
+			return accountLots[i].ID < accountLots[j].ID
+		})
 		fifo := accounting.FIFO(accountLots)
 		if len(fifo) == 0 {
 			continue
 		}
-		baseCommodity := c.FindByName(fifo[0].Commodity)
+		baseCommodity := c.FindByName(key.Commodity)
 		currentPrice := service.GetUnitPrice(db, baseCommodity.Name, priceDate)
 		if !currentPrice.Value.GreaterThan(decimal.Zero) {
 			continue
 		}
 		for _, lot := range fifo {
+			if !lot.Quantity.GreaterThan(decimal.Zero) {
+				continue
+			}
 			commodity := baseCommodity
 			bucketIndex := -1
 			if len(buckets) > 0 {

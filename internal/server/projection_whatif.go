@@ -61,23 +61,23 @@ func scenarioOverridesToMap(req SimulateRequest) map[string]decimal.Decimal {
 	if req.MonthsToProject > 0 {
 		overrides["months_to_project"] = decimal.NewFromInt(int64(req.MonthsToProject))
 	}
-	if req.MonthlyContrib != 0 {
-		overrides["monthly_contribution"] = decimal.NewFromFloat(req.MonthlyContrib)
+	if req.MonthlyContrib != nil {
+		overrides["monthly_contribution"] = decimal.NewFromFloat(*req.MonthlyContrib)
 	}
-	if req.ContribGrowthPct != 0 {
-		overrides["contribution_growth_rate"] = decimal.NewFromFloat(req.ContribGrowthPct)
+	if req.ContribGrowthPct != nil {
+		overrides["contribution_growth_rate"] = decimal.NewFromFloat(*req.ContribGrowthPct)
 	}
-	if req.ExpectedReturn != 0 {
-		overrides["expected_return"] = decimal.NewFromFloat(req.ExpectedReturn)
+	if req.ExpectedReturn != nil {
+		overrides["expected_return"] = decimal.NewFromFloat(*req.ExpectedReturn)
 	}
-	if req.ReturnVolatility != 0 {
-		overrides["return_volatility"] = decimal.NewFromFloat(req.ReturnVolatility)
+	if req.ReturnVolatility != nil {
+		overrides["return_volatility"] = decimal.NewFromFloat(*req.ReturnVolatility)
 	}
-	if req.InflationRate != 0 {
-		overrides["inflation_rate"] = decimal.NewFromFloat(req.InflationRate)
+	if req.InflationRate != nil {
+		overrides["inflation_rate"] = decimal.NewFromFloat(*req.InflationRate)
 	}
-	if req.SWR != 0 {
-		overrides["swr"] = decimal.NewFromFloat(req.SWR)
+	if req.SWR != nil {
+		overrides["swr"] = decimal.NewFromFloat(*req.SWR)
 	}
 	return overrides
 }

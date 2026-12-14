@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -316,7 +317,11 @@ func explainTWR(db *gorm.DB, scope, account string, asOfDate time.Time) ExplainR
 		windowStart = &activeStart
 		years = timeline[len(timeline)-1].Date.Sub(activeStart).Hours() / (24.0 * 365.25)
 	}
-	cumReturnPct := decimal.NewFromFloat((twrFactor - 1.0) * 100.0)
+	twrPctFloat := (twrFactor - 1.0) * 100.0
+	if math.IsNaN(twrPctFloat) || math.IsInf(twrPctFloat, 0) {
+		twrPctFloat = 0
+	}
+	cumReturnPct := decimal.NewFromFloat(twrPctFloat)
 	annualizedLabel := "No (cumulative < 1 year)"
 	if years >= 1.0 {
 		annualizedLabel = fmt.Sprintf("Yes (%.2f years)", years)

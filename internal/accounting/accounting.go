@@ -38,7 +38,11 @@ func Register(postings []posting.Posting) []Balance {
 }
 
 func FilterByGlob(postings []posting.Posting, accounts []string) []posting.Posting {
-	negatePresent := lo.SomeBy(accounts, func(accountGlob string) bool {
+	nonEmpty := lo.Filter(accounts, func(g string, _ int) bool { return g != "" })
+	if len(nonEmpty) == 0 {
+		return []posting.Posting{}
+	}
+	negatePresent := lo.SomeBy(nonEmpty, func(accountGlob string) bool {
 		return accountGlob[0] == '!'
 	})
 	var combine func(collection []string, predicate func(item string) bool) bool
@@ -49,7 +53,7 @@ func FilterByGlob(postings []posting.Posting, accounts []string) []posting.Posti
 	}
 
 	return lo.Filter(postings, func(p posting.Posting, _ int) bool {
-		return combine(accounts, func(accountGlob string) bool {
+		return combine(nonEmpty, func(accountGlob string) bool {
 			negative := false
 
 			if accountGlob[0] == '!' {

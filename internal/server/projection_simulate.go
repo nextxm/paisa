@@ -14,20 +14,20 @@ import (
 // SimulateRequest allows the frontend to override simulation parameters.
 // Zero values use defaults derived from the user's Financial DNA.
 type SimulateRequest struct {
-	Iterations             int     `json:"iterations"`
-	MonthsToProject        int     `json:"months_to_project"`
-	MonthlyContrib         float64 `json:"monthly_contribution"`
-	ContribGrowthPct       float64 `json:"contribution_growth_rate"`
-	ExpectedReturn         float64 `json:"expected_return"`
-	ReturnVolatility       float64 `json:"return_volatility"`
-	InflationRate          float64 `json:"inflation_rate"`
-	SWR                    float64 `json:"swr"`
-	UseInvestableNetworth  bool    `json:"use_investable_networth"`
-	RealTerms              bool    `json:"real_terms"`
-	WithdrawalTaxDragPct   float64 `json:"withdrawal_tax_drag_pct"`
-	PostFIREMonthlyIncome  float64 `json:"post_fire_monthly_income"`
-	GlidePathReturnPct     float64 `json:"glide_path_return_pct"`
-	GlidePathVolatilityPct float64 `json:"glide_path_volatility_pct"`
+	Iterations             int      `json:"iterations"`
+	MonthsToProject        int      `json:"months_to_project"`
+	MonthlyContrib         *float64 `json:"monthly_contribution"`
+	ContribGrowthPct       *float64 `json:"contribution_growth_rate"`
+	ExpectedReturn         *float64 `json:"expected_return"`
+	ReturnVolatility       *float64 `json:"return_volatility"`
+	InflationRate          *float64 `json:"inflation_rate"`
+	SWR                    *float64 `json:"swr"`
+	UseInvestableNetworth  bool     `json:"use_investable_networth"`
+	RealTerms              bool     `json:"real_terms"`
+	WithdrawalTaxDragPct   float64  `json:"withdrawal_tax_drag_pct"`
+	PostFIREMonthlyIncome  float64  `json:"post_fire_monthly_income"`
+	GlidePathReturnPct     float64  `json:"glide_path_return_pct"`
+	GlidePathVolatilityPct float64  `json:"glide_path_volatility_pct"`
 }
 
 // GetProjectionSimulate runs a Monte Carlo simulation using the user's
@@ -86,23 +86,23 @@ func buildProjectionSimulationConfig(db *gorm.DB, req SimulateRequest) (dna.Fina
 	if req.MonthsToProject > 0 {
 		cfg.MonthsToProject = req.MonthsToProject
 	}
-	if req.MonthlyContrib != 0 {
-		cfg.MonthlyContrib = decimal.NewFromFloat(req.MonthlyContrib)
+	if req.MonthlyContrib != nil {
+		cfg.MonthlyContrib = decimal.NewFromFloat(*req.MonthlyContrib)
 	}
-	if req.ContribGrowthPct != 0 {
-		cfg.ContribGrowthPct = decimal.NewFromFloat(req.ContribGrowthPct)
+	if req.ContribGrowthPct != nil {
+		cfg.ContribGrowthPct = decimal.NewFromFloat(*req.ContribGrowthPct)
 	}
-	if req.ExpectedReturn != 0 {
-		cfg.ExpectedReturn = decimal.NewFromFloat(req.ExpectedReturn)
+	if req.ExpectedReturn != nil {
+		cfg.ExpectedReturn = decimal.NewFromFloat(*req.ExpectedReturn)
 	}
-	if req.ReturnVolatility != 0 {
-		cfg.ReturnVolatility = decimal.NewFromFloat(req.ReturnVolatility)
+	if req.ReturnVolatility != nil {
+		cfg.ReturnVolatility = decimal.NewFromFloat(*req.ReturnVolatility)
 	}
-	if req.InflationRate != 0 {
-		cfg.InflationRate = decimal.NewFromFloat(req.InflationRate)
+	if req.InflationRate != nil {
+		cfg.InflationRate = decimal.NewFromFloat(*req.InflationRate)
 	}
-	if req.SWR != 0 {
-		cfg.SWR = decimal.NewFromFloat(req.SWR)
+	if req.SWR != nil {
+		cfg.SWR = decimal.NewFromFloat(*req.SWR)
 	}
 
 	lifeGoalCashflows, lifeGoalMetadata, err := projectiongoals.ExpandLifeGoals(config.GetConfig().Goals.Life, cfg.StartDate)

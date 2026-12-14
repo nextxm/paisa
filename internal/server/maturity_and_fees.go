@@ -57,6 +57,8 @@ func GetMaturityAndFeesAsOf(db *gorm.DB, asOfDate time.Time) MaturityAndFeesResp
 	cfg := config.GetConfig()
 	maturityItems := make([]MaturityItem, 0)
 
+	asOfDay := time.Date(asOfDate.Year(), asOfDate.Month(), asOfDate.Day(), 0, 0, 0, 0, time.UTC)
+
 	addDateItem := func(name, kind, rawDate string, bal decimal.Decimal, rate float64) {
 		trimmed := strings.TrimSpace(rawDate)
 		if trimmed == "" {
@@ -66,7 +68,7 @@ func GetMaturityAndFeesAsOf(db *gorm.DB, asOfDate time.Time) MaturityAndFeesResp
 		if err != nil {
 			return
 		}
-		days := int(dt.Sub(asOfDate).Hours() / 24)
+		days := int(dt.Sub(asOfDay).Hours() / 24)
 		status := "active"
 		if days <= 0 {
 			status = "matured"

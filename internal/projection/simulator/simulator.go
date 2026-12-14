@@ -130,11 +130,17 @@ func Run(cfg SimulationConfig) SimulationResult {
 	// Log-normal monthly parameters:
 	//   μ_monthly = ln(1 + r_annual) / 12
 	//   σ_monthly = σ_annual / sqrt(12)
+	if annualReturn <= -1.0 {
+		annualReturn = -0.9999
+	}
 	monthlyMu := math.Log(1+annualReturn) / 12.0
-	monthlySigma := annualVol / math.Sqrt(12.0)
+	monthlySigma := math.Max(0, annualVol) / math.Sqrt(12.0)
 
 	monthlyContrib, _ := cfg.MonthlyContrib.Float64()
 	contribGrowthAnnual, _ := cfg.ContribGrowthPct.Div(decimal.NewFromInt(100)).Float64()
+	if contribGrowthAnnual <= -1.0 {
+		contribGrowthAnnual = -0.9999
+	}
 	monthlyContribGrowth := math.Pow(1+contribGrowthAnnual, 1.0/12.0) - 1.0
 
 	globalInflationAnnual, _ := cfg.InflationRate.Div(decimal.NewFromInt(100)).Float64()
@@ -161,8 +167,11 @@ func Run(cfg SimulationConfig) SimulationResult {
 	if cfg.GlidePathVolatilityPct.GreaterThan(decimal.Zero) {
 		glideVolAnnual, _ = cfg.GlidePathVolatilityPct.Div(decimal.NewFromInt(100)).Float64()
 	}
+	if glideReturnAnnual <= -1.0 {
+		glideReturnAnnual = -0.9999
+	}
 	glideMonthlyMu := math.Log(1+glideReturnAnnual) / 12.0
-	glideMonthlySigma := glideVolAnnual / math.Sqrt(12.0)
+	glideMonthlySigma := math.Max(0, glideVolAnnual) / math.Sqrt(12.0)
 
 	netAnnualGap := math.Max(0, annualExpenses-postFIREAnnualIncome)
 	grossAnnualWithdrawal := netAnnualGap
@@ -185,6 +194,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 	goalsByMonth := make(map[int][]goalEntry)
 	goalNames := make(map[string]string)
 	goalLastMonth := make(map[string]int)
+	goalAllOutOfHorizon := make(map[string]bool)
 	for _, g := range cfg.Goals {
 		ir, _ := g.InflationRate.Float64()
 		if ir == 0 {
@@ -199,7 +209,12 @@ func Run(cfg SimulationConfig) SimulationResult {
 			inflationRate: ir,
 			priority:      g.Priority,
 		})
-		goalNames[g.GoalID] = g.Name
+		if _, seen := goalNames[g.GoalID]; !seen {
+			goalNames[g.GoalID] = g.Name
+			goalAllOutOfHorizon[g.GoalID] = g.Month >= cfg.MonthsToProject
+		} else if g.Month < cfg.MonthsToProject {
+			goalAllOutOfHorizon[g.GoalID] = false
+		}
 		if g.Month > goalLastMonth[g.GoalID] {
 			goalLastMonth[g.GoalID] = g.Month
 		}
@@ -271,7 +286,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 		allBalances[i] = balances
 		fireMonths[i] = fireMonth
 		for goalID := range goalNames {
-			if !goalFailed[goalID] {
+			if !goalAllOutOfHorizon[goalID] && !goalFailed[goalID] {
 				goalSuccessCount[goalID]++
 			}
 		}
@@ -313,7 +328,12 @@ func Run(cfg SimulationConfig) SimulationResult {
 			val := monthBalances[idx]
 			if cfg.RealTerms && globalInflationAnnual > 0 {
 				deflator := math.Pow(1+globalInflationAnnual, float64(m+1)/12.0)
-				val = val / deflator
+				if deflator > 0 {
+					val = val / deflator
+				}
+			}
+			if math.IsNaN(val) || math.IsInf(val, 0) {
+				val = 0
 			}
 			points[m] = MonthlyPoint{
 				Date:          cfg.StartDate.AddDate(0, m+1, 0),
@@ -405,6 +425,7 @@ func runHistoricalStressTests(
 		bal := startNW
 		contrib := monthlyContrib
 		minBal := bal
+		minRealBal := bal
 		fireYear := 0
 		cumInfl := 1.0
 
@@ -414,9 +435,15 @@ func runHistoricalStressTests(
 			if yrIdx < len(sc.annualShocks) {
 				annRet = sc.annualShocks[yrIdx]
 			}
+			if annRet <= -1.0 {
+				annRet = -0.9999
+			}
 			annInfl := baseInflation
 			if yrIdx < len(sc.annualShocks) {
 				annInfl += sc.extraInfl
+			}
+			if annInfl <= -1.0 {
+				annInfl = -0.9999
 			}
 			mRet := math.Pow(1+annRet, 1.0/12.0) - 1.0
 			mInfl := math.Pow(1+annInfl, 1.0/12.0) - 1.0
@@ -427,6 +454,12 @@ func runHistoricalStressTests(
 
 			if bal < minBal {
 				minBal = bal
+			}
+			if cumInfl > 0 {
+				realBal := bal / cumInfl
+				if realBal < minRealBal {
+					minRealBal = realBal
+				}
 			}
 			if fireYear == 0 && targetCorpus > 0 && bal >= targetCorpus*cumInfl {
 				fireYear = (m + 6) / 12
@@ -440,6 +473,13 @@ func runHistoricalStressTests(
 		minOut := minBal
 		if realTerms && cumInfl > 0 {
 			finalOut = bal / cumInfl
+			minOut = minRealBal
+		}
+		if math.IsNaN(finalOut) || math.IsInf(finalOut, 0) {
+			finalOut = 0
+		}
+		if math.IsNaN(minOut) || math.IsInf(minOut, 0) {
+			minOut = 0
 		}
 
 		results = append(results, StressTestResult{

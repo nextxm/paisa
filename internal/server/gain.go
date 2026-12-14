@@ -187,6 +187,12 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 
 	res := gin.H{"gain_breakdown": gains}
 	if len(includedPostings) > 0 {
+		sort.SliceStable(includedPostings, func(i, j int) bool {
+			if !includedPostings[i].Date.Equal(includedPostings[j].Date) {
+				return includedPostings[i].Date.Before(includedPostings[j].Date)
+			}
+			return includedPostings[i].ID < includedPostings[j].ID
+		})
 		portfolioTimeline := computeNetworthTimeline(db, includedPostings, false, asOfDate)
 		if pRisk := computeRiskMetrics(portfolioTimeline, 6.0); pRisk != nil {
 			res["portfolio_risk"] = pRisk
@@ -252,7 +258,7 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 
 	commodities := lo.Uniq(lo.Map(postings, func(p posting.Posting, _ int) string { return p.Commodity }))
 	var portfolio_groups PortfolioAllocationGroups
-	portfolio_groups = GetAccountPortfolioAllocation(db, account)
+	portfolio_groups = GetAccountPortfolioAllocationAsOf(db, account, asOfDate)
 	if !(len(commodities) > 0 && len(portfolio_groups.Commomdities) == len(commodities)) {
 		portfolio_groups = PortfolioAllocationGroups{Commomdities: []string{}, NameAndSecurityType: []PortfolioAggregate{}, SecurityType: []PortfolioAggregate{}, Rating: []PortfolioAggregate{}, Industry: []PortfolioAggregate{}}
 	}

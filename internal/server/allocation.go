@@ -101,7 +101,7 @@ func GetAllocationAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 	})
 	aggregates := computeAggregate(postings, endOfAsOf)
 	aggregates_timeline := computeAggregateTimelineAsOf(db, postings, asOfDate)
-	allocation_targets := computeAllocationTargets(db, postings)
+	allocation_targets := computeAllocationTargets(db, postings, endOfAsOf)
 	res := gin.H{"aggregates": aggregates, "aggregates_timeline": aggregates_timeline, "allocation_targets": allocation_targets}
 	if len(allocation_targets) > 0 {
 		plan := ComputeRebalancePlan(allocation_targets, decimal.Zero, "full_rebalance")
@@ -182,7 +182,7 @@ func computeAggregateTimelineAsOf(db *gorm.DB, postings []posting.Posting, asOfD
 	return timeline
 }
 
-func computeAllocationTargets(db *gorm.DB, postings []posting.Posting) []AllocationTarget {
+func computeAllocationTargets(db *gorm.DB, postings []posting.Posting, asOfOpt ...time.Time) []AllocationTarget {
 	var targetAllocations []AllocationTarget
 	allocationTargetConfigs := config.GetConfig().AllocationTargets
 
@@ -191,9 +191,13 @@ func computeAllocationTargets(db *gorm.DB, postings []posting.Posting) []Allocat
 	}
 
 	totalMarketAmount := accounting.CurrentBalance(postings)
+	date := utils.EndOfToday()
+	if len(asOfOpt) > 0 && !asOfOpt[0].IsZero() {
+		date = asOfOpt[0]
+	}
 
 	for _, allocationTargetConfig := range allocationTargetConfigs {
-		targetAllocations = append(targetAllocations, computeAllocationTarget(db, postings, allocationTargetConfig, totalMarketAmount))
+		targetAllocations = append(targetAllocations, computeAllocationTarget(db, postings, allocationTargetConfig, totalMarketAmount, date))
 	}
 
 	return targetAllocations
@@ -273,8 +277,11 @@ func computeUnallocated(postings []posting.Posting, allocationTargetConfigs []co
 	}
 }
 
-func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocationTargetConfig config.AllocationTarget, total decimal.Decimal) AllocationTarget {
+func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocationTargetConfig config.AllocationTarget, total decimal.Decimal, dateOpt ...time.Time) AllocationTarget {
 	date := utils.EndOfToday()
+	if len(dateOpt) > 0 && !dateOpt[0].IsZero() {
+		date = dateOpt[0]
+	}
 	filteredPostings := filterAllocationPostings(postings, allocationTargetConfig)
 
 	aggregates := computeAggregate(filteredPostings, date)
@@ -504,6 +511,10 @@ func EnrichRebalancePlanWithTax(
 	for _, t := range targets {
 		targetByName[t.Name] = t
 	}
+	cfgTargetByName := make(map[string]config.AllocationTarget)
+	for _, ct := range config.GetConfig().AllocationTargets {
+		cfgTargetByName[ct.Name] = ct
+	}
 
 	totalTax := decimal.Zero
 	for idx, item := range plan.Items {
@@ -518,15 +529,15 @@ func EnrichRebalancePlanWithTax(
 			continue
 		}
 
-		// Filter postings belonging to this target bucket
-		bucketPostings := accounting.FilterByGlob(postings, target.Accounts)
-		if len(target.Commodities) > 0 {
-			commSet := make(map[string]bool, len(target.Commodities))
-			for _, cm := range target.Commodities {
-				commSet[cm] = true
-			}
-			bucketPostings = lo.Filter(bucketPostings, func(p posting.Posting, _ int) bool {
-				return commSet[p.Commodity]
+		// Filter postings belonging to this target bucket (supports account-only, commodity-only, or combined targets)
+		var bucketPostings []posting.Posting
+		if ct, hasCfg := cfgTargetByName[item.Name]; hasCfg {
+			bucketPostings = filterAllocationPostings(postings, ct)
+		} else {
+			bucketPostings = filterAllocationPostings(postings, config.AllocationTarget{
+				Name:        target.Name,
+				Accounts:    target.Accounts,
+				Commodities: target.Commodities,
 			})
 		}
 

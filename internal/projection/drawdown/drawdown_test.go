@@ -6,8 +6,14 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/taxation"
+	"github.com/ananthakumaran/paisa/internal/utils"
+	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestEffectiveTaxRateUsesTaxBurdenOverAmount(t *testing.T) {
@@ -179,4 +185,47 @@ func TestApplyBucketTaxCategoryOverrideUsesOverrideWhenPresent(t *testing.T) {
 	if got := applyBucketTaxCategoryOverride(original, DrawdownBucket{}); got != original {
 		t.Fatalf("category without override = %s, want %s", got, original)
 	}
+}
+
+func TestCollectAvailableLots_ConsumesSellsInFIFOAndSeparatesCommodities(t *testing.T) {
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+commodities:
+  - name: INFY
+    type: stock
+    tax_category: equity
+    price:
+      provider: com-yahoo
+      code: INFY.NS
+  - name: TCS
+    type: stock
+    tax_category: equity
+    price:
+      provider: com-yahoo
+      code: TCS.NS
+`), ""))
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&posting.Posting{}, &price.Price{}))
+
+	day1 := time.Date(2024, 1, 10, 0, 0, 0, 0, time.UTC)
+	day2 := time.Date(2024, 6, 10, 0, 0, 0, 0, time.UTC)
+	now := utils.EndOfToday()
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		// Account holds both INFY (fully sold) and TCS (still held)
+		{ID: 1, Account: "Assets:Broker", Commodity: "INFY", Quantity: decimal.NewFromInt(10), Amount: decimal.NewFromInt(10000), Date: day1},
+		{ID: 2, Account: "Assets:Broker", Commodity: "INFY", Quantity: decimal.NewFromInt(-10), Amount: decimal.NewFromInt(-12000), Date: day2},
+		{ID: 3, Account: "Assets:Broker", Commodity: "TCS", Quantity: decimal.NewFromInt(5), Amount: decimal.NewFromInt(15000), Date: day1},
+	}).Error)
+	require.NoError(t, db.Create(&[]price.Price{
+		{CommodityName: "INFY", QuoteCommodity: "INR", Value: decimal.NewFromInt(1500), Date: now},
+		{CommodityName: "TCS", QuoteCommodity: "INR", Value: decimal.NewFromInt(4000), Date: now},
+	}).Error)
+
+	lots := collectAvailableLots(db, nil)
+	require.Len(t, lots, 1, "sold INFY lot must not be available; only TCS should remain")
+	assert.Equal(t, "TCS", lots[0].Commodity.Name)
+	assert.True(t, lots[0].Posting.Quantity.Equal(decimal.NewFromInt(5)))
 }

@@ -91,3 +91,30 @@ commodities:
 	// Asset Location should detect taxable, tax_deferred (NPS), and tax_exempt (PPF)
 	require.Len(t, groups.AssetLocation, 3)
 }
+
+func TestRollupPortfolioAggregate_ZeroTotalDoesNotPanic(t *testing.T) {
+	dim := PortfolioDimension{
+		FilterFn:   func(b CommodityBreakdown, _ int) bool { return true },
+		GroupFn:    func(b CommodityBreakdown) string { return "Equity" },
+		SubGroupFn: func(b CommodityBreakdown) string { return "Direct" },
+	}
+	cbs := []CommodityBreakdown{
+		{CommodityName: "INFY", Amount: decimal.Zero},
+	}
+	assert.NotPanics(t, func() {
+		res := rollupPortfolioAggregate(dim, cbs)
+		require.Len(t, res, 1)
+		assert.True(t, res[0].Percentage.IsZero())
+	})
+}
+
+func TestScenarioOverridesToMap_PreservesExplicitZero(t *testing.T) {
+	zero := 0.0
+	m := scenarioOverridesToMap(SimulateRequest{MonthlyContrib: &zero, ContribGrowthPct: &zero})
+	v, ok := m["monthly_contribution"]
+	require.True(t, ok)
+	assert.True(t, v.IsZero())
+	g, ok := m["contribution_growth_rate"]
+	require.True(t, ok)
+	assert.True(t, g.IsZero())
+}

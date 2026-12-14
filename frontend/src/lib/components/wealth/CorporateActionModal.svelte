@@ -53,16 +53,23 @@
 
   let assetAccounts = $derived(accounts.filter((a) => a.startsWith("Assets:") || a.includes(":")));
 
+  let prevOpen = false;
+  let prevInitKey = "";
+
   $effect(() => {
-    if (!open) return;
+    const initKey = `${initialAccount}|${initialCommodity}`;
+    const justOpened = open && (!prevOpen || initKey !== prevInitKey);
+    prevOpen = open;
+    prevInitKey = initKey;
+    if (!justOpened) return;
+
     errorMsg = "";
     successMsg = "";
+    preview = null;
     if (initialAccount) account = initialAccount;
     if (initialCommodity) commodity = initialCommodity;
-    if (actionType === "split" && !numerator) {
-      numerator = "2";
-      denominator = "1";
-    }
+    numerator = "2";
+    denominator = "1";
     if (accounts.length === 0 || commodities.length === 0) {
       void loadOptions();
     }

@@ -262,10 +262,17 @@ func rollupPortfolioAggregate(dimension PortfolioDimension, cbs []CommodityBreak
 		breakdowns := mergeBreakdowns(grouped[key])
 		portfolioTotal := utils.SumBy(breakdowns, func(b CommodityBreakdown) decimal.Decimal { return b.Amount })
 		breakdowns = lo.Map(breakdowns, func(breakdown CommodityBreakdown, _ int) CommodityBreakdown {
-			breakdown.Percentage = (breakdown.Amount.Div(portfolioTotal)).Mul(decimal.NewFromInt(100))
+			if !portfolioTotal.IsZero() {
+				breakdown.Percentage = (breakdown.Amount.Div(portfolioTotal)).Mul(decimal.NewFromInt(100))
+			} else {
+				breakdown.Percentage = decimal.Zero
+			}
 			return breakdown
 		})
-		totalPercentage := (portfolioTotal.Div(total)).Mul(decimal.NewFromInt(100))
+		totalPercentage := decimal.Zero
+		if !total.IsZero() {
+			totalPercentage = (portfolioTotal.Div(total)).Mul(decimal.NewFromInt(100))
+		}
 		return PortfolioAggregate{Group: dimension.GroupFn(breakdowns[0]), SubGroup: dimension.SubGroupFn(breakdowns[0]), ID: key, Amount: portfolioTotal, Percentage: totalPercentage, Breakdowns: breakdowns}
 	})
 

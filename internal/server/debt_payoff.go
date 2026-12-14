@@ -186,10 +186,10 @@ func simulateDebtPayoff(debts []DebtAccountInfo, extraMonthly float64, strategy 
 }
 
 func GetDebtPayoffAsOf(db *gorm.DB, extraMonthly, expectedInvestReturn float64, asOfDate time.Time) DebtPayoffResponse {
-	if extraMonthly < 0 {
+	if math.IsNaN(extraMonthly) || math.IsInf(extraMonthly, 0) || extraMonthly < 0 {
 		extraMonthly = 0
 	}
-	if expectedInvestReturn <= 0 {
+	if math.IsNaN(expectedInvestReturn) || math.IsInf(expectedInvestReturn, 0) || expectedInvestReturn <= 0 {
 		expectedInvestReturn = 12.0
 	}
 

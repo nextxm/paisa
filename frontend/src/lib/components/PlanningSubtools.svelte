@@ -38,6 +38,12 @@
       overrides: { monthly_contribution: 0, contribution_growth_rate: 0, expected_return: 8 }
     }
   ]);
+  interface WhatIfSimResult {
+    fire_year_p50?: number;
+    fire_probability?: number;
+    bands?: { p50?: Array<{ date: string; balance_amount: number }> };
+  }
+  let whatifLoaded = $state(false);
   let whatifData = $state<{
     profile?: {
       monthly_contribution?: number;
@@ -46,24 +52,25 @@
       return_volatility?: number;
     };
     baseline?: {
-      fire_year_p50?: number;
-      fire_probability?: number;
-      final_p50?: number;
-      bands?: { p50?: Array<{ date: string; balance_amount: number }> };
+      simulation?: WhatIfSimResult;
     };
     scenarios?: Array<{
       name: string;
-      fire_year_p50?: number;
-      fire_probability?: number;
-      final_p50?: number;
-      bands?: { p50?: Array<{ date: string; balance_amount: number }> };
+      simulation?: WhatIfSimResult;
     }>;
   } | null>(null);
+
+  function lastP50(sim?: WhatIfSimResult): number {
+    const pts = sim?.bands?.p50;
+    if (!pts || pts.length === 0) return 0;
+    return Number(pts[pts.length - 1]?.balance_amount ?? 0);
+  }
 
   const whatifPalette = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#14b8a6"];
 
   async function runWhatIf() {
     whatifLoading = true;
+    whatifLoaded = true;
     try {
       const data = await apiPost<NonNullable<typeof whatifData>>(
         "/api/projection/whatif",
@@ -133,20 +140,41 @@
     }
   ]);
   let drawdownLoading = $state(false);
+  let drawdownLoaded = $state(false);
   let drawdownData = $state<{
-    total_tax?: number;
-    effective_tax_rate?: number;
-    net_proceeds?: number;
-    shortfall?: number;
-    allocations?: Array<{
-      account: string;
-      bucket?: string;
-      amount: number;
-      tax?: number;
-      tax_category?: string;
-      gain?: number;
-    }>;
+    drawdown?: {
+      requested_amount?: number | string;
+      recommended_amount?: number | string;
+      remaining_amount?: number | string;
+      total_estimated_tax?: {
+        short_term?: number | string;
+        long_term?: number | string;
+        slab?: number | string;
+      };
+      recommendations?: Array<{
+        account: string;
+        commodity?: string;
+        bucket?: string;
+        amount: number | string;
+        tax_category?: string;
+        tax?: {
+          gain?: number | string;
+          short_term?: number | string;
+          long_term?: number | string;
+          slab?: number | string;
+        };
+      }>;
+    };
   } | null>(null);
+
+  function sumDrawdownTax(t?: {
+    short_term?: number | string;
+    long_term?: number | string;
+    slab?: number | string;
+  }): number {
+    if (!t) return 0;
+    return Number(t.short_term ?? 0) + Number(t.long_term ?? 0) + Number(t.slab ?? 0);
+  }
 
   function addBucket() {
     drawdownBuckets = [
@@ -174,6 +202,7 @@
 
   async function runDrawdown() {
     drawdownLoading = true;
+    drawdownLoaded = true;
     try {
       drawdownData = await apiPost<NonNullable<typeof drawdownData>>(
         "/api/projection/drawdown",
@@ -197,8 +226,8 @@
   });
 
   $effect(() => {
-    if (tool === "whatif" && !whatifData && !whatifLoading) void runWhatIf();
-    if (tool === "drawdown" && !drawdownData && !drawdownLoading) void runDrawdown();
+    if (tool === "whatif" && !whatifLoaded && !whatifLoading) void runWhatIf();
+    if (tool === "drawdown" && !drawdownLoaded && !drawdownLoading) void runDrawdown();
   });
 </script>
 
@@ -390,12 +419,17 @@
     <!-- Right: Trajectory Comparison Chart + Table -->
     <div class="lg:col-span-8 space-y-4">
       {#if whatifData}
+        {@const baselineFinal = lastP50(whatifData.baseline?.simulation)}
         {@const allSeries = [
-          { name: "Baseline", color: whatifPalette[0], pts: whatifData.baseline?.bands?.p50 || [] },
+          {
+            name: "Baseline",
+            color: whatifPalette[0],
+            pts: whatifData.baseline?.simulation?.bands?.p50 || []
+          },
           ...(whatifData.scenarios || []).map((s, i) => ({
             name: s.name,
             color: whatifPalette[(i + 1) % whatifPalette.length],
-            pts: s.bands?.p50 || []
+            pts: s.simulation?.bands?.p50 || []
           }))
         ].filter((s) => s.pts.length > 0)}
 
@@ -446,30 +480,29 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
-              {#if whatifData.baseline}
+              {#if whatifData.baseline?.simulation}
+                {@const bSim = whatifData.baseline.simulation}
                 <tr class="bg-[var(--surface-elevated)]/30 font-semibold">
                   <td class="py-2.5 px-4">Baseline</td>
                   <td class="py-2.5 px-4 text-right"
-                    >{((whatifData.baseline.fire_probability || 0) * 100).toFixed(1)}%</td
+                    >{(Number(bSim.fire_probability || 0) * 100).toFixed(1)}%</td
                   >
-                  <td class="py-2.5 px-4 text-right">{whatifData.baseline.fire_year_p50 || "—"}</td>
-                  <td class="py-2.5 px-4 text-right"
-                    >{formatMoney(whatifData.baseline.final_p50 || 0)}</td
-                  >
+                  <td class="py-2.5 px-4 text-right">{bSim.fire_year_p50 || "—"}</td>
+                  <td class="py-2.5 px-4 text-right">{formatMoney(baselineFinal)}</td>
                   <td class="py-2.5 px-4 text-right text-[var(--muted)]">—</td>
                 </tr>
               {/if}
               {#each whatifData.scenarios || [] as sc}
-                {@const delta = (sc.final_p50 || 0) - (whatifData.baseline?.final_p50 || 0)}
+                {@const sSim = sc.simulation}
+                {@const scFinal = lastP50(sSim)}
+                {@const delta = scFinal - baselineFinal}
                 <tr class="hover:bg-[var(--surface-elevated)]/50">
                   <td class="py-2.5 px-4 font-medium">{sc.name}</td>
                   <td class="py-2.5 px-4 text-right"
-                    >{((sc.fire_probability || 0) * 100).toFixed(1)}%</td
+                    >{(Number(sSim?.fire_probability || 0) * 100).toFixed(1)}%</td
                   >
-                  <td class="py-2.5 px-4 text-right">{sc.fire_year_p50 || "—"}</td>
-                  <td class="py-2.5 px-4 text-right font-semibold"
-                    >{formatMoney(sc.final_p50 || 0)}</td
-                  >
+                  <td class="py-2.5 px-4 text-right">{sSim?.fire_year_p50 || "—"}</td>
+                  <td class="py-2.5 px-4 text-right font-semibold">{formatMoney(scFinal)}</td>
                   <td
                     class="py-2.5 px-4 text-right {delta >= 0
                       ? 'text-[var(--gain)]'
@@ -594,14 +627,20 @@
 
     <!-- Right: Summary KPIs + Allocations Table -->
     <div class="lg:col-span-8 space-y-4">
-      {#if drawdownData}
+      {#if drawdownData?.drawdown}
+        {@const dd = drawdownData.drawdown}
+        {@const recs = dd.recommendations || []}
+        {@const grossRecommended = Number(dd.recommended_amount ?? 0)}
+        {@const estTotalTax = sumDrawdownTax(dd.total_estimated_tax)}
+        {@const effRate = grossRecommended > 0 ? (estTotalTax / grossRecommended) * 100 : 0}
+        {@const netProceeds = Math.max(0, grossRecommended - estTotalTax)}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
             <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
               Estimated Tax
             </div>
             <div class="text-2xl font-semibold tabular-nums text-[var(--loss)] mt-1">
-              {formatMoney(drawdownData.total_tax || 0)}
+              {formatMoney(estTotalTax)}
             </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
@@ -609,7 +648,7 @@
               Effective Tax Rate
             </div>
             <div class="text-2xl font-semibold tabular-nums mt-1">
-              {(drawdownData.effective_tax_rate || 0).toFixed(2)}%
+              {effRate.toFixed(2)}%
             </div>
           </div>
           <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
@@ -617,7 +656,7 @@
               Net Proceeds
             </div>
             <div class="text-2xl font-semibold tabular-nums text-[var(--gain)] mt-1">
-              {formatMoney(drawdownData.net_proceeds || 0)}
+              {formatMoney(netProceeds)}
             </div>
           </div>
         </div>
@@ -626,9 +665,9 @@
           <div
             class="px-4 py-3 border-b border-[var(--border)] text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
           >
-            Recommended Liquidation Plan ({(drawdownData.allocations || []).length} lots)
+            Recommended Liquidation Plan ({recs.length} lots)
           </div>
-          {#if (drawdownData.allocations || []).length === 0}
+          {#if recs.length === 0}
             <div class="p-6 text-center text-sm text-[var(--muted)]">
               No eligible lots matched your buckets.
             </div>
@@ -646,17 +685,17 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[var(--border)] tabular-nums">
-                  {#each drawdownData.allocations || [] as lot}
+                  {#each recs as lot}
                     <tr class="hover:bg-[var(--surface-elevated)]/50">
                       <td class="py-2 px-4 font-medium">{lot.account}</td>
                       <td class="py-2 px-4 text-xs text-[var(--muted)]"
                         >{lot.bucket || lot.tax_category || "—"}</td
                       >
                       <td class="py-2 px-4 text-right font-semibold"
-                        >{formatMoney(lot.amount || 0)}</td
+                        >{formatMoney(Number(lot.amount || 0))}</td
                       >
                       <td class="py-2 px-4 text-right text-[var(--loss)]"
-                        >{formatMoney(lot.tax || 0)}</td
+                        >{formatMoney(sumDrawdownTax(lot.tax))}</td
                       >
                     </tr>
                   {/each}
