@@ -22,6 +22,11 @@ func TestComputeIndiaRegimeComparison(t *testing.T) {
 	compRebate := computeIndiaRegimeComparison(decimal.NewFromInt(1000000), decimal.Zero)
 	assert.True(t, compRebate.NewRegimeTax.IsZero())
 	assert.Equal(t, "new", compRebate.RecommendedRegime)
+
+	// Sec 87A marginal relief: ₹12,85,000 gross -> ₹12,10,000 taxable (₹10,000 over ₹12L)
+	// Without marginal relief, slab tax is ₹61,500; with marginal relief it is capped at ₹10,000 + 4% cess = ₹10,400
+	marginalTax := computeIndiaNewRegimeTax(decimal.NewFromInt(1285000))
+	assert.True(t, marginalTax.Equal(decimal.NewFromInt(10400)), "expected 10400 with marginal relief, got %s", marginalTax.String())
 }
 
 func TestGetTaxPlanningSummary_AdvanceTaxAndBuckets(t *testing.T) {

@@ -137,8 +137,19 @@
     }
   }
 
+  let lastAsOf = $state<string | null>(null);
+
   onMount(() => {
+    lastAsOf = $globalAsOfDate;
     void loadLots();
+  });
+
+  $effect(() => {
+    const currentAsOf = $globalAsOfDate;
+    if (lastAsOf !== null && currentAsOf !== lastAsOf) {
+      lastAsOf = currentAsOf;
+      void loadLots();
+    }
   });
 
   let filteredLots = $derived.by(() => {

@@ -37,7 +37,8 @@ func GetIndex(db *gorm.DB, financialYear string) uint {
 	}
 
 	if result.Error != nil {
-		log.Fatal(result.Error)
+		log.Warnf("Cost Inflation Index lookup failed for %s: %v", financialYear, result.Error)
+		return 0
 	}
 	return cii.CostInflationIndex
 }

@@ -88,7 +88,7 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 	calStart := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
 	calEnd := time.Date(year, time.December, 31, 23, 59, 59, 0, time.UTC)
 	effectiveEnd := calEnd
-	if asOfDate.Before(effectiveEnd) && asOfDate.Year() == year {
+	if asOfDate.Before(effectiveEnd) {
 		effectiveEnd = asOfDate
 	}
 
@@ -129,6 +129,15 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 	totalClosing := decimal.Zero
 	totalProceeds := decimal.Zero
 	totalDividends := decimal.Zero
+
+	// Count foreign commodities per account to avoid double-counting account-level dividends
+	foreignCountByAccount := make(map[string]int)
+	for _, key := range keys {
+		if _, isForeign := resolveForeignSourceCurrency(db, key.Commodity, baseCurrency); isForeign {
+			foreignCountByAccount[key.Account]++
+		}
+	}
+	attributedIncomeIdx := make(map[int]bool)
 
 	for _, key := range keys {
 		srcCurr, isForeign := resolveForeignSourceCurrency(db, key.Commodity, baseCurrency)
@@ -247,16 +256,31 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 			closingUnits = runningUnits
 		}
 
-		// Match dividend/interest income for this account in calendar year
+		// Match dividend/interest income for this account in calendar year without double-counting
 		grossDividends := decimal.Zero
-		for _, inc := range incomePostings {
+		multiForeignInAcc := foreignCountByAccount[key.Account] > 1
+		commLower := strings.ToLower(key.Commodity)
+		for incIdx, inc := range incomePostings {
+			if attributedIncomeIdx[incIdx] {
+				continue
+			}
 			mapped := investmentIncomeHoldingAccount(inc.Account)
-			if mapped == key.Account || strings.HasPrefix(mapped, key.Account+":") ||
-				strings.HasSuffix(key.Account, ":"+strings.TrimPrefix(mapped, "Assets:")) {
-				amt := inc.Amount.Neg()
-				if amt.GreaterThan(decimal.Zero) {
-					grossDividends = grossDividends.Add(amt)
+			accMatch := mapped == key.Account || strings.HasPrefix(mapped, key.Account+":") ||
+				strings.HasSuffix(key.Account, ":"+strings.TrimPrefix(mapped, "Assets:"))
+			if !accMatch {
+				continue
+			}
+			if multiForeignInAcc {
+				// For multi-commodity foreign accounts, match by commodity ticker in account/payee/note
+				haystack := strings.ToLower(inc.Account + " " + inc.Payee + " " + inc.Note)
+				if !strings.Contains(haystack, commLower) {
+					continue
 				}
+			}
+			amt := inc.Amount.Neg()
+			if amt.GreaterThan(decimal.Zero) {
+				grossDividends = grossDividends.Add(amt)
+				attributedIncomeIdx[incIdx] = true
 			}
 		}
 

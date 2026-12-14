@@ -9,6 +9,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
@@ -89,7 +90,8 @@ func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal) decimal.Decimal {
 		return decimal.Zero
 	}
 	// Sec 87A rebate: up to ₹12L taxable income -> zero tax under FY25-26+ New Regime
-	if taxable.LessThanOrEqual(decimal.NewFromInt(1200000)) {
+	rebateLimit := decimal.NewFromInt(1200000)
+	if taxable.LessThanOrEqual(rebateLimit) {
 		return decimal.Zero
 	}
 
@@ -119,6 +121,11 @@ func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal) decimal.Decimal {
 			tax = tax.Add(chunk.Mul(decimal.NewFromFloat(s.rate)))
 		}
 		prev = upper
+	}
+	// Sec 87A marginal relief: tax before cess cannot exceed income over ₹12L
+	excessOverRebate := taxable.Sub(rebateLimit)
+	if tax.GreaterThan(excessOverRebate) {
+		tax = excessOverRebate
 	}
 	// 4% Health & Education Cess
 	return tax.Mul(decimal.NewFromFloat(1.04)).Round(2)
@@ -238,6 +245,25 @@ func matchesAnyPattern(account string, patterns []string) bool {
 	return false
 }
 
+func matchesAnyTag(postingTags []string, bucketTags []string) bool {
+	if len(postingTags) == 0 || len(bucketTags) == 0 {
+		return false
+	}
+	for _, bt := range bucketTags {
+		want := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(bt)), "#")
+		if want == "" {
+			continue
+		}
+		for _, pt := range postingTags {
+			got := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(pt)), "#")
+			if got == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPlanningSummary {
 	fy, fyStart, fyEnd := parseIndiaFYWindow(fyRaw, asOfDate)
 	effectiveEnd := fyEnd
@@ -252,11 +278,18 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 		fySet[f] = true
 	}
 
+	// Collect all FYs that have any postings up to asOfDate so historical FYs appear in selector
+	var allDates []time.Time
+	db.Model(&posting.Posting{}).Where("date <= ?", asOfDate).Distinct("date").Pluck("date", &allDates)
+	for _, dt := range allDates {
+		if !dt.IsZero() {
+			fySet[formatJurisdictionFY(JurisdictionIN, dt)] = true
+		}
+	}
+
 	// Pull all FY postings up to effectiveEnd
 	fyPostings := query.Init(db).Where("date >= ? AND date <= ?", fyStart, effectiveEnd).All()
-	for _, p := range fyPostings {
-		fySet[formatJurisdictionFY(JurisdictionIN, p.Date)] = true
-	}
+	posting_tag.EnrichPostings(db, fyPostings)
 
 	availableFYs := make([]string, 0, len(fySet))
 	for f := range fySet {
@@ -319,7 +352,8 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 		limit := decimal.NewFromFloat(b.AnnualLimit)
 		contributed := decimal.Zero
 		for _, p := range fyPostings {
-			if p.Amount.GreaterThan(decimal.Zero) && matchesAnyPattern(p.Account, b.Accounts) {
+			if p.Amount.GreaterThan(decimal.Zero) &&
+				(matchesAnyPattern(p.Account, b.Accounts) || matchesAnyTag(p.Tags, b.Tags)) {
 				contributed = contributed.Add(p.Amount)
 			}
 		}
@@ -355,10 +389,14 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 		estOrdinaryTax = regime.OldRegimeTax
 	}
 
-	// India capital gains tax (post July 2024: STCG 20%, Net Taxable LTCG 12.5%, + 4% cess)
+	// India capital gains tax (pre-FY24-25: STCG 15% / LTCG 10%; FY24-25+: STCG 20% / LTCG 12.5%, + 4% cess)
 	netSTCG := taxLots.Harvest.NetSTCG
 	netTaxableLTCG := taxLots.Harvest.NetTaxableLTCG
-	cgTaxBase := netSTCG.Mul(decimal.NewFromFloat(0.20)).Add(netTaxableLTCG.Mul(decimal.NewFromFloat(0.125)))
+	stcgRate, ltcgRate := 0.20, 0.125
+	if fyStart.Year() < 2024 {
+		stcgRate, ltcgRate = 0.15, 0.10
+	}
+	cgTaxBase := netSTCG.Mul(decimal.NewFromFloat(stcgRate)).Add(netTaxableLTCG.Mul(decimal.NewFromFloat(ltcgRate)))
 	estCGTax := cgTaxBase.Mul(decimal.NewFromFloat(1.04)).Round(2)
 
 	totalEstTax := estOrdinaryTax.Add(estCGTax).Round(2)

@@ -214,8 +214,8 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 		baseCurrency = "INR"
 	}
 
-	realizedResp := GetTaxLots(db, string(jurisdiction), fyLabel, fyEnd)
-	openResp := GetTaxLots(db, string(jurisdiction), "", fyEnd)
+	allLotsResp := GetTaxLots(db, string(jurisdiction), "", fyEnd)
+	faResp := GetScheduleFA(db, fyStart.Year(), fyEnd)
 
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -224,6 +224,10 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 	readmeW, err := zw.Create("README.txt")
 	if err != nil {
 		return "", nil, err
+	}
+	faLine := ""
+	if len(faResp.Entries) > 0 {
+		faLine = fmt.Sprintf("- schedule_fa.csv      : Calendar-Year %d foreign asset disclosure (Schedule FA)\n", faResp.CalendarYear)
 	}
 	readme := fmt.Sprintf(
 		"Paisa Financial-Year Tax / CA Export Pack\n"+
@@ -236,8 +240,9 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 			"Included Files:\n"+
 			"- income_statement.csv : Income, Expenses, and Taxes for the FY\n"+
 			"- balance_sheet.csv    : Assets and Liabilities as of %s\n"+
-			"- capital_gains.csv    : Realized FIFO capital gains in %s (with FX decomposition)\n"+
-			"- open_lots.csv        : Unrealized open investment lots as of %s\n",
+			"- capital_gains.csv    : Realized FIFO/SpecID capital gains in %s (with FX decomposition)\n"+
+			"- open_lots.csv        : Unrealized open investment lots as of %s\n"+
+			"%s",
 		fyLabel,
 		jurisdiction,
 		fyStart.Format("2006-01-02"),
@@ -247,6 +252,7 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 		fyEnd.Format("2006-01-02"),
 		fyLabel,
 		fyEnd.Format("2006-01-02"),
+		faLine,
 	)
 	if _, err := readmeW.Write([]byte(readme)); err != nil {
 		return "", nil, err
@@ -274,8 +280,8 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 
 	// 4. capital_gains.csv
 	cgRows := make([][]string, 0)
-	for _, lot := range realizedResp.Lots {
-		if lot.Status != "realized" {
+	for _, lot := range allLotsResp.Lots {
+		if lot.Status != "realized" || lot.FY != fyLabel {
 			continue
 		}
 		sellDate := ""
@@ -320,7 +326,7 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 
 	// 5. open_lots.csv
 	openRows := make([][]string, 0)
-	for _, lot := range openResp.Lots {
+	for _, lot := range allLotsResp.Lots {
 		if lot.Status != "unrealized" {
 			continue
 		}
@@ -360,7 +366,6 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 	}
 
 	// 6. schedule_fa.csv (Calendar Year foreign asset disclosure if any foreign holdings exist)
-	faResp := GetScheduleFA(db, fyStart.Year(), fyEnd)
 	if len(faResp.Entries) > 0 {
 		faHeaders, faRows := buildScheduleFACSV(faResp)
 		if err := writeCSVFileToZip(zw, "schedule_fa.csv", faHeaders, faRows); err != nil {

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
+	"github.com/ananthakumaran/paisa/internal/config"
 	c "github.com/ananthakumaran/paisa/internal/model/commodity"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/service"
@@ -25,6 +26,13 @@ type HoldingLot struct {
 	MarketValue       decimal.Decimal `json:"market_value"`
 	Tax               taxation.Tax    `json:"tax"`
 	TaxCategory       string          `json:"tax_category"`
+}
+
+func classifyLotTermFor(category config.TaxCategoryType, purchaseDate, sellDate time.Time, tax taxation.Tax, holdingDays int) string {
+	if term := taxation.ClassifyTerm(category, purchaseDate, sellDate); term != "" {
+		return term
+	}
+	return classifyLotTerm(tax, holdingDays)
 }
 
 func classifyLotTerm(tax taxation.Tax, holdingDays int) string {
@@ -86,7 +94,7 @@ func computeHoldingLots(db *gorm.DB, account string, postings []posting.Posting,
 				Commodity:         commodityName,
 				PurchaseDate:      lot.Date,
 				HoldingDays:       holdingDays,
-				Term:              classifyLotTerm(tax, holdingDays),
+				Term:              classifyLotTermFor(commodity.TaxCategory, lot.Date, asOfDate, tax, holdingDays),
 				Units:             lot.Quantity,
 				PurchaseUnitPrice: unitCost,
 				CostBasis:         costBasis,

@@ -71,8 +71,19 @@
     }
   }
 
+  let lastAsOf = $state<string | null>(null);
+
   onMount(() => {
+    lastAsOf = $globalAsOfDate;
     void loadSummary();
+  });
+
+  $effect(() => {
+    const currentAsOf = $globalAsOfDate;
+    if (lastAsOf !== null && currentAsOf !== lastAsOf) {
+      lastAsOf = currentAsOf;
+      void loadSummary();
+    }
   });
 
   function statusBadgeClass(status: AdvanceTaxInstallment["status"]): string {

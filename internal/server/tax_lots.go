@@ -3,12 +3,14 @@ package server
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	c "github.com/ananthakumaran/paisa/internal/model/commodity"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/taxation"
@@ -288,6 +290,32 @@ func hasBuyWithinWindow(buyDates []time.Time, refDate time.Time, windowDays int,
 	return false
 }
 
+func isLTCGExemptionEligible(jurisdiction TaxJurisdiction, taxCategory string) bool {
+	if jurisdiction != JurisdictionIN {
+		return true
+	}
+	switch config.TaxCategoryType(strings.ToLower(strings.TrimSpace(taxCategory))) {
+	case "", config.Equity, config.Equity65:
+		return true
+	default:
+		return false
+	}
+}
+
+func parseFYStartYear(fy string) (int, bool) {
+	trimmed := strings.TrimSpace(fy)
+	trimmed = strings.TrimPrefix(strings.ToUpper(trimmed), "FY")
+	trimmed = strings.TrimSpace(trimmed)
+	if len(trimmed) < 4 {
+		return 0, false
+	}
+	y, err := strconv.Atoi(trimmed[:4])
+	if err != nil || y < 1900 || y > 2200 {
+		return 0, false
+	}
+	return y, true
+}
+
 // computeTaxHarvestAnalysis applies India-first STCL/LTCL set-off rules (Sec 70/71/74),
 // carry-forward loss absorption, and annual LTCG exemption headroom for activeFY.
 func computeTaxHarvestAnalysis(
@@ -305,9 +333,10 @@ func computeTaxHarvestAnalysis(
 		WashSaleWindowDays: washWindow,
 	}
 
+	exemptibleRealizedLTCG := decimal.Zero
 	for _, lot := range lots {
 		if lot.Status == "unrealized" {
-			if (lot.Term == "LTCG" || lot.Term == "LONG") && lot.Gain.GreaterThan(decimal.Zero) {
+			if (lot.Term == "LTCG" || lot.Term == "LONG") && lot.Gain.GreaterThan(decimal.Zero) && isLTCGExemptionEligible(jurisdiction, lot.TaxCategory) {
 				out.HarvestableUnrealizedLTCG = out.HarvestableUnrealizedLTCG.Add(lot.Gain)
 			}
 			continue
@@ -319,6 +348,9 @@ func computeTaxHarvestAnalysis(
 		if isLong {
 			if lot.Gain.GreaterThanOrEqual(decimal.Zero) {
 				out.GrossRealizedLTCG = out.GrossRealizedLTCG.Add(lot.Gain)
+				if isLTCGExemptionEligible(jurisdiction, lot.TaxCategory) {
+					exemptibleRealizedLTCG = exemptibleRealizedLTCG.Add(lot.Gain)
+				}
 			} else {
 				out.GrossRealizedLTCL = out.GrossRealizedLTCL.Add(lot.Gain.Abs())
 			}
@@ -331,9 +363,21 @@ func computeTaxHarvestAnalysis(
 		}
 	}
 
+	activeYear, hasActiveYear := parseFYStartYear(activeFY)
 	for _, cf := range taxCfg.CarryForwardLosses {
 		fy := strings.TrimSpace(cf.FY)
-		if fy == "" || fy >= activeFY {
+		if fy == "" {
+			continue
+		}
+		if cfYear, ok := parseFYStartYear(fy); ok && hasActiveYear {
+			if cfYear >= activeYear {
+				continue
+			}
+			// India Sec 74 allows carrying forward capital losses for up to 8 assessment years
+			if jurisdiction == JurisdictionIN && activeYear-cfYear > 8 {
+				continue
+			}
+		} else if fy >= activeFY {
 			continue
 		}
 		if cf.STCL > 0 {
@@ -380,7 +424,9 @@ func computeTaxHarvestAnalysis(
 	out.UnusedLTCLCarryForward = availLTCL
 
 	if exemptionLimit.GreaterThan(decimal.Zero) {
-		out.LTCGExemptionUsed = decimal.Min(netLTCG, exemptionLimit)
+		// Only Sec 112A-eligible equity LTCG (capped by netLTCG after loss set-off) can absorb the exemption
+		eligibleNetLTCG := decimal.Min(netLTCG, exemptibleRealizedLTCG)
+		out.LTCGExemptionUsed = decimal.Min(eligibleNetLTCG, exemptionLimit)
 		out.LTCGExemptionRemaining = exemptionLimit.Sub(out.LTCGExemptionUsed)
 		out.NetTaxableLTCG = netLTCG.Sub(out.LTCGExemptionUsed)
 		if out.NetTaxableLTCG.IsNegative() {
@@ -401,6 +447,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 	washSaleWindow := resolveWashSaleWindowDays(jurisdiction, taxCfg)
 
 	assets := query.Init(db).Like("Assets:%").UntilDate(asOfDate).All()
+	posting_tag.EnrichPostings(db, assets)
 	buyDatesByCommodity := make(map[string][]time.Time)
 	for _, p := range assets {
 		if p.Quantity.GreaterThan(decimal.Zero) {
@@ -473,7 +520,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 					holdingDays = 0
 				}
 				tax := taxation.Calculate(db, q, commCfg, unitCost, first.Date, sellUnitPrice, p.Date)
-				term := classifyLotTerm(tax, holdingDays)
+				term := classifyLotTermFor(commCfg.TaxCategory, first.Date, p.Date, tax, holdingDays)
 				if jurisdiction != JurisdictionIN {
 					if holdingDays >= thresholdDays {
 						term = "LTCG"
@@ -561,7 +608,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 				daysToLTCG = 0
 			}
 			tax := taxation.Calculate(db, lot.Quantity, commCfg, unitCost, lot.Date, currentPrice.Value, asOfDate)
-			term := classifyLotTerm(tax, holdingDays)
+			term := classifyLotTermFor(commCfg.TaxCategory, lot.Date, asOfDate, tax, holdingDays)
 			if jurisdiction != JurisdictionIN {
 				if holdingDays >= thresholdDays {
 					term = "LTCG"
@@ -659,7 +706,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 			if remaining.LessThanOrEqual(decimal.Zero) {
 				break
 			}
-			if lot.Status == "unrealized" && (lot.Term == "LTCG" || lot.Term == "LONG") && lot.Gain.GreaterThan(decimal.NewFromInt(100)) {
+			if lot.Status == "unrealized" && (lot.Term == "LTCG" || lot.Term == "LONG") && lot.Gain.GreaterThan(decimal.NewFromInt(100)) && isLTCGExemptionEligible(jurisdiction, lot.TaxCategory) {
 				harvestAmt := decimal.Min(lot.Gain, remaining)
 				insights = append(insights, TaxLotInsight{
 					Kind:        "tax_gain_harvest",
@@ -690,7 +737,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 			summary.UnrealizedFXGainBase = summary.UnrealizedFXGainBase.Add(lot.FXGainBase)
 			if lot.Term == "LTCG" || lot.Term == "LONG" {
 				summary.UnrealizedLTCG = summary.UnrealizedLTCG.Add(lot.Gain)
-				if lot.Gain.GreaterThan(decimal.NewFromInt(100)) && harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) {
+				if lot.Gain.GreaterThan(decimal.NewFromInt(100)) && harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) && isLTCGExemptionEligible(jurisdiction, lot.TaxCategory) {
 					summary.GainHarvestCount++
 				}
 			} else {

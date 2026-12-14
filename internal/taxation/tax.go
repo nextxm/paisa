@@ -28,18 +28,18 @@ var (
 	equityGrandfatherFMVDate            time.Time
 	equityGrandfatherPurchaseCutoffDate time.Time
 	equityLTCGStartDate                 time.Time
+	specifiedDebtFundPurchaseCutoffDate time.Time
+	capitalGainsReformDate              time.Time
+	CII_START_DATE                      time.Time
 )
 
-var specifiedDebtFundPurchaseCutoffDate, capitalGainsReformDate, CII_START_DATE time.Time
-var ONE_YEAR = time.Hour * 24 * 365
-
 func init() {
-	equityGrandfatherFMVDate, _ = time.ParseInLocation(time.DateOnly, equityGrandfatherFMVDay, config.TimeZone())
-	equityGrandfatherPurchaseCutoffDate, _ = time.ParseInLocation(time.DateOnly, equityGrandfatherPurchaseCutoffDay, config.TimeZone())
-	equityLTCGStartDate, _ = time.ParseInLocation(time.DateOnly, equityLTCGStartDay, config.TimeZone())
+	equityGrandfatherFMVDate, _ = time.Parse(time.DateOnly, equityGrandfatherFMVDay)
+	equityGrandfatherPurchaseCutoffDate, _ = time.Parse(time.DateOnly, equityGrandfatherPurchaseCutoffDay)
+	equityLTCGStartDate, _ = time.Parse(time.DateOnly, equityLTCGStartDay)
 	specifiedDebtFundPurchaseCutoffDate, _ = time.Parse(time.DateOnly, specifiedDebtFundPurchaseCutoffDay)
 	capitalGainsReformDate, _ = time.Parse(time.DateOnly, capitalGainsReformDay)
-	CII_START_DATE, _ = time.ParseInLocation("2006-01-02", "2001-03-31", config.TimeZone())
+	CII_START_DATE, _ = time.Parse(time.DateOnly, "2001-03-31")
 }
 
 type Tax struct {
@@ -69,9 +69,54 @@ func heldMoreThanYears(purchaseDay, sellDay time.Time, years int) bool {
 	return sellDay.After(anniversary)
 }
 
+func positiveOrZero(v decimal.Decimal) decimal.Decimal {
+	if v.IsNegative() {
+		return decimal.Zero
+	}
+	return v
+}
+
+// ClassifyTerm returns the India statutory holding-period classification ("LTCG", "STCG", "SLAB",
+// or "" for uncategorized commodities) based solely on category and calendar dates, independent of
+// whether the lot has a gain, loss, or breakeven.
+func ClassifyTerm(category config.TaxCategoryType, purchaseDate, sellDate time.Time) string {
+	purchaseDay, sellDay := calendarDay(purchaseDate), calendarDay(sellDate)
+	switch category {
+	case config.Debt, config.ListedDebt, config.Equity35, config.UnlistedEquity:
+		if (category == config.Debt || category == config.ListedDebt) && !purchaseDay.Before(specifiedDebtFundPurchaseCutoffDate) {
+			return "SLAB"
+		}
+		if !sellDay.Before(capitalGainsReformDate) {
+			holdingYears := 2
+			if category == config.ListedDebt {
+				holdingYears = 1
+			}
+			if heldMoreThanYears(purchaseDay, sellDay, holdingYears) {
+				return "LTCG"
+			}
+			return "SLAB"
+		}
+		oldHoldingYears := 3
+		if category == config.UnlistedEquity {
+			oldHoldingYears = 2
+		}
+		if heldMoreThanYears(purchaseDay, sellDay, oldHoldingYears) {
+			return "LTCG"
+		}
+		return "SLAB"
+	case config.Equity, config.Equity65:
+		if heldMoreThanYears(purchaseDay, sellDay, 1) {
+			return "LTCG"
+		}
+		return "STCG"
+	default:
+		return ""
+	}
+}
+
 func calculateSection112(db *gorm.DB, category config.TaxCategoryType, quantity, purchasePrice, sellPrice, gain decimal.Decimal, purchaseDate, sellDate time.Time) Tax {
 	purchaseDay, sellDay := calendarDay(purchaseDate), calendarDay(sellDate)
-	shortTerm := Tax{Gain: gain, Taxable: gain, Slab: gain}
+	shortTerm := Tax{Gain: gain, Taxable: gain, Slab: positiveOrZero(gain)}
 
 	// Only specified debt funds are deemed short-term under Section 50AA.
 	if (category == config.Debt || category == config.ListedDebt) && !purchaseDay.Before(specifiedDebtFundPurchaseCutoffDate) {
@@ -84,7 +129,7 @@ func calculateSection112(db *gorm.DB, category config.TaxCategoryType, quantity,
 			holdingYears = 1
 		}
 		if heldMoreThanYears(purchaseDay, sellDay, holdingYears) {
-			return Tax{Gain: gain, Taxable: gain, LongTerm: gain.Mul(decimal.NewFromFloat(0.125))}
+			return Tax{Gain: gain, Taxable: gain, LongTerm: positiveOrZero(gain).Mul(decimal.NewFromFloat(0.125))}
 		}
 		return shortTerm
 	}
@@ -98,18 +143,21 @@ func calculateSection112(db *gorm.DB, category config.TaxCategoryType, quantity,
 		return shortTerm
 	}
 
-	if purchaseDate.After(CII_START_DATE) {
-		sellIndex := decimal.NewFromInt(int64(cii.GetIndex(db, utils.FY(sellDate))))
-		purchaseIndex := decimal.NewFromInt(int64(cii.GetIndex(db, utils.FY(purchaseDate))))
-		purchasePrice = purchasePrice.Mul(sellIndex.Div(purchaseIndex))
+	if purchaseDay.After(CII_START_DATE) {
+		sellIdx := cii.GetIndex(db, utils.FY(sellDate))
+		purchaseIdx := cii.GetIndex(db, utils.FY(purchaseDate))
+		if sellIdx > 0 && purchaseIdx > 0 {
+			sellIndex := decimal.NewFromInt(int64(sellIdx))
+			purchaseIndex := decimal.NewFromInt(int64(purchaseIdx))
+			purchasePrice = purchasePrice.Mul(sellIndex.Div(purchaseIndex))
+		}
 	}
 	taxable := sellPrice.Sub(purchasePrice).Mul(quantity)
-	return Tax{Gain: gain, Taxable: taxable, LongTerm: taxable.Mul(decimal.NewFromFloat(0.20))}
+	return Tax{Gain: gain, Taxable: taxable, LongTerm: positiveOrZero(taxable).Mul(decimal.NewFromFloat(0.20))}
 }
 
 func Calculate(db *gorm.DB, quantity decimal.Decimal, commodity config.Commodity, purchasePrice decimal.Decimal, purchaseDate time.Time, sellPrice decimal.Decimal, sellDate time.Time) Tax {
-
-	dateDiff := sellDate.Sub(purchaseDate)
+	purchaseDay, sellDay := calendarDay(purchaseDate), calendarDay(sellDate)
 	gain := sellPrice.Mul(quantity).Sub(purchasePrice.Mul(quantity))
 
 	switch commodity.TaxCategory {
@@ -118,15 +166,15 @@ func Calculate(db *gorm.DB, quantity decimal.Decimal, commodity config.Commodity
 	}
 
 	isEquity := commodity.TaxCategory == config.Equity || commodity.TaxCategory == config.Equity65
-	isLongTermEquity := isEquity && dateDiff > ONE_YEAR
+	isLongTermEquity := isEquity && heldMoreThanYears(purchaseDay, sellDay, 1)
 
 	if isLongTermEquity {
 		// Qualifying long-term gains before Section 112A were exempt under Section 10(38).
-		if sellDate.Before(equityLTCGStartDate) {
+		if sellDay.Before(equityLTCGStartDate) {
 			return Tax{Gain: gain}
 		}
 
-		if purchaseDate.Before(equityGrandfatherPurchaseCutoffDate) {
+		if purchaseDay.Before(equityGrandfatherPurchaseCutoffDate) {
 			fmv := service.GetUnitPrice(db, commodity.Name, equityGrandfatherFMVDate).Value
 			purchasePrice = decimal.Max(purchasePrice, decimal.Min(fmv, sellPrice))
 		}
@@ -138,13 +186,13 @@ func Calculate(db *gorm.DB, quantity decimal.Decimal, commodity config.Commodity
 
 	if isEquity {
 		longTermRate, shortTermRate := 0.10, 0.15
-		if !calendarDay(sellDate).Before(capitalGainsReformDate) {
+		if !sellDay.Before(capitalGainsReformDate) {
 			longTermRate, shortTermRate = 0.125, 0.20
 		}
 		if isLongTermEquity {
-			longTerm = taxable.Mul(decimal.NewFromFloat(longTermRate))
+			longTerm = positiveOrZero(taxable).Mul(decimal.NewFromFloat(longTermRate))
 		} else {
-			shortTerm = taxable.Mul(decimal.NewFromFloat(shortTermRate))
+			shortTerm = positiveOrZero(taxable).Mul(decimal.NewFromFloat(shortTermRate))
 		}
 	}
 

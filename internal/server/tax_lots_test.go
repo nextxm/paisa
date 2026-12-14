@@ -184,3 +184,29 @@ func TestGetTaxLots_IndiaGainHarvestAndUSWashSale(t *testing.T) {
 	assert.Equal(t, 30, resUS.Harvest.WashSaleWindowDays)
 	assert.GreaterOrEqual(t, resUS.Summary.WashSaleWarningCount, 1)
 }
+
+func TestComputeTaxHarvestAnalysis_ExemptionOnlyEquityAnd8YearCarryForward(t *testing.T) {
+	lots := []TaxLotEntry{
+		// Realized Debt LTCG should NOT consume India Sec 112A ₹1.25L equity exemption
+		{Status: "realized", FY: "2026-27", Term: "LTCG", TaxCategory: "debt", Gain: decimal.NewFromInt(100000)},
+		// Unrealized Debt LTCG should NOT count as Sec 112A gain harvest candidate
+		{Status: "unrealized", FY: "2026-27", Term: "LTCG", TaxCategory: "debt", Gain: decimal.NewFromInt(90000)},
+		// Unrealized Equity LTCG DOES qualify
+		{Status: "unrealized", FY: "2026-27", Term: "LTCG", TaxCategory: "equity", Gain: decimal.NewFromInt(40000)},
+	}
+	cfg := config.TaxConfig{
+		CarryForwardLosses: []config.TaxCarryForwardLoss{
+			{FY: "2017-18", LTCL: 50000}, // > 8 years old (2026 - 2017 = 9) -> expired under Sec 74
+			{FY: "2024-25", LTCL: 20000}, // valid carry-forward
+		},
+	}
+
+	h := computeTaxHarvestAnalysis(JurisdictionIN, "2026-27", lots, cfg)
+	assert.True(t, h.CarryForwardLTCL.Equal(decimal.NewFromInt(20000)))
+	assert.True(t, h.NetLTCG.Equal(decimal.NewFromInt(80000)))
+	assert.True(t, h.LTCGExemptionUsed.IsZero())
+	assert.True(t, h.LTCGExemptionRemaining.Equal(decimal.NewFromInt(125000)))
+	assert.True(t, h.NetTaxableLTCG.Equal(decimal.NewFromInt(80000)))
+	assert.True(t, h.HarvestableUnrealizedLTCG.Equal(decimal.NewFromInt(40000)))
+	assert.True(t, h.RecommendedGainHarvest.Equal(decimal.NewFromInt(40000)))
+}

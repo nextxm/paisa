@@ -1,12 +1,14 @@
 package server
 
 import (
+	"fmt"
+	"sort"
 	"time"
 
-	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
 	c "github.com/ananthakumaran/paisa/internal/model/commodity"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/taxation"
@@ -46,15 +48,45 @@ func GetHarvest(db *gorm.DB) gin.H {
 		return gin.H{"harvestables": map[string]Harvestable{}}
 	}
 	postings := query.Init(db).Like("Assets:%").Commodities(commodities).All()
+	posting_tag.EnrichPostings(db, postings)
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
-	harvestables := lo.MapValues(byAccount, func(postings []posting.Posting, account string) Harvestable {
-		return computeHarvestable(db, account, c.FindByName(postings[0].Commodity), postings)
-	})
+	harvestables := make(map[string]Harvestable, len(byAccount))
+	for account, accountPostings := range byAccount {
+		byComm := lo.GroupBy(accountPostings, func(p posting.Posting) string { return p.Commodity })
+		commNames := lo.Keys(byComm)
+		sort.Strings(commNames)
+		for _, commName := range commNames {
+			key := account
+			if len(commNames) > 1 {
+				key = fmt.Sprintf("%s (%s)", account, commName)
+			}
+			harvestables[key] = computeHarvestable(db, key, c.FindByName(commName), byComm[commName])
+		}
+	}
 	return gin.H{"harvestables": harvestables}
 }
 
 func computeHarvestable(db *gorm.DB, account string, commodity config.Commodity, postings []posting.Posting) Harvestable {
-	available := accounting.FIFO(postings)
+	sorted := make([]posting.Posting, len(postings))
+	copy(sorted, postings)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if !sorted[i].Date.Equal(sorted[j].Date) {
+			return sorted[i].Date.Before(sorted[j].Date)
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+
+	var available []posting.Posting
+	for _, p := range sorted {
+		if p.Quantity.IsZero() {
+			continue
+		}
+		if p.Quantity.GreaterThan(decimal.Zero) {
+			available = append(available, p)
+		} else {
+			_, available = matchSellAgainstLots(available, p, p.Quantity.Neg())
+		}
+	}
 
 	today := utils.EndOfToday()
 	currentPrice := service.GetUnitPrice(db, commodity.Name, today)
@@ -64,7 +96,7 @@ func computeHarvestable(db *gorm.DB, account string, commodity config.Commodity,
 	for _, p := range available {
 		harvestable.TotalUnits = harvestable.TotalUnits.Add(p.Quantity)
 		if p.Date.Before(cutoff) {
-			tax := taxation.Calculate(db, p.Quantity, commodity, p.Price(), p.Date, currentPrice.Value, currentPrice.Date)
+			tax := taxation.Calculate(db, p.Quantity, commodity, p.Price(), p.Date, currentPrice.Value, today)
 			harvestable.HarvestableUnits = harvestable.HarvestableUnits.Add(p.Quantity)
 			harvestable.UnrealizedGain = harvestable.UnrealizedGain.Add(tax.Gain)
 			harvestable.TaxableUnrealizedGain = harvestable.TaxableUnrealizedGain.Add(tax.Taxable)

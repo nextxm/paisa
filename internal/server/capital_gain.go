@@ -1,9 +1,12 @@
 package server
 
 import (
+	"sort"
+
 	"github.com/ananthakumaran/paisa/internal/config"
 	c "github.com/ananthakumaran/paisa/internal/model/commodity"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/taxation"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -57,9 +60,36 @@ func GetCapitalGains(db *gorm.DB, jurisdictionOpt ...string) gin.H {
 		return gin.H{"capital_gains": map[string]CapitalGain{}}
 	}
 	postings := query.Init(db).Like("Assets:%").Commodities(commodities).All()
+	posting_tag.EnrichPostings(db, postings)
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
-	capitalGains := lo.MapValues(byAccount, func(postings []posting.Posting, account string) CapitalGain {
-		return computeCapitalGains(db, account, c.FindByName(postings[0].Commodity), postings, jurisdictionRaw)
+	capitalGains := lo.MapValues(byAccount, func(accountPostings []posting.Posting, account string) CapitalGain {
+		byComm := lo.GroupBy(accountPostings, func(p posting.Posting) string { return p.Commodity })
+		commNames := lo.Keys(byComm)
+		sort.Strings(commNames)
+		if len(commNames) == 1 {
+			ps := byComm[commNames[0]]
+			return computeCapitalGains(db, account, c.FindByName(commNames[0]), ps, jurisdictionRaw)
+		}
+		merged := CapitalGain{
+			Account:     account,
+			TaxCategory: string(c.FindByName(commNames[0]).TaxCategory),
+			FY:          make(map[string]FYCapitalGain),
+		}
+		for _, commName := range commNames {
+			cg := computeCapitalGains(db, account, c.FindByName(commName), byComm[commName], jurisdictionRaw)
+			for fy, entry := range cg.FY {
+				dst := merged.FY[fy]
+				dst.Tax = taxation.Add(dst.Tax, entry.Tax)
+				dst.Units = dst.Units.Add(entry.Units)
+				dst.PurchasePrice = dst.PurchasePrice.Add(entry.PurchasePrice)
+				dst.SellPrice = dst.SellPrice.Add(entry.SellPrice)
+				dst.AssetGainBase = dst.AssetGainBase.Add(entry.AssetGainBase)
+				dst.FXGainBase = dst.FXGainBase.Add(entry.FXGainBase)
+				dst.PostingPairs = append(dst.PostingPairs, entry.PostingPairs...)
+				merged.FY[fy] = dst
+			}
+		}
+		return merged
 	})
 	return gin.H{"capital_gains": capitalGains}
 }
@@ -69,9 +99,17 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 	if len(jurisdictionOpt) > 0 {
 		jurisdictionRaw = jurisdictionOpt[0]
 	}
+	sorted := make([]posting.Posting, len(postings))
+	copy(sorted, postings)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if !sorted[i].Date.Equal(sorted[j].Date) {
+			return sorted[i].Date.Before(sorted[j].Date)
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
 	capitalGain := CapitalGain{Account: account, TaxCategory: string(commodity.TaxCategory), FY: make(map[string]FYCapitalGain)}
 	var available []posting.Posting
-	for _, p := range postings {
+	for _, p := range sorted {
 		if p.Quantity.GreaterThan(decimal.Zero) {
 			available = append(available, p)
 		} else {

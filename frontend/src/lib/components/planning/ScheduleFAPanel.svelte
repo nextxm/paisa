@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, appPath, formatMoney, formatShortDate } from "$lib/api";
+  import { apiGet, appPath, authHeaders, formatMoney, formatShortDate } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
 
   interface ScheduleFAEntry {
@@ -52,14 +52,51 @@
     }
   }
 
-  function downloadCSV() {
-    const yr = selectedYear || data?.calendar_year || new Date().getFullYear();
-    const url = appPath(`/api/tax/schedule_fa?year=${yr}&format=csv`);
-    window.open(url, "_blank");
+  let downloading = $state(false);
+  let lastAsOf = $state<string | null>(null);
+
+  async function downloadCSV() {
+    downloading = true;
+    try {
+      const yr = selectedYear || data?.calendar_year || new Date().getFullYear();
+      const url = appPath(
+        appendAsOfParam(`/api/tax/schedule_fa?year=${yr}&format=csv`, $globalAsOfDate)
+      );
+      const res = await fetch(url, {
+        method: "GET",
+        credentials: "same-origin",
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        throw new Error(`Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `schedule_fa_${yr}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      // ignore download error
+    } finally {
+      downloading = false;
+    }
   }
 
   onMount(() => {
+    lastAsOf = $globalAsOfDate;
     void loadFA();
+  });
+
+  $effect(() => {
+    const currentAsOf = $globalAsOfDate;
+    if (lastAsOf !== null && currentAsOf !== lastAsOf) {
+      lastAsOf = currentAsOf;
+      void loadFA();
+    }
   });
 </script>
 
@@ -90,9 +127,10 @@
       <button
         type="button"
         onclick={downloadCSV}
-        class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium hover:opacity-90 cursor-pointer"
+        disabled={downloading}
+        class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium hover:opacity-90 cursor-pointer disabled:opacity-50"
       >
-        Export CSV
+        {downloading ? "Exporting…" : "Export CSV"}
       </button>
     </div>
   </div>

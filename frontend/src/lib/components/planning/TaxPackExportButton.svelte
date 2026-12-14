@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Download } from "lucide-svelte";
-  import { authHeaders, runtime } from "$lib/api";
+  import { appPath, authHeaders, runtime } from "$lib/api";
 
   let {
     defaultFY = "",
@@ -77,7 +77,7 @@
       const params = new URLSearchParams();
       if (selectedFY) params.set("fy", selectedFY);
       if (jurisdiction) params.set("jurisdiction", jurisdiction);
-      const res = await fetch(`/api/export/tax_pack?${params.toString()}`, {
+      const res = await fetch(appPath(`/api/export/tax_pack?${params.toString()}`), {
         method: "GET",
         credentials: "same-origin",
         headers: authHeaders()
