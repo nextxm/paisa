@@ -52,7 +52,11 @@ func Compute(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting) 
 
 // ComputeAsOf orchestrates the budget calculation anchored to asOfDate.
 func ComputeAsOf(db *gorm.DB, forecastPostings, expensesPostings []posting.Posting, asOfDate time.Time) Summary {
-	checkingBalance := accounting.CostSum(query.Init(db).UntilDate(asOfDate).AccountPrefix("Assets:Checking").All())
+	checkingAccounts := config.GetConfig().CheckingAccounts
+	if len(checkingAccounts) == 0 {
+		checkingAccounts = []string{"Assets:Checking"}
+	}
+	checkingBalance := accounting.CostSum(query.Init(db).UntilDate(asOfDate).AccountPrefix(checkingAccounts...).All())
 	availableForBudgeting := checkingBalance
 
 	forecasts := utils.GroupByMonth(forecastPostings)

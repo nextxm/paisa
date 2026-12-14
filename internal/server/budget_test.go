@@ -83,3 +83,17 @@ func TestMergeConfiguredBudgetTargets_ProratesQuarterlyAndAnnual(t *testing.T) {
 	assert.True(t, byAcc["Expenses:Water"].Equal(decimal.NewFromInt(300)))
 	assert.True(t, byAcc["Expenses:Insurance"].Equal(decimal.NewFromInt(1000)))
 }
+
+func TestMergeConfiguredBudgetTargets_SortedChronologically(t *testing.T) {
+	forecast := []posting.Posting{
+		{Date: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), Account: "Expenses:Rent", Amount: decimal.NewFromInt(1000), Forecast: true},
+	}
+	targets := []config.BudgetTarget{
+		{Account: "Expenses:Food", Amount: 500, Cadence: "monthly"},
+	}
+	endMonth := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	merged := mergeConfiguredBudgetTargets(forecast, nil, targets, endMonth)
+	for i := 1; i < len(merged); i++ {
+		assert.False(t, merged[i].Date.Before(merged[i-1].Date), "merged postings must be sorted chronologically")
+	}
+}

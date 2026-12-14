@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -324,15 +325,15 @@ func TestGetSankeyHandler_MultiCurrency(t *testing.T) {
 			Amount: decimal.NewFromFloat(-60000), Commodity: "INR"},
 		{TransactionID: "tx1", Date: parseTestDay("2024-03-05"), Account: "Assets:Checking",
 			Amount: decimal.NewFromFloat(60000), Commodity: "INR"},
-		// A transaction in an unknown currency
+		// A transaction with a non-default commodity whose Amount is already normalized to DefaultCurrency (800 INR for 10 USD)
 		{TransactionID: "tx2", Date: parseTestDay("2024-03-10"), Account: "Assets:Checking",
-			Amount: decimal.NewFromFloat(-500), Commodity: "UNKNOWN"},
-		{TransactionID: "tx2", Date: parseTestDay("2024-03-10"), Account: "Expenses:Magic",
-			Amount: decimal.NewFromFloat(500), Commodity: "UNKNOWN"},
+			Amount: decimal.NewFromFloat(-800), Quantity: decimal.NewFromFloat(-10), Commodity: "USD"},
+		{TransactionID: "tx2", Date: parseTestDay("2024-03-10"), Account: "Expenses:Cloud",
+			Amount: decimal.NewFromFloat(800), Quantity: decimal.NewFromFloat(10), Commodity: "USD"},
 	})
 	r := buildSankeyRouter(t, db)
 
-	// Fetch Sankey in CAD
+	// Fetch Sankey in CAD: both transactions' Amounts (in DefaultCurrency INR) convert via INR -> CAD (0.25).
 	req := httptest.NewRequest(http.MethodGet, "/api/sankey?from=2024-03-01&to=2024-03-31&currency=CAD", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -342,11 +343,24 @@ func TestGetSankeyHandler_MultiCurrency(t *testing.T) {
 	var resp SankeyResponse
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&resp))
 
-	// The unknown currency is zeroed out and dropped.
-	// 60,000 INR -> CAD = 60,000 * 0.25 = 15,000 CAD (1 CAD = 4 INR, so 1 INR = 0.25 CAD).
-	assert.Len(t, resp.Links, 1, "Only the convertible flow should remain")
-	assert.True(t, resp.Links[0].Value.Equal(decimal.NewFromFloat(15000)), "60k INR should become 15k CAD")
-	assert.True(t, resp.Meta.TotalInflow.Equal(decimal.NewFromFloat(15000)))
+	assert.False(t, resp.Meta.HasUnconvertible)
+	assert.Len(t, resp.Links, 2, "Both INR and USD (stored in DefaultCurrency INR) flows should convert to CAD")
+	assert.True(t, resp.Meta.TotalInflow.Equal(decimal.NewFromFloat(15000)), "60k INR should become 15k CAD")
+	assert.True(t, resp.Meta.TotalOutflow.Equal(decimal.NewFromFloat(200)), "800 INR should become 200 CAD")
+
+	// Fetch Sankey in UNKNOWN (no FX rate from INR -> UNKNOWN): all flows are zeroed out and dropped.
+	reqUnknown := httptest.NewRequest(http.MethodGet, "/api/sankey?from=2024-03-01&to=2024-03-31&currency=UNKNOWN", nil)
+	recUnknown := httptest.NewRecorder()
+	r.ServeHTTP(recUnknown, reqUnknown)
+
+	assert.Equal(t, http.StatusOK, recUnknown.Code)
+
+	var respUnknown SankeyResponse
+	require.NoError(t, json.NewDecoder(recUnknown.Body).Decode(&respUnknown))
+
+	assert.True(t, respUnknown.Meta.HasUnconvertible)
+	assert.Len(t, respUnknown.Links, 0, "Unconvertible target currency should drop all flows")
+	assert.True(t, respUnknown.Meta.TotalInflow.IsZero())
 }
 
 // TestGetSankeyHandler_PeriodDefault verifies that omitting all params returns
@@ -479,4 +493,30 @@ func TestGetSankeyHandler_ResponseShape(t *testing.T) {
 	assert.True(t, hasNodes, "response must contain 'nodes'")
 	assert.True(t, hasLinks, "response must contain 'links'")
 	assert.True(t, hasMeta, "response must contain 'meta'")
+}
+
+func TestComputeSankeyGraph_MultiSourceConservesDestinationBudget(t *testing.T) {
+	postings := []posting.Posting{
+		{TransactionID: "tx1", Account: "Assets:Checking", Amount: decimal.NewFromInt(-60)},
+		{TransactionID: "tx1", Account: "Assets:Savings", Amount: decimal.NewFromInt(-40)},
+		{TransactionID: "tx1", Account: "Expenses:Food", Amount: decimal.NewFromInt(60)},
+		{TransactionID: "tx1", Account: "Expenses:Rent", Amount: decimal.NewFromInt(40)},
+	}
+	_, links := computeSankeyGraph(postings)
+	total := decimal.Zero
+	for _, l := range links {
+		total = total.Add(l.Value)
+	}
+	assert.True(t, total.Equal(decimal.NewFromInt(100)), "expected total flow 100, got %s", total)
+}
+
+func TestNormalizeSankeyCurrency_DoesNotDoubleConvertDefaultCurrency(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+	ps := []posting.Posting{
+		{Account: "Assets:Equity:AAPL", Commodity: "AAPL", Amount: decimal.NewFromInt(10000), Date: time.Date(2024, 1, 10, 0, 0, 0, 0, time.UTC)},
+	}
+	out, hasUnconv := normalizeSankeyCurrency(db, ps, config.DefaultCurrency())
+	assert.False(t, hasUnconv)
+	assert.True(t, out[0].Amount.Equal(decimal.NewFromInt(10000)))
 }

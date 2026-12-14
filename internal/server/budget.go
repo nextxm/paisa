@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -81,6 +82,13 @@ func mergeConfiguredBudgetTargets(forecastPostings []posting.Posting, expenses [
 		}
 	}
 
+	sort.SliceStable(merged, func(i, j int) bool {
+		if !merged[i].Date.Equal(merged[j].Date) {
+			return merged[i].Date.Before(merged[j].Date)
+		}
+		return merged[i].Account < merged[j].Account
+	})
+
 	return merged
 }
 
@@ -100,8 +108,13 @@ func GetBudgetAsOf(db *gorm.DB, asOfDate time.Time, allowFutureMonths ...bool) g
 	forecastPostings := forecastQ.All()
 	expenses := expensesQ.All()
 	targets := config.GetConfig().Budget.Targets
-	if expandFuture && len(expenses) > 0 && expenses[len(expenses)-1].Date.After(endMonth) {
-		endMonth = utils.EndOfMonth(expenses[len(expenses)-1].Date)
+	if expandFuture {
+		if len(expenses) > 0 && expenses[len(expenses)-1].Date.After(endMonth) {
+			endMonth = utils.EndOfMonth(expenses[len(expenses)-1].Date)
+		}
+		if len(forecastPostings) > 0 && forecastPostings[len(forecastPostings)-1].Date.After(endMonth) {
+			endMonth = utils.EndOfMonth(forecastPostings[len(forecastPostings)-1].Date)
+		}
 	}
 	forecastPostings = mergeConfiguredBudgetTargets(forecastPostings, expenses, targets, endMonth)
 	result := budget.ComputeAsOf(db, forecastPostings, expenses, asOfDate)

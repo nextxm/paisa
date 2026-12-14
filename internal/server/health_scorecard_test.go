@@ -54,3 +54,24 @@ func TestGetFinancialHealthScorecardAsOf_InvestableVsTotalAndRatios(t *testing.T
 	assert.Greater(t, sc.HealthScore, 50)
 	assert.Len(t, sc.Signals, 4)
 }
+
+func TestGetFinancialHealthScorecardAsOf_RefundsAndZeroAssetDebt(t *testing.T) {
+	db := openTestDB(t)
+	asOf := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+
+	entries := []posting.Posting{
+		// Zero assets, ₹500k liability -> Debt-to-Asset should be 100% (action), NOT 0% (strong)
+		{ID: 1, Account: "Liabilities:Loan", Commodity: "INR", Quantity: decimal.NewFromInt(-500000), Amount: decimal.NewFromInt(-500000), Date: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		// Expense + refund
+		{ID: 2, Account: "Expenses:Travel", Commodity: "INR", Quantity: decimal.NewFromInt(10000), Amount: decimal.NewFromInt(10000), Date: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)},
+		{ID: 3, Account: "Expenses:Travel", Commodity: "INR", Quantity: decimal.NewFromInt(-4000), Amount: decimal.NewFromInt(-4000), Date: time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC)},
+	}
+	for i := range entries {
+		require.NoError(t, db.Create(&entries[i]).Error)
+	}
+
+	sc := GetFinancialHealthScorecardAsOf(db, asOf)
+	assert.True(t, sc.AnnualDiscretionaryExpenses.Equal(decimal.NewFromInt(6000)))
+	assert.True(t, sc.DebtToAssetPct.Equal(decimal.NewFromInt(100)))
+	assert.Equal(t, "action", sc.Signals[2].Status)
+}

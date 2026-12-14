@@ -119,14 +119,19 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 			continue
 		}
 		if strings.HasPrefix(p.Account, "Expenses:") && !strings.HasPrefix(p.Account, "Expenses:Tax") {
-			if p.Amount.GreaterThan(decimal.Zero) {
-				if config.ClassifyExpenseAccount(p.Account) == "essential" {
-					annualEssential = annualEssential.Add(p.Amount)
-				} else {
-					annualDiscretionary = annualDiscretionary.Add(p.Amount)
-				}
+			if config.ClassifyExpenseAccount(p.Account) == "essential" {
+				annualEssential = annualEssential.Add(p.Amount)
+			} else {
+				annualDiscretionary = annualDiscretionary.Add(p.Amount)
 			}
 		}
+	}
+
+	if annualEssential.IsNegative() {
+		annualEssential = decimal.Zero
+	}
+	if annualDiscretionary.IsNegative() {
+		annualDiscretionary = decimal.Zero
 	}
 
 	annualTotalExp := annualEssential.Add(annualDiscretionary)
@@ -160,6 +165,8 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 	debtToAssetPct := decimal.Zero
 	if totalAssets.GreaterThan(decimal.Zero) {
 		debtToAssetPct = totalLiabilities.Div(totalAssets).Mul(decimal.NewFromInt(100)).Round(1)
+	} else if totalLiabilities.GreaterThan(decimal.Zero) {
+		debtToAssetPct = decimal.NewFromInt(100)
 	}
 	liquidityRatioPct := decimal.Zero
 	if totalAssets.GreaterThan(decimal.Zero) {

@@ -202,9 +202,11 @@ func ComputeReportSummary(db *gorm.DB, period string, from time.Time, to time.Ti
 	})
 	if len(eligibleCommodities) > 0 {
 		assetPostings := query.Init(db).Like("Assets:%").Commodities(eligibleCommodities).UntilDate(endSnapshotDate).All()
-		byAcc := lo.GroupBy(assetPostings, func(p posting.Posting) string { return p.Account })
-		for acc, ps := range byAcc {
-			cg := computeCapitalGains(db, acc, commodity.FindByName(ps[0].Commodity), ps)
+		byAccComm := lo.GroupBy(assetPostings, func(p posting.Posting) accountCommodityKey {
+			return accountCommodityKey{Account: p.Account, Commodity: p.Commodity}
+		})
+		for key, ps := range byAccComm {
+			cg := computeCapitalGains(db, key.Account, commodity.FindByName(key.Commodity), ps)
 			for _, fy := range cg.FY {
 				for _, pair := range fy.PostingPairs {
 					if !pair.Sell.Date.Before(from) && !pair.Sell.Date.After(to) {

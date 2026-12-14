@@ -49,8 +49,19 @@
     }
   }
 
+  let lastAsOf = $state<string | null>(null);
+
   onMount(() => {
+    lastAsOf = $globalAsOfDate;
     void loadScorecard();
+  });
+
+  $effect(() => {
+    const currentAsOf = $globalAsOfDate;
+    if (lastAsOf !== null && currentAsOf !== lastAsOf) {
+      lastAsOf = currentAsOf;
+      void loadScorecard();
+    }
   });
 
   function badgeClass(status: HealthSignal["status"]): string {

@@ -285,7 +285,7 @@ func GetExpenseAsOfWithTag(db *gorm.DB, years, untilYear int, reportCurrency str
 			expenses = append(expenses, p)
 		} else if utils.IsSameOrParent(p.Account, "Income") {
 			incomes = append(incomes, p)
-		} else if utils.IsSameOrParent(p.Account, "Assets") && !utils.IsSameOrParent(p.Account, "Assets:Checking") {
+		} else if utils.IsSameOrParent(p.Account, "Assets") && !utils.IsCheckingAccount(p.Account) {
 			investments = append(investments, p)
 		} else if utils.IsSameOrParent(p.Account, "Liabilities") {
 			liabilities = append(liabilities, p)
@@ -379,14 +379,13 @@ func computeHierarchyGraph(postings []posting.Posting) Graph {
 
 		for _, f := range from {
 			for f.Amount.Abs().GreaterThan(decimal.NewFromFloat(0.1)) && len(to) > 0 {
-				top := to[0]
-				if top.Amount.GreaterThan(f.Amount.Neg()) {
-					addLink(f.Account, top.Account, f.Amount.Neg(), &nodes, &links)
-					top.Amount = top.Amount.Sub(f.Amount)
+				if to[0].Amount.GreaterThan(f.Amount.Neg()) {
+					addLink(f.Account, to[0].Account, f.Amount.Neg(), &nodes, &links)
+					to[0].Amount = to[0].Amount.Add(f.Amount)
 					f.Amount = decimal.Zero
 				} else {
-					addLink(f.Account, top.Account, top.Amount, &nodes, &links)
-					f.Amount = f.Amount.Add(top.Amount)
+					addLink(f.Account, to[0].Account, to[0].Amount, &nodes, &links)
+					f.Amount = f.Amount.Add(to[0].Amount)
 					to = to[1:]
 				}
 			}

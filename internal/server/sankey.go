@@ -77,10 +77,11 @@ type SankeyResponse struct {
 
 // sankeyQueryParams holds the validated query parameters for GET /api/sankey.
 type sankeyQueryParams struct {
-	From     string `form:"from"`
-	To       string `form:"to"`
-	Period   string `form:"period"`
-	Currency string `form:"currency"`
+	From        string `form:"from"`
+	To          string `form:"to"`
+	Period      string `form:"period"`
+	Currency    string `form:"currency"`
+	ExpenseOnly bool   `form:"expense_only"`
 }
 
 // classifySankeyAccount returns the SankeyNodeKind for the given account name
@@ -151,16 +152,16 @@ func computeSankeyGraph(postings []posting.Posting) ([]SankeyNode, []SankeyLink)
 			return p.Amount.IsPositive()
 		})
 
+		// toCopy is a local copy per transaction so destination remainders persist across multiple source postings.
+		toCopy := make([]posting.Posting, len(to))
+		copy(toCopy, to)
+
 		for _, f := range from {
 			nodeSet[f.Account] = classifySankeyAccount(f.Account)
 			// remainingToAllocate tracks the unallocated portion of this source
 			// posting; we greedily assign it to destination postings in order
 			// until the source amount is fully consumed.
 			remainingToAllocate := f.Amount.Neg() // convert negative amount to positive budget
-			// toCopy is a local copy so we can safely mutate Amount inline to
-			// track how much of each destination posting is still unallocated.
-			toCopy := make([]posting.Posting, len(to))
-			copy(toCopy, to)
 			for remainingToAllocate.GreaterThan(sankeyEpsilon) && len(toCopy) > 0 {
 				dest := toCopy[0]
 				nodeSet[dest.Account] = classifySankeyAccount(dest.Account)
@@ -239,20 +240,20 @@ func computeSankeyGraph(postings []posting.Posting) ([]SankeyNode, []SankeyLink)
 	return nodes, links
 }
 
-// normalizeSankeyCurrency converts each posting's Amount from its native Commodity
-// to the target currency using historical FX rates.
+// normalizeSankeyCurrency converts each posting's Amount from DefaultCurrency
+// to targetCurrency using historical FX rates. Posting.Amount is already in DefaultCurrency.
 func normalizeSankeyCurrency(db *gorm.DB, postings []posting.Posting, targetCurrency string) ([]posting.Posting, bool) {
+	defaultCurrency := config.DefaultCurrency()
+	if targetCurrency == "" || targetCurrency == defaultCurrency {
+		return postings, false
+	}
 	hasUnconvertible := false
 	for i, p := range postings {
-		if p.Commodity == "" || p.Commodity == targetCurrency {
-			continue
-		}
-
-		rate, ok := service.GetRate(db, p.Commodity, targetCurrency, p.Date)
+		rate, ok := service.GetRate(db, defaultCurrency, targetCurrency, p.Date)
 		if !ok {
 			// Fallback: If no FX rate exists on or before the transaction date,
 			// try to fetch the most recent (latest) known rate instead of skipping.
-			rate, ok = service.GetRate(db, p.Commodity, targetCurrency, utils.EndOfToday())
+			rate, ok = service.GetRate(db, defaultCurrency, targetCurrency, utils.EndOfToday())
 		}
 
 		if ok {
@@ -292,10 +293,10 @@ func GetSankeyHandler(db *gorm.DB, c *gin.Context) {
 		return
 	}
 
-	// Parse explicit date bounds.
+	// Parse explicit date bounds in configured timezone.
 	var from, to time.Time
 	if q.From != "" {
-		t, err := time.Parse(sankeyDateLayout, q.From)
+		t, err := time.ParseInLocation(sankeyDateLayout, q.From, config.TimeZone())
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest,
 				"invalid 'from' date: expected YYYY-MM-DD format")
@@ -304,13 +305,13 @@ func GetSankeyHandler(db *gorm.DB, c *gin.Context) {
 		from = t
 	}
 	if q.To != "" {
-		t, err := time.Parse(sankeyDateLayout, q.To)
+		t, err := time.ParseInLocation(sankeyDateLayout, q.To, config.TimeZone())
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest,
 				"invalid 'to' date: expected YYYY-MM-DD format")
 			return
 		}
-		to = t
+		to = utils.EndOfDay(t)
 	}
 
 	// Fall back to period-derived bounds for any unset endpoint.
@@ -345,6 +346,25 @@ func GetSankeyHandler(db *gorm.DB, c *gin.Context) {
 	postings, hasUnconvertible := normalizeSankeyCurrency(db, postings, currency)
 
 	nodes, links := computeSankeyGraph(postings)
+	if q.ExpenseOnly {
+		filteredLinks := make([]SankeyLink, 0, len(links))
+		activeNodes := make(map[string]bool)
+		for _, l := range links {
+			if classifySankeyAccount(l.Target) == SankeyKindExpense {
+				filteredLinks = append(filteredLinks, l)
+				activeNodes[l.Source] = true
+				activeNodes[l.Target] = true
+			}
+		}
+		links = filteredLinks
+		filteredNodes := make([]SankeyNode, 0, len(activeNodes))
+		for _, n := range nodes {
+			if activeNodes[n.ID] {
+				filteredNodes = append(filteredNodes, n)
+			}
+		}
+		nodes = filteredNodes
+	}
 
 	// Derive totals from links for the meta block.
 	totalInflow := decimal.Zero

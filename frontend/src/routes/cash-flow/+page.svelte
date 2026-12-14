@@ -435,6 +435,11 @@
       const rawTo = dayjs(`${selectedMonth}-01`).endOf("month").format("YYYY-MM-DD");
       const to = $globalAsOfDate && rawTo > $globalAsOfDate ? $globalAsOfDate : rawTo;
       const res = await apiGet<{
+        days?: Array<{
+          date: string;
+          total: number | string;
+          by_category?: Record<string, number | string>;
+        }>;
         daily?: Array<{ date: string; amount: number; category?: string }>;
         expenses?: Array<{ date: string; amount: number; category?: string }>;
       }>(
@@ -443,7 +448,23 @@
           $globalAsOfDate
         )
       );
-      dailyExpenses = res.daily || res.expenses || [];
+      if (Array.isArray(res.days)) {
+        dailyExpenses = res.days
+          .filter((d) => Number(d.total || 0) !== 0)
+          .map((d) => {
+            const entries = Object.entries(d.by_category || {}).sort(
+              (a, b) => Math.abs(Number(b[1] || 0)) - Math.abs(Number(a[1] || 0))
+            );
+            return {
+              date: d.date,
+              amount: Number(d.total || 0),
+              category: entries[0]?.[0]
+            };
+          })
+          .reverse();
+      } else {
+        dailyExpenses = res.daily || res.expenses || [];
+      }
     } catch {
       dailyExpenses = [];
     } finally {
@@ -868,7 +889,11 @@
     return steps;
   });
 
-  const availableMonths = $derived(Object.keys(monthWiseExpenses).sort().reverse());
+  const availableMonths = $derived(
+    Array.from(new Set([...Object.keys(monthWiseExpenses), ...Object.keys(budgetsByMonth)]))
+      .sort()
+      .reverse()
+  );
   const selectedMonthPostings = $derived(monthWiseExpenses[selectedMonth] || []);
   const selectedMonthTotal = $derived(
     selectedMonthPostings.reduce((sum, p) => sum + (p.amount || 0), 0)
@@ -1827,20 +1852,6 @@
               {/each}
             </tbody>
           </table>
-        {/if}
-
-        {#if availableTags.length > 0}
-          <select
-            bind:value={selectedTag}
-            onchange={() => void reloadCashFlowAsOfFn?.($globalAsOfDate)}
-            aria-label="Filter cash flow by tag"
-            class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] outline-none"
-          >
-            <option value="">All Tags</option>
-            {#each availableTags as t}
-              <option value={t.tag}>#{t.tag} ({t.count})</option>
-            {/each}
-          </select>
         {/if}
       </div>
     </div>
