@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"os"
@@ -226,7 +227,21 @@ func validateFile(file LedgerFile) ([]ledger.LedgerFileError, string, error) {
 		return nil, "", fmt.Errorf("failed to close temp file: %w", err)
 	}
 
-	return ledger.Cli().ValidateFile(tmpfile.Name())
+	errs, output, valErr := ledger.Cli().ValidateFile(tmpfile.Name())
+	if valErr == nil && len(errs) > 0 && file.Name != "" && config.GetConfig().LedgerCli == "beancount" {
+		mainJournal := config.GetJournalPath()
+		if mainJournal == "" || filepath.Clean(path) != filepath.Clean(mainJournal) {
+			var blocking []ledger.LedgerFileError
+			for _, e := range errs {
+				if strings.Contains(e.Message, "Invalid reference to unknown account") {
+					continue
+				}
+				blocking = append(blocking, e)
+			}
+			errs = blocking
+		}
+	}
+	return errs, output, valErr
 }
 
 func readLedgerFile(dir string, path string) (*LedgerFile, error) {

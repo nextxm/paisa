@@ -62,9 +62,11 @@
             : "";
       editPayee = transaction.payee || "";
       editNarration = transaction.narration || (transaction as { note?: string }).note || "";
-      editTags = (transaction.tags || [])
-        .map((t) => (t.startsWith("#") || t.startsWith("^") ? t : `#${t}`))
-        .join(" ");
+      const tagTokens = (transaction.tags || []).map((t) =>
+        t.startsWith("#") || t.startsWith("^") ? t : `#${t}`
+      );
+      const linkTokens = (transaction.links || []).map((l) => (l.startsWith("^") ? l : `^${l}`));
+      editTags = [...tagTokens, ...linkTokens].join(" ");
       editPostings = (transaction.postings || []).map((p) => ({
         account: p.account,
         amount: String(p.quantity !== undefined ? p.quantity : p.amount),

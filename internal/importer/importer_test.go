@@ -756,9 +756,9 @@ func TestParseAmountFloatWithFormat_DRCRWithDot(t *testing.T) {
 func TestFindBestDuplicateMatch_NonUTCTimezoneExactDate(t *testing.T) {
 	orig := config.GetConfig()
 	t.Cleanup(func() {
-		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ntimezone: "+orig.TimeZone+"\n"), "")
+		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ndb_path: "+orig.DBPath+"\ntime_zone: "+orig.TimeZone+"\n"), "")
 	})
-	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ntimezone: Asia/Kolkata\n"), ""))
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\ntime_zone: Asia/Kolkata\n"), ""))
 
 	tz := config.TimeZone()
 	localMidnight := time.Date(2026, 5, 10, 0, 0, 0, 0, tz)

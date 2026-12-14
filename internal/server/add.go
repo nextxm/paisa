@@ -91,10 +91,11 @@ func formatTransaction(req AddTransactionRequest) string {
 	if dialect == "beancount" {
 		sb.WriteString(req.Date)
 		sb.WriteString(" * ")
-		if payee != "" {
-			sb.WriteString(fmt.Sprintf("%q ", payee))
-		}
-		if narration != "" {
+		if payee != "" && narration != "" {
+			sb.WriteString(fmt.Sprintf("%q %q", payee, narration))
+		} else if payee != "" {
+			sb.WriteString(fmt.Sprintf("%q", payee))
+		} else {
 			sb.WriteString(fmt.Sprintf("%q", narration))
 		}
 		sb.WriteString("\n")
@@ -218,6 +219,13 @@ func appendTransactionAndValidate(db *gorm.DB, req AddTransactionRequest) (strin
 	if err != nil {
 		log.Warn("Failed to create add journal directory: ", err)
 		return "", nil, fmt.Errorf("failed to create directory")
+	}
+
+	// Ensure existing file ends with a newline before appending
+	if info, statErr := os.Stat(addPath); statErr == nil && info.Size() > 0 && !strings.HasPrefix(entryText, "\n") {
+		if existing, readErr := os.ReadFile(addPath); readErr == nil && len(existing) > 0 && existing[len(existing)-1] != '\n' {
+			entryText = "\n" + entryText
+		}
 	}
 
 	// Append to file

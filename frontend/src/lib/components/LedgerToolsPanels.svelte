@@ -311,7 +311,7 @@
                   if (!selectedSheetVersion) return;
                   const d = await apiPost<{ file?: { content?: string } }>(
                     "/api/sheets/file",
-                    { name: selectedSheetName, version: selectedSheetVersion },
+                    { name: selectedSheetVersion },
                     { background: true }
                   );
                   if (d.file?.content !== undefined) {

@@ -55,6 +55,30 @@ func normalizeTagName(tag string) string {
 	return strings.TrimPrefix(strings.TrimSpace(sanitized), "#")
 }
 
+func findUnquotedCommentIndex(line string) int {
+	inQuotes := false
+	escaped := false
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if ch == '\\' && inQuotes {
+			escaped = true
+			continue
+		}
+		if ch == '"' {
+			inQuotes = !inQuotes
+			continue
+		}
+		if ch == ';' && !inQuotes {
+			return i
+		}
+	}
+	return -1
+}
+
 func addTagToHeaderLine(line string, tag string) (string, bool) {
 	clean := normalizeTagName(tag)
 	if clean == "" {
@@ -68,7 +92,7 @@ func addTagToHeaderLine(line string, tag string) (string, bool) {
 	}
 	dialect := config.GetConfig().LedgerCli
 	if dialect == "beancount" {
-		if idx := strings.Index(line, ";"); idx >= 0 {
+		if idx := findUnquotedCommentIndex(line); idx >= 0 {
 			before := strings.TrimRight(line[:idx], " \t")
 			comment := line[idx:]
 			return before + " " + token + "  " + comment, true
@@ -76,7 +100,7 @@ func addTagToHeaderLine(line string, tag string) (string, bool) {
 		return strings.TrimRight(line, " \t") + " " + token, true
 	}
 	// Ledger / hledger: tags belong in a ; comment so the payee is not mutated.
-	if idx := strings.Index(line, ";"); idx >= 0 {
+	if idx := findUnquotedCommentIndex(line); idx >= 0 {
 		return strings.TrimRight(line, " \t") + " " + token, true
 	}
 	return strings.TrimRight(line, " \t") + "  ; " + token, true

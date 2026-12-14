@@ -41,16 +41,32 @@ export interface EditorLocation {
 }
 
 export function parseEditorTargetUrl(url?: string): EditorLocation | null {
-  if (!url || !url.startsWith("/ledger/editor/")) return null;
-  const rest = url.slice("/ledger/editor/".length);
-  const [rawFile, rawLine] = rest.split("#");
-  if (!rawFile) return null;
-  const fileName = decodeURIComponent(rawFile);
-  const parsedLine = rawLine ? Number.parseInt(rawLine, 10) : 0;
-  return {
-    fileName,
-    lineNumber: Number.isFinite(parsedLine) && parsedLine > 0 ? parsedLine : 0
-  };
+  if (!url) return null;
+  if (url.startsWith("/ledger/editor/")) {
+    const rest = url.slice("/ledger/editor/".length);
+    const [rawFile, rawLine] = rest.split("#");
+    if (!rawFile) return null;
+    const fileName = decodeURIComponent(rawFile);
+    const parsedLine = rawLine ? Number.parseInt(rawLine, 10) : 0;
+    return {
+      fileName,
+      lineNumber: Number.isFinite(parsedLine) && parsedLine > 0 ? parsedLine : 0
+    };
+  }
+  if (url.startsWith("/ledger?")) {
+    const query = url.slice("/ledger?".length).split("#")[0];
+    const params = new URLSearchParams(query);
+    if (params.get("tab") !== "editor") return null;
+    const rawFile = params.get("file");
+    if (!rawFile) return null;
+    const rawLine = params.get("line");
+    const parsedLine = rawLine ? Number.parseInt(rawLine, 10) : 0;
+    return {
+      fileName: rawFile,
+      lineNumber: Number.isFinite(parsedLine) && parsedLine > 0 ? parsedLine : 0
+    };
+  }
+  return null;
 }
 
 export function getEvidenceEditorLocation(ev?: FindingEvidence): EditorLocation | null {

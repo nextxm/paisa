@@ -108,21 +108,28 @@ type CommitImportRequest struct {
 	Transactions   []CommitCandidateTransaction `json:"transactions"`
 }
 
+// CommitSplitItem represents a single split posting in a commit transaction.
+type CommitSplitItem struct {
+	Account string  `json:"account"`
+	Amount  float64 `json:"amount"`
+}
+
 // CommitCandidateTransaction represents an individual entry to append.
 type CommitCandidateTransaction struct {
-	Date            string   `json:"date" binding:"required"`
-	Payee           string   `json:"payee"`
-	Memo            string   `json:"memo"`
-	Amount          float64  `json:"amount" binding:"required"`
-	Currency        string   `json:"currency"`
-	IsDebit         bool     `json:"is_debit"`
-	Units           float64  `json:"units,omitempty"`
-	Price           float64  `json:"price,omitempty"`
-	Commodity       string   `json:"commodity,omitempty"`
-	Action          string   `json:"action,omitempty"`
-	SelectedAccount string   `json:"selected_account" binding:"required"`
-	Tags            []string `json:"tags"`
-	FlagForReview   *bool    `json:"flag_for_review,omitempty"`
+	Date            string            `json:"date" binding:"required"`
+	Payee           string            `json:"payee"`
+	Memo            string            `json:"memo"`
+	Amount          float64           `json:"amount" binding:"required"`
+	Currency        string            `json:"currency"`
+	IsDebit         bool              `json:"is_debit"`
+	Units           float64           `json:"units,omitempty"`
+	Price           float64           `json:"price,omitempty"`
+	Commodity       string            `json:"commodity,omitempty"`
+	Action          string            `json:"action,omitempty"`
+	SelectedAccount string            `json:"selected_account" binding:"required"`
+	Splits          []CommitSplitItem `json:"splits,omitempty"`
+	Tags            []string          `json:"tags"`
+	FlagForReview   *bool             `json:"flag_for_review,omitempty"`
 }
 
 const lastImportBatchMetadataKey = "last_import_batch"
@@ -180,13 +187,6 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 
 		mainJournal := config.GetJournalPath()
 
-		// Validate candidate content in a temporary file BEFORE writing to targetFile
-		blockingErrors := validateBeforeCommit(targetFile, mainJournal, contentToAppend)
-		if len(blockingErrors) > 0 {
-			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, blockingErrors[0].Message)
-			return
-		}
-
 		var byteOffset int64
 		needLeadingNewline := false
 		if info, statErr := os.Stat(targetFile); statErr == nil {
@@ -199,6 +199,13 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 		}
 		if needLeadingNewline {
 			contentToAppend = "\n" + contentToAppend
+		}
+
+		// Validate candidate content in a temporary file BEFORE writing to targetFile
+		blockingErrors := validateBeforeCommit(targetFile, mainJournal, contentToAppend)
+		if len(blockingErrors) > 0 {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, blockingErrors[0].Message)
+			return
 		}
 
 		f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
@@ -554,6 +561,9 @@ func appendClosingBalanceAssertion(sb *strings.Builder, baseAcc string, cb *Clos
 		curr = defaultCommodity
 	}
 	dateStr := strings.ReplaceAll(strings.TrimSpace(cb.Date), "/", "-")
+	if parsed, err := time.Parse("2006-01-02", dateStr); err == nil {
+		dateStr = parsed.AddDate(0, 0, 1).Format("2006-01-02")
+	}
 	sb.WriteString(fmt.Sprintf("%s balance %s %.2f %s\n\n", dateStr, baseAcc, cb.Amount, curr))
 }
 
@@ -616,9 +626,7 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 		sb.WriteByte(' ')
 		sb.WriteString(flag)
 		sb.WriteByte(' ')
-		if shortNote != "" {
-			sb.WriteString(fmt.Sprintf("%q", shortNote))
-		}
+		sb.WriteString(fmt.Sprintf("%q", shortNote))
 		for _, tag := range cleanTags {
 			sb.WriteByte(' ')
 			sb.WriteString(tag)
@@ -629,9 +637,7 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 		sb.WriteByte(' ')
 		sb.WriteString(flag)
 		sb.WriteByte(' ')
-		if shortNote != "" {
-			sb.WriteString(fmt.Sprintf("%q", shortNote))
-		}
+		sb.WriteString(fmt.Sprintf("%q", shortNote))
 		if len(cleanTags) > 0 {
 			sb.WriteString("  ; ")
 			sb.WriteString(strings.Join(cleanTags, " "))
@@ -661,6 +667,30 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 				sb.WriteString(fmt.Sprintf("  %-40s   %.4f %s @ %s %s\n", offsetAcc, tx.Units, comm, priceStr, commodity))
 			}
 			sb.WriteString(fmt.Sprintf("  %-40s  -%s %s\n\n", baseAcc, amtStr, commodity))
+		}
+		return
+	}
+
+	if len(tx.Splits) > 0 {
+		for _, sp := range tx.Splits {
+			acc := strings.TrimSpace(sp.Account)
+			if acc == "" {
+				continue
+			}
+			if matched, _ := matchAccount(db, acc); matched != "" {
+				acc = matched
+			}
+			spAmt := math.Abs(sp.Amount)
+			if isDebit {
+				sb.WriteString(fmt.Sprintf("  %-40s   %.2f %s\n", acc, spAmt, commodity))
+			} else {
+				sb.WriteString(fmt.Sprintf("  %-40s  -%.2f %s\n", acc, spAmt, commodity))
+			}
+		}
+		if isDebit {
+			sb.WriteString(fmt.Sprintf("  %-40s  -%s %s\n\n", baseAcc, amtStr, commodity))
+		} else {
+			sb.WriteString(fmt.Sprintf("  %-40s   %s %s\n\n", baseAcc, amtStr, commodity))
 		}
 		return
 	}

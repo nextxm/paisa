@@ -522,7 +522,6 @@ export function generateLedgerText(
         lines.push(`    ${sp.account.trim().padEnd(40)}  ${spAmt}`);
       }
       lines.push(`    ${baseAccount.padEnd(40)}  ${tx.is_debit ? "-" : ""}${amtStr}`);
-      lines.push(`    ${baseAccount.padEnd(40)}  ${tx.is_debit ? "-" : ""}${amtStr}`);
       lines.push("");
       return;
     }

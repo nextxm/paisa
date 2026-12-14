@@ -17,6 +17,14 @@ describe("doctor_helpers", () => {
       fileName: "main.ledger",
       lineNumber: 0
     });
+    expect(parseEditorTargetUrl("/ledger?tab=editor&file=2024%2Fmain.ledger&line=42")).toEqual({
+      fileName: "2024/main.ledger",
+      lineNumber: 42
+    });
+    expect(parseEditorTargetUrl("/ledger?tab=editor&file=main.ledger")).toEqual({
+      fileName: "main.ledger",
+      lineNumber: 0
+    });
     expect(parseEditorTargetUrl("/ledger/price")).toBe(null);
   });
 

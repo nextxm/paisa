@@ -697,7 +697,7 @@ func evaluateAssetRegisterNonNegative(db *gorm.DB) []DoctorFinding {
 			item.Balance.Date.Format(DATE_FORMAT),
 		)
 
-		editorURL := "/ledger/editor"
+		editorURL := formatEditorURL("", 0)
 		evidence := FindingEvidence{
 			Account:    item.Account,
 			Amount:     item.Balance.Quantity.InexactFloat64(),
@@ -750,7 +750,7 @@ func evaluateNonCreditAccount(db *gorm.DB) []DoctorFinding {
 	for _, p := range incomes {
 		if p.Amount.GreaterThan(decimal.NewFromFloat(0.01)) {
 			fingerprint := fmt.Sprintf("credit_entry:%d:%s:%s", p.ID, p.Account, p.Date.Format("2006-01-02"))
-			editorURL := fmt.Sprintf("/ledger/editor/%s#%d", url.PathEscape(p.FileName), p.TransactionBeginLine)
+			editorURL := formatEditorURL(p.FileName, p.TransactionBeginLine)
 			details := fmt.Sprintf("%.4f got credited to %s on %s", p.Amount.InexactFloat64(), p.Account, p.Date.Format(DATE_FORMAT))
 			findings = append(findings, DoctorFinding{
 				ID:           fingerprint,
@@ -796,7 +796,7 @@ func evaluateNonDebitAccount(db *gorm.DB) []DoctorFinding {
 	for _, p := range expenses {
 		if p.Amount.LessThan(decimal.NewFromFloat(0.01).Neg()) {
 			fingerprint := fmt.Sprintf("debit_entry:%d:%s:%s", p.ID, p.Account, p.Date.Format("2006-01-02"))
-			editorURL := fmt.Sprintf("/ledger/editor/%s#%d", url.PathEscape(p.FileName), p.TransactionBeginLine)
+			editorURL := formatEditorURL(p.FileName, p.TransactionBeginLine)
 			details := fmt.Sprintf("%.4f got debited from %s on %s", p.Amount.InexactFloat64(), p.Account, p.Date.Format(DATE_FORMAT))
 			findings = append(findings, DoctorFinding{
 				ID:           fingerprint,
@@ -1074,7 +1074,7 @@ func evaluateOutliers(db *gorm.DB) []DoctorFinding {
 	findings := make([]DoctorFinding, 0, len(outliers))
 	for _, out := range outliers {
 		fingerprint := fmt.Sprintf("outlier:%d:%s", out.Posting.ID, out.Posting.Account)
-		editorURL := fmt.Sprintf("/ledger/editor/%s#%d", url.PathEscape(out.Posting.FileName), out.Posting.TransactionBeginLine)
+		editorURL := formatEditorURL(out.Posting.FileName, out.Posting.TransactionBeginLine)
 		details := fmt.Sprintf("%.1fσ above mean (mean: %.2f, σ: %.2f)", out.Sigma, out.Mean, out.StdDev)
 
 		findings = append(findings, DoctorFinding{

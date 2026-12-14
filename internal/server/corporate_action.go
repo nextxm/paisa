@@ -191,12 +191,12 @@ func buildCorporateActionPreview(db *gorm.DB, req CorporateActionRequest) (Corpo
 		if isBeancount {
 			postings = []string{
 				fmt.Sprintf("%s  -%s %s {}", account, currentUnits.StringFixed(4), commodity),
-				fmt.Sprintf("%s  %s %s {%s %s}", account, newUnits.StringFixed(4), commodity, newUnitCost.StringFixed(4), baseCurrency),
+				fmt.Sprintf("%s  %s %s {%s %s}", account, newUnits.StringFixed(4), commodity, formatUnitPrice(newUnitCost.InexactFloat64()), baseCurrency),
 			}
 		} else {
 			postings = []string{
-				fmt.Sprintf("%s    -%s %s @ %s %s", account, currentUnits.StringFixed(4), commodity, oldUnitCost.StringFixed(4), baseCurrency),
-				fmt.Sprintf("%s    %s %s @ %s %s", account, newUnits.StringFixed(4), commodity, newUnitCost.StringFixed(4), baseCurrency),
+				fmt.Sprintf("%s    -%s %s @ %s %s", account, currentUnits.StringFixed(4), commodity, formatUnitPrice(oldUnitCost.InexactFloat64()), baseCurrency),
+				fmt.Sprintf("%s    %s %s @ %s %s", account, newUnits.StringFixed(4), commodity, formatUnitPrice(newUnitCost.InexactFloat64()), baseCurrency),
 			}
 		}
 
@@ -262,7 +262,7 @@ func buildCorporateActionPreview(db *gorm.DB, req CorporateActionRequest) (Corpo
 		if isBeancount {
 			postings = []string{
 				fmt.Sprintf("%s  -%s %s {}", account, currentUnits.StringFixed(4), commodity),
-				fmt.Sprintf("%s  %s %s {%s %s}", targetAccount, newUnits.StringFixed(4), targetCommodity, newUnitCost.StringFixed(4), baseCurrency),
+				fmt.Sprintf("%s  %s %s {%s %s}", targetAccount, newUnits.StringFixed(4), targetCommodity, formatUnitPrice(newUnitCost.InexactFloat64()), baseCurrency),
 			}
 			if cashInLieu.GreaterThan(decimal.Zero) {
 				cashAcc := strings.TrimSpace(req.CashAccount)
@@ -273,8 +273,8 @@ func buildCorporateActionPreview(db *gorm.DB, req CorporateActionRequest) (Corpo
 			}
 		} else {
 			postings = []string{
-				fmt.Sprintf("%s    -%s %s @ %s %s", account, currentUnits.StringFixed(4), commodity, oldUnitCost.StringFixed(4), baseCurrency),
-				fmt.Sprintf("%s    %s %s @ %s %s", targetAccount, newUnits.StringFixed(4), targetCommodity, newUnitCost.StringFixed(4), baseCurrency),
+				fmt.Sprintf("%s    -%s %s @ %s %s", account, currentUnits.StringFixed(4), commodity, formatUnitPrice(oldUnitCost.InexactFloat64()), baseCurrency),
+				fmt.Sprintf("%s    %s %s @ %s %s", targetAccount, newUnits.StringFixed(4), targetCommodity, formatUnitPrice(newUnitCost.InexactFloat64()), baseCurrency),
 			}
 			if cashInLieu.GreaterThan(decimal.Zero) {
 				cashAcc := strings.TrimSpace(req.CashAccount)
@@ -297,12 +297,12 @@ func buildCorporateActionPreview(db *gorm.DB, req CorporateActionRequest) (Corpo
 		if isBeancount {
 			postings = []string{
 				fmt.Sprintf("%s  -%s %s {}", account, currentUnits.StringFixed(4), commodity),
-				fmt.Sprintf("%s  %s %s {%s %s}", targetAccount, newUnits.StringFixed(4), targetCommodity, newUnitCost.StringFixed(4), baseCurrency),
+				fmt.Sprintf("%s  %s %s {%s %s}", targetAccount, newUnits.StringFixed(4), targetCommodity, formatUnitPrice(newUnitCost.InexactFloat64()), baseCurrency),
 			}
 		} else {
 			postings = []string{
-				fmt.Sprintf("%s    -%s %s @ %s %s", account, currentUnits.StringFixed(4), commodity, oldUnitCost.StringFixed(4), baseCurrency),
-				fmt.Sprintf("%s    %s %s @ %s %s", targetAccount, newUnits.StringFixed(4), targetCommodity, newUnitCost.StringFixed(4), baseCurrency),
+				fmt.Sprintf("%s    -%s %s @ %s %s", account, currentUnits.StringFixed(4), commodity, formatUnitPrice(oldUnitCost.InexactFloat64()), baseCurrency),
+				fmt.Sprintf("%s    %s %s @ %s %s", targetAccount, newUnits.StringFixed(4), targetCommodity, formatUnitPrice(newUnitCost.InexactFloat64()), baseCurrency),
 			}
 		}
 
@@ -369,6 +369,17 @@ func ApplyCorporateActionHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		entryText := preview.Entry
+		if info, statErr := os.Stat(addPath); statErr == nil && info.Size() > 0 && !strings.HasPrefix(entryText, "\n") {
+			if existing, readErr := os.ReadFile(addPath); readErr == nil && len(existing) > 0 && existing[len(existing)-1] != '\n' {
+				entryText = "\n" + entryText
+			}
+		}
+		if blocking := validateBeforeCommit(addPath, config.GetJournalPath(), entryText); len(blocking) > 0 {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, blocking[0].Message)
+			return
+		}
+
 		f, err := os.OpenFile(addPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
 			log.Warn("Failed to open journal file: ", err)
@@ -377,7 +388,7 @@ func ApplyCorporateActionHandler(db *gorm.DB) gin.HandlerFunc {
 		}
 		defer f.Close()
 
-		if _, err := f.WriteString(preview.Entry); err != nil {
+		if _, err := f.WriteString(entryText); err != nil {
 			log.Warn("Failed to write corporate action to journal: ", err)
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to write file")
 			return

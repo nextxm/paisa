@@ -54,7 +54,23 @@ func validateWithTempFile(filePath string, content string) ([]ledger.LedgerFileE
 		return nil, "", fmt.Errorf("failed to close temp file: %w", err)
 	}
 
-	return ledger.Cli().ValidateFile(tmpfile.Name())
+	errs, _, err := ledger.Cli().ValidateFile(tmpfile.Name())
+	if err != nil || len(errs) == 0 {
+		return errs, "", err
+	}
+	mainJournal := config.GetJournalPath()
+	isSeparateInclude := filePath != "" && mainJournal != "" && filepath.Clean(filePath) != filepath.Clean(mainJournal)
+	if isSeparateInclude && config.GetConfig().LedgerCli == "beancount" {
+		var blocking []ledger.LedgerFileError
+		for _, e := range errs {
+			if strings.Contains(e.Message, "Invalid reference to unknown account") {
+				continue
+			}
+			blocking = append(blocking, e)
+		}
+		return blocking, "", nil
+	}
+	return errs, "", nil
 }
 
 // clampEndLine adjusts endLine when Beancount's lastPostingLine+1 overshoots a file with no trailing newline.
@@ -65,8 +81,34 @@ func clampEndLine(beginLine, endLine, lineCount int) int {
 	return endLine
 }
 
+func isTransactionHeaderLine(line string) bool {
+	trimmed := strings.TrimLeft(line, " \t")
+	if len(trimmed) < 10 {
+		return false
+	}
+	for i := 0; i < 4; i++ {
+		if trimmed[i] < '0' || trimmed[i] > '9' {
+			return false
+		}
+	}
+	return (trimmed[4] == '-' || trimmed[4] == '/') && (trimmed[7] == '-' || trimmed[7] == '/')
+}
+
+// normalizeEndLine adjusts Beancount's TransactionEndLine (which is lastPostingLine + 1)
+// so patching or deleting does not consume the blank separator or next transaction header.
+func normalizeEndLine(lines []string, beginLine, endLine int) int {
+	if config.GetConfig().LedgerCli == "beancount" && endLine > beginLine {
+		if endLine == len(lines)+1 {
+			endLine--
+		} else if endLine <= len(lines) && (strings.TrimSpace(lines[endLine-1]) == "" || isTransactionHeaderLine(lines[endLine-1])) {
+			endLine--
+		}
+	}
+	return clampEndLine(beginLine, endLine, len(lines))
+}
+
 func patchTransactionLines(lines []string, beginLine int, endLine int, action string, replacement string) (string, error) {
-	endLine = clampEndLine(beginLine, endLine, len(lines))
+	endLine = normalizeEndLine(lines, beginLine, endLine)
 	if beginLine < 1 || endLine < beginLine || endLine > len(lines) {
 		return "", fmt.Errorf("line range %d..%d out of bounds (file has %d lines)", beginLine, endLine, len(lines))
 	}
@@ -121,7 +163,7 @@ func GetRawTransactionHandler() gin.HandlerFunc {
 		}
 
 		lines := splitNormalizedLines(string(rawBytes))
-		endLine = clampEndLine(beginLine, endLine, len(lines))
+		endLine = normalizeEndLine(lines, beginLine, endLine)
 		if beginLine < 1 || endLine < beginLine || endLine > len(lines) {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "line range out of bounds")
 			return
@@ -163,11 +205,16 @@ func PatchTransactionHandler(_ *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		lines := splitNormalizedLines(string(existingContent))
+		existingStr := string(existingContent)
+		useCRLF := strings.Contains(existingStr, "\r\n")
+		lines := splitNormalizedLines(existingStr)
 		newContent, err := patchTransactionLines(lines, req.BeginLine, req.EndLine, req.Action, req.Content)
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
+		}
+		if useCRLF {
+			newContent = strings.ReplaceAll(newContent, "\n", "\r\n")
 		}
 
 		errors, _, err := validateWithTempFile(filePath, newContent)

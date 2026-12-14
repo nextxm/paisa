@@ -1068,6 +1068,8 @@
       } else {
         parseError = data.error?.message || "Failed to commit transactions.";
       }
+    } catch (e) {
+      parseError = e instanceof Error ? e.message : "Failed to commit transactions.";
     } finally {
       smartCommitting = false;
     }
