@@ -261,8 +261,8 @@
     "max_drawdown_pct": 0,
     "recovery_days": 0,
     "in_drawdown": false,
-    "volatility_pct": 0.75,
-    "sharpe_ratio": -7.66,
-    "sortino_ratio": -15.51
+    "volatility_pct": 0.7,
+    "sharpe_ratio": -8.15,
+    "sortino_ratio": -15.66
   }
 }
