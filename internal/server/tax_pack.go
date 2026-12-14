@@ -317,7 +317,7 @@ func BuildFYTaxPackZIP(db *gorm.DB, fyRaw, jurisdictionRaw string) (string, []by
 			"Account", "Commodity", "TaxCategory", "PurchaseDate", "SellDate", "FY",
 			"HoldingDays", "Term", "Units", "CostBasis", "Proceeds", "TotalGain",
 			"SourceCurrency", "SourceGain", "AssetGainBase", "FXGainBase",
-			"LongTermTax", "ShortTermTax", "SlabTax",
+			"LongTermTax", "ShortTermTax", "SlabTaxableGain",
 		},
 		cgRows,
 	); err != nil {

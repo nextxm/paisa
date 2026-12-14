@@ -184,7 +184,7 @@ func supportedAssetPostingsByAccount(db *gorm.DB) map[accountCommodityKey][]post
 		return map[accountCommodityKey][]posting.Posting{}
 	}
 
-	postings := query.Init(db).Like("Assets:%").Commodities(eligible).All()
+	postings := query.Init(db).UntilToday().Like("Assets:%").Commodities(eligible).All()
 	grouped := map[accountCommodityKey][]posting.Posting{}
 	for _, p := range postings {
 		if p.Quantity.IsZero() {
@@ -329,8 +329,10 @@ func effectiveTaxRate(tax taxation.Tax, amount decimal.Decimal) decimal.Decimal 
 	return totalTaxAmount(tax).Div(amount)
 }
 
+var defaultSlabTaxRate = decimal.NewFromFloat(0.30)
+
 func totalTaxAmount(tax taxation.Tax) decimal.Decimal {
-	return tax.ShortTerm.Add(tax.LongTerm).Add(tax.Slab)
+	return tax.ShortTerm.Add(tax.LongTerm).Add(tax.Slab.Mul(defaultSlabTaxRate))
 }
 
 func monthsBetween(start, end time.Time) int {
@@ -338,7 +340,7 @@ func monthsBetween(start, end time.Time) int {
 }
 
 func isSupportedTaxCategory(category config.TaxCategoryType) bool {
-	return category == config.Debt || category == config.Equity || category == config.Equity65 || category == config.Equity35 || category == config.UnlistedEquity
+	return category == config.Debt || category == config.ListedDebt || category == config.Equity || category == config.Equity65 || category == config.Equity35 || category == config.UnlistedEquity
 }
 
 func globMatch(account, glob string) bool {

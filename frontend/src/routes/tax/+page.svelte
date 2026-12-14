@@ -160,12 +160,16 @@
         for (const y of Object.keys(c.fy || {})) cgYrs.add(y);
       }
       const sortedCg = Array.from(cgYrs).sort().reverse();
-      if (sortedCg.length > 0 && !selectedCgYear) {
+      if (sortedCg.length === 0) {
+        selectedCgYear = "";
+      } else if (!selectedCgYear || !sortedCg.includes(selectedCgYear)) {
         selectedCgYear = sortedCg[0];
       }
       scheduleAls = salRes.schedule_als || {};
       const yrs = Object.keys(scheduleAls).sort().reverse();
-      if (yrs.length > 0 && !selectedScheduleYear) {
+      if (yrs.length === 0) {
+        selectedScheduleYear = "";
+      } else if (!selectedScheduleYear || !yrs.includes(selectedScheduleYear)) {
         selectedScheduleYear = yrs[0];
       }
     } finally {
@@ -414,7 +418,9 @@
           </div>
         </div>
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5">
-          <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">Slab Tax</div>
+          <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">
+            Slab-Taxable Gain
+          </div>
           <div class="text-base font-semibold tabular-nums mt-1 text-[var(--loss)]">
             {formatMoney(activeCgTotals.slab)}
           </div>

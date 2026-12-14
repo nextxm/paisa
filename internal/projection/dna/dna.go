@@ -379,6 +379,9 @@ func computeCAGR(start, end decimal.Decimal, years int) decimal.Decimal {
 		return decimal.Zero
 	}
 	cagr := math.Pow(ratio, 1.0/float64(years)) - 1
+	if math.IsNaN(cagr) || math.IsInf(cagr, 0) {
+		return decimal.Zero
+	}
 	return decimal.NewFromFloat(cagr * 100).Round(2)
 }
 

@@ -123,9 +123,19 @@ func FIFO(postings []posting.Posting) []posting.Posting {
 }
 
 func CostBalance(postings []posting.Posting) decimal.Decimal {
-	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
-	return utils.SumBy(lo.Values(byAccount), func(ps []posting.Posting) decimal.Decimal {
-		return utils.SumBy(FIFO(ps), func(p posting.Posting) decimal.Decimal {
+	byAccountAndCommodity := lo.GroupBy(postings, func(p posting.Posting) string {
+		return p.Account + "|" + p.Commodity
+	})
+	return utils.SumBy(lo.Values(byAccountAndCommodity), func(ps []posting.Posting) decimal.Decimal {
+		sorted := make([]posting.Posting, len(ps))
+		copy(sorted, ps)
+		sort.Slice(sorted, func(i, j int) bool {
+			if sorted[i].Date.Equal(sorted[j].Date) {
+				return sorted[i].ID < sorted[j].ID
+			}
+			return sorted[i].Date.Before(sorted[j].Date)
+		})
+		return utils.SumBy(FIFO(sorted), func(p posting.Posting) decimal.Decimal {
 			return p.Amount
 		})
 	})

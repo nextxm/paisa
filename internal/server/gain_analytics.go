@@ -95,10 +95,7 @@ func computeRiskMetrics(timeline []Networth, riskFreeRatePct float64) *RiskMetri
 	for _, wp := range wealth {
 		if wp.index >= peak {
 			if inPeakDD {
-				recDays := int(wp.date.Sub(maxDDPeakDate).Hours() / 24)
-				if recDays > maxDDRecoveryDays {
-					maxDDRecoveryDays = recDays
-				}
+				maxDDRecoveryDays = int(wp.date.Sub(maxDDPeakDate).Hours() / 24)
 				inPeakDD = false
 			}
 			peak = wp.index
@@ -108,6 +105,7 @@ func computeRiskMetrics(timeline []Networth, riskFreeRatePct float64) *RiskMetri
 			if dd < maxDD {
 				maxDD = dd
 				maxDDPeakDate = peakDate
+				maxDDRecoveryDays = 0
 				inPeakDD = true
 			}
 		}

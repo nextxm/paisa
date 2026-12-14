@@ -131,7 +131,12 @@
   let base = $state<BaseProjectionResponse | null>(null);
   let goals = $state<GoalSummary[]>([]);
   let projectedGoals = $state<
-    Array<{ name?: string; fire_probability?: number; projected_date?: string }>
+    Array<{
+      name?: string;
+      probability?: number;
+      fire_probability?: number;
+      projected_date?: string;
+    }>
   >([]);
   let selectedGoalDetail = $state<{ name: string; data: Record<string, unknown> } | null>(null);
   let rawConfig = $state<Record<string, unknown> | null>(null);
@@ -1285,11 +1290,11 @@
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-base font-semibold">{g.name}</h3>
               <div class="flex items-center gap-1.5">
-                {#if pg?.fire_probability !== undefined}
+                {#if (pg?.probability ?? pg?.fire_probability) !== undefined}
                   <span
                     class="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-medium tabular-nums"
                   >
-                    {(pg.fire_probability * 100).toFixed(0)}% prob
+                    {((pg?.probability ?? pg?.fire_probability ?? 0) * 100).toFixed(0)}% prob
                   </span>
                 {/if}
                 <span

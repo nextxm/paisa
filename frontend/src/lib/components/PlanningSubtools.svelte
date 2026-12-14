@@ -157,6 +157,12 @@
         bucket?: string;
         amount: number | string;
         tax_category?: string;
+        estimated_tax?: {
+          gain?: number | string;
+          short_term?: number | string;
+          long_term?: number | string;
+          slab?: number | string;
+        };
         tax?: {
           gain?: number | string;
           short_term?: number | string;
@@ -164,6 +170,10 @@
           slab?: number | string;
         };
       }>;
+    };
+    impact?: {
+      fire_probability_delta?: number | string;
+      fire_year_p50_delta?: number;
     };
   } | null>(null);
 
@@ -173,7 +183,7 @@
     slab?: number | string;
   }): number {
     if (!t) return 0;
-    return Number(t.short_term ?? 0) + Number(t.long_term ?? 0) + Number(t.slab ?? 0);
+    return Number(t.short_term ?? 0) + Number(t.long_term ?? 0) + Number(t.slab ?? 0) * 0.3;
   }
 
   function addBucket() {
@@ -466,6 +476,33 @@
           </div>
         {/if}
 
+        {#if drawdownData?.impact}
+          {@const impact = drawdownData.impact}
+          {@const probDeltaPct = Number(impact.fire_probability_delta ?? 0) * 100}
+          {@const yearDelta = impact.fire_year_p50_delta ?? 0}
+          <div
+            class="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Projection Impact
+            </span>
+            <div class="flex flex-wrap items-center gap-4 tabular-nums">
+              <span>
+                FIRE Prob Delta:
+                <strong class={probDeltaPct >= 0 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
+                  {probDeltaPct >= 0 ? "+" : ""}{probDeltaPct.toFixed(2)}%
+                </strong>
+              </span>
+              <span>
+                Median FIRE Year Delta:
+                <strong class={yearDelta <= 0 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
+                  {yearDelta > 0 ? `+${yearDelta}` : yearDelta} yr
+                </strong>
+              </span>
+            </div>
+          </div>
+        {/if}
+
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
           <table class="w-full text-sm text-left">
             <thead
@@ -661,6 +698,33 @@
           </div>
         </div>
 
+        {#if drawdownData?.impact}
+          {@const impact = drawdownData.impact}
+          {@const probDeltaPct = Number(impact.fire_probability_delta ?? 0) * 100}
+          {@const yearDelta = impact.fire_year_p50_delta ?? 0}
+          <div
+            class="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Projection Impact
+            </span>
+            <div class="flex flex-wrap items-center gap-4 tabular-nums">
+              <span>
+                FIRE Prob Delta:
+                <strong class={probDeltaPct >= 0 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
+                  {probDeltaPct >= 0 ? "+" : ""}{probDeltaPct.toFixed(2)}%
+                </strong>
+              </span>
+              <span>
+                Median FIRE Year Delta:
+                <strong class={yearDelta <= 0 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
+                  {yearDelta > 0 ? `+${yearDelta}` : yearDelta} yr
+                </strong>
+              </span>
+            </div>
+          </div>
+        {/if}
+
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
           <div
             class="px-4 py-3 border-b border-[var(--border)] text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
@@ -695,7 +759,7 @@
                         >{formatMoney(Number(lot.amount || 0))}</td
                       >
                       <td class="py-2 px-4 text-right text-[var(--loss)]"
-                        >{formatMoney(sumDrawdownTax(lot.tax))}</td
+                        >{formatMoney(sumDrawdownTax(lot.estimated_tax ?? lot.tax))}</td
                       >
                     </tr>
                   {/each}

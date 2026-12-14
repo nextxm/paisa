@@ -34,7 +34,7 @@ func GetProjectionDrawdown(db *gorm.DB, req DrawdownRequest) map[string]any {
 	drawdownOutflow := analysis.Recommended.
 		Add(analysis.TotalEstimatedTax.ShortTerm).
 		Add(analysis.TotalEstimatedTax.LongTerm).
-		Add(analysis.TotalEstimatedTax.Slab)
+		Add(analysis.TotalEstimatedTax.Slab.Mul(decimal.NewFromFloat(0.30)))
 	postDrawdownCfg.CurrentNetworth = baselineCfg.CurrentNetworth.Sub(drawdownOutflow)
 	if postDrawdownCfg.CurrentNetworth.LessThan(decimal.Zero) {
 		postDrawdownCfg.CurrentNetworth = decimal.Zero

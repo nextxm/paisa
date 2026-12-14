@@ -562,6 +562,12 @@ func EnrichRebalancePlanWithTax(
 			if commCfg.TaxCategory == "" {
 				continue
 			}
+			sort.Slice(ps, func(i, j int) bool {
+				if ps[i].Date.Equal(ps[j].Date) {
+					return ps[i].ID < ps[j].ID
+				}
+				return ps[i].Date.Before(ps[j].Date)
+			})
 			openLots := accounting.FIFO(ps)
 			unitPrice := service.GetUnitPrice(db, ps[0].Commodity, asOfDate).Value
 			if !unitPrice.GreaterThan(decimal.Zero) {
@@ -639,15 +645,18 @@ func RebalanceHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		postings := query.Init(db).Like("Assets:%").All()
-		now := utils.EndOfToday()
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		postings := query.Init(db).UntilDate(asOfDate).Like("Assets:%").All()
 		postings = lo.Map(postings, func(p posting.Posting, _ int) posting.Posting {
-			p.MarketAmount = service.GetMarketPrice(db, p, now)
+			p.MarketAmount = service.GetMarketPrice(db, p, asOfDate)
 			return p
 		})
-		targets := computeAllocationTargets(db, postings)
+		targets := computeAllocationTargets(db, postings, asOfDate)
 		plan := ComputeRebalancePlan(targets, decimal.NewFromFloat(req.Cash), req.Mode)
-		plan = EnrichRebalancePlanWithTax(db, plan, targets, postings, now)
+		plan = EnrichRebalancePlanWithTax(db, plan, targets, postings, asOfDate)
 		c.JSON(200, plan)
 	}
 }

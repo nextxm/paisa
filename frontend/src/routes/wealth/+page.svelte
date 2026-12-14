@@ -891,9 +891,16 @@
     if (!Array.isArray(allocationTimeline) || allocationTimeline.length === 0) return [];
     const topNames = allocationItems.slice(0, 8).map((a) => a.name || a.account || "Asset");
     const topSet = new Set(topNames);
-    return allocationTimeline.slice(-24).map((pt) => {
+    const byMonth = new Map<string, StackedBarColumn>();
+    for (const pt of allocationTimeline) {
       const source = pt.aggregates || (pt as unknown as Record<string, AllocationAggregate>);
       const vals = Object.values(source || {});
+      const firstDated = vals.find((v) => Boolean((v as { date?: string })?.date)) as
+        | { date?: string }
+        | undefined;
+      const rawDate = pt.date || firstDated?.date || "";
+      const monthKey = rawDate.slice(0, 7);
+      if (!monthKey) continue;
       const byName = new Map<string, number>();
       let other = 0;
       let total = 0;
@@ -913,8 +920,12 @@
         }))
         .filter((s) => s.amount > 0);
       if (other > 0) segments.push({ name: "Other", amount: other, color: "#94a3b8" });
-      return { label: (pt.date || "").slice(0, 7), total, segments };
-    });
+      byMonth.set(monthKey, { label: monthKey, total, segments });
+    }
+    return Array.from(byMonth.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-24)
+      .map(([, col]) => col);
   });
 
   function toggleAssetSort(field: AssetSortField) {
@@ -2004,7 +2015,7 @@
               class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3"
             >
               <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">
-                LTCG / STCG
+                LTCG / STCG Tax
               </div>
               <div class="font-semibold text-sm mt-0.5">
                 {formatMoney(holdingLotSummary.ltcg)} / {formatMoney(holdingLotSummary.stcg)}
@@ -2120,12 +2131,12 @@
                   ></span
                 >
                 <span class="text-[var(--muted)]"
-                  >LTCG: <strong class="text-[var(--text)]"
+                  >LTCG Tax: <strong class="text-[var(--text)]"
                     >{formatMoney(fifoSellSim.longTermGain)}</strong
                   ></span
                 >
                 <span class="text-[var(--muted)]"
-                  >STCG: <strong class="text-[var(--text)]"
+                  >STCG Tax: <strong class="text-[var(--text)]"
                     >{formatMoney(fifoSellSim.shortTermGain)}</strong
                   ></span
                 >

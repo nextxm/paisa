@@ -69,76 +69,79 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 	var gains []Gain
 	var includedPostings []posting.Posting
 
-	incomePostings := query.Init(db).UntilDate(asOfDate).Like(investmentIncomeLikePatterns()...).All()
-	ttmStart := trailing12MonthsStart(asOfDate)
-
 	type incomeSums struct {
 		total decimal.Decimal
 		ttm   decimal.Decimal
 	}
-	incomeByAccount := make(map[string]incomeSums)
-	activeHoldings := make([]string, 0, len(byAccount))
-	for _, acc := range utils.SortedKeys(byAccount) {
-		if utils.IsCheckingAccount(acc) || utils.IsInactiveAccount(acc) {
-			continue
-		}
-		activeHoldings = append(activeHoldings, acc)
-	}
-	txHoldings := make(map[string][]string)
-	for _, acc := range activeHoldings {
-		for _, p := range byAccount[acc] {
-			if p.TransactionID != "" {
-				txHoldings[p.TransactionID] = append(txHoldings[p.TransactionID], acc)
+	resolveAllIncome := func(holdingMap map[string][]posting.Posting) map[string]incomeSums {
+		incomePostings := query.Init(db).UntilDate(asOfDate).Like(investmentIncomeLikePatterns()...).All()
+		ttmStart := trailing12MonthsStart(asOfDate)
+		incomeByAccount := make(map[string]incomeSums)
+		activeHoldings := make([]string, 0, len(holdingMap))
+		for _, acc := range utils.SortedKeys(holdingMap) {
+			if utils.IsCheckingAccount(acc) || utils.IsInactiveAccount(acc) {
+				continue
 			}
+			activeHoldings = append(activeHoldings, acc)
 		}
-	}
-	resolveIncomeHolding := func(p posting.Posting) string {
-		mapped := investmentIncomeHoldingAccount(p.Account)
-		if _, ok := byAccount[mapped]; ok {
-			return mapped
-		}
-		// Match sub-accounts under a holding (e.g. Income:Dividend:Equity:AAPL:2024 -> Assets:Equity:AAPL)
-		bestPrefix := ""
-		for _, h := range activeHoldings {
-			if strings.HasPrefix(mapped, h+":") && len(h) > len(bestPrefix) {
-				bestPrefix = h
-			}
-		}
-		if bestPrefix != "" {
-			return bestPrefix
-		}
-		// Match unique suffix (e.g. Income:Dividend:AAPL -> Assets:Equity:AAPL)
-		if strings.HasPrefix(mapped, "Assets:") {
-			suffix := ":" + strings.TrimPrefix(mapped, "Assets:")
-			var suffixMatches []string
-			for _, h := range activeHoldings {
-				if strings.HasSuffix(h, suffix) {
-					suffixMatches = append(suffixMatches, h)
+		txHoldings := make(map[string][]string)
+		for _, acc := range activeHoldings {
+			for _, p := range holdingMap[acc] {
+				if p.TransactionID != "" {
+					txHoldings[p.TransactionID] = append(txHoldings[p.TransactionID], acc)
 				}
 			}
-			if len(suffixMatches) == 1 {
-				return suffixMatches[0]
+		}
+		resolveIncomeHolding := func(p posting.Posting) string {
+			mapped := investmentIncomeHoldingAccount(p.Account)
+			if _, ok := holdingMap[mapped]; ok {
+				return mapped
 			}
-		}
-		// Fallback for generic Income:Dividend / Income:Interest in the same transaction as a single holding
-		if len(strings.Split(p.Account, ":")) < 3 && p.TransactionID != "" {
-			candidates := lo.Uniq(txHoldings[p.TransactionID])
-			if len(candidates) == 1 {
-				return candidates[0]
+			// Match sub-accounts under a holding (e.g. Income:Dividend:Equity:AAPL:2024 -> Assets:Equity:AAPL)
+			bestPrefix := ""
+			for _, h := range activeHoldings {
+				if strings.HasPrefix(mapped, h+":") && len(h) > len(bestPrefix) {
+					bestPrefix = h
+				}
 			}
+			if bestPrefix != "" {
+				return bestPrefix
+			}
+			// Match unique suffix (e.g. Income:Dividend:AAPL -> Assets:Equity:AAPL)
+			if strings.HasPrefix(mapped, "Assets:") {
+				suffix := ":" + strings.TrimPrefix(mapped, "Assets:")
+				var suffixMatches []string
+				for _, h := range activeHoldings {
+					if strings.HasSuffix(h, suffix) {
+						suffixMatches = append(suffixMatches, h)
+					}
+				}
+				if len(suffixMatches) == 1 {
+					return suffixMatches[0]
+				}
+			}
+			// Fallback for generic Income:Dividend / Income:Interest in the same transaction as a single holding
+			if len(strings.Split(p.Account, ":")) < 3 && p.TransactionID != "" {
+				candidates := lo.Uniq(txHoldings[p.TransactionID])
+				if len(candidates) == 1 {
+					return candidates[0]
+				}
+			}
+			return mapped
 		}
-		return mapped
-	}
-	for _, p := range incomePostings {
-		acc := resolveIncomeHolding(p)
-		amount := p.Amount.Neg()
-		sums := incomeByAccount[acc]
-		sums.total = sums.total.Add(amount)
-		if !p.Date.Before(ttmStart) {
-			sums.ttm = sums.ttm.Add(amount)
+		for _, p := range incomePostings {
+			acc := resolveIncomeHolding(p)
+			amount := p.Amount.Neg()
+			sums := incomeByAccount[acc]
+			sums.total = sums.total.Add(amount)
+			if !p.Date.Before(ttmStart) {
+				sums.ttm = sums.ttm.Add(amount)
+			}
+			incomeByAccount[acc] = sums
 		}
-		incomeByAccount[acc] = sums
+		return incomeByAccount
 	}
+	incomeByAccount := resolveAllIncome(byAccount)
 
 	for _, account := range utils.SortedKeys(byAccount) {
 		if utils.IsCheckingAccount(account) || utils.IsInactiveAccount(account) {
@@ -275,12 +278,65 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 }
 
 func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate time.Time) (decimal.Decimal, decimal.Decimal) {
+	assetPostings := query.Init(db).UntilDate(asOfDate).Like("Assets:%", "Income:CapitalGains:%").NotAccountPrefix("Assets:Checking").All()
+	byAccount := lo.GroupBy(assetPostings, func(p posting.Posting) string {
+		if service.IsCapitalGains(p) {
+			return service.CapitalGainsSourceAccount(p.Account)
+		}
+		return p.Account
+	})
+	activeHoldings := make([]string, 0, len(byAccount))
+	for _, acc := range utils.SortedKeys(byAccount) {
+		if utils.IsCheckingAccount(acc) || utils.IsInactiveAccount(acc) {
+			continue
+		}
+		activeHoldings = append(activeHoldings, acc)
+	}
+	txHoldings := make(map[string][]string)
+	for _, acc := range activeHoldings {
+		for _, p := range byAccount[acc] {
+			if p.TransactionID != "" {
+				txHoldings[p.TransactionID] = append(txHoldings[p.TransactionID], acc)
+			}
+		}
+	}
+
 	incomePostings := query.Init(db).UntilDate(asOfDate).Like(investmentIncomeLikePatterns()...).All()
 	ttmStart := trailing12MonthsStart(asOfDate)
 	total := decimal.Zero
 	ttm := decimal.Zero
 	for _, p := range incomePostings {
-		if investmentIncomeHoldingAccount(p.Account) != account {
+		mapped := investmentIncomeHoldingAccount(p.Account)
+		resolved := mapped
+		if _, ok := byAccount[mapped]; !ok {
+			bestPrefix := ""
+			for _, h := range activeHoldings {
+				if strings.HasPrefix(mapped, h+":") && len(h) > len(bestPrefix) {
+					bestPrefix = h
+				}
+			}
+			if bestPrefix != "" {
+				resolved = bestPrefix
+			} else if strings.HasPrefix(mapped, "Assets:") {
+				suffix := ":" + strings.TrimPrefix(mapped, "Assets:")
+				var suffixMatches []string
+				for _, h := range activeHoldings {
+					if strings.HasSuffix(h, suffix) {
+						suffixMatches = append(suffixMatches, h)
+					}
+				}
+				if len(suffixMatches) == 1 {
+					resolved = suffixMatches[0]
+				}
+			}
+			if resolved == mapped && len(strings.Split(p.Account, ":")) < 3 && p.TransactionID != "" {
+				candidates := lo.Uniq(txHoldings[p.TransactionID])
+				if len(candidates) == 1 {
+					resolved = candidates[0]
+				}
+			}
+		}
+		if resolved != account {
 			continue
 		}
 		amount := p.Amount.Neg()

@@ -144,6 +144,9 @@ func Run(cfg SimulationConfig) SimulationResult {
 	monthlyContribGrowth := math.Pow(1+contribGrowthAnnual, 1.0/12.0) - 1.0
 
 	globalInflationAnnual, _ := cfg.InflationRate.Div(decimal.NewFromInt(100)).Float64()
+	if globalInflationAnnual <= -1.0 {
+		globalInflationAnnual = -0.99
+	}
 	currentNW, _ := cfg.CurrentNetworth.Float64()
 	annualExpenses, _ := cfg.AnnualExpenses.Float64()
 	swrPct, _ := cfg.SWR.Div(decimal.NewFromInt(100)).Float64()
@@ -201,6 +204,9 @@ func Run(cfg SimulationConfig) SimulationResult {
 			ir = globalInflationAnnual
 		} else {
 			ir = ir / 100.0
+		}
+		if ir <= -1.0 {
+			ir = -0.99
 		}
 		goalsByMonth[g.Month] = append(goalsByMonth[g.Month], goalEntry{
 			goalID:        g.GoalID,
