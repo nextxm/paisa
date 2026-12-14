@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/model/transaction"
@@ -277,11 +278,11 @@ func parseTransactionFilters(c *gin.Context) transactionFilters {
 	if v, err := strconv.ParseFloat(c.Query("amount_max"), 64); err == nil {
 		filters.AmountMax = lo.ToPtr(v)
 	}
-	if v, err := time.Parse("2006-01-02", c.Query("date_from")); err == nil {
+	if v, err := time.ParseInLocation("2006-01-02", c.Query("date_from"), config.TimeZone()); err == nil {
 		date := v
 		filters.DateFrom = &date
 	}
-	if v, err := time.Parse("2006-01-02", c.Query("date_to")); err == nil {
+	if v, err := time.ParseInLocation("2006-01-02", c.Query("date_to"), config.TimeZone()); err == nil {
 		date := utils.EndOfDay(v)
 		filters.DateTo = &date
 	}

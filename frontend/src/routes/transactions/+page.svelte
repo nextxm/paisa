@@ -67,7 +67,7 @@
     Array<{
       id: string;
       name?: string;
-      match_payee?: string;
+      payee_pattern?: string;
       target_account?: string;
       enabled?: boolean;
     }>
@@ -248,7 +248,13 @@
     const rows: Array<{ tx: Transaction; posting: Transaction["postings"][number] }> = [];
     for (const tx of filtered) {
       for (const p of tx.postings || []) {
-        if (accountFilter && !p.account.startsWith(accountFilter)) continue;
+        if (
+          accountFilter &&
+          p.account !== accountFilter &&
+          !p.account.startsWith(accountFilter + ":")
+        ) {
+          continue;
+        }
         rows.push({ tx, posting: p });
       }
     }
@@ -305,22 +311,28 @@
   async function applyBulkReplace() {
     if (!bulkFrom.trim() || !bulkTo.trim()) return;
     bulkRunning = true;
+    error = null;
     try {
-      const filesRes = await apiGet<{ files?: Array<{ file_name: string; content: string }> }>(
+      const filesRes = await apiGet<{ files?: Array<{ name: string; content: string }> }>(
         "/api/editor/files"
       );
       for (const f of filesRes.files || []) {
         if (!f.content.includes(bulkFrom)) continue;
         const updated = f.content.split(bulkFrom).join(bulkTo);
-        await apiPost(
+        const saveRes = await apiPost<{ saved?: boolean; message?: string; error?: string }>(
           "/api/editor/save",
-          { file_name: f.file_name, content: updated },
+          { name: f.name, content: updated },
           { background: true }
         );
+        if (!saveRes?.saved) {
+          throw new Error(saveRes?.message || saveRes?.error || `Failed to save ${f.name}`);
+        }
       }
       await triggerSync({ journal: true });
       bulkOpen = false;
       await loadTransactions();
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Bulk replace failed";
     } finally {
       bulkRunning = false;
     }
@@ -629,7 +641,7 @@
                   "/api/rules",
                   {
                     name: newRuleName.trim() || `Rule: ${newRulePayee.trim()}`,
-                    match_payee: newRulePayee.trim(),
+                    payee_pattern: newRulePayee.trim(),
                     target_account: newRuleAccount.trim(),
                     enabled: true
                   },
@@ -653,7 +665,7 @@
           {#each rules as rule}
             <div class="py-1.5 flex items-center justify-between gap-2">
               <div class="truncate">
-                <span class="font-medium">{rule.name || rule.match_payee}</span>
+                <span class="font-medium">{rule.name || rule.payee_pattern}</span>
                 <span class="text-[var(--muted)] ml-2">→ {rule.target_account}</span>
               </div>
               {#if !runtime.readonly}

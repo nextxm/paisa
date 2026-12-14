@@ -205,12 +205,10 @@ func (HLedgerCLI) ValidateFile(journalPath string) ([]LedgerFileError, string, e
 		var lineTo uint64 = 1
 
 		multiline := regexp.MustCompile(`^([0-9]+)-([0-9]+):?$`)
-		if multiline.MatchString(lineRange) {
-			lineMatch := multiline.FindStringSubmatch(lineRange)
+		if lineMatch := multiline.FindStringSubmatch(lineRange); len(lineMatch) >= 3 {
 			lineFrom, _ = strconv.ParseUint(lineMatch[1], 10, 64)
 			lineTo, _ = strconv.ParseUint(lineMatch[2], 10, 64)
-		} else {
-			lineMatch := regexp.MustCompile(`^([0-9]+).*$`).FindStringSubmatch(lineRange)
+		} else if lineMatch := regexp.MustCompile(`^([0-9]+)`).FindStringSubmatch(lineRange); len(lineMatch) >= 2 {
 			lineFrom, _ = strconv.ParseUint(lineMatch[1], 10, 64)
 			lineTo = lineFrom
 		}
@@ -382,7 +380,11 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 		return nil, err
 	}
 
-	dir := filepath.Dir(config.GetJournalPath())
+	effectiveJournalPath := journalPath
+	if effectiveJournalPath == "" {
+		effectiveJournalPath = config.GetJournalPath()
+	}
+	dir := filepath.Dir(effectiveJournalPath)
 
 	for _, record := range records[1:] {
 		date, err := time.ParseInLocation("2006-01-02", record[Date], config.TimeZone())
@@ -410,6 +412,9 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 		}
 
 		fileName, err := filepath.Rel(dir, record[FileName])
+		if err != nil {
+			fileName = record[FileName]
+		}
 
 		payee := strings.TrimSpace(record[Payee])
 		narration := strings.TrimSpace(record[Narration])
@@ -650,7 +655,10 @@ func parseHLedgerCommodities(journalPath string) ([]string, error) {
 	lines := strings.Split(utils.Dos2Unix(output.String()), "\n")
 
 	for _, line := range lines {
-		commodities = append(commodities, utils.UnQuote(strings.TrimSpace(line)))
+		trimmed := utils.UnQuote(strings.TrimSpace(line))
+		if trimmed != "" {
+			commodities = append(commodities, trimmed)
+		}
 	}
 
 	return commodities, nil
@@ -825,7 +833,11 @@ func execLedgerCommand(journalPath string, flags []string) ([]*posting.Posting, 
 		return nil, err
 	}
 
-	dir := filepath.Dir(config.GetJournalPath())
+	effectiveJournalPath := journalPath
+	if effectiveJournalPath == "" {
+		effectiveJournalPath = config.GetJournalPath()
+	}
+	dir := filepath.Dir(effectiveJournalPath)
 
 	for _, record := range records {
 		date, err := time.ParseInLocation("2006/01/02", record[Date], config.TimeZone())
@@ -1022,7 +1034,7 @@ func execHLedgerCommand(journalPath string, prices []price.Price, flags []string
 				continue
 			}
 
-			ps, err := buildHLedgerPostings(p, t, pricesTree, date)
+			ps, err := buildHLedgerPostings(journalPath, p, t, pricesTree, date)
 			if err != nil {
 				return nil, err
 			}
@@ -1035,7 +1047,7 @@ func execHLedgerCommand(journalPath string, prices []price.Price, flags []string
 	return postings, nil
 }
 
-func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map[string]*btree.BTree, date time.Time) ([]*posting.Posting, error) {
+func buildHLedgerPostings(journalPath string, p HLedgerPosting, t HLedgerTransaction, pricesTree map[string]*btree.BTree, date time.Time) ([]*posting.Posting, error) {
 	forecast := false
 	postings := []*posting.Posting{}
 
@@ -1066,15 +1078,26 @@ func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map
 		}
 	}
 
-	dir := filepath.Dir(config.GetJournalPath())
+	effectiveJournalPath := journalPath
+	if effectiveJournalPath == "" {
+		effectiveJournalPath = config.GetJournalPath()
+	}
+	dir := filepath.Dir(effectiveJournalPath)
 	var fileName string
+	var beginLine, endLine uint64
 	var err error
-	if !forecast {
-		fileName, err = filepath.Rel(dir, t.TSourcePos[0].SourceName)
-		if err != nil {
-			return nil, err
+	if len(t.TSourcePos) > 0 {
+		beginLine = t.TSourcePos[0].SourceLine
+		endLine = beginLine
+		if len(t.TSourcePos) > 1 {
+			endLine = t.TSourcePos[1].SourceLine
 		}
-
+		if !forecast {
+			fileName, err = filepath.Rel(dir, t.TSourcePos[0].SourceName)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	combinedTags := make([][]string, 0, len(t.Tags)+len(p.Tags))
@@ -1133,8 +1156,8 @@ func buildHLedgerPostings(p HLedgerPosting, t HLedgerTransaction, pricesTree map
 			Tags:                 ann.Tags,
 			Links:                ann.Links,
 			Metadata:             ann.Metadata,
-			TransactionBeginLine: t.TSourcePos[0].SourceLine,
-			TransactionEndLine:   t.TSourcePos[1].SourceLine,
+			TransactionBeginLine: beginLine,
+			TransactionEndLine:   endLine,
 			Forecast:             forecast,
 			FileName:             fileName,
 			Note:                 p.Comment,

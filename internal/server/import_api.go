@@ -188,8 +188,17 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		var byteOffset int64
+		needLeadingNewline := false
 		if info, statErr := os.Stat(targetFile); statErr == nil {
 			byteOffset = info.Size()
+			if byteOffset > 0 && !strings.HasPrefix(contentToAppend, "\n") {
+				if existingBytes, readErr := os.ReadFile(targetFile); readErr == nil && len(existingBytes) > 0 && existingBytes[len(existingBytes)-1] != '\n' {
+					needLeadingNewline = true
+				}
+			}
+		}
+		if needLeadingNewline {
+			contentToAppend = "\n" + contentToAppend
 		}
 
 		f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
@@ -279,7 +288,7 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 func validateBeforeCommit(targetFile, mainJournal, contentToAppend string) []ledger.LedgerFileError {
 	existing, err := os.ReadFile(targetFile)
 	if err != nil && !os.IsNotExist(err) {
-		return nil
+		return []ledger.LedgerFileError{{FileName: targetFile, LineFrom: 1, LineTo: 1, Message: fmt.Sprintf("failed to read target file for validation: %v", err)}}
 	}
 
 	ext := filepath.Ext(targetFile)
@@ -288,18 +297,18 @@ func validateBeforeCommit(targetFile, mainJournal, contentToAppend string) []led
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(targetFile), ".paisa-validate-*"+ext)
 	if err != nil {
-		return nil
+		return []ledger.LedgerFileError{{FileName: targetFile, LineFrom: 1, LineTo: 1, Message: fmt.Sprintf("failed to create temporary validation file: %v", err)}}
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 
 	if _, err := tmp.Write(existing); err != nil {
 		_ = tmp.Close()
-		return nil
+		return []ledger.LedgerFileError{{FileName: targetFile, LineFrom: 1, LineTo: 1, Message: fmt.Sprintf("failed to write temporary validation file: %v", err)}}
 	}
 	if _, err := tmp.WriteString(contentToAppend); err != nil {
 		_ = tmp.Close()
-		return nil
+		return []ledger.LedgerFileError{{FileName: targetFile, LineFrom: 1, LineTo: 1, Message: fmt.Sprintf("failed to append temporary validation file: %v", err)}}
 	}
 	_ = tmp.Close()
 
@@ -490,20 +499,22 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 			}
 
 			sb.WriteString(fmt.Sprintf("%s %s %q\n", dateStr, flag, desc))
-			var netDebit float64
+			var netDebitCents int64
 			for _, tx := range txs {
 				offsetAcc, _ := matchAccount(db, tx.SelectedAccount)
 				if offsetAcc == "" {
 					offsetAcc = tx.SelectedAccount
 				}
-				var amtStr string
-				if tx.IsDebit {
-					amtStr = fmt.Sprintf("%.2f", tx.Amount)
-					netDebit += tx.Amount
-				} else {
-					amtStr = fmt.Sprintf("-%.2f", tx.Amount)
-					netDebit -= tx.Amount
+				absCents := int64(math.Round(math.Abs(tx.Amount) * 100))
+				signedCents := absCents
+				if !tx.IsDebit {
+					signedCents = -absCents
 				}
+				if tx.Amount < 0 {
+					signedCents = -signedCents
+				}
+				amtStr := fmt.Sprintf("%.2f", float64(signedCents)/100.0)
+				netDebitCents += signedCents
 				note := extractShortNote(tx.Payee, tx.Memo)
 				if note != "" {
 					sb.WriteString(fmt.Sprintf("  %-40s   %s %s  ; %s\n", offsetAcc, amtStr, k.currency, note))
@@ -511,12 +522,9 @@ func formatTransactionsForCommit(db *gorm.DB, req CommitImportRequest, defaultCo
 					sb.WriteString(fmt.Sprintf("  %-40s   %s %s\n", offsetAcc, amtStr, k.currency))
 				}
 			}
-			if math.Abs(netDebit) >= 0.005 {
-				if netDebit > 0 {
-					sb.WriteString(fmt.Sprintf("  %-40s  -%.2f %s\n\n", baseAcc, netDebit, k.currency))
-				} else {
-					sb.WriteString(fmt.Sprintf("  %-40s   %.2f %s\n\n", baseAcc, -netDebit, k.currency))
-				}
+			if netDebitCents != 0 {
+				balStr := fmt.Sprintf("%.2f", float64(-netDebitCents)/100.0)
+				sb.WriteString(fmt.Sprintf("  %-40s   %s %s\n\n", baseAcc, balStr, k.currency))
 			} else {
 				sb.WriteString("\n")
 			}
@@ -561,6 +569,19 @@ func extractShortNote(payee, memo string) string {
 	return importer.CleanPayee(raw)
 }
 
+func formatUnitPrice(p float64) string {
+	s := fmt.Sprintf("%.6f", p)
+	if dotIdx := strings.IndexByte(s, '.'); dotIdx >= 0 {
+		trimmed := strings.TrimRight(s, "0")
+		// Keep at least 2 decimal places
+		for len(trimmed)-dotIdx-1 < 2 {
+			trimmed += "0"
+		}
+		return trimmed
+	}
+	return s
+}
+
 func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx CommitCandidateTransaction, commodity string, dialect string, flag string) {
 	offsetAcc, _ := matchAccount(db, tx.SelectedAccount)
 	if offsetAcc == "" {
@@ -574,7 +595,20 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 	if shortNote == "" {
 		shortNote = strings.TrimSpace(tx.Payee)
 	}
-	amtStr := fmt.Sprintf("%.2f", tx.Amount)
+	absAmt := math.Abs(tx.Amount)
+	isDebit := tx.IsDebit
+	if tx.Amount < 0 {
+		isDebit = !isDebit
+	}
+	amtStr := fmt.Sprintf("%.2f", absAmt)
+
+	var cleanTags []string
+	for _, tag := range tx.Tags {
+		cleanTag := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(tag), "#"))
+		if cleanTag != "" {
+			cleanTags = append(cleanTags, "#"+cleanTag)
+		}
+	}
 
 	dateStr := strings.ReplaceAll(tx.Date, "/", "-")
 	if dialect == "beancount" {
@@ -585,10 +619,9 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 		if shortNote != "" {
 			sb.WriteString(fmt.Sprintf("%q", shortNote))
 		}
-		for _, tag := range tx.Tags {
-			cleanTag := strings.TrimPrefix(tag, "#")
-			sb.WriteString(" #")
-			sb.WriteString(cleanTag)
+		for _, tag := range cleanTags {
+			sb.WriteByte(' ')
+			sb.WriteString(tag)
 		}
 		sb.WriteString("\n")
 	} else {
@@ -599,9 +632,9 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 		if shortNote != "" {
 			sb.WriteString(fmt.Sprintf("%q", shortNote))
 		}
-		if len(tx.Tags) > 0 {
+		if len(cleanTags) > 0 {
 			sb.WriteString("  ; ")
-			sb.WriteString(strings.Join(tx.Tags, " "))
+			sb.WriteString(strings.Join(cleanTags, " "))
 		}
 		sb.WriteString("\n")
 	}
@@ -610,28 +643,29 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 		comm := strings.TrimSpace(tx.Commodity)
 		unitPrice := tx.Price
 		if unitPrice <= 0 && tx.Units > 0 {
-			unitPrice = tx.Amount / tx.Units
+			unitPrice = absAmt / tx.Units
 		}
-		isSell := strings.EqualFold(tx.Action, "sell") || !tx.IsDebit
+		priceStr := formatUnitPrice(unitPrice)
+		isSell := strings.EqualFold(tx.Action, "sell") || !isDebit
 		if isSell {
 			if dialect == "beancount" {
-				sb.WriteString(fmt.Sprintf("  %-40s  -%.4f %s {} @ %.2f %s\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+				sb.WriteString(fmt.Sprintf("  %-40s  -%.4f %s {} @ %s %s\n", offsetAcc, tx.Units, comm, priceStr, commodity))
 			} else {
-				sb.WriteString(fmt.Sprintf("  %-40s  -%.4f %s @ %.2f %s\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+				sb.WriteString(fmt.Sprintf("  %-40s  -%.4f %s @ %s %s\n", offsetAcc, tx.Units, comm, priceStr, commodity))
 			}
 			sb.WriteString(fmt.Sprintf("  %-40s   %s %s\n\n", baseAcc, amtStr, commodity))
 		} else {
 			if dialect == "beancount" {
-				sb.WriteString(fmt.Sprintf("  %-40s   %.4f %s {%.2f %s}\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+				sb.WriteString(fmt.Sprintf("  %-40s   %.4f %s {%s %s}\n", offsetAcc, tx.Units, comm, priceStr, commodity))
 			} else {
-				sb.WriteString(fmt.Sprintf("  %-40s   %.4f %s @ %.2f %s\n", offsetAcc, tx.Units, comm, unitPrice, commodity))
+				sb.WriteString(fmt.Sprintf("  %-40s   %.4f %s @ %s %s\n", offsetAcc, tx.Units, comm, priceStr, commodity))
 			}
 			sb.WriteString(fmt.Sprintf("  %-40s  -%s %s\n\n", baseAcc, amtStr, commodity))
 		}
 		return
 	}
 
-	if tx.IsDebit {
+	if isDebit {
 		sb.WriteString(fmt.Sprintf("  %-40s  -%s %s\n", baseAcc, amtStr, commodity))
 		sb.WriteString(fmt.Sprintf("  %-40s   %s %s\n\n", offsetAcc, amtStr, commodity))
 	} else {

@@ -31,7 +31,13 @@ func formatBalanceAssertion(dialect, dateStr, account string, balance float64, c
 		}
 	}
 	if strings.EqualFold(dialect, "beancount") {
-		return fmt.Sprintf("%s balance %s %.2f %s\n", dateStr, account, balance, curr)
+		// Beancount evaluates balance assertions at the start of the given date,
+		// so a statement-closing balance on dateStr must be asserted on dateStr + 1 day.
+		effectiveDate := dateStr
+		if parsed, err := time.Parse("2006-01-02", strings.TrimSpace(dateStr)); err == nil {
+			effectiveDate = parsed.AddDate(0, 0, 1).Format("2006-01-02")
+		}
+		return fmt.Sprintf("%s balance %s %.2f %s\n", effectiveDate, account, balance, curr)
 	}
 	return fmt.Sprintf("%s * Balance Assertion\n    %s    0 = %.2f %s\n", dateStr, account, balance, curr)
 }
@@ -101,7 +107,17 @@ func ReconcileAccountHandler() gin.HandlerFunc {
 			return
 		}
 
+		dirty := false
+		defer func() {
+			if dirty {
+				invalidateJournalDirtyCache()
+			}
+		}()
+
 		approvedCount, err := approvePendingLines(req.ApproveItems)
+		if approvedCount > 0 {
+			dirty = true
+		}
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
@@ -149,13 +165,10 @@ func ReconcileAccountHandler() gin.HandlerFunc {
 				return
 			}
 			assertionWritten = true
+			dirty = true
 			if rel, relErr := filepath.Rel(filepath.Dir(journalPath), targetPath); relErr == nil {
 				assertionFile = filepath.ToSlash(rel)
 			}
-		}
-
-		if approvedCount > 0 || assertionWritten {
-			invalidateJournalDirtyCache()
 		}
 
 		c.JSON(http.StatusOK, gin.H{

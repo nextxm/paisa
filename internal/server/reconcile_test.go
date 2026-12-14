@@ -67,7 +67,7 @@ func TestReconcileAccountHandler_ApprovesAndAppendsAssertion(t *testing.T) {
 	updated, err := os.ReadFile(journalPath)
 	require.NoError(t, err)
 	assert.Contains(t, string(updated), "2026-12-01 * \"Coffee Shop\"")
-	assert.Contains(t, string(updated), "2026-12-02 balance Assets:Checking 5000.00 INR")
+	assert.Contains(t, string(updated), "2026-12-03 balance Assets:Checking 5000.00 INR")
 }
 
 func TestFormatBalanceAssertion_LedgerDialect(t *testing.T) {
@@ -75,5 +75,13 @@ func TestFormatBalanceAssertion_LedgerDialect(t *testing.T) {
 		t,
 		"2026-12-02 * Balance Assertion\n    Assets:Checking    0 = 1234.50 USD\n",
 		formatBalanceAssertion("ledger", "2026-12-02", "Assets:Checking", 1234.5, "USD"),
+	)
+}
+
+func TestFormatBalanceAssertion_BeancountNextDay(t *testing.T) {
+	assert.Equal(
+		t,
+		"2026-12-03 balance Assets:Checking 5000.00 INR\n",
+		formatBalanceAssertion("beancount", "2026-12-02", "Assets:Checking", 5000, "INR"),
 	)
 }

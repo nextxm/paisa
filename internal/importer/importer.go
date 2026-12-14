@@ -957,20 +957,18 @@ func parseAmountFloatWithFormat(val, numberFormat string) (amount float64, isDeb
 	cleaned := strings.TrimSpace(val)
 	upper := strings.ToUpper(cleaned)
 
-	if strings.HasSuffix(upper, "DR.") || strings.HasSuffix(upper, "DR") {
+	if strings.HasSuffix(upper, "DR.") {
 		isDebit = true
-		cleaned = strings.TrimSuffix(cleaned, "Dr.")
-		cleaned = strings.TrimSuffix(cleaned, "dr.")
-		cleaned = strings.TrimSuffix(cleaned, "Dr")
-		cleaned = strings.TrimSuffix(cleaned, "dr")
-		cleaned = strings.TrimSuffix(cleaned, "DR")
-	} else if strings.HasSuffix(upper, "CR.") || strings.HasSuffix(upper, "CR") {
+		cleaned = cleaned[:len(cleaned)-3]
+	} else if strings.HasSuffix(upper, "DR") {
+		isDebit = true
+		cleaned = cleaned[:len(cleaned)-2]
+	} else if strings.HasSuffix(upper, "CR.") {
 		isCredit = true
-		cleaned = strings.TrimSuffix(cleaned, "Cr.")
-		cleaned = strings.TrimSuffix(cleaned, "cr.")
-		cleaned = strings.TrimSuffix(cleaned, "Cr")
-		cleaned = strings.TrimSuffix(cleaned, "cr")
-		cleaned = strings.TrimSuffix(cleaned, "CR")
+		cleaned = cleaned[:len(cleaned)-3]
+	} else if strings.HasSuffix(upper, "CR") {
+		isCredit = true
+		cleaned = cleaned[:len(cleaned)-2]
 	}
 
 	upperCleaned := strings.ToUpper(cleaned)
@@ -1272,10 +1270,13 @@ func descriptionsMatch(cPayee, cMemo, pPayee, pNote string) (exact bool, partial
 }
 
 func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount string, categoryAccount string, groups []existingTxGroup) (*duplicateMatchResult, string, int, string) {
-	cTime, err := time.Parse("2006-01-02", c.Date)
+	tz := config.TimeZone()
+	cTime, err := time.ParseInLocation("2006-01-02", c.Date, tz)
 	if err != nil {
-		cTime = time.Now()
+		cTime = time.Now().In(tz)
 	}
+	cy, cm, cd := cTime.In(tz).Date()
+	cDay := time.Date(cy, cm, cd, 0, 0, 0, 0, time.UTC)
 
 	baseNorm := strings.TrimSpace(baseAccount)
 	catNorm := strings.TrimSpace(categoryAccount)
@@ -1288,8 +1289,10 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 	bestTransferReason := ""
 
 	for _, grp := range groups {
-		// 1. Date proximity
-		daysDiff := math.Abs(grp.Date.Sub(cTime).Hours() / 24.0)
+		// 1. Date proximity (compare calendar days in configured timezone)
+		gy, gm, gd := grp.Date.In(tz).Date()
+		grpDay := time.Date(gy, gm, gd, 0, 0, 0, 0, time.UTC)
+		daysDiff := math.Abs(grpDay.Sub(cDay).Hours() / 24.0)
 		if daysDiff > 7 {
 			continue
 		}

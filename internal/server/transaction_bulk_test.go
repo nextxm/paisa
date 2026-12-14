@@ -92,3 +92,21 @@ func TestBulkTriageHandler_Actions(t *testing.T) {
 	assert.Contains(t, text, "Expenses:Food  120 INR")
 	assert.Contains(t, text, "Expenses:Food  450 INR")
 }
+
+func TestBulkTriageHelpers_LedgerTagAndBeancountTxn(t *testing.T) {
+	orig := config.GetConfig()
+	t.Cleanup(func() {
+		_ = config.LoadConfig(fmt.Appendf(nil, "journal_path: %s\ndb_path: %s\nledger_cli: %s\n", orig.JournalPath, orig.DBPath, orig.LedgerCli), "")
+	})
+
+	// Ledger dialect: tag goes inside ; comment and newlines are stripped
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\nledger_cli: ledger\n"), ""))
+	tagged, ok := addTagToHeaderLine("2026-12-01 * Coffee Shop", "reimbursable\n;evil")
+	assert.True(t, ok)
+	assert.Equal(t, "2026-12-01 * Coffee Shop  ; #reimbursable;evil", tagged)
+
+	// Beancount txn header: replaces txn with * or !
+	updated, ok := setStatusOnHeaderLine(`2026-12-01 txn "Coffee Shop"`, "*")
+	assert.True(t, ok)
+	assert.Equal(t, `2026-12-01 * "Coffee Shop"`, updated)
+}

@@ -263,7 +263,7 @@ func formatPosting(p posting.Posting) string {
 		price = fmt.Sprintf("%.4f %s @ %.4f %s", p.Quantity.InexactFloat64(), p.Commodity, p.Price().InexactFloat64(), config.DefaultCurrency())
 	}
 
-	postingUrl := fmt.Sprintf("/ledger/editor/%s#%d", url.PathEscape(p.FileName), p.TransactionBeginLine)
+	postingUrl := formatEditorURL(p.FileName, p.TransactionBeginLine)
 	return fmt.Sprintf("<a href=\"%s\"> %s\t%s\t%s</a>", postingUrl, p.Date.Format(DATE_FORMAT), p.Account, price)
 }
 
@@ -346,6 +346,10 @@ type SuppressRequest struct {
 // Each pair is assigned a confidence score (0–1) based on how closely the two
 // postings match in date, amount, account, and payee.
 func DetectDuplicates(db *gorm.DB) []DuplicatePair {
+	return detectDuplicatesWithOptions(db, nil)
+}
+
+func detectDuplicatesWithOptions(db *gorm.DB, includeIfInMap map[string]string) []DuplicatePair {
 	// Load all suppressed pair IDs for fast lookups.
 	var suppressions []duplicate_suppression.DuplicateSuppression
 	db.Find(&suppressions)
@@ -364,7 +368,16 @@ func DetectDuplicates(db *gorm.DB) []DuplicatePair {
 		if a > b {
 			a, b = b, a
 		}
-		return suppressed[[2]uint{a, b}]
+		if !suppressed[[2]uint{a, b}] {
+			return false
+		}
+		if includeIfInMap != nil {
+			fp := fmt.Sprintf("duplicate:%d:%d", a, b)
+			if _, ok := includeIfInMap[fp]; ok {
+				return false
+			}
+		}
+		return true
 	}
 
 	// Load all non-forecast postings.
@@ -400,6 +413,10 @@ func DetectDuplicates(db *gorm.DB) []DuplicatePair {
 					if diff > 48*time.Hour {
 						// Too far apart; advance the outer pointer.
 						break
+					}
+
+					if p1.TransactionID != "" && p1.TransactionID == p2.TransactionID {
+						continue
 					}
 
 					if isSuppressed(p1.ID, p2.ID) {
@@ -657,12 +674,12 @@ type UndismissRequest struct {
 
 func formatEditorURL(fileName string, line uint64) string {
 	if fileName == "" {
-		return "/ledger/editor"
+		return "/ledger?tab=editor"
 	}
 	if line > 0 {
-		return fmt.Sprintf("/ledger/editor/%s#%d", url.PathEscape(fileName), line)
+		return fmt.Sprintf("/ledger?tab=editor&file=%s&line=%d", url.QueryEscape(fileName), line)
 	}
-	return fmt.Sprintf("/ledger/editor/%s", url.PathEscape(fileName))
+	return fmt.Sprintf("/ledger?tab=editor&file=%s", url.QueryEscape(fileName))
 }
 
 func evaluateAssetRegisterNonNegative(db *gorm.DB) []DoctorFinding {
@@ -831,15 +848,15 @@ func evaluateExchangePriceMissing(db *gorm.DB) []DoctorFinding {
 				fingerprint := fmt.Sprintf("exchange_price_missing:%s", p.Commodity)
 				details := fmt.Sprintf("Exchange price from %s to %s is not specified (seen in %s on %s)", p.Commodity, config.DefaultCurrency(), p.Account, p.Date.Format(DATE_FORMAT))
 				editorURL := formatEditorURL(p.FileName, p.TransactionBeginLine)
-				targetURL := "/ledger/price"
+				targetURL := "/market-data"
 				actions := []FindingAction{
-					{Type: "open_url", Label: "Open Price Manager", URL: "/ledger/price"},
+					{Type: "open_url", Label: "Open Price Manager", URL: "/market-data"},
 				}
 				if p.FileName != "" {
 					targetURL = editorURL
 					actions = []FindingAction{
 						{Type: "open_editor", Label: "Edit Transaction", URL: editorURL},
-						{Type: "open_url", Label: "Open Price Manager", URL: "/ledger/price"},
+						{Type: "open_url", Label: "Open Price Manager", URL: "/market-data"},
 					}
 				}
 				findings = append(findings, DoctorFinding{
@@ -982,19 +999,19 @@ func evaluateAllocationTargetMissingAssetAccounts(db *gorm.DB) []DoctorFinding {
 			Evidence: []FindingEvidence{
 				{
 					RawMessage: strings.Join(ignoredAccounts, ", "),
-					TargetURL:  "/assets/allocation",
+					TargetURL:  "/wealth?tab=allocation",
 				},
 			},
 			Actions: []FindingAction{
-				{Type: "open_url", Label: "Configure Allocation", URL: "/assets/allocation"},
+				{Type: "open_url", Label: "Configure Allocation", URL: "/wealth?tab=allocation"},
 			},
 		})
 	}
 	return findings
 }
 
-func evaluateDuplicates(db *gorm.DB) []DoctorFinding {
-	pairs := DetectDuplicates(db)
+func evaluateDuplicates(db *gorm.DB, dismissedMap map[string]string) []DoctorFinding {
+	pairs := detectDuplicatesWithOptions(db, dismissedMap)
 	findings := make([]DoctorFinding, 0, len(pairs))
 	for _, pair := range pairs {
 		id1, id2 := pair.Posting1.ID, pair.Posting2.ID
@@ -1283,7 +1300,7 @@ func GetUnifiedFindings(db *gorm.DB) UnifiedFindingsResponse {
 	rawFindings = append(rawFindings, evaluateExchangePriceMissing(db)...)
 	rawFindings = append(rawFindings, evaluateJournalPriceMismatch(db)...)
 	rawFindings = append(rawFindings, evaluateAllocationTargetMissingAssetAccounts(db)...)
-	rawFindings = append(rawFindings, evaluateDuplicates(db)...)
+	rawFindings = append(rawFindings, evaluateDuplicates(db, dismissedMap)...)
 	rawFindings = append(rawFindings, evaluateOutliers(db)...)
 	rawFindings = append(rawFindings, evaluateLotIntegrity(db)...)
 

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,6 +28,7 @@ type BulkTriageRequest struct {
 }
 
 var headerStatusPattern = regexp.MustCompile(`^(\s*\d{4}[-/]\d{2}[-/]\d{2})(\s+)([*!])(\s+.*)$`)
+var headerTxnPattern = regexp.MustCompile(`^(\s*\d{4}[-/]\d{2}[-/]\d{2})(\s+)txn(\s+.*)$`)
 var headerNoStatusPattern = regexp.MustCompile(`^(\s*\d{4}[-/]\d{2}[-/]\d{2})(\s+)(.*)$`)
 
 func setStatusOnHeaderLine(line string, targetStatus string) (string, bool) {
@@ -39,6 +41,9 @@ func setStatusOnHeaderLine(line string, targetStatus string) (string, bool) {
 		}
 		return m[1] + m[2] + targetStatus + m[4], true
 	}
+	if m := headerTxnPattern.FindStringSubmatch(line); m != nil {
+		return m[1] + m[2] + targetStatus + m[3], true
+	}
 	if m := headerNoStatusPattern.FindStringSubmatch(line); m != nil {
 		return m[1] + m[2] + targetStatus + " " + m[3], true
 	}
@@ -46,7 +51,8 @@ func setStatusOnHeaderLine(line string, targetStatus string) (string, bool) {
 }
 
 func normalizeTagName(tag string) string {
-	return strings.TrimPrefix(strings.TrimSpace(tag), "#")
+	sanitized := strings.NewReplacer("\r", "", "\n", "").Replace(tag)
+	return strings.TrimPrefix(strings.TrimSpace(sanitized), "#")
 }
 
 func addTagToHeaderLine(line string, tag string) (string, bool) {
@@ -60,12 +66,20 @@ func addTagToHeaderLine(line string, tag string) (string, bool) {
 			return line, false
 		}
 	}
-	if idx := strings.Index(line, ";"); idx >= 0 {
-		before := strings.TrimRight(line[:idx], " \t")
-		comment := line[idx:]
-		return before + " " + token + "  " + comment, true
+	dialect := config.GetConfig().LedgerCli
+	if dialect == "beancount" {
+		if idx := strings.Index(line, ";"); idx >= 0 {
+			before := strings.TrimRight(line[:idx], " \t")
+			comment := line[idx:]
+			return before + " " + token + "  " + comment, true
+		}
+		return strings.TrimRight(line, " \t") + " " + token, true
 	}
-	return strings.TrimRight(line, " \t") + " " + token, true
+	// Ledger / hledger: tags belong in a ; comment so the payee is not mutated.
+	if idx := strings.Index(line, ";"); idx >= 0 {
+		return strings.TrimRight(line, " \t") + " " + token, true
+	}
+	return strings.TrimRight(line, " \t") + "  ; " + token, true
 }
 
 func removeTagFromLine(line string, tag string) (string, bool) {
@@ -197,6 +211,11 @@ func BulkTriageHandler() gin.HandlerFunc {
 
 		totalUpdated := 0
 		anyFileChanged := false
+		defer func() {
+			if anyFileChanged {
+				invalidateJournalDirtyCache()
+			}
+		}()
 		for fileName, items := range byFile {
 			fullPath, err := resolveJournalSubPath(fileName)
 			if err != nil {
@@ -229,10 +248,6 @@ func BulkTriageHandler() gin.HandlerFunc {
 				totalUpdated += count
 				anyFileChanged = true
 			}
-		}
-
-		if anyFileChanged {
-			invalidateJournalDirtyCache()
 		}
 
 		c.JSON(http.StatusOK, gin.H{

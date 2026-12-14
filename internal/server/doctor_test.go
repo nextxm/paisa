@@ -310,10 +310,10 @@ func TestEvaluateAssetRegisterNonNegative_IncludesFileLocationAndAction(t *testi
 	assert.Equal(t, "2024-02-05", f.Evidence[0].Date)
 	assert.Equal(t, "2024.ledger", f.Evidence[0].FileName)
 	assert.Equal(t, uint64(24), f.Evidence[0].LineNumber)
-	assert.Equal(t, "/ledger/editor/2024.ledger#24", f.Evidence[0].TargetURL)
+	assert.Equal(t, "/ledger?tab=editor&file=2024.ledger&line=24", f.Evidence[0].TargetURL)
 	require.Len(t, f.Actions, 1)
 	assert.Equal(t, "open_editor", f.Actions[0].Type)
-	assert.Equal(t, "/ledger/editor/2024.ledger#24", f.Actions[0].URL)
+	assert.Equal(t, "/ledger?tab=editor&file=2024.ledger&line=24", f.Actions[0].URL)
 }
 
 func TestEvaluateAssetRegisterNonNegative_SameDayNetNonNegativeNoFalsePositive(t *testing.T) {
@@ -373,9 +373,50 @@ func TestEvaluateDuplicates_PlainDetailsWithoutHTML(t *testing.T) {
 	require.NoError(t, db.Create(&p1).Error)
 	require.NoError(t, db.Create(&p2).Error)
 
-	findings := evaluateDuplicates(db)
+	findings := evaluateDuplicates(db, nil)
 	require.Len(t, findings, 1)
 	assert.NotContains(t, findings[0].Details, "<b>")
 	assert.Contains(t, findings[0].Details, "Expenses:Food")
-	assert.Equal(t, "/ledger/editor/food.ledger#12", findings[0].Evidence[0].TargetURL)
+	assert.Equal(t, "/ledger?tab=editor&file=food.ledger&line=12", findings[0].Evidence[0].TargetURL)
+}
+
+func TestDetectDuplicates_SkipsSameTransactionAndRestoresDismissed(t *testing.T) {
+	db := openTestDB(t)
+
+	// Two identical postings inside the SAME transaction must NOT be flagged as duplicates.
+	sameTx1 := makePosting(1, "Expenses:Food", 200.0, "2024-02-01", "Split")
+	sameTx1.TransactionID = "tx-same"
+	sameTx2 := makePosting(2, "Expenses:Food", 200.0, "2024-02-01", "Split")
+	sameTx2.TransactionID = "tx-same"
+
+	// Two postings in DIFFERENT transactions ARE duplicates.
+	dup1 := makePosting(3, "Expenses:Food", 500.0, "2024-02-02", "Cafe")
+	dup1.TransactionID = "tx-a"
+	dup2 := makePosting(4, "Expenses:Food", 500.0, "2024-02-02", "Cafe")
+	dup2.TransactionID = "tx-b"
+
+	for _, p := range []posting.Posting{sameTx1, sameTx2, dup1, dup2} {
+		require.NoError(t, db.Create(&p).Error)
+	}
+
+	pairs := DetectDuplicates(db)
+	require.Len(t, pairs, 1)
+	assert.Equal(t, uint(3), pairs[0].Posting1.ID)
+
+	// Dismiss the duplicate finding and verify it remains visible in GetDismissedFindings and can be undismissed.
+	fp := "duplicate:3:4"
+	require.NoError(t, DismissFinding(db, DismissRequest{Fingerprint: fp, RuleID: "duplicate_transaction", Note: "legit"}))
+
+	dismissed := GetDismissedFindings(db)
+	require.Len(t, dismissed.Findings, 1)
+	assert.Equal(t, fp, dismissed.Findings[0].ID)
+	assert.True(t, dismissed.Findings[0].Dismissed)
+
+	// Legacy DetectDuplicates still hides suppressed pairs.
+	assert.Empty(t, DetectDuplicates(db))
+
+	// Undismissing restores it to active findings.
+	require.NoError(t, UndismissFinding(db, UndismissRequest{Fingerprint: fp}))
+	assert.Empty(t, GetDismissedFindings(db).Findings)
+	assert.Len(t, DetectDuplicates(db), 1)
 }

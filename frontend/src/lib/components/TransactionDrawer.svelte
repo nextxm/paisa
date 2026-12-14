@@ -52,10 +52,16 @@
       tab = "details";
       rawText = "";
       error = null;
-      editDate = transaction.date || "";
-      editStatus = transaction.status || "*";
+      editDate = (transaction.date || "").slice(0, 10);
+      const rawStatus = transaction.status || transaction.postings?.[0]?.status || "";
+      editStatus =
+        rawStatus === "cleared" || rawStatus === "*"
+          ? "*"
+          : rawStatus === "pending" || rawStatus === "!"
+            ? "!"
+            : "";
       editPayee = transaction.payee || "";
-      editNarration = transaction.narration || "";
+      editNarration = transaction.narration || (transaction as { note?: string }).note || "";
       editTags = (transaction.tags || [])
         .map((t) => (t.startsWith("#") || t.startsWith("^") ? t : `#${t}`))
         .join(" ");
@@ -253,7 +259,10 @@
                       ? 'text-[var(--loss)]'
                       : 'text-[var(--gain)]'}"
                   >
-                    {formatMoney(posting.amount, posting.commodity || currency)}
+                    {formatMoney(
+                      posting.quantity !== undefined ? posting.quantity : posting.amount,
+                      posting.commodity || currency
+                    )}
                   </span>
                 </div>
               {/each}

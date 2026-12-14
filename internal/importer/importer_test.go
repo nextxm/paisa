@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/import_preset"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
 	"github.com/ananthakumaran/paisa/internal/model/migration"
@@ -738,4 +739,62 @@ func TestFilterPostingsByCandidateWindow(t *testing.T) {
 	filtered := filterPostingsByCandidateWindow([]posting.Posting{inWindow, outWindowOld, outWindowFuture}, candidates)
 	require.Len(t, filtered, 1)
 	assert.Equal(t, uint(1), filtered[0].ID)
+}
+
+func TestParseAmountFloatWithFormat_DRCRWithDot(t *testing.T) {
+	amt, isDebit, isCredit, _ := parseAmountFloatWithFormat("1,250.50 DR.", "")
+	assert.InDelta(t, 1250.50, amt, 0.001)
+	assert.True(t, isDebit)
+	assert.False(t, isCredit)
+
+	amt, isDebit, isCredit, _ = parseAmountFloatWithFormat("500.00 CR.", "")
+	assert.InDelta(t, 500.00, amt, 0.001)
+	assert.False(t, isDebit)
+	assert.True(t, isCredit)
+}
+
+func TestFindBestDuplicateMatch_NonUTCTimezoneExactDate(t *testing.T) {
+	orig := config.GetConfig()
+	t.Cleanup(func() {
+		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ntimezone: "+orig.TimeZone+"\n"), "")
+	})
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ntimezone: Asia/Kolkata\n"), ""))
+
+	tz := config.TimeZone()
+	localMidnight := time.Date(2026, 5, 10, 0, 0, 0, 0, tz)
+	groups := []existingTxGroup{
+		{
+			TransactionID: "tx-1",
+			Date:          localMidnight,
+			Payee:         "Coffee Shop",
+			Postings: []posting.Posting{
+				{
+					ID:            10,
+					TransactionID: "tx-1",
+					Date:          localMidnight,
+					Payee:         "Coffee Shop",
+					Account:       "Assets:Checking",
+					Amount:        decimal.NewFromFloat(-250),
+				},
+				{
+					ID:            11,
+					TransactionID: "tx-1",
+					Date:          localMidnight,
+					Payee:         "Coffee Shop",
+					Account:       "Expenses:Food",
+					Amount:        decimal.NewFromFloat(250),
+				},
+			},
+		},
+	}
+
+	candidate := import_rule.CandidateTransaction{
+		Date:    "2026-05-10",
+		Payee:   "Coffee Shop",
+		Amount:  250,
+		IsDebit: true,
+	}
+	match, status, _, _ := findBestDuplicateMatch(candidate, "Assets:Checking", "Expenses:Food", groups)
+	require.NotNil(t, match)
+	assert.Equal(t, "exact", status)
 }
