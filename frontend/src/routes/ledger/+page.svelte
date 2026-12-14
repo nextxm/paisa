@@ -32,6 +32,7 @@
   let editorTargetFile = $state("");
   let editorTargetLine = $state(0);
   let editorJumpSeq = $state(0);
+  let lastJumpKey = "";
 
   $effect(() => {
     const requested = readTabParam($page.url, ledgerTabs, "import");
@@ -42,7 +43,9 @@
     }
     const file = $page.url.searchParams.get("file");
     const lineParam = $page.url.searchParams.get("line");
-    if (file) {
+    const jumpKey = file ? `${file}:${lineParam ?? ""}` : "";
+    if (file && jumpKey !== lastJumpKey) {
+      lastJumpKey = jumpKey;
       editorTargetFile = file;
       const parsed = lineParam ? Number.parseInt(lineParam, 10) : 0;
       editorTargetLine = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;

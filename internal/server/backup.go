@@ -44,6 +44,16 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 	}
 
 	// Helper to check if a target file is within an allowed root directory.
+	isWithinDir := func(targetClean, rootClean string) bool {
+		if targetClean == rootClean {
+			return true
+		}
+		sep := string(filepath.Separator)
+		if !strings.HasSuffix(rootClean, sep) {
+			rootClean += sep
+		}
+		return strings.HasPrefix(targetClean, rootClean)
+	}
 	isPathSafe := func(target string) bool {
 		targetAbs, err := filepath.Abs(target)
 		if err != nil {
@@ -56,7 +66,7 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 		configClean := strings.ToLower(filepath.Clean(configAbs))
 		journalClean := strings.ToLower(filepath.Clean(journalAbs))
 
-		return strings.HasPrefix(targetClean, configClean) || strings.HasPrefix(targetClean, journalClean)
+		return isWithinDir(targetClean, configClean) || isWithinDir(targetClean, journalClean)
 	}
 
 	// 1. Add Journal Files
@@ -131,33 +141,35 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 		}
 	}
 
-	// 3. Add Sheet Files
+	// 3. Add Sheet Files (recursively including .paisa sheets)
 	sheetDir := config.GetSheetDir()
 	if sheetDir != "" && isPathSafe(sheetDir) {
-		entries, err := os.ReadDir(sheetDir)
-		if err == nil {
-			for _, entry := range entries {
-				if entry.IsDir() {
-					continue
-				}
-				fullPath := filepath.Join(sheetDir, entry.Name())
-				if !isPathSafe(fullPath) {
-					continue
-				}
-				if strings.HasSuffix(entry.Name(), ".sheet") || strings.HasSuffix(entry.Name(), ".json") || strings.HasSuffix(entry.Name(), ".csv") {
-					content, err := os.ReadFile(fullPath)
-					if err != nil {
-						continue
-					}
-					info, _ := entry.Info()
-					modTime := time.Now()
-					if info != nil {
-						modTime = info.ModTime()
-					}
-					_ = addFileToZip("sheets/"+entry.Name(), content, modTime)
-				}
+		_ = filepath.WalkDir(sheetDir, func(fullPath string, d os.DirEntry, walkErr error) error {
+			if walkErr != nil || d.IsDir() {
+				return nil
 			}
-		}
+			if !isPathSafe(fullPath) {
+				return nil
+			}
+			name := d.Name()
+			if strings.HasSuffix(name, ".paisa") || strings.HasSuffix(name, ".sheet") || strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".csv") {
+				content, err := os.ReadFile(fullPath)
+				if err != nil {
+					return nil
+				}
+				info, _ := d.Info()
+				modTime := time.Now()
+				if info != nil {
+					modTime = info.ModTime()
+				}
+				relPath, err := filepath.Rel(sheetDir, fullPath)
+				if err != nil || strings.HasPrefix(relPath, "..") {
+					relPath = name
+				}
+				_ = addFileToZip("sheets/"+filepath.ToSlash(relPath), content, modTime)
+			}
+			return nil
+		})
 	}
 
 	if err := zipWriter.Close(); err != nil {

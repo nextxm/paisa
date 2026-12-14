@@ -104,6 +104,16 @@ func isValidSessionToken(db *gorm.DB, token string) bool {
 		cachedUntil = s.ExpiresAt
 	}
 	sessionCacheMu.Lock()
+	if len(sessionCache) > 512 {
+		for k, v := range sessionCache {
+			if !now.Before(v.cachedUntil) || !now.Before(v.expiresAt) {
+				delete(sessionCache, k)
+			}
+		}
+		if len(sessionCache) > 1024 {
+			sessionCache = make(map[string]cachedSession)
+		}
+	}
 	sessionCache[token] = cachedSession{
 		expiresAt:   s.ExpiresAt,
 		cachedUntil: cachedUntil,

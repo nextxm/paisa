@@ -27,9 +27,11 @@
     }>
   >([]);
   let fxLoading = $state(false);
+  let fxLoaded = $state(false);
 
   async function loadFxFiltersAndRates() {
     fxLoading = true;
+    fxLoaded = true;
     try {
       const filters = await apiGet<{ bases?: string[]; quotes?: string[] }>(
         "/api/price/filters"
@@ -71,9 +73,11 @@
   let sheetDraft = $state("");
   let newSheetName = $state("");
   let sheetSaving = $state(false);
+  let sheetsLoaded = $state(false);
   let sheetMessage = $state<string | null>(null);
 
   async function loadSheets() {
+    sheetsLoaded = true;
     const res = await apiGet<{ files?: Array<{ name: string; content: string }> }>(
       "/api/sheets/files"
     ).catch(() => ({ files: [] }));
@@ -142,8 +146,8 @@
   });
 
   $effect(() => {
-    if (mode === "fx" && fxRates.length === 0 && !fxLoading) void loadFxFiltersAndRates();
-    if (mode === "sheets" && sheets.length === 0) void loadSheets();
+    if (mode === "fx" && !fxLoaded && !fxLoading) void loadFxFiltersAndRates();
+    if (mode === "sheets" && !sheetsLoaded) void loadSheets();
   });
 </script>
 

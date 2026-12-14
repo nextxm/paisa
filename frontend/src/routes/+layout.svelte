@@ -481,6 +481,9 @@
         localStorage.getItem("paisa_authenticated") || localStorage.getItem("token")
       );
     } catch {}
+    if ($page.url.pathname.endsWith("/login")) {
+      return;
+    }
     void loadRuntimeConfig().then((state) => {
       obscure = state.obscure;
       renderKey += 1;
@@ -502,7 +505,7 @@
       } catch {}
     };
     try {
-      es = new EventSource("/api/jobs/stream");
+      es = new EventSource(appPath("/api/jobs/stream"));
       es.addEventListener("job", handleJobMessage);
       es.onmessage = handleJobMessage;
     } catch {}

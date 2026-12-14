@@ -3,6 +3,7 @@
   import {
     apiGet,
     apiPost,
+    appPath,
     authHeaders,
     featuresStore,
     runtime,
@@ -183,7 +184,7 @@
     if (downloadingBackup) return;
     downloadingBackup = true;
     try {
-      const url = `/api/backup/export${includeSecrets ? "?include_secrets=true" : ""}`;
+      const url = appPath(`/api/backup/export${includeSecrets ? "?include_secrets=true" : ""}`);
       const res = await fetch(url, { headers: authHeaders() });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const disp = res.headers.get("Content-Disposition");

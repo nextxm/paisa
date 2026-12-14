@@ -195,7 +195,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     runtime.lastPriceUpdate = data.last_price_update || "";
     runtime.now = data.now ?? null;
     try {
-      const closedRes = await fetch("/api/account/closed", {
+      const closedRes = await fetch(appPath("/api/account/closed"), {
         credentials: "same-origin",
         headers: { Accept: "application/json", ...authHeaders() }
       });
@@ -212,7 +212,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
     // Fall back to REST /api/config below.
   }
   try {
-    const fallback = await fetch("/api/config", {
+    const fallback = await fetch(appPath("/api/config"), {
       credentials: "same-origin",
       headers: { Accept: "application/json", ...authHeaders() }
     });
@@ -268,7 +268,7 @@ export function authHeaders(): Record<string, string> {
 export async function logout(): Promise<void> {
   try {
     const headers = authHeaders();
-    await fetch("/api/auth/logout", {
+    await fetch(appPath("/api/auth/logout"), {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", ...headers }
@@ -330,7 +330,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       mergedHeaders["Content-Type"] = "application/json";
     }
 
-    const res = await fetch(path, {
+    const targetPath = path.startsWith("/") ? appPath(path) : path;
+    const res = await fetch(targetPath, {
       credentials: "same-origin",
       ...rest,
       headers: mergedHeaders,
@@ -404,7 +405,7 @@ export async function getFullConfig(options?: {
     beginDataLoad();
   }
   try {
-    const res = await fetch("/api/config", {
+    const res = await fetch(appPath("/api/config"), {
       headers: { Accept: "application/json", ...authHeaders() }
     });
     if (!res.ok) {
@@ -467,7 +468,7 @@ export async function triggerSync(
       ...opts,
       force_prices: opts.force_prices ?? Boolean(opts.prices)
     };
-    const res = await fetch("/api/sync", {
+    const res = await fetch(appPath("/api/sync"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify(payload)
@@ -480,7 +481,7 @@ export async function triggerSync(
     const deadline = Date.now() + 5 * 60 * 1000;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 400));
-      const jobRes = await fetch(`/api/jobs/${encodeURIComponent(data.job_id)}`, {
+      const jobRes = await fetch(appPath(`/api/jobs/${encodeURIComponent(data.job_id)}`), {
         headers: { Accept: "application/json", ...authHeaders() }
       });
       if (!jobRes.ok) return true;

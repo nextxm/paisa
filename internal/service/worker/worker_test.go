@@ -683,3 +683,20 @@ func TestRegistry_FindActiveByTypeAndClose(t *testing.T) {
 	r.Close()
 	r.Close() // idempotent
 }
+
+func TestSubmit_RecoversPanic(t *testing.T) {
+	r := worker.NewRegistry()
+	id := r.Submit(context.Background(), func(_ context.Context) error {
+		panic("boom")
+	})
+
+	assert.Eventually(t, func() bool {
+		j, _ := r.Get(id)
+		return j.Status == worker.StatusFailed
+	}, 2*time.Second, 5*time.Millisecond)
+
+	j, ok := r.Get(id)
+	require.True(t, ok)
+	assert.Equal(t, worker.StatusFailed, j.Status)
+	assert.Contains(t, j.Error, "panic in background job: boom")
+}

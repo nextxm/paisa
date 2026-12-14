@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
   import { apiPost, appPath } from "$lib/api";
   import Logo from "$lib/components/Logo.svelte";
 
@@ -24,7 +23,7 @@
           localStorage.removeItem("token");
         } catch {}
       }
-      await goto(appPath("/"));
+      window.location.href = appPath("/");
     } catch (err) {
       error = err instanceof Error ? err.message : "Login failed";
     } finally {

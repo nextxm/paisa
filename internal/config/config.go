@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	_ "embed"
@@ -334,10 +335,13 @@ func ClassifyExpenseAccount(account string) string {
 	return "discretionary"
 }
 
-var config Config
-var configPath string
-var location *time.Location
-var deprecatedConfigKeys []string
+var (
+	configMu             sync.RWMutex
+	config               Config
+	configPath           string
+	location             *time.Location
+	deprecatedConfigKeys []string
+)
 
 var defaultConfig = Config{
 	Readonly:              false,
@@ -404,13 +408,22 @@ func (itemsUniquePropertiessCompiler) Compile(ctx jsonschema.CompilerContext, m 
 }
 
 func (s itemsUniquePropertiesSchema) Validate(ctx jsonschema.ValidationContext, v interface{}) error {
+	items, ok := v.([]interface{})
+	if !ok {
+		return nil
+	}
 	for _, uniqueProperty := range s {
-		items := v.([]interface{})
 		seen := make(map[string]bool)
 		for _, item := range items {
-			itemMap := item.(map[string]interface{})
-			if _, ok := itemMap[uniqueProperty]; ok {
-				value := itemMap[uniqueProperty].(string)
+			itemMap, ok := item.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			if rawVal, exists := itemMap[uniqueProperty]; exists {
+				value, ok := rawVal.(string)
+				if !ok {
+					continue
+				}
 				if seen[value] {
 					return ctx.Error("itemsUniqueProperty", "duplicate %s %s", uniqueProperty, value)
 				}
@@ -446,22 +459,65 @@ func SaveConfigObject(config Config) error {
 	return SaveConfig(content)
 }
 
+func parseAndValidateConfig(content []byte) (Config, *time.Location, []string, error) {
+	var configJson interface{}
+	if err := yaml.Unmarshal(content, &configJson); err != nil {
+		return Config{}, nil, nil, err
+	}
+
+	foundDeprecated := normalizeConfig(configJson)
+
+	if err := schema.Validate(configJson); err != nil {
+		return Config{}, nil, nil, fmt.Errorf("Invalid configuration\n%#v", err)
+	}
+
+	var newCfg Config
+	if err := yaml.Unmarshal(content, &newCfg); err != nil {
+		return Config{}, nil, nil, err
+	}
+
+	for i := range newCfg.Commodities {
+		newCfg.Commodities[i].Price.Provider = normalizePriceProvider(newCfg.Commodities[i].Price.Provider)
+	}
+
+	if err := mergo.Merge(&newCfg, defaultConfig, mergo.WithOverrideEmptySlice); err != nil {
+		return Config{}, nil, nil, err
+	}
+
+	normalizeFeatures(&newCfg.Features)
+
+	loc := time.Local
+	if newCfg.TimeZone != "" {
+		loadedLoc, err := time.LoadLocation(newCfg.TimeZone)
+		if err != nil {
+			return Config{}, nil, nil, fmt.Errorf("Invalid time zone: %s\n%#v", newCfg.TimeZone, err)
+		}
+		loc = loadedLoc
+	}
+
+	return newCfg, loc, foundDeprecated, nil
+}
+
 func SaveConfig(content []byte) error {
-	err := LoadConfig(content, "")
+	newCfg, loc, _, err := parseAndValidateConfig(content)
 	if err != nil {
 		return err
 	}
 
-	yamlContent, err := yaml.Marshal(config)
+	yamlContent, err := yaml.Marshal(newCfg)
 	if err != nil {
 		return err
 	}
 
-	err = os.WriteFile(configPath, yamlContent, 0644)
-	if err != nil {
+	configMu.Lock()
+	defer configMu.Unlock()
+
+	if err := os.WriteFile(configPath, yamlContent, 0644); err != nil {
 		return err
 	}
 
+	config = newCfg
+	location = loc
 	deprecatedConfigKeys = nil
 	return nil
 }
@@ -536,89 +592,68 @@ func normalizeConfig(value interface{}) []string {
 }
 
 func LoadConfig(content []byte, cp string) error {
-	var configJson interface{}
-	err := yaml.Unmarshal(content, &configJson)
+	newCfg, loc, foundDeprecated, err := parseAndValidateConfig(content)
 	if err != nil {
 		return err
 	}
 
-	foundDeprecated := normalizeConfig(configJson)
+	configMu.Lock()
+	defer configMu.Unlock()
+
 	if cp != "" {
 		deprecatedConfigKeys = foundDeprecated
-	}
-
-	err = schema.Validate(configJson)
-	if err != nil {
-		return fmt.Errorf("Invalid configuration\n%#v", err)
-	}
-
-	// Decode the original YAML to preserve formatting of numeric commodity codes.
-	config = Config{}
-	err = yaml.Unmarshal(content, &config)
-	if err != nil {
-		return err
-	}
-
-	for i := range config.Commodities {
-		config.Commodities[i].Price.Provider = normalizePriceProvider(config.Commodities[i].Price.Provider)
-	}
-
-	err = mergo.Merge(&config, defaultConfig, mergo.WithOverrideEmptySlice)
-
-	if err != nil {
-		return err
-	}
-
-	normalizeFeatures(&config.Features)
-
-	if cp != "" && configPath == "" {
-		configPath = cp
-	}
-
-	if config.TimeZone == "" {
-		location = time.Local
-	} else {
-		location, err = time.LoadLocation(config.TimeZone)
-		if err != nil {
-			location = time.Local
-			return fmt.Errorf("Invalid time zone: %s\n%#v", config.TimeZone, err)
+		if configPath == "" {
+			configPath = cp
 		}
 	}
-
+	config = newCfg
+	location = loc
 	return nil
 }
 
 func GetConfig() Config {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return config
 }
 
 func GetJournalPath() string {
-	if !filepath.IsAbs(config.JournalPath) {
-		return filepath.Join(GetConfigDir(), config.JournalPath)
+	configMu.RLock()
+	jp := config.JournalPath
+	cp := configPath
+	configMu.RUnlock()
+	if !filepath.IsAbs(jp) {
+		return filepath.Join(filepath.Dir(cp), jp)
 	}
-
-	return config.JournalPath
+	return jp
 }
 
 func GetAddJournalPath() string {
-	if config.AddJournalPath == "" {
+	configMu.RLock()
+	ajp := config.AddJournalPath
+	cp := configPath
+	configMu.RUnlock()
+	if ajp == "" {
 		return ""
 	}
-	if !filepath.IsAbs(config.AddJournalPath) {
-		return filepath.Join(GetConfigDir(), config.AddJournalPath)
+	if !filepath.IsAbs(ajp) {
+		return filepath.Join(filepath.Dir(cp), ajp)
 	}
-
-	return config.AddJournalPath
+	return ajp
 }
 
 func GetSheetDir() string {
-	if config.SheetsDirectory == "" {
+	configMu.RLock()
+	sd := config.SheetsDirectory
+	cp := configPath
+	configMu.RUnlock()
+	if sd == "" {
 		return filepath.Dir(GetJournalPath())
 	}
 
-	dir := config.SheetsDirectory
-	if !filepath.IsAbs(config.SheetsDirectory) {
-		dir = filepath.Join(GetConfigDir(), config.SheetsDirectory)
+	dir := sd
+	if !filepath.IsAbs(sd) {
+		dir = filepath.Join(filepath.Dir(cp), sd)
 	}
 
 	err := os.MkdirAll(dir, 0750)
@@ -630,18 +665,26 @@ func GetSheetDir() string {
 }
 
 func GetDBPath() string {
-	if !filepath.IsAbs(config.DBPath) {
-		return filepath.Join(GetConfigDir(), config.DBPath)
+	configMu.RLock()
+	dbp := config.DBPath
+	cp := configPath
+	configMu.RUnlock()
+	if !filepath.IsAbs(dbp) {
+		return filepath.Join(filepath.Dir(cp), dbp)
 	}
-
-	return config.DBPath
+	return dbp
 }
 
 func GetConfigDir() string {
-	return filepath.Dir(configPath)
+	configMu.RLock()
+	cp := configPath
+	configMu.RUnlock()
+	return filepath.Dir(cp)
 }
 
 func GetConfigPath() string {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return configPath
 }
 
@@ -681,6 +724,8 @@ func EnsureLogFilePath() (string, error) {
 }
 
 func DefaultCurrency() string {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return config.DefaultCurrency
 }
 
@@ -688,10 +733,14 @@ func DefaultCurrency() string {
 // currencies (rather than securities). It always includes the default currency
 // and any additional currencies configured by the user.
 func GetCurrencies() []string {
+	configMu.RLock()
+	dc := config.DefaultCurrency
+	currs := append([]string(nil), config.Currencies...)
+	configMu.RUnlock()
 	seen := make(map[string]bool)
-	result := []string{config.DefaultCurrency}
-	seen[config.DefaultCurrency] = true
-	for _, c := range config.Currencies {
+	result := []string{dc}
+	seen[dc] = true
+	for _, c := range currs {
 		if !seen[c] {
 			result = append(result, c)
 			seen[c] = true
@@ -705,20 +754,29 @@ func GetCurrencies() []string {
 // paisa.yaml to disable cross-rate resolution and report_currency conversion
 // as a rollback mechanism.
 func IsMultiCurrencyPricesEnabled() bool {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return !config.DisableMultiCurrencyPrices
 }
 
 func IsProviderHTTPDebugEnabled() bool {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return config.ProviderDebugHTTP
 }
 
 func IsMissingPriceLoggingDisabled() bool {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return config.DisableMissingPriceLogging
 }
 
 func TimeZone() *time.Location {
-	if location != nil {
-		return location
+	configMu.RLock()
+	loc := location
+	configMu.RUnlock()
+	if loc != nil {
+		return loc
 	}
 
 	return time.Local

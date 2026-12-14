@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -303,11 +304,12 @@ func ClearPriceCache(db *gorm.DB) gin.H {
 
 	cache.Clear()
 
-	result, err := model.SyncJournal(db, false)
+	result, err := model.SyncJournal(db, true)
 	if err != nil {
 		return gin.H{"success": false, "message": result.Message}
 	}
 
+	markAllSnapshotsDirty(db)
 	return gin.H{"success": true}
 }
 
@@ -477,9 +479,8 @@ func GetFXRatesHandler(db *gorm.DB, c *gin.Context) {
 		}
 	}
 	if monthStr != "" {
-		m, err := time.Parse("01", monthStr)
-		if err == nil {
-			month = int(m.Month())
+		if mNum, err := strconv.Atoi(strings.TrimSpace(monthStr)); err == nil && mNum >= 1 && mNum <= 12 {
+			month = mNum
 		}
 	}
 

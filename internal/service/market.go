@@ -221,6 +221,8 @@ func synthesizeDefaultCurrencyPrices(db *gorm.DB, dc string, pricesTree, posting
 }
 
 func ClearPriceCache() {
+	pcacheLoadMu.Lock()
+	defer pcacheLoadMu.Unlock()
 	pcacheMu.Lock()
 	defer pcacheMu.Unlock()
 	pcache.loaded = false
@@ -382,6 +384,8 @@ func loadRateCache(db *gorm.DB) {
 // ClearRateCache invalidates the pair-aware rate cache so it is rebuilt on the
 // next call to GetRate.
 func ClearRateCache() {
+	rcacheLoadMu.Lock()
+	defer rcacheLoadMu.Unlock()
 	rcacheMu.Lock()
 	defer rcacheMu.Unlock()
 	rcache.loaded = false

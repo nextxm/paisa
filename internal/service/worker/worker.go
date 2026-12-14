@@ -379,7 +379,17 @@ func (r *Registry) runDetailed(ctx context.Context, jobID string, fn DetailedJob
 		r.notifyLocked(cloneJob(*job))
 	}
 
-	details, runErr := fn(ctx, progress)
+	var details []string
+	var runErr error
+	func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				runErr = fmt.Errorf("panic in background job: %v", rec)
+				log.WithField("job_id", jobID).Errorf("worker: recovered panic: %v", rec)
+			}
+		}()
+		details, runErr = fn(ctx, progress)
+	}()
 	finished := time.Now().UTC()
 
 	r.mu.Lock()

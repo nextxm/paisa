@@ -5,7 +5,16 @@
   import { ChevronDown, ChevronRight, Download, RefreshCw, Search } from "lucide-svelte";
   import LedgerToolsPanels from "$lib/components/LedgerToolsPanels.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
-  import { apiGet, apiPost, authHeaders, featuresStore, formatShortDate, runtime } from "$lib/api";
+  import {
+    apiGet,
+    apiPost,
+    appPath,
+    authHeaders,
+    featuresStore,
+    formatShortDate,
+    runtime,
+    triggerSync
+  } from "$lib/api";
   import { getFirstEnabledTab, isFeatureEnabled } from "$lib/features";
 
   type MarketTab = "prices" | "fx";
@@ -107,7 +116,7 @@
       if (exportFrom) params.set("from", exportFrom);
       if (exportTo) params.set("to", exportTo);
 
-      const res = await fetch(`/api/price/export?${params.toString()}`, {
+      const res = await fetch(appPath(`/api/price/export?${params.toString()}`), {
         method: "GET",
         credentials: "same-origin",
         headers: authHeaders()
@@ -226,7 +235,7 @@
   async function forceRefreshPrices() {
     refreshing = true;
     try {
-      await apiPost("/api/sync", { prices: true, force_prices: true }, { background: true });
+      await triggerSync({ prices: true, force_prices: true });
       await Promise.all([loadFiltersAndProviders(), fetchPrices()]);
     } finally {
       refreshing = false;
