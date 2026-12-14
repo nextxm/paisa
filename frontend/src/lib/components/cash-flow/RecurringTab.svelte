@@ -1,6 +1,7 @@
 <script lang="ts">
   import dayjs from "dayjs";
   import { apiPost, formatMoney, formatShortDate, runtime, triggerSync } from "$lib/api";
+  import { globalAsOfDate } from "$lib/as_of_date";
   import {
     normalizeRecurringItems,
     type NormalizedRecurringItem,
@@ -20,7 +21,11 @@
   } = $props();
 
   const normalized = $derived(
-    normalizeRecurringItems(recurringItems, runtime.defaultCurrency || "INR")
+    normalizeRecurringItems(
+      recurringItems,
+      runtime.defaultCurrency || "INR",
+      $globalAsOfDate || undefined
+    )
   );
   const dueCount = $derived(normalized.filter((i) => i.isDue).length);
 

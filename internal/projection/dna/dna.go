@@ -45,14 +45,18 @@ type FinancialProfile struct {
 
 // ExtractProfile analyzes the user's ledger data and derives a FinancialProfile.
 func ExtractProfile(db *gorm.DB) FinancialProfile {
+	return ExtractProfileAsOf(db, utils.Now())
+}
+
+// ExtractProfileAsOf analyzes the user's ledger data up to asOfDate and derives a FinancialProfile.
+func ExtractProfileAsOf(db *gorm.DB, asOfDate time.Time) FinancialProfile {
 	profile := FinancialProfile{}
 
-	now := utils.Now()
-	profile.CurrentNetworth, profile.InvestableNetworth = computeNetworthBreakdown(db)
-	profile.AnnualIncome, profile.IncomeGrowthRate, profile.IncomeYearsCovered = computeIncomeMetrics(db, now)
-	profile.AnnualExpenses, profile.ExpenseGrowthRate, profile.ExpenseYearsCovered = computeExpenseMetrics(db, now)
-	profile.MonthlyContribution, profile.SavingsRate = computeSavingsMetrics(db, now)
-	profile.HistoricalReturn, profile.ReturnVolatility, profile.PriceMonthsCovered = computeReturnMetrics(db, now)
+	profile.CurrentNetworth, profile.InvestableNetworth = computeNetworthBreakdownAsOf(db, asOfDate)
+	profile.AnnualIncome, profile.IncomeGrowthRate, profile.IncomeYearsCovered = computeIncomeMetrics(db, asOfDate)
+	profile.AnnualExpenses, profile.ExpenseGrowthRate, profile.ExpenseYearsCovered = computeExpenseMetrics(db, asOfDate)
+	profile.MonthlyContribution, profile.SavingsRate = computeSavingsMetrics(db, asOfDate)
+	profile.HistoricalReturn, profile.ReturnVolatility, profile.PriceMonthsCovered = computeReturnMetrics(db, asOfDate)
 
 	return profile
 }
@@ -60,8 +64,12 @@ func ExtractProfile(db *gorm.DB) FinancialProfile {
 // computeNetworthBreakdown calculates both Total Net Worth and Investable Net Worth
 // (excluding primary residence and illiquid assets that cannot fund SWR withdrawals).
 func computeNetworthBreakdown(db *gorm.DB) (total, investable decimal.Decimal) {
-	postings := query.Init(db).Like("Assets:%", "Liabilities:%").UntilToday().All()
-	postings = service.PopulateMarketPrice(db, postings)
+	return computeNetworthBreakdownAsOf(db, utils.Now())
+}
+
+func computeNetworthBreakdownAsOf(db *gorm.DB, asOfDate time.Time) (total, investable decimal.Decimal) {
+	postings := query.Init(db).Like("Assets:%", "Liabilities:%").UntilDate(asOfDate).All()
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 
 	for _, p := range postings {
 		total = total.Add(p.MarketAmount)

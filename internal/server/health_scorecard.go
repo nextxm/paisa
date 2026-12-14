@@ -94,7 +94,7 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 
 	// 2. Trailing 12-month Income, Essential vs Discretionary Expenses, Passive Income
 	ttmStart := trailing12MonthsStart(asOfDate)
-	ttmPostings := query.Init(db).Where("date >= ? AND date <= ?", ttmStart, asOfDate).All()
+	ttmPostings := query.Init(db).Where("date >= ? AND date <= ?", ttmStart, utils.EndOfDay(asOfDate)).All()
 
 	annualIncome := decimal.Zero
 	annualEssential := decimal.Zero
@@ -188,7 +188,7 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 		fireProgress = investableNW.Div(fireTarget).Mul(decimal.NewFromInt(100)).Round(1)
 	}
 
-	profile := dna.ExtractProfile(db)
+	profile := dna.ExtractProfileAsOf(db, asOfDate)
 	lifestyleCreep := profile.ExpenseGrowthRate.Sub(profile.IncomeGrowthRate).Round(1)
 
 	// Composite Health Score (0–100) + Actionable Signals

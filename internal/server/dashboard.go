@@ -36,11 +36,11 @@ func buildDashboardWithTimingsAsOf(db *gorm.DB, asOfDate time.Time) (gin.H, dash
 		"expenses":         measure("expenses", func() any { return GetCurrentExpenseAsOf(db, asOfDate) }),
 		"cashFlows":        measure("cashFlows", func() any { return GetCurrentCashFlowAsOf(db, asOfDate) }),
 		"transactionSequences": measure("transactionSequences", func() any {
-			return ComputeRecurringTransactions(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilDate(asOfDate).All())
+			return ComputeRecurringTransactionsAsOf(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilDate(asOfDate).All(), asOfDate)
 		}),
 		"transactions":     measure("transactions", func() any { return GetLatestTransactionsAsOf(db, asOfDate) }),
 		"budget":           measure("budget", func() any { return GetCurrentBudgetAsOf(db, asOfDate) }),
-		"goalSummaries":    measure("goalSummaries", func() any { return goal.GetGoalSummaries(db) }),
+		"goalSummaries":    measure("goalSummaries", func() any { return goal.GetGoalSummariesAsOf(db, asOfDate) }),
 		"investmentIncome": measure("investmentIncome", func() any { return GetInvestmentIncomeSummary(db, asOfDate) }),
 	}
 

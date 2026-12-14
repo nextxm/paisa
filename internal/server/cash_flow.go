@@ -136,7 +136,7 @@ func buildCashFlowSeries(firstMonth, lastMonth time.Time, byMonth map[string]*ca
 	if len(endCap) > 0 && !endCap[0].IsZero() {
 		capTime = endCap[0]
 	}
-	end := utils.MaxTime(capTime, lastMonth)
+	end := utils.EndOfMonth(utils.MaxTime(capTime, lastMonth))
 	for start := firstMonth; start.Before(end); start = start.AddDate(0, 1, 0) {
 		cashFlow := CashFlow{Date: start}
 		if ms, ok := byMonth[start.Format("2006-01")]; ok {
@@ -164,7 +164,7 @@ func computeCashFlowFromMonthlyBalances(rows []monthly_account_balance.MonthlyAc
 		if isInactiveAccount(r.Account, conf) {
 			continue
 		}
-		monthDate, err := time.Parse("2006-01", r.Month)
+		monthDate, err := time.ParseInLocation("2006-01", r.Month, config.TimeZone())
 		if err != nil {
 			continue
 		}

@@ -4,6 +4,7 @@
   import ExplainDrawer from "$lib/components/ExplainDrawer.svelte";
   import { buildBudgetPaceExplain, type ExplainData } from "$lib/explain";
   import { apiPost, formatMoney, runtime } from "$lib/api";
+  import { globalAsOfDate } from "$lib/as_of_date";
   import {
     buildBudgetTree,
     evaluateBudgetPace,
@@ -142,7 +143,12 @@
     }
   }
 
-  const monthProgress = $derived(getMonthProgress(selectedMonth));
+  const monthProgress = $derived(
+    getMonthProgress(
+      selectedMonth,
+      $globalAsOfDate ? new Date($globalAsOfDate + "T12:00:00") : new Date()
+    )
+  );
 
   const evaluatedAccounts = $derived(
     currentBudgetAccounts.map((b) => ({

@@ -1,6 +1,8 @@
 package goal
 
 import (
+	"time"
+
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
@@ -25,6 +27,22 @@ func GetGoalSummaries(db *gorm.DB) []GoalSummary {
 	summaries := []GoalSummary{}
 	assetPostings := query.Init(db).Like("Assets:%").All()
 	assetPostings = service.PopulateMarketPrice(db, assetPostings)
+
+	for _, goal := range config.GetConfig().Goals.Retirement {
+		summaries = append(summaries, getRetirementSummary(db, assetPostings, goal))
+	}
+
+	for _, goal := range config.GetConfig().Goals.Savings {
+		summaries = append(summaries, getSavingsSummary(db, assetPostings, goal))
+	}
+
+	return summaries
+}
+
+func GetGoalSummariesAsOf(db *gorm.DB, asOfDate time.Time) []GoalSummary {
+	summaries := []GoalSummary{}
+	assetPostings := query.Init(db).UntilDate(asOfDate).Like("Assets:%").All()
+	assetPostings = service.PopulateMarketPriceAt(db, assetPostings, asOfDate)
 
 	for _, goal := range config.GetConfig().Goals.Retirement {
 		summaries = append(summaries, getRetirementSummary(db, assetPostings, goal))

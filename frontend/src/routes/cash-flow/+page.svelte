@@ -225,11 +225,11 @@
       const cfRes = await apiGet<{ cash_flows?: CashFlowRow[] }>(url, { background });
       cashFlows = (cfRes.cash_flows || []).map((c) => ({
         ...c,
-        income: Math.abs(c.income || 0),
-        expenses: Math.abs(c.expenses || 0),
-        investment: Math.abs(c.investment || 0),
-        tax: Math.abs(c.tax || 0),
-        liabilities: Math.abs(c.liabilities || 0)
+        income: c.income || 0,
+        expenses: c.expenses || 0,
+        investment: c.investment || 0,
+        tax: c.tax || 0,
+        liabilities: c.liabilities || 0
       }));
     };
 
@@ -678,13 +678,19 @@
       ? activeFlowRows.reduce((s, c) => s + c.expenses, 0) / activeFlowRows.length
       : 0
   );
+  const avgTax = $derived(
+    activeFlowRows.length > 0
+      ? activeFlowRows.reduce((s, c) => s + c.tax, 0) / activeFlowRows.length
+      : 0
+  );
   const avgSavingsRate = $derived(
-    avgIncome > 0 ? ((avgIncome - avgExpenses) / avgIncome) * 100 : 0
+    avgIncome > 0 ? ((avgIncome - avgExpenses - avgTax) / avgIncome) * 100 : 0
   );
   const totalIncome = $derived(activeFlowRows.reduce((s, c) => s + c.income, 0));
   const totalExpenses = $derived(activeFlowRows.reduce((s, c) => s + c.expenses, 0));
+  const totalTax = $derived(activeFlowRows.reduce((s, c) => s + c.tax, 0));
   const totalInvestments = $derived(activeFlowRows.reduce((s, c) => s + c.investment, 0));
-  const totalNetSavings = $derived(totalIncome - totalExpenses);
+  const totalNetSavings = $derived(totalIncome - totalExpenses - totalTax);
 
   function aggregateByLevel(postings: Posting[], negate: boolean, level: 1 | 2 | "all") {
     const map = new Map<

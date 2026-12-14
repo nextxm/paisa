@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { FileText, Printer } from "lucide-svelte";
   import { apiGet, formatMoney, runtime } from "$lib/api";
+  import { globalAsOfDate } from "$lib/as_of_date";
   import TaxPackExportButton from "$lib/components/planning/TaxPackExportButton.svelte";
   import FinancialHealthScorecard from "$lib/components/FinancialHealthScorecard.svelte";
 
@@ -74,8 +75,30 @@
     }
   }
 
+  let lastAsOf = $state<string | null>(null);
+
+  function syncAnchorFromAsOf(asOf: string) {
+    const anchor = asOf ? dayjs(asOf) : dayjs();
+    if (!anchor.isValid()) return;
+    selectedMonth = anchor.format("YYYY-MM");
+    selectedYear = anchor.format("YYYY");
+    customFrom = anchor.startOf("month").format("YYYY-MM-DD");
+    customTo = anchor.format("YYYY-MM-DD");
+  }
+
   onMount(() => {
+    lastAsOf = $globalAsOfDate;
+    syncAnchorFromAsOf($globalAsOfDate);
     void loadSummary();
+  });
+
+  $effect(() => {
+    const asOf = $globalAsOfDate;
+    if (lastAsOf !== null && asOf !== lastAsOf) {
+      lastAsOf = asOf;
+      syncAnchorFromAsOf(asOf);
+      void loadSummary();
+    }
   });
 
   const curr = $derived(summary?.currency || runtime.defaultCurrency || "INR");

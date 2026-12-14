@@ -194,9 +194,10 @@ func parseExpenseDailyRange(c *gin.Context) (time.Time, time.Time, bool) {
 func GetDailyExpense(db *gorm.DB, from, to time.Time, groupByCategory bool) DailyExpenseResponse {
 	from = utils.ToDate(from)
 	to = utils.ToDate(to)
+	toEnd := utils.EndOfDay(to)
 
 	postings := query.Init(db).
-		Where("date >= ? and date <= ?", from, to).
+		Where("date >= ? and date <= ?", from, toEnd).
 		Like("Expenses:%").
 		NotAccountPrefix("Expenses:Tax").
 		All()
@@ -294,12 +295,14 @@ func GetExpenseAsOfWithTag(db *gorm.DB, years, untilYear int, reportCurrency str
 
 	// Original amounts are already preserved by query.All()
 
+	graphPostings := postings
 	if reportCurrency != "" && reportCurrency != config.DefaultCurrency() {
 		expenses = convertPostingsToReportCurrency(db, expenses, reportCurrency)
 		incomes = convertPostingsToReportCurrency(db, incomes, reportCurrency)
 		investments = convertPostingsToReportCurrency(db, investments, reportCurrency)
 		taxes = convertPostingsToReportCurrency(db, taxes, reportCurrency)
 		liabilities = convertPostingsToReportCurrency(db, liabilities, reportCurrency)
+		graphPostings = convertPostingsToReportCurrency(db, postings, reportCurrency)
 	}
 
 	now := asOfDate
@@ -316,7 +319,7 @@ func GetExpenseAsOfWithTag(db *gorm.DB, years, untilYear int, reportCurrency str
 	trends := computeExpenseTrendsForWindows(currentPostings, previousPostings)
 
 	graph := make(map[string]Graph)
-	for fy, ps := range utils.GroupByFY(postings) {
+	for fy, ps := range utils.GroupByFY(graphPostings) {
 		graph[fy] = sortGraph(computeHierarchyGraph(ps))
 	}
 

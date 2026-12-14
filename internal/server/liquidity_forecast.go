@@ -61,6 +61,11 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 	}
 
 	horizonEnd := asOfDate.AddDate(0, 0, horizonDays)
+	projectionDays := horizonDays
+	if projectionDays < 90 {
+		projectionDays = 90
+	}
+	projectionEnd := asOfDate.AddDate(0, 0, projectionDays)
 	type rawEvent struct {
 		date   time.Time
 		label  string
@@ -106,7 +111,7 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 		for !nextDate.After(asOfDate) {
 			nextDate = nextDate.AddDate(0, 0, seq.Interval)
 		}
-		for !nextDate.After(horizonEnd) {
+		for !nextDate.After(projectionEnd) {
 			rawEvents = append(rawEvents, rawEvent{
 				date:   nextDate,
 				label:  label,
@@ -117,7 +122,8 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 		}
 	}
 
-	// 3. Project upcoming unpaid Credit Card bills within horizon
+	// 3. Project upcoming unpaid Credit Card bills within projection horizon
+	defaultCurrency := config.DefaultCurrency()
 	for _, ccCfg := range config.GetConfig().CreditCards {
 		ps := query.Init(db).Where("account = ?", ccCfg.Account).UntilDate(asOfDate).All()
 		if len(ps) == 0 {
@@ -128,12 +134,22 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 			if bill.PaidDate != nil || !bill.ClosingBalance.GreaterThan(decimal.Zero) {
 				continue
 			}
-			if bill.DueDate.After(asOfDate) && !bill.DueDate.After(horizonEnd) {
+			if bill.DueDate.After(asOfDate) && !bill.DueDate.After(projectionEnd) {
+				billAmt := bill.ClosingBalance
+				if bill.Currency != "" && bill.Currency != defaultCurrency {
+					rate, ok := service.GetRate(db, bill.Currency, defaultCurrency, asOfDate)
+					if !ok {
+						rate, ok = service.GetRate(db, bill.Currency, defaultCurrency, utils.EndOfToday())
+					}
+					if ok {
+						billAmt = billAmt.Mul(rate)
+					}
+				}
 				rawEvents = append(rawEvents, rawEvent{
 					date:   bill.DueDate,
 					label:  "CC Due: " + ccCfg.Account,
 					source: "credit_card",
-					amount: bill.ClosingBalance.Neg().Round(2),
+					amount: billAmt.Neg().Round(2),
 				})
 			}
 		}
@@ -174,13 +190,15 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 		if !ev.date.After(d90) {
 			bal90 = running
 		}
-		events = append(events, LiquidityEvent{
-			Date:           ev.date.Format("2006-01-02"),
-			Label:          ev.label,
-			Source:         ev.source,
-			Amount:         ev.amount,
-			ProjectedAfter: running,
-		})
+		if !ev.date.After(horizonEnd) {
+			events = append(events, LiquidityEvent{
+				Date:           ev.date.Format("2006-01-02"),
+				Label:          ev.label,
+				Source:         ev.source,
+				Amount:         ev.amount,
+				ProjectedAfter: running,
+			})
+		}
 	}
 
 	return LiquidityForecastResponse{

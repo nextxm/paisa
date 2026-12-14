@@ -47,7 +47,7 @@ func mergeConfiguredBudgetTargets(forecastPostings []posting.Posting, expenses [
 	}
 
 	// Determine first and last month to cover
-	firstMonth := utils.BeginningOfMonth(utils.Now())
+	firstMonth := utils.BeginningOfMonth(endMonth)
 	if len(forecastPostings) > 0 && forecastPostings[0].Date.Before(firstMonth) {
 		firstMonth = utils.BeginningOfMonth(forecastPostings[0].Date)
 	}

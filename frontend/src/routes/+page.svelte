@@ -15,6 +15,7 @@
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
   import BarTrendChart from "$lib/components/BarTrendChart.svelte";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
+  import { normalizeRecurringItems, type RawTransactionSequence } from "$lib/recurring_helpers";
   import {
     apiGet,
     apiPost,
@@ -264,9 +265,9 @@
   const homeCashFlows = $derived(
     (dashboard?.cashFlows || []).slice(-6).map((c) => ({
       date: c.date,
-      income: Math.abs(c.income || 0),
-      expenses: Math.abs(c.expenses || 0),
-      investment: Math.abs(c.investment || 0),
+      income: c.income || 0,
+      expenses: c.expenses || 0,
+      investment: c.investment || 0,
       balance: c.balance || 0
     }))
   );
@@ -277,7 +278,13 @@
     dashboard?.budget?.budgetsByMonth?.[selectedMonth]?.accounts?.slice(0, 5) || []
   );
   const goalSummaries = $derived((dashboard?.goalSummaries || []).slice(0, 4));
-  const recurringItems = $derived((dashboard?.transactionSequences || []).slice(0, 5));
+  const recurringItems = $derived(
+    normalizeRecurringItems(
+      (dashboard?.transactionSequences || []) as unknown as RawTransactionSequence[],
+      runtime.defaultCurrency || "INR",
+      $globalAsOfDate || undefined
+    ).slice(0, 5)
+  );
   const isEmpty = $derived(dashboard !== null && (dashboard.transactions || []).length === 0);
 
   const topCategories = $derived.by(() => {
@@ -297,7 +304,7 @@
     <div>
       <h1 class="text-xl font-semibold tracking-tight">Dashboard</h1>
       <p class="text-xs text-[var(--muted)] mt-0.5">
-        Financial snapshot as of {dayjs().format("DD MMM YYYY")}
+        Financial snapshot as of {dayjs(asOfAnchor || undefined).format("DD MMM YYYY")}
       </p>
     </div>
 
@@ -761,9 +768,11 @@
               {#each recurringItems as item}
                 <div class="py-2 flex items-center justify-between gap-2">
                   <span class="font-medium truncate">
-                    {item.name || item.payee || item.narration || item.account}
+                    {item.title || item.payee || item.key}
                   </span>
-                  <span class="text-[var(--muted)]">{item.next_date || item.frequency || ""}</span>
+                  <span class="text-[var(--muted)] tabular-nums shrink-0">
+                    {item.nextDate || item.frequency || ""}
+                  </span>
                 </div>
               {/each}
             </div>

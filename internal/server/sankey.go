@@ -162,13 +162,17 @@ func computeSankeyGraph(postings []posting.Posting) ([]SankeyNode, []SankeyLink)
 			// posting; we greedily assign it to destination postings in order
 			// until the source amount is fully consumed.
 			remainingToAllocate := f.Amount.Neg() // convert negative amount to positive budget
-			for remainingToAllocate.GreaterThan(sankeyEpsilon) && len(toCopy) > 0 {
-				dest := toCopy[0]
+			for j := 0; remainingToAllocate.GreaterThan(sankeyEpsilon) && j < len(toCopy); {
+				dest := toCopy[j]
+				if dest.Amount.LessThanOrEqual(sankeyEpsilon) {
+					j++
+					continue
+				}
 				nodeSet[dest.Account] = classifySankeyAccount(dest.Account)
 
 				if dest.Account == f.Account {
-					// skip self-links
-					toCopy = toCopy[1:]
+					// skip self-links without removing dest for other source postings
+					j++
 					continue
 				}
 
@@ -177,13 +181,14 @@ func computeSankeyGraph(postings []posting.Posting) ([]SankeyNode, []SankeyLink)
 				if dest.Amount.GreaterThan(remainingToAllocate) {
 					// Destination is larger than remaining source: consume source fully.
 					flow = remainingToAllocate
-					toCopy[0].Amount = dest.Amount.Sub(remainingToAllocate)
+					toCopy[j].Amount = dest.Amount.Sub(remainingToAllocate)
 					remainingToAllocate = decimal.Zero
 				} else {
 					// Destination is smaller or equal: consume destination fully, move on.
 					flow = dest.Amount
 					remainingToAllocate = remainingToAllocate.Sub(dest.Amount)
-					toCopy = toCopy[1:]
+					toCopy[j].Amount = decimal.Zero
+					j++
 				}
 
 				if flow.GreaterThan(sankeyEpsilon) {
