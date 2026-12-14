@@ -2,6 +2,7 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { apiGet, appPath, featuresStore, formatMoney } from "$lib/api";
+  import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
   import { isFeatureEnabled } from "$lib/features";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import TabLoading from "$lib/components/TabLoading.svelte";
@@ -132,19 +133,22 @@
     try {
       const [hRes, cgRes, salRes] = await Promise.all([
         isFeatureEnabled($featuresStore, "tax", "harvest")
-          ? apiGet<{ harvestables?: Record<string, HarvestableItem> }>("/api/harvest", {
-              background: true
-            }).catch(() => ({ harvestables: {} }))
+          ? apiGet<{ harvestables?: Record<string, HarvestableItem> }>(
+              appendAsOfParam("/api/harvest", $globalAsOfDate),
+              { background: true }
+            ).catch(() => ({ harvestables: {} }))
           : Promise.resolve({ harvestables: {} }),
         isFeatureEnabled($featuresStore, "tax", "capital_gains")
-          ? apiGet<{ capital_gains?: Record<string, CapitalGainAccount> }>("/api/capital_gains", {
-              background: true
-            }).catch(() => ({ capital_gains: {} }))
+          ? apiGet<{ capital_gains?: Record<string, CapitalGainAccount> }>(
+              appendAsOfParam("/api/capital_gains", $globalAsOfDate),
+              { background: true }
+            ).catch(() => ({ capital_gains: {} }))
           : Promise.resolve({ capital_gains: {} }),
         isFeatureEnabled($featuresStore, "tax", "schedule_al")
-          ? apiGet<{ schedule_als?: typeof scheduleAls }>("/api/schedule_al", {
-              background: true
-            }).catch(() => ({ schedule_als: {} }))
+          ? apiGet<{ schedule_als?: typeof scheduleAls }>(
+              appendAsOfParam("/api/schedule_al", $globalAsOfDate),
+              { background: true }
+            ).catch(() => ({ schedule_als: {} }))
           : Promise.resolve({ schedule_als: {} })
       ]);
       harvestables = (Object.values(hRes.harvestables || {}) as HarvestableItem[]).filter(
@@ -169,8 +173,19 @@
     }
   }
 
+  let lastAsOf = $state<string | null>(null);
+
   onMount(() => {
+    lastAsOf = $globalAsOfDate;
     void loadTax();
+  });
+
+  $effect(() => {
+    const currentAsOf = $globalAsOfDate;
+    if (lastAsOf !== null && currentAsOf !== lastAsOf) {
+      lastAsOf = currentAsOf;
+      void loadTax();
+    }
   });
 </script>
 

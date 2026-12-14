@@ -70,14 +70,22 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 	})
 
 	router.GET("/api/harvest", FeatureMiddleware("tax", "harvest"), func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetHarvest(requestDB)
+			return GetHarvest(requestDB, asOfDate)
 		})
 	})
 
 	router.GET("/api/capital_gains", FeatureMiddleware("tax", "capital_gains"), func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetCapitalGains(requestDB, c.Query("jurisdiction"))
+			return GetCapitalGainsAsOf(requestDB, c.Query("jurisdiction"), asOfDate)
 		})
 	})
 
@@ -106,8 +114,12 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 	router.GET("/api/export/tax_pack", ExportFYTaxPackHandler(db))
 
 	router.GET("/api/schedule_al", FeatureMiddleware("tax", "schedule_al"), func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetScheduleAL(requestDB)
+			return GetScheduleAL(requestDB, asOfDate)
 		})
 	})
 

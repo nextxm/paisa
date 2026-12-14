@@ -2,6 +2,7 @@ package server
 
 import (
 	"sort"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	c "github.com/ananthakumaran/paisa/internal/model/commodity"
@@ -45,6 +46,10 @@ func GetCapitalGains(db *gorm.DB, jurisdictionOpt ...string) gin.H {
 	if len(jurisdictionOpt) > 0 {
 		jurisdictionRaw = jurisdictionOpt[0]
 	}
+	return GetCapitalGainsAsOf(db, jurisdictionRaw, time.Time{})
+}
+
+func GetCapitalGainsAsOf(db *gorm.DB, jurisdictionRaw string, asOfDate time.Time) gin.H {
 	commodities := lo.Filter(c.All(), func(c config.Commodity, _ int) bool {
 		if c.Type != config.MutualFund && c.Type != config.Stock {
 			return false
@@ -59,7 +64,11 @@ func GetCapitalGains(db *gorm.DB, jurisdictionOpt ...string) gin.H {
 	if len(commodities) == 0 {
 		return gin.H{"capital_gains": map[string]CapitalGain{}}
 	}
-	postings := query.Init(db).Like("Assets:%").Commodities(commodities).All()
+	q := query.Init(db).Like("Assets:%").Commodities(commodities)
+	if !asOfDate.IsZero() {
+		q = q.UntilDate(utils.EndOfDay(asOfDate))
+	}
+	postings := q.All()
 	posting_tag.EnrichPostings(db, postings)
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
 	capitalGains := lo.MapValues(byAccount, func(accountPostings []posting.Posting, account string) CapitalGain {

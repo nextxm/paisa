@@ -47,11 +47,17 @@ type ScheduleAL struct {
 	Date    time.Time         `json:"date"`
 }
 
-func GetScheduleAL(db *gorm.DB) gin.H {
-	postings := query.Init(db).Like("Assets:%", "Liabilities:%").All()
+func GetScheduleAL(db *gorm.DB, asOfOpt ...time.Time) gin.H {
+	q := query.Init(db).Like("Assets:%", "Liabilities:%")
+	refDate := utils.Now()
+	if len(asOfOpt) > 0 && !asOfOpt[0].IsZero() {
+		refDate = asOfOpt[0]
+		q = q.UntilDate(utils.EndOfDay(refDate))
+	}
+	postings := q.All()
 	var scheduleALs map[string]ScheduleAL = make(map[string]ScheduleAL)
 
-	start := utils.Now().AddDate(1, 0, 0)
+	start := refDate.AddDate(1, 0, 0)
 
 	for {
 		start = utils.BeginningOfFinancialYear(start)

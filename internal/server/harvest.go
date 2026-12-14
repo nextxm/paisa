@@ -40,14 +40,20 @@ type Harvestable struct {
 	CurrentUnitDate       time.Time          `json:"current_unit_date"`
 }
 
-func GetHarvest(db *gorm.DB) gin.H {
+func GetHarvest(db *gorm.DB, asOfOpt ...time.Time) gin.H {
 	commodities := lo.Filter(c.All(), func(c config.Commodity, _ int) bool {
 		return c.Harvest > 0
 	})
 	if len(commodities) == 0 {
 		return gin.H{"harvestables": map[string]Harvestable{}}
 	}
-	postings := query.Init(db).Like("Assets:%").Commodities(commodities).All()
+	asOf := utils.EndOfToday()
+	q := query.Init(db).Like("Assets:%").Commodities(commodities)
+	if len(asOfOpt) > 0 && !asOfOpt[0].IsZero() {
+		asOf = utils.EndOfDay(asOfOpt[0])
+		q = q.UntilDate(asOf)
+	}
+	postings := q.All()
 	posting_tag.EnrichPostings(db, postings)
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.Account })
 	harvestables := make(map[string]Harvestable, len(byAccount))
@@ -60,13 +66,13 @@ func GetHarvest(db *gorm.DB) gin.H {
 			if len(commNames) > 1 {
 				key = fmt.Sprintf("%s (%s)", account, commName)
 			}
-			harvestables[key] = computeHarvestable(db, key, c.FindByName(commName), byComm[commName])
+			harvestables[key] = computeHarvestable(db, key, c.FindByName(commName), byComm[commName], asOf)
 		}
 	}
 	return gin.H{"harvestables": harvestables}
 }
 
-func computeHarvestable(db *gorm.DB, account string, commodity config.Commodity, postings []posting.Posting) Harvestable {
+func computeHarvestable(db *gorm.DB, account string, commodity config.Commodity, postings []posting.Posting, asOf time.Time) Harvestable {
 	sorted := make([]posting.Posting, len(postings))
 	copy(sorted, postings)
 	sort.SliceStable(sorted, func(i, j int) bool {
@@ -88,15 +94,14 @@ func computeHarvestable(db *gorm.DB, account string, commodity config.Commodity,
 		}
 	}
 
-	today := utils.EndOfToday()
-	currentPrice := service.GetUnitPrice(db, commodity.Name, today)
+	currentPrice := service.GetUnitPrice(db, commodity.Name, asOf)
 
 	harvestable := Harvestable{Account: account, TaxCategory: string(commodity.TaxCategory), HarvestBreakdown: []HarvestBreakdown{}, CurrentUnitPrice: currentPrice.Value, CurrentUnitDate: currentPrice.Date}
-	cutoff := utils.Now().AddDate(0, 0, -commodity.Harvest)
+	cutoff := asOf.AddDate(0, 0, -commodity.Harvest)
 	for _, p := range available {
 		harvestable.TotalUnits = harvestable.TotalUnits.Add(p.Quantity)
 		if p.Date.Before(cutoff) {
-			tax := taxation.Calculate(db, p.Quantity, commodity, p.Price(), p.Date, currentPrice.Value, today)
+			tax := taxation.Calculate(db, p.Quantity, commodity, p.Price(), p.Date, currentPrice.Value, asOf)
 			harvestable.HarvestableUnits = harvestable.HarvestableUnits.Add(p.Quantity)
 			harvestable.UnrealizedGain = harvestable.UnrealizedGain.Add(tax.Gain)
 			harvestable.TaxableUnrealizedGain = harvestable.TaxableUnrealizedGain.Add(tax.Taxable)

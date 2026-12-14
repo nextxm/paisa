@@ -82,9 +82,17 @@ func parseIndiaFYWindow(fy string, fallbackDate time.Time) (string, time.Time, t
 	return fyLabel, start, end
 }
 
-// computeIndiaNewRegimeTax computes FY 2025-26/2026-27 New Tax Regime slab tax (with ₹75k std deduction & 4% cess).
-func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal) decimal.Decimal {
-	stdDed := decimal.NewFromInt(75000)
+// computeIndiaNewRegimeTax computes FY 2025-26/2026-27 New Tax Regime slab tax (with up to ₹75k salaried std deduction & 4% cess).
+func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal, salaryIncomeOpt ...decimal.Decimal) decimal.Decimal {
+	stdDedCap := decimal.NewFromInt(75000)
+	stdDed := stdDedCap
+	if len(salaryIncomeOpt) > 0 {
+		sal := salaryIncomeOpt[0]
+		if sal.IsNegative() {
+			sal = decimal.Zero
+		}
+		stdDed = decimal.Min(sal, stdDedCap)
+	}
 	taxable := grossOrdinary.Sub(stdDed)
 	if !taxable.GreaterThan(decimal.Zero) {
 		return decimal.Zero
@@ -131,9 +139,17 @@ func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal) decimal.Decimal {
 	return tax.Mul(decimal.NewFromFloat(1.04)).Round(2)
 }
 
-// computeIndiaOldRegimeTax computes India Old Tax Regime slab tax (with ₹50k std deduction + deductions & 4% cess).
-func computeIndiaOldRegimeTax(grossOrdinary, deductions decimal.Decimal) decimal.Decimal {
-	stdDed := decimal.NewFromInt(50000)
+// computeIndiaOldRegimeTax computes India Old Tax Regime slab tax (with up to ₹50k salaried std deduction + deductions & 4% cess).
+func computeIndiaOldRegimeTax(grossOrdinary, deductions decimal.Decimal, salaryIncomeOpt ...decimal.Decimal) decimal.Decimal {
+	stdDedCap := decimal.NewFromInt(50000)
+	stdDed := stdDedCap
+	if len(salaryIncomeOpt) > 0 {
+		sal := salaryIncomeOpt[0]
+		if sal.IsNegative() {
+			sal = decimal.Zero
+		}
+		stdDed = decimal.Min(sal, stdDedCap)
+	}
 	taxable := grossOrdinary.Sub(stdDed).Sub(deductions)
 	if !taxable.GreaterThan(decimal.Zero) {
 		return decimal.Zero
@@ -170,9 +186,9 @@ func computeIndiaOldRegimeTax(grossOrdinary, deductions decimal.Decimal) decimal
 	return tax.Mul(decimal.NewFromFloat(1.04)).Round(2)
 }
 
-func computeIndiaRegimeComparison(ordinaryIncome, deductions decimal.Decimal) IndiaRegimeComparison {
-	newTax := computeIndiaNewRegimeTax(ordinaryIncome)
-	oldTax := computeIndiaOldRegimeTax(ordinaryIncome, deductions)
+func computeIndiaRegimeComparison(ordinaryIncome, deductions decimal.Decimal, salaryIncomeOpt ...decimal.Decimal) IndiaRegimeComparison {
+	newTax := computeIndiaNewRegimeTax(ordinaryIncome, salaryIncomeOpt...)
+	oldTax := computeIndiaOldRegimeTax(ordinaryIncome, deductions, salaryIncomeOpt...)
 
 	rec := "new"
 	savings := oldTax.Sub(newTax)
@@ -188,7 +204,7 @@ func computeIndiaRegimeComparison(ordinaryIncome, deductions decimal.Decimal) In
 		hi := ordinaryIncome
 		for i := 0; i < 24; i++ {
 			mid := lo.Add(hi).Div(decimal.NewFromInt(2))
-			if computeIndiaOldRegimeTax(ordinaryIncome, mid).LessThanOrEqual(newTax) {
+			if computeIndiaOldRegimeTax(ordinaryIncome, mid, salaryIncomeOpt...).LessThanOrEqual(newTax) {
 				hi = mid
 			} else {
 				lo = mid
@@ -305,6 +321,7 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 
 	dividendAndInterest := decimal.Zero
 	otherOrdinary := decimal.Zero
+	salaryIncome := decimal.Zero
 	taxPaidTotal := decimal.Zero
 	var taxPaidPostings []posting.Posting
 
@@ -319,7 +336,15 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 			continue
 		}
 		if strings.HasPrefix(p.Account, "Income:") {
-			otherOrdinary = otherOrdinary.Add(p.Amount.Neg())
+			amt := p.Amount.Neg()
+			otherOrdinary = otherOrdinary.Add(amt)
+			lowerAcc := strings.ToLower(p.Account)
+			if strings.HasPrefix(lowerAcc, "income:salary") ||
+				strings.HasPrefix(lowerAcc, "income:salaries") ||
+				strings.HasPrefix(lowerAcc, "income:employment") ||
+				strings.HasPrefix(lowerAcc, "income:payroll") {
+				salaryIncome = salaryIncome.Add(amt)
+			}
 			continue
 		}
 		if matchesAnyPattern(p.Account, taxPaidPatterns) {
@@ -333,6 +358,9 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 	}
 	if otherOrdinary.IsNegative() {
 		otherOrdinary = decimal.Zero
+	}
+	if salaryIncome.IsNegative() {
+		salaryIncome = decimal.Zero
 	}
 	if taxPaidTotal.IsNegative() {
 		taxPaidTotal = decimal.Zero
@@ -382,16 +410,25 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 		})
 	}
 
-	ordinaryTotal := otherOrdinary.Add(dividendAndInterest)
-	regime := computeIndiaRegimeComparison(ordinaryTotal, totalOldDeductions)
+	// Separate SLAB-taxed capital gains (e.g. post-Apr-2023 Sec 50AA debt funds) from special-rate STCG
+	slabGain := decimal.Zero
+	for _, lot := range taxLots.Lots {
+		if lot.Status == "realized" && lot.FY == fy && lot.Term == "SLAB" && lot.Gain.GreaterThan(decimal.Zero) {
+			slabGain = slabGain.Add(lot.Gain)
+		}
+	}
+	slabNet := decimal.Min(slabGain, taxLots.Harvest.NetSTCG)
+	netSTCG := taxLots.Harvest.NetSTCG.Sub(slabNet)
+	netTaxableLTCG := taxLots.Harvest.NetTaxableLTCG
+
+	ordinaryTotal := otherOrdinary.Add(dividendAndInterest).Add(slabNet)
+	regime := computeIndiaRegimeComparison(ordinaryTotal, totalOldDeductions, salaryIncome)
 	estOrdinaryTax := regime.NewRegimeTax
 	if regime.RecommendedRegime == "old" {
 		estOrdinaryTax = regime.OldRegimeTax
 	}
 
 	// India capital gains tax (pre-FY24-25: STCG 15% / LTCG 10%; FY24-25+: STCG 20% / LTCG 12.5%, + 4% cess)
-	netSTCG := taxLots.Harvest.NetSTCG
-	netTaxableLTCG := taxLots.Harvest.NetTaxableLTCG
 	stcgRate, ltcgRate := 0.20, 0.125
 	if fyStart.Year() < 2024 {
 		stcgRate, ltcgRate = 0.15, 0.10

@@ -27,6 +27,11 @@ func TestComputeIndiaRegimeComparison(t *testing.T) {
 	// Without marginal relief, slab tax is ₹61,500; with marginal relief it is capped at ₹10,000 + 4% cess = ₹10,400
 	marginalTax := computeIndiaNewRegimeTax(decimal.NewFromInt(1285000))
 	assert.True(t, marginalTax.Equal(decimal.NewFromInt(10400)), "expected 10400 with marginal relief, got %s", marginalTax.String())
+
+	// Non-salaried income (salary=0) should not receive the ₹75k salaried standard deduction:
+	// ₹12,10,000 interest/business income -> taxable ₹12,10,000 -> ₹10,400 tax (with marginal relief), not ₹0
+	nonSalariedTax := computeIndiaNewRegimeTax(decimal.NewFromInt(1210000), decimal.Zero)
+	assert.True(t, nonSalariedTax.Equal(decimal.NewFromInt(10400)), "expected 10400 for non-salaried 12.1L, got %s", nonSalariedTax.String())
 }
 
 func TestGetTaxPlanningSummary_AdvanceTaxAndBuckets(t *testing.T) {
