@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/cache"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
@@ -26,19 +27,25 @@ func buildXIRRCashflows(db *gorm.DB, ps []posting.Posting) []xirr.Cashflow {
 	return buildXIRRCashflowsAt(db, ps, utils.EndOfToday())
 }
 
-func buildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) []xirr.Cashflow {
+func buildXIRRCashflowsWithValue(
+	db *gorm.DB,
+	ps []posting.Posting,
+	asOfDate time.Time,
+	postingVal func(posting.Posting) decimal.Decimal,
+	terminalVal func(posting.Posting) decimal.Decimal,
+) []xirr.Cashflow {
 	terminalDate := utils.ToDate(asOfDate)
 	marketAmount := utils.SumBy(ps, func(p posting.Posting) decimal.Decimal {
 		if IsCapitalGains(p) || IsInvestmentIncome(p) {
 			return decimal.Zero
 		}
-		return p.MarketAmount
+		return terminalVal(p)
 	})
 	cashflows := lo.Reverse(lo.Map(ps, func(p posting.Posting, _ int) xirr.Cashflow {
 		if IsInterest(db, p) || IsInterestRepayment(db, p) {
 			return xirr.Cashflow{Date: p.Date, Amount: 0}
 		}
-		return xirr.Cashflow{Date: p.Date, Amount: GetMarketPrice(db, p, p.Date).Neg().Round(4).InexactFloat64()}
+		return xirr.Cashflow{Date: p.Date, Amount: postingVal(p).Neg().Round(4).InexactFloat64()}
 	}))
 	cashflows = append(cashflows, xirr.Cashflow{Date: terminalDate, Amount: marketAmount.Round(4).InexactFloat64()})
 	sort.SliceStable(cashflows, func(i, j int) bool {
@@ -50,12 +57,99 @@ func buildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time)
 	return cashflows
 }
 
+func buildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) []xirr.Cashflow {
+	return buildXIRRCashflowsWithValue(
+		db,
+		ps,
+		asOfDate,
+		func(p posting.Posting) decimal.Decimal { return GetMarketPrice(db, p, p.Date) },
+		func(p posting.Posting) decimal.Decimal { return p.MarketAmount },
+	)
+}
+
+func buildXIRRCashflowsInCurrencyAt(db *gorm.DB, ps []posting.Posting, currency string, asOfDate time.Time) []xirr.Cashflow {
+	dc := config.DefaultCurrency()
+	asOfRate, hasAsOfRate := GetRate(db, currency, dc, asOfDate)
+	return buildXIRRCashflowsWithValue(
+		db,
+		ps,
+		asOfDate,
+		func(p posting.Posting) decimal.Decimal {
+			if p.Commodity == currency {
+				return p.Quantity
+			}
+			if rate, ok := GetRate(db, currency, dc, p.Date); ok && rate.GreaterThan(decimal.Zero) {
+				return GetMarketPrice(db, p, p.Date).Div(rate)
+			}
+			if nativePrice, nativeQuote, ok := GetNativeUnitPrice(db, p.Commodity, p.Date); ok && nativeQuote == currency && !nativePrice.IsZero() {
+				return p.Quantity.Mul(nativePrice)
+			}
+			return GetMarketPrice(db, p, p.Date)
+		},
+		func(p posting.Posting) decimal.Decimal {
+			if p.Commodity == currency {
+				return p.Quantity
+			}
+			if nativePrice, nativeQuote, ok := GetNativeUnitPrice(db, p.Commodity, asOfDate); ok && nativeQuote == currency && !nativePrice.IsZero() {
+				return p.Quantity.Mul(nativePrice)
+			}
+			if hasAsOfRate && asOfRate.GreaterThan(decimal.Zero) {
+				return p.MarketAmount.Div(asOfRate)
+			}
+			return p.MarketAmount
+		},
+	)
+}
+
+// AssetCurrency returns the common denomination currency of ps as of asOfDate,
+// falling back to the configured default currency when holdings span multiple
+// currencies or are denominated in the default currency.
+func AssetCurrency(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) string {
+	dc := config.DefaultCurrency()
+	currencies := make(map[string]struct{})
+	for _, p := range ps {
+		if IsCapitalGains(p) || IsInvestmentIncome(p) {
+			continue
+		}
+		curr := dc
+		if IsForeignCurrency(p.Commodity) {
+			curr = p.Commodity
+		} else if p.Commodity != "" && p.Commodity != dc {
+			if _, nativeQuote, ok := GetNativeUnitPrice(db, p.Commodity, asOfDate); ok && nativeQuote != "" {
+				curr = nativeQuote
+			}
+		}
+		if curr != "" {
+			currencies[curr] = struct{}{}
+		}
+	}
+	if len(currencies) == 1 {
+		for c := range currencies {
+			return c
+		}
+	}
+	return dc
+}
+
 func XIRR(db *gorm.DB, ps []posting.Posting) decimal.Decimal {
 	return XIRRAsOf(db, ps, utils.EndOfToday())
 }
 
 func XIRRAsOf(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) decimal.Decimal {
 	cashflows := buildXIRRCashflowsAt(db, ps, asOfDate)
+	return cache.Lookup(db, cashflows, func() decimal.Decimal {
+		return xirr.XIRR(cashflows)
+	})
+}
+
+// XIRRInCurrencyAsOf computes XIRR with all cashflows and terminal market value
+// expressed in currency (typically the holding's native asset currency).
+func XIRRInCurrencyAsOf(db *gorm.DB, ps []posting.Posting, currency string, asOfDate time.Time) decimal.Decimal {
+	dc := config.DefaultCurrency()
+	if currency == "" || currency == dc {
+		return XIRRAsOf(db, ps, asOfDate)
+	}
+	cashflows := buildXIRRCashflowsInCurrencyAt(db, ps, currency, asOfDate)
 	return cache.Lookup(db, cashflows, func() decimal.Decimal {
 		return xirr.XIRR(cashflows)
 	})

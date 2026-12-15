@@ -77,6 +77,8 @@
     marketAmount?: number;
     gainAmount?: number;
     xirr?: number;
+    asset_xirr?: number;
+    asset_currency?: string;
     price_appreciation?: number;
     income_received?: number;
     total_return?: number;
@@ -1640,6 +1642,15 @@
                   <button
                     type="button"
                     class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("balanceUnits")}
+                  >
+                    Quantity {gainSortField === "balanceUnits" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
+                <th class="py-2.5 px-3 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
                     onclick={() => toggleGainSort("investmentAmount")}
                   >
                     Invested {gainSortField === "investmentAmount" ? (gainSortAsc ? "▲" : "▼") : ""}
@@ -1717,6 +1728,16 @@
                     XIRR {gainSortField === "xirr" ? (gainSortAsc ? "▲" : "▼") : ""}
                   </button>
                 </th>
+                <th class="py-2.5 px-4 text-right font-medium">
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleGainSort("assetXirr")}
+                    title="XIRR in the holding's native asset currency"
+                  >
+                    Asset XIRR {gainSortField === "assetXirr" ? (gainSortAsc ? "▲" : "▼") : ""}
+                  </button>
+                </th>
                 {#if benchmark}
                   <th class="py-2.5 px-4 text-right font-medium">
                     <button
@@ -1741,6 +1762,11 @@
                   }}
                 >
                   <td class="py-2.5 px-4 font-medium">{g.account}</td>
+                  <td class="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
+                    {g.balanceUnits
+                      ? g.balanceUnits.toLocaleString(undefined, { maximumFractionDigits: 4 })
+                      : "—"}
+                  </td>
                   <td class="py-2.5 px-3 text-right">{formatMoney(g.investmentAmount)}</td>
                   <td class="py-2.5 px-3 text-right font-semibold">
                     {formatMoney(g.marketAmount)}
@@ -1799,6 +1825,14 @@
                     >
                       {g.xirr.toFixed(1)}%
                     </button>
+                  </td>
+                  <td class="py-2.5 px-4 text-right">
+                    {#if g.assetCurrency && g.assetCurrency !== runtime.defaultCurrency}
+                      <span>{g.assetXirr.toFixed(1)}%</span>
+                      <span class="ml-1 text-[10px] text-[var(--muted)]">{g.assetCurrency}</span>
+                    {:else}
+                      <span class="text-[var(--muted)]">—</span>
+                    {/if}
                   </td>
                   {#if benchmark}
                     <td class="py-2.5 px-4 text-right text-xs">

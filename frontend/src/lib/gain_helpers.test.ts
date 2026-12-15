@@ -14,10 +14,13 @@ describe("gain_helpers", () => {
         investmentAmount: "10000",
         marketAmount: "13000",
         gainAmount: "3000",
+        balanceUnits: "42.5",
         investment_return: "2400",
         fx_impact: "600"
       },
       xirr: "18.5",
+      asset_xirr: "14.2",
+      asset_currency: "USD",
       twr: "16.2",
       price_appreciation: "3000",
       asset_return: "2400",
@@ -33,9 +36,12 @@ describe("gain_helpers", () => {
       }
     });
 
+    expect(row.balanceUnits).toBe(42.5);
     expect(row.investmentAmount).toBe(10000);
     expect(row.marketAmount).toBe(13000);
     expect(row.xirr).toBe(18.5);
+    expect(row.assetXirr).toBe(14.2);
+    expect(row.assetCurrency).toBe("USD");
     expect(row.twr).toBe(16.2);
     expect(row.assetReturn).toBe(2400);
 
@@ -114,6 +120,33 @@ describe("gain_helpers", () => {
     expect(sortNormalizedGains(rows, "alpha", false).map((r) => r.account)).toEqual([
       "Assets:Equity:NIFTY",
       "Assets:Equity:AAPL"
+    ]);
+  });
+
+  test("sortNormalizedGains sorts by balanceUnits and assetXirr", () => {
+    const rows = [
+      normalizeGainRow({
+        account: "Assets:Equity:NIFTY",
+        networth: { balanceUnits: 100 },
+        xirr: 12,
+        asset_xirr: 12,
+        asset_currency: "INR"
+      }),
+      normalizeGainRow({
+        account: "Assets:Equity:AAPL",
+        networth: { balanceUnits: 15.5 },
+        xirr: 25,
+        asset_xirr: 19,
+        asset_currency: "USD"
+      })
+    ];
+    expect(sortNormalizedGains(rows, "balanceUnits", false).map((r) => r.account)).toEqual([
+      "Assets:Equity:NIFTY",
+      "Assets:Equity:AAPL"
+    ]);
+    expect(sortNormalizedGains(rows, "assetXirr", false).map((r) => r.account)).toEqual([
+      "Assets:Equity:AAPL",
+      "Assets:Equity:NIFTY"
     ]);
   });
 });

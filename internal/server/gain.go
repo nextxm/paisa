@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/server/assets"
@@ -21,6 +22,8 @@ type Gain struct {
 	Account           string               `json:"account"`
 	Networth          Networth             `json:"networth"`
 	XIRR              decimal.Decimal      `json:"xirr"`
+	AssetXIRR         decimal.Decimal      `json:"asset_xirr"`
+	AssetCurrency     string               `json:"asset_currency,omitempty"`
 	TWR               decimal.Decimal      `json:"twr"`
 	Postings          []posting.Posting    `json:"postings"`
 	IncomeReceived    decimal.Decimal      `json:"income_received"`
@@ -37,6 +40,8 @@ type AccountGain struct {
 	Account           string               `json:"account"`
 	NetworthTimeline  []Networth           `json:"networthTimeline"`
 	XIRR              decimal.Decimal      `json:"xirr"`
+	AssetXIRR         decimal.Decimal      `json:"asset_xirr"`
+	AssetCurrency     string               `json:"asset_currency,omitempty"`
 	TWR               decimal.Decimal      `json:"twr"`
 	Postings          []posting.Posting    `json:"postings"`
 	IncomeReceived    decimal.Decimal      `json:"income_received"`
@@ -160,7 +165,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		}
 		ps := byAccount[account]
 		includedPostings = append(includedPostings, ps...)
-		timeline := computeNetworthTimeline(db, ps, false, asOfDate)
+		timeline := computeNetworthTimeline(db, ps, true, asOfDate)
 		networth := Networth{}
 		if len(timeline) > 0 {
 			networth = timeline[len(timeline)-1]
@@ -177,6 +182,11 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		// Reinvested interest is already included in networth.GainAmount; avoid double counting it in TotalReturn.
 		totalReturn := priceAppreciation.Add(incomeReceived.Sub(reinvestedIncome))
 		xirrVal := service.XIRRAsOf(db, ps, asOfDate)
+		assetCurrency := service.AssetCurrency(db, ps, asOfDate)
+		assetXIRR := xirrVal
+		if assetCurrency != "" && assetCurrency != config.DefaultCurrency() {
+			assetXIRR = service.XIRRInCurrencyAsOf(db, ps, assetCurrency, asOfDate)
+		}
 		twrVal := computeTWR(timeline)
 		riskMetrics := computeRiskMetrics(timeline, 6.0)
 		var benchComp *BenchmarkComparison
@@ -186,6 +196,8 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		gains = append(gains, Gain{
 			Account:           account,
 			XIRR:              xirrVal,
+			AssetXIRR:         assetXIRR,
+			AssetCurrency:     assetCurrency,
 			TWR:               twrVal,
 			Networth:          networth,
 			Postings:          ps,
@@ -249,6 +261,11 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	priceAppreciation := networth.GainAmount
 	totalReturn := priceAppreciation.Add(incomeReceived.Sub(reinvestedIncome))
 	xirrVal := service.XIRRAsOf(db, postings, asOfDate)
+	assetCurrency := service.AssetCurrency(db, postings, asOfDate)
+	assetXIRR := xirrVal
+	if assetCurrency != "" && assetCurrency != config.DefaultCurrency() {
+		assetXIRR = service.XIRRInCurrencyAsOf(db, postings, assetCurrency, asOfDate)
+	}
 	twrVal := computeTWR(networthTimeline)
 	riskMetrics := computeRiskMetrics(networthTimeline, 6.0)
 	var benchComp *BenchmarkComparison
@@ -258,6 +275,8 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	gain := AccountGain{
 		Account:           account,
 		XIRR:              xirrVal,
+		AssetXIRR:         assetXIRR,
+		AssetCurrency:     assetCurrency,
 		TWR:               twrVal,
 		NetworthTimeline:  networthTimeline,
 		Postings:          postings,

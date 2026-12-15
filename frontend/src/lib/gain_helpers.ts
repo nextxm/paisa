@@ -25,10 +25,13 @@ export interface BenchmarkPoint {
 
 export interface NormalizedGainRow {
   account: string;
+  balanceUnits: number;
   investmentAmount: number;
   marketAmount: number;
   gainAmount: number;
   xirr: number;
+  assetXirr: number;
+  assetCurrency: string;
   twr: number;
   priceAppreciation: number;
   assetReturn: number;
@@ -41,6 +44,7 @@ export interface NormalizedGainRow {
 
 export interface RawGainRow {
   account: string;
+  balanceUnits?: number | string;
   investmentAmount?: number | string;
   marketAmount?: number | string;
   gainAmount?: number | string;
@@ -49,10 +53,13 @@ export interface RawGainRow {
     balanceAmount?: number | string;
     marketAmount?: number | string;
     gainAmount?: number | string;
+    balanceUnits?: number | string;
     investment_return?: number | string;
     fx_impact?: number | string;
   };
   xirr?: number | string;
+  asset_xirr?: number | string;
+  asset_currency?: string;
   twr?: number | string;
   price_appreciation?: number | string;
   asset_return?: number | string;
@@ -84,13 +91,17 @@ export function normalizeGainRow(raw: RawGainRow): NormalizedGainRow {
   const fxReturn = num(raw.fx_return ?? nw?.fx_impact, 0);
   const incomeReceived = num(raw.income_received, 0);
   const totalReturn = num(raw.total_return, priceAppreciation + incomeReceived);
+  const xirr = num(raw.xirr, 0);
 
   return {
     account: raw.account,
+    balanceUnits: num(raw.balanceUnits ?? nw?.balanceUnits, 0),
     investmentAmount,
     marketAmount,
     gainAmount,
-    xirr: num(raw.xirr, 0),
+    xirr,
+    assetXirr: num(raw.asset_xirr, xirr),
+    assetCurrency: raw.asset_currency ?? "",
     twr: num(raw.twr, 0),
     priceAppreciation,
     assetReturn,
@@ -173,6 +184,7 @@ export function filterNormalizedGains(
 
 export type GainSortField =
   | "account"
+  | "balanceUnits"
   | "investmentAmount"
   | "marketAmount"
   | "assetReturn"
@@ -182,6 +194,7 @@ export type GainSortField =
   | "ttmYield"
   | "twr"
   | "xirr"
+  | "assetXirr"
   | "alpha";
 
 export function sortNormalizedGains(

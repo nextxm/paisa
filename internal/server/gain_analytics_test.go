@@ -263,3 +263,55 @@ func TestGetGain_ReinvestedInterestNotDoubleCounted(t *testing.T) {
 	// TotalReturn must be 100, not 200 (reinvested interest is already in PriceAppreciation)
 	assert.True(t, gains[0].TotalReturn.Equal(decimal.NewFromInt(100)), "expected TotalReturn 100, got %s", gains[0].TotalReturn)
 }
+
+func TestGetGain_QuantityAndAssetCurrencyXIRR(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+commodities:
+  - name: AAPL
+    type: stock
+    price:
+      provider: com-yahoo
+      code: AAPL
+`), ""))
+	db := openTestDB(t)
+
+	d1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	require.NoError(t, db.Create(&[]price.Price{
+		{CommodityName: "USD", QuoteCommodity: "INR", Date: d1, Value: decimal.NewFromInt(80)},
+		{CommodityName: "USD", QuoteCommodity: "INR", Date: d2, Value: decimal.NewFromInt(85)},
+		{CommodityName: "AAPL", QuoteCommodity: "USD", Date: d1, Value: decimal.NewFromInt(100)},
+		{CommodityName: "AAPL", QuoteCommodity: "USD", Date: d2, Value: decimal.NewFromInt(120)},
+	}).Error)
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{
+			TransactionID: "buy-aapl",
+			Date:          d1,
+			Account:       "Assets:Equity:AAPL",
+			Commodity:     "AAPL",
+			Quantity:      decimal.NewFromInt(10),
+			Amount:        decimal.NewFromInt(80000),
+		},
+	}).Error)
+
+	resp := GetGainAsOf(db, d2)
+	gains := resp["gain_breakdown"].([]Gain)
+	require.Len(t, gains, 1)
+
+	g := gains[0]
+	assert.True(t, g.Networth.BalanceUnits.Equal(decimal.NewFromInt(10)), "expected 10 units, got %s", g.Networth.BalanceUnits)
+	assert.Equal(t, "USD", g.AssetCurrency)
+	// USD return: $1000 -> $1200 over 366 days (~19.94%)
+	// INR return: 80000 -> 102000 over 366 days (~27.42%)
+	assert.True(t, g.AssetXIRR.GreaterThan(decimal.NewFromFloat(19)) && g.AssetXIRR.LessThan(decimal.NewFromFloat(21)),
+		"expected USD XIRR ~20%%, got %s", g.AssetXIRR)
+	assert.True(t, g.XIRR.GreaterThan(g.AssetXIRR),
+		"expected INR XIRR (%s) > USD XIRR (%s) when USD appreciates vs INR", g.XIRR, g.AssetXIRR)
+}
