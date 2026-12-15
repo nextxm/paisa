@@ -22,6 +22,9 @@ func TestBulkTriageHandler_Actions(t *testing.T) {
 	tmpDir := t.TempDir()
 	journalPath := filepath.Join(tmpDir, "main.beancount")
 	initial := "" +
+		"2026-01-01 open Expenses:Misc\n" +
+		"2026-01-01 open Expenses:Food\n" +
+		"2026-01-01 open Assets:Checking\n\n" +
 		"2026-12-01 ! \"Coffee Shop\"\n" +
 		"  Expenses:Misc  120 INR\n" +
 		"  Assets:Checking  -120 INR\n\n" +
@@ -57,8 +60,8 @@ func TestBulkTriageHandler_Actions(t *testing.T) {
 	}
 
 	items := []BulkTriageItem{
-		{FileName: "main.beancount", BeginLine: 1, EndLine: 3},
 		{FileName: "main.beancount", BeginLine: 5, EndLine: 7},
+		{FileName: "main.beancount", BeginLine: 9, EndLine: 11},
 	}
 
 	// 1. Set status *
@@ -88,7 +91,7 @@ func TestBulkTriageHandler_Actions(t *testing.T) {
 	assert.Contains(t, text, "2026-12-01 * \"Coffee Shop\" #triage")
 	assert.Contains(t, text, "2026-12-02 * \"Bookstore\" #triage")
 	assert.NotContains(t, text, "#reading")
-	assert.NotContains(t, text, "Expenses:Misc")
+	assert.NotContains(t, text, "  Expenses:Misc")
 	assert.Contains(t, text, "Expenses:Food  120 INR")
 	assert.Contains(t, text, "Expenses:Food  450 INR")
 }
