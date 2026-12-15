@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/stores";
   import { onMount } from "svelte";
-  import { apiGet, appPath, featuresStore, formatMoney } from "$lib/api";
+  import { apiGet, appPath, featuresStore, formatMoney, getFullConfig, runtime } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
   import { isFeatureEnabled } from "$lib/features";
   import { readTabParam, setTabParam } from "$lib/tab_url";
@@ -110,8 +110,42 @@
     fy?: Record<string, FYCapitalGainEntry>;
   }
 
+  type TaxJurisdiction = "IN" | "US" | "UK" | "AU";
+
+  const INDIA_ONLY_TABS: ReadonlySet<TaxTab> = new Set([
+    "tax_planner",
+    "schedule_al",
+    "schedule_fa"
+  ]);
+
+  function inferJurisdictionFromCurrency(curr: string): TaxJurisdiction {
+    switch (curr.toUpperCase()) {
+      case "USD":
+        return "US";
+      case "GBP":
+        return "UK";
+      case "AUD":
+        return "AU";
+      default:
+        return "IN";
+    }
+  }
+
+  function defaultHarvestTargetForJurisdiction(jur: TaxJurisdiction): number {
+    if (jur === "IN") return 125000;
+    if (jur === "UK") return 3000;
+    return 0;
+  }
+
+  let jurisdiction = $state<TaxJurisdiction>(
+    inferJurisdictionFromCurrency(runtime.defaultCurrency || "INR")
+  );
+  let targetHarvestEdited = $state(false);
+
   function isTaxTabEnabled(tab: TaxTab): boolean {
-    return isFeatureEnabled($featuresStore, "tax", tab);
+    if (!isFeatureEnabled($featuresStore, "tax", tab)) return false;
+    if (jurisdiction !== "IN" && INDIA_ONLY_TABS.has(tab)) return false;
+    return true;
   }
 
   let activeTab = $state<TaxTab>(readTabParam($page.url, taxTabs, "harvest"));
@@ -196,7 +230,10 @@
           : Promise.resolve({ harvestables: {} }),
         isFeatureEnabled($featuresStore, "tax", "capital_gains")
           ? apiGet<{ capital_gains?: Record<string, CapitalGainAccount> }>(
-              appendAsOfParam("/api/capital_gains", $globalAsOfDate),
+              appendAsOfParam(
+                `/api/capital_gains?jurisdiction=${encodeURIComponent(jurisdiction)}`,
+                $globalAsOfDate
+              ),
               { background: true }
             ).catch(() => ({ capital_gains: {} }))
           : Promise.resolve({ capital_gains: {} }),
@@ -237,8 +274,34 @@
 
   onMount(() => {
     lastAsOf = $globalAsOfDate;
-    void loadTax();
+    void (async () => {
+      try {
+        const cfg = await getFullConfig();
+        const cfgJur = String(
+          (cfg?.tax as { jurisdiction?: string } | undefined)?.jurisdiction || ""
+        )
+          .trim()
+          .toUpperCase();
+        if (cfgJur === "IN" || cfgJur === "US" || cfgJur === "UK" || cfgJur === "AU") {
+          jurisdiction = cfgJur;
+          if (!targetHarvestEdited) {
+            targetHarvestGain = defaultHarvestTargetForJurisdiction(cfgJur);
+          }
+        }
+      } catch {
+        // fallback to currency-inferred jurisdiction
+      }
+      await loadTax();
+    })();
   });
+
+  function handleJurisdictionChange(nextJur: TaxJurisdiction) {
+    jurisdiction = nextJur;
+    if (!targetHarvestEdited) {
+      targetHarvestGain = defaultHarvestTargetForJurisdiction(nextJur);
+    }
+    void loadTax();
+  }
 
   $effect(() => {
     const currentAsOf = $globalAsOfDate;
@@ -258,7 +321,31 @@
         schedules
       </p>
     </div>
-    <TaxPackExportButton />
+    <div class="flex flex-wrap items-center gap-2.5">
+      <label class="inline-flex items-center gap-1.5 text-xs">
+        <span class="text-[var(--muted)] font-medium">Jurisdiction:</span>
+        <select
+          value={jurisdiction}
+          onchange={(e) =>
+            handleJurisdictionChange(
+              (e.currentTarget as HTMLSelectElement).value as TaxJurisdiction
+            )}
+          class="px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+        >
+          <option value="IN">India (IN)</option>
+          <option value="US">United States (US)</option>
+          <option value="UK">United Kingdom (UK)</option>
+          <option value="AU">Australia (AU)</option>
+        </select>
+      </label>
+      <a
+        href={appPath("/settings?section=tax")}
+        class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--muted)] hover:text-[var(--text)]"
+      >
+        Tax Settings
+      </a>
+      <TaxPackExportButton defaultJurisdiction={jurisdiction} />
+    </div>
   </div>
 
   <!-- Tabs -->
@@ -332,7 +419,14 @@
   </div>
 
   {#if activeTab === "lot_explorer"}
-    <TaxLotExplorer />
+    <TaxLotExplorer
+      jurisdictionOverride={jurisdiction}
+      onJurisdictionChange={(next) => {
+        if (next === "IN" || next === "US" || next === "UK" || next === "AU") {
+          if (next !== jurisdiction) handleJurisdictionChange(next);
+        }
+      }}
+    />
   {:else if activeTab === "tax_planner"}
     <TaxSummaryPanel />
   {:else if activeTab === "schedule_fa"}
@@ -348,6 +442,7 @@
         type="number"
         step="10000"
         bind:value={targetHarvestGain}
+        oninput={() => (targetHarvestEdited = true)}
         class="w-36 px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
       />
     </div>

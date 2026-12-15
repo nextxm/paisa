@@ -267,3 +267,15 @@ func TestNetFYCapitalGainsTax_LossOffset(t *testing.T) {
 	assert.True(t, tax.LongTerm.Equal(decimal.NewFromInt(8750)), "expected 8750 LTCG tax after STCL offset, got %s", tax.LongTerm)
 	assert.True(t, tax.ShortTerm.IsZero())
 }
+
+func TestResolveJurisdiction_ConfigFallback(t *testing.T) {
+	cfg := config.Config{DefaultCurrency: "INR"}
+	cfg.Tax.Jurisdiction = "US"
+
+	assert.Equal(t, JurisdictionUS, resolveJurisdictionWithConfig("", cfg))
+	assert.Equal(t, JurisdictionUK, resolveJurisdictionWithConfig("UK", cfg))
+
+	cfg.Tax.Jurisdiction = ""
+	cfg.DefaultCurrency = "GBP"
+	assert.Equal(t, JurisdictionUK, resolveJurisdictionWithConfig("", cfg))
+}

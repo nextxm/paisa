@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, formatMoney, formatShortDate } from "$lib/api";
+  import { apiGet, appPath, formatMoney, formatShortDate } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
 
   interface DebtAccountInfo {
@@ -192,6 +192,17 @@
           >
             {data.prepay_vs_invest.recommendation}
           </span>
+        </div>
+      {/if}
+      {#if data.debts.some((d) => d.estimated_terms)}
+        <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
+          <span>Some accounts are using estimated EMI/interest terms.</span>
+          <a
+            href={appPath("/settings?section=accounts")}
+            class="text-[var(--accent)] hover:underline whitespace-nowrap"
+          >
+            Configure min_payment &amp; rates →
+          </a>
         </div>
       {/if}
     {/if}

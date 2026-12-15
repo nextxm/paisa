@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from "$app/stores";
   import { Code2, Download, RotateCcw, Save } from "lucide-svelte";
   import {
     apiGet,
@@ -30,6 +31,13 @@
   } = $props();
 
   let activeSectionId = $state(DEFAULT_SECTION_ID);
+  $effect(() => {
+    const requestedSection = $page.url.searchParams.get("section");
+    if (requestedSection && ALL_SECTIONS.some((s) => s.id === requestedSection)) {
+      activeSectionId = requestedSection;
+      rawMode = false;
+    }
+  });
   let draft = $state<Record<string, unknown>>({});
   let savedSnapshot = $state<Record<string, unknown>>({});
   let rawMode = $state(false);

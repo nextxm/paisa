@@ -153,6 +153,7 @@ type TaxBucket struct {
 }
 
 type TaxConfig struct {
+	Jurisdiction        string                `json:"jurisdiction,omitempty" yaml:"jurisdiction,omitempty"`
 	AnnualLTCGExemption *float64              `json:"annual_ltcg_exemption,omitempty" yaml:"annual_ltcg_exemption,omitempty"`
 	WashSaleWindowDays  *int                  `json:"wash_sale_window_days,omitempty" yaml:"wash_sale_window_days,omitempty"`
 	CarryForwardLosses  []TaxCarryForwardLoss `json:"carry_forward_losses,omitempty" yaml:"carry_forward_losses,omitempty"`

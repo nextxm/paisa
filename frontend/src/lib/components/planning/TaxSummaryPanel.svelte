@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, formatMoney, formatShortDate } from "$lib/api";
+  import { apiGet, appPath, formatMoney, formatShortDate } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
 
   interface AdvanceTaxInstallment {
@@ -131,11 +131,19 @@
         {/each}
       </select>
     </div>
-    {#if data}
-      <span class="text-[11px] text-[var(--muted)]">
-        Window: {formatShortDate(data.fy_start_date)} – {formatShortDate(data.fy_end_date)}
-      </span>
-    {/if}
+    <div class="flex items-center gap-3">
+      {#if data}
+        <span class="text-[11px] text-[var(--muted)]">
+          Window: {formatShortDate(data.fy_start_date)} – {formatShortDate(data.fy_end_date)}
+        </span>
+      {/if}
+      <a
+        href={appPath("/settings?section=tax")}
+        class="text-[11px] text-[var(--accent)] hover:underline whitespace-nowrap"
+      >
+        Tax Settings →
+      </a>
+    </div>
   </div>
 
   {#if loading && !data}

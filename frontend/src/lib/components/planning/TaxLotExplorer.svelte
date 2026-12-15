@@ -1,8 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, formatMoney, formatShortDate } from "$lib/api";
+  import { apiGet, appPath, formatMoney, formatShortDate } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
   import TaxPackExportButton from "$lib/components/planning/TaxPackExportButton.svelte";
+
+  let {
+    jurisdictionOverride = "",
+    onJurisdictionChange
+  }: {
+    jurisdictionOverride?: string;
+    onJurisdictionChange?: (code: string) => void;
+  } = $props();
 
   interface JurisdictionPreset {
     code: string;
@@ -138,10 +146,26 @@
   }
 
   let lastAsOf = $state<string | null>(null);
+  let lastOverride = $state("");
 
   onMount(() => {
     lastAsOf = $globalAsOfDate;
+    if (jurisdictionOverride) {
+      jurisdiction = jurisdictionOverride;
+      lastOverride = jurisdictionOverride;
+    }
     void loadLots();
+  });
+
+  $effect(() => {
+    if (jurisdictionOverride && jurisdictionOverride !== lastOverride) {
+      lastOverride = jurisdictionOverride;
+      if (jurisdiction !== jurisdictionOverride) {
+        jurisdiction = jurisdictionOverride;
+        selectedFY = "";
+        void loadLots();
+      }
+    }
   });
 
   $effect(() => {
@@ -205,6 +229,7 @@
           bind:value={jurisdiction}
           onchange={() => {
             selectedFY = "";
+            onJurisdictionChange?.(jurisdiction);
             void loadLots();
           }}
           class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"

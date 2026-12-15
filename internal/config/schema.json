@@ -1631,6 +1631,12 @@
       "type": "object",
       "description": "Tax harvesting, exemption, and loss carry-forward configuration (India-first defaults with overrides for other jurisdictions).",
       "properties": {
+        "jurisdiction": {
+          "type": "string",
+          "enum": ["IN", "US", "UK", "AU"],
+          "default": "IN",
+          "description": "Default tax jurisdiction (IN, US, UK, AU) for Tax Center defaults, FY boundaries, and statutory schedules."
+        },
         "annual_ltcg_exemption": {
           "type": ["number", "null"],
           "minimum": 0,

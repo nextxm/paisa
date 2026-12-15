@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, formatMoney, formatShortDate } from "$lib/api";
+  import { apiGet, appPath, formatMoney, formatShortDate } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
 
   interface MaturityItem {
@@ -175,6 +175,29 @@
             </div>
           </div>
         {/if}
+      </div>
+    {:else}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"
+      >
+        <span>
+          Add <code>maturity_date</code> / <code>lock_in_until</code> on accounts or
+          <code>expense_ratio</code> on commodities to track maturity ladders and TER fee drag.
+        </span>
+        <div class="flex items-center gap-3 whitespace-nowrap">
+          <a
+            href={appPath("/settings?section=accounts")}
+            class="text-[var(--accent)] hover:underline"
+          >
+            Accounts →
+          </a>
+          <a
+            href={appPath("/settings?section=commodities")}
+            class="text-[var(--accent)] hover:underline"
+          >
+            Commodities →
+          </a>
+        </div>
       </div>
     {/if}
   </div>

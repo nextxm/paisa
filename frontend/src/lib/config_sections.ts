@@ -78,6 +78,13 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: "Credit card limits, statement cycles, and due dates"
       },
       {
+        id: "tax",
+        label: "Tax & Harvesting",
+        schemaKeys: ["tax"],
+        description:
+          "Jurisdiction, LTCG exemption, wash-sale window, loss carry-forward, and tax buckets"
+      },
+      {
         id: "schedule-al",
         label: "Schedule AL",
         schemaKeys: ["schedule_al"],

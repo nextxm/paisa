@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiGet, formatMoney } from "$lib/api";
+  import { apiGet, appPath, formatMoney } from "$lib/api";
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
 
   interface HealthSignal {
@@ -118,6 +118,12 @@
             Number(data.monthly_essential_expenses)
           )}/mo
         </div>
+        <a
+          href={appPath("/cash-flow?tab=cashflow")}
+          class="inline-block text-[10px] text-[var(--accent)] hover:underline mt-1"
+        >
+          90d Liquidity Forecast →
+        </a>
       </div>
 
       <div class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-3">
@@ -141,6 +147,19 @@
         </div>
         <div class="text-[10px] text-[var(--muted)] mt-0.5">
           Target (25×): {formatMoney(Number(data.investable_fire_target))}
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mt-1 text-[10px]">
+          <a href={appPath("/planning")} class="text-[var(--accent)] hover:underline">
+            FIRE Planner →
+          </a>
+          {#if Number(data.total_liabilities) > 0}
+            <a
+              href={appPath("/wealth?tab=liabilities")}
+              class="text-[var(--accent)] hover:underline"
+            >
+              Debt Payoff →
+            </a>
+          {/if}
         </div>
       </div>
     </div>

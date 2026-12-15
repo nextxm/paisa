@@ -171,17 +171,24 @@ func getJurisdictionPresets() []JurisdictionPreset {
 }
 
 func resolveJurisdiction(raw string) TaxJurisdiction {
-	switch strings.ToUpper(strings.TrimSpace(raw)) {
-	case "IN":
-		return JurisdictionIN
-	case "US":
-		return JurisdictionUS
-	case "UK":
-		return JurisdictionUK
-	case "AU":
-		return JurisdictionAU
+	return resolveJurisdictionWithConfig(raw, config.GetConfig())
+}
+
+func resolveJurisdictionWithConfig(raw string, cfg config.Config) TaxJurisdiction {
+	candidates := []string{raw, cfg.Tax.Jurisdiction}
+	for _, candidate := range candidates {
+		switch strings.ToUpper(strings.TrimSpace(candidate)) {
+		case "IN":
+			return JurisdictionIN
+		case "US":
+			return JurisdictionUS
+		case "UK":
+			return JurisdictionUK
+		case "AU":
+			return JurisdictionAU
+		}
 	}
-	curr := strings.ToUpper(config.GetConfig().DefaultCurrency)
+	curr := strings.ToUpper(cfg.DefaultCurrency)
 	switch curr {
 	case "USD":
 		return JurisdictionUS
