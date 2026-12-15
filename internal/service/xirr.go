@@ -3,7 +3,6 @@ package service
 import (
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/cache"
@@ -28,7 +27,7 @@ func buildXIRRCashflows(db *gorm.DB, ps []posting.Posting) []xirr.Cashflow {
 }
 
 func buildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) []xirr.Cashflow {
-	endOfAsOf := utils.EndOfDay(asOfDate)
+	terminalDate := utils.ToDate(asOfDate)
 	marketAmount := utils.SumBy(ps, func(p posting.Posting) decimal.Decimal {
 		if IsCapitalGains(p) || IsInvestmentIncome(p) {
 			return decimal.Zero
@@ -41,7 +40,13 @@ func buildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time)
 		}
 		return xirr.Cashflow{Date: p.Date, Amount: GetMarketPrice(db, p, p.Date).Neg().Round(4).InexactFloat64()}
 	}))
-	cashflows = append(cashflows, xirr.Cashflow{Date: endOfAsOf, Amount: marketAmount.Round(4).InexactFloat64()})
+	cashflows = append(cashflows, xirr.Cashflow{Date: terminalDate, Amount: marketAmount.Round(4).InexactFloat64()})
+	sort.SliceStable(cashflows, func(i, j int) bool {
+		if !cashflows[i].Date.Equal(cashflows[j].Date) {
+			return cashflows[i].Date.Before(cashflows[j].Date)
+		}
+		return cashflows[i].Amount < cashflows[j].Amount
+	})
 	return cashflows
 }
 
@@ -61,14 +66,20 @@ func APR(db *gorm.DB, ps []posting.Posting) decimal.Decimal {
 }
 
 func APRAsOf(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) decimal.Decimal {
-	endOfAsOf := utils.EndOfDay(asOfDate)
+	terminalDate := utils.ToDate(asOfDate)
 	marketAmount := utils.SumBy(ps, func(p posting.Posting) decimal.Decimal {
 		return p.MarketAmount
 	})
 	cashflows := lo.Map(ps, func(p posting.Posting, _ int) xirr.Cashflow {
 		return xirr.Cashflow{Date: p.Date, Amount: GetMarketPrice(db, p, p.Date).Round(4).InexactFloat64()}
 	})
-	cashflows = append(cashflows, xirr.Cashflow{Date: endOfAsOf, Amount: marketAmount.Neg().Round(4).InexactFloat64()})
+	cashflows = append(cashflows, xirr.Cashflow{Date: terminalDate, Amount: marketAmount.Neg().Round(4).InexactFloat64()})
+	sort.SliceStable(cashflows, func(i, j int) bool {
+		if !cashflows[i].Date.Equal(cashflows[j].Date) {
+			return cashflows[i].Date.Before(cashflows[j].Date)
+		}
+		return cashflows[i].Amount < cashflows[j].Amount
+	})
 
 	return cache.Lookup(db, cashflows, func() decimal.Decimal {
 		return xirr.XIRR(cashflows)
@@ -88,26 +99,12 @@ func WarmXIRRCache(db *gorm.DB) []string {
 	postings := query.Init(db).Like(
 		"Assets:%",
 		"Income:CapitalGains:%",
-		"Income:Dividend%",
-		"Income:Interest%",
-		"Income:Distribution%",
-		"Income:Distributions%",
 	).NotAccountPrefix("Assets:Checking").All()
 	postings = PopulateMarketPrice(db, postings)
 
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string {
 		if IsCapitalGains(p) {
 			return CapitalGainsSourceAccount(p.Account)
-		}
-		if IsInvestmentIncome(p) {
-			parts := strings.Split(p.Account, ":")
-			if len(parts) >= 3 {
-				holding := strings.Join(parts[2:], ":")
-				if strings.HasPrefix(holding, "Assets:") {
-					return holding
-				}
-				return "Assets:" + holding
-			}
 		}
 		return p.Account
 	})
@@ -116,6 +113,9 @@ func WarmXIRRCache(db *gorm.DB) []string {
 	// across runs.
 	accounts := make([]string, 0, len(byAccount))
 	for account := range byAccount {
+		if utils.IsCheckingAccount(account) || utils.IsInactiveAccount(account) {
+			continue
+		}
 		accounts = append(accounts, account)
 	}
 	sort.Strings(accounts)

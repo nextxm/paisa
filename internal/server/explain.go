@@ -119,7 +119,11 @@ func loadExplainPostings(db *gorm.DB, scope, account string, asOfDate time.Time)
 	if scope == "portfolio" {
 		ps := query.Init(db).UntilDate(asOfDate).Like("Assets:%", "Income:CapitalGains:%").NotAccountPrefix("Assets:Checking").All()
 		ps = lo.Filter(ps, func(p posting.Posting, _ int) bool {
-			return !utils.IsCheckingAccount(p.Account) && !utils.IsInactiveAccount(p.Account)
+			acc := p.Account
+			if service.IsCapitalGains(p) {
+				acc = service.CapitalGainsSourceAccount(p.Account)
+			}
+			return !utils.IsCheckingAccount(acc) && !utils.IsInactiveAccount(acc)
 		})
 		return service.PopulateMarketPriceAt(db, ps, asOfDate), "Investment Portfolio"
 	}

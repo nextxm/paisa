@@ -115,19 +115,50 @@ func computeInvestmentIncomeByHolding(db *gorm.DB, asOfDate time.Time) []Investm
 	}
 
 	if len(holdingsToFetch) > 0 {
-		postings := query.Init(db).UntilDate(asOfDate).AccountPrefix(holdingsToFetch...).All()
-		groupedPostings := make(map[string][]posting.Posting)
-		for _, p := range postings {
-			for _, h := range holdingsToFetch {
-				if p.Account == h || strings.HasPrefix(p.Account, h+":") {
-					groupedPostings[h] = append(groupedPostings[h], p)
-					break
+		assetPostings := query.Init(db).UntilDate(asOfDate).Like("Assets:%").NotAccountPrefix("Assets:Checking").All()
+		activeHoldingsMap := make(map[string][]posting.Posting)
+		for _, p := range assetPostings {
+			if utils.IsCheckingAccount(p.Account) || utils.IsInactiveAccount(p.Account) {
+				continue
+			}
+			activeHoldingsMap[p.Account] = append(activeHoldingsMap[p.Account], p)
+		}
+		activeHoldings := utils.SortedKeys(activeHoldingsMap)
+
+		for _, h := range holdingsToFetch {
+			resolved := h
+			if _, ok := activeHoldingsMap[h]; !ok {
+				bestPrefix := ""
+				for _, cand := range activeHoldings {
+					if strings.HasPrefix(h, cand+":") && len(cand) > len(bestPrefix) {
+						bestPrefix = cand
+					}
+				}
+				if bestPrefix != "" {
+					resolved = bestPrefix
+				} else if strings.HasPrefix(h, "Assets:") {
+					suffix := ":" + strings.TrimPrefix(h, "Assets:")
+					var suffixMatches []string
+					for _, cand := range activeHoldings {
+						if strings.HasSuffix(cand, suffix) {
+							suffixMatches = append(suffixMatches, cand)
+						}
+					}
+					if len(suffixMatches) == 1 {
+						resolved = suffixMatches[0]
+					}
 				}
 			}
-		}
-		for h, ps := range groupedPostings {
-			networth := computeNetworth(db, ps)
-			currentBalances[h] = networth.BalanceAmount
+			var ps []posting.Posting
+			for _, cand := range activeHoldings {
+				if cand == resolved || strings.HasPrefix(cand, resolved+":") {
+					ps = append(ps, activeHoldingsMap[cand]...)
+				}
+			}
+			if len(ps) > 0 {
+				networth := computeNetworthAsOf(db, ps, asOfDate)
+				currentBalances[h] = networth.BalanceAmount
+			}
 		}
 	}
 

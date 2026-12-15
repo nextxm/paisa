@@ -45,7 +45,9 @@ func GetInvestmentAsOf(db *gorm.DB, reportCurrency string, asOfDate time.Time) g
 		return gin.H{"assets": []posting.Posting{}, "yearly_cards": []InvestmentYearlyCard{}}
 	}
 
-	assets = lo.Filter(assets, func(p posting.Posting, _ int) bool { return !service.IsStockSplit(db, p) })
+	assets = lo.Filter(assets, func(p posting.Posting, _ int) bool {
+		return !utils.IsCheckingAccount(p.Account) && !service.IsStockSplit(db, p) && !service.IsInterest(db, p)
+	})
 	if reportCurrency != "" && reportCurrency != config.DefaultCurrency() {
 		assets = convertPostingsToReportCurrency(db, assets, reportCurrency)
 		incomes = convertPostingsToReportCurrency(db, incomes, reportCurrency)

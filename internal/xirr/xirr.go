@@ -26,50 +26,87 @@ type Cashflow struct {
 	Amount float64
 }
 
+func npv(transactions []Transaction, rate float64) (float64, float64, bool) {
+	if 1.0+rate <= 0 {
+		return 0, 0, false
+	}
+	fxs := 0.0
+	dfxs := 0.0
+	for _, tx := range transactions {
+		denom := math.Pow(1.0+rate, tx.Years)
+		if denom == 0 || math.IsNaN(denom) || math.IsInf(denom, 0) {
+			return 0, 0, false
+		}
+		fx := tx.Amount / denom
+		dfx := (-tx.Years * tx.Amount) / (denom * (1.0 + rate))
+		fxs += fx
+		dfxs += dfx
+	}
+	if math.IsNaN(fxs) || math.IsInf(fxs, 0) || math.IsNaN(dfxs) || math.IsInf(dfxs, 0) {
+		return 0, 0, false
+	}
+	return fxs, dfxs, true
+}
+
 func newtonXIRR(transactions []Transaction, initialGuess float64) (float64, bool) {
 	x := initialGuess
 	const MAX_TRIES = 100
 	const EPSILON = 1.0e-6
 
 	for tries := 0; tries < MAX_TRIES; tries++ {
-		fxs := 0.0
-		dfxs := 0.0
-		for _, tx := range transactions {
-			fx := tx.Amount / (math.Pow(1.0+x, tx.Years))
-			dfx := (-tx.Years * tx.Amount) / (math.Pow(1.0+x, tx.Years+1))
-			fxs += fx
-			dfxs += dfx
+		fxs, dfxs, ok := npv(transactions, x)
+		if !ok || dfxs == 0 {
+			return 0, false
 		}
 
 		xNew := x - fxs/dfxs
-		if math.IsNaN(xNew) {
+		if math.IsNaN(xNew) || math.IsInf(xNew, 0) || xNew <= -1.0 {
 			return 0, false
 		}
 		epsilon := math.Abs(xNew - x)
 		if epsilon <= EPSILON {
-			return x, true
+			return xNew, true
 		}
 		x = xNew
 	}
 	return 0, false
 }
 
-func calculateXIRR(transactions []Transaction, initialGuess float64) float64 {
-	if x, ok := newtonXIRR(transactions, initialGuess); ok {
-		return x
-	}
-
-	guess := -0.99
-
-	for guess < 1.0 {
-		if x, ok := newtonXIRR(transactions, guess); ok {
-			return x
+func bisectionXIRR(transactions []Transaction) (float64, bool) {
+	grid := []float64{-0.99, -0.9, -0.5, -0.2, 0.0, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0}
+	for i := 0; i < len(grid)-1; i++ {
+		lo, hi := grid[i], grid[i+1]
+		fLo, _, okLo := npv(transactions, lo)
+		fHi, _, okHi := npv(transactions, hi)
+		if !okLo || !okHi {
+			continue
 		}
-		guess += 0.01
+		if fLo == 0 {
+			return lo, true
+		}
+		if fHi == 0 {
+			return hi, true
+		}
+		if (fLo < 0 && fHi > 0) || (fLo > 0 && fHi < 0) {
+			for iter := 0; iter < 100; iter++ {
+				mid := (lo + hi) / 2.0
+				fMid, _, okMid := npv(transactions, mid)
+				if !okMid {
+					break
+				}
+				if math.Abs(fMid) <= 1.0e-7 || (hi-lo)/2.0 <= 1.0e-7 {
+					return mid, true
+				}
+				if (fLo < 0 && fMid < 0) || (fLo > 0 && fMid > 0) {
+					lo, fLo = mid, fMid
+				} else {
+					hi = mid
+				}
+			}
+			return (lo + hi) / 2.0, true
+		}
 	}
-
-	log.Warn("XIRR didn't converge")
-	return 0
+	return 0, false
 }
 
 // calculateXIRRWithConvergence is like calculateXIRR but also returns whether
@@ -88,8 +125,35 @@ func calculateXIRRWithConvergence(transactions []Transaction, initialGuess float
 		guess += 0.01
 	}
 
+	for _, highGuess := range []float64{1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0} {
+		if x, ok := newtonXIRR(transactions, highGuess); ok {
+			return x, true
+		}
+	}
+
+	if x, ok := bisectionXIRR(transactions); ok {
+		return x, true
+	}
+
 	log.Warn("XIRR didn't converge")
 	return 0, false
+}
+
+func calculateXIRR(transactions []Transaction, initialGuess float64) float64 {
+	x, _ := calculateXIRRWithConvergence(transactions, initialGuess)
+	return x
+}
+
+func buildTransactions(cashflows []Cashflow) []Transaction {
+	sorted := make([]Cashflow, len(cashflows))
+	copy(sorted, cashflows)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Date.Before(sorted[j].Date) })
+	return lo.Map(sorted, func(cf Cashflow, _ int) Transaction {
+		return Transaction{
+			Years:  daysBetween(sorted[0].Date, cf.Date) / 365,
+			Amount: cf.Amount,
+		}
+	})
 }
 
 func XIRR(cashflows []Cashflow) decimal.Decimal {
@@ -97,13 +161,7 @@ func XIRR(cashflows []Cashflow) decimal.Decimal {
 		return decimal.Zero
 	}
 
-	sort.Slice(cashflows, func(i, j int) bool { return cashflows[i].Date.Before(cashflows[j].Date) })
-	transactions := lo.Map(cashflows, func(cf Cashflow, _ int) Transaction {
-		return Transaction{
-			Years:  daysBetween(cashflows[0].Date, cf.Date) / 365,
-			Amount: cf.Amount,
-		}
-	})
+	transactions := buildTransactions(cashflows)
 	return decimal.NewFromFloat(calculateXIRR(transactions, 0.1) * 100).Round(2)
 }
 
@@ -120,13 +178,7 @@ func XIRRWithConvergence(cashflows []Cashflow) (decimal.Decimal, bool) {
 		return decimal.Zero, true
 	}
 
-	sort.Slice(cashflows, func(i, j int) bool { return cashflows[i].Date.Before(cashflows[j].Date) })
-	transactions := lo.Map(cashflows, func(cf Cashflow, _ int) Transaction {
-		return Transaction{
-			Years:  daysBetween(cashflows[0].Date, cf.Date) / 365,
-			Amount: cf.Amount,
-		}
-	})
+	transactions := buildTransactions(cashflows)
 	x, ok := calculateXIRRWithConvergence(transactions, 0.1)
 	return decimal.NewFromFloat(x * 100).Round(2), ok
 }

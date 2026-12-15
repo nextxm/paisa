@@ -267,3 +267,19 @@ func TestGetInvestmentIncome_PrefersSnapshotWhenPresent(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	assert.True(t, response.TTMTotal.Equal(decimal.NewFromInt(100)))
 }
+
+func TestComputeInvestmentIncomeByHolding_SuffixMatchAndAsOfBalance(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{TransactionID: "buy1", Date: parseDay("2024-01-01"), Account: "Assets:Equity:AAPL", Commodity: "INR", Quantity: decimal.NewFromInt(1000), Amount: decimal.NewFromInt(1000)},
+		{TransactionID: "buy2", Date: parseDay("2025-06-01"), Account: "Assets:Equity:AAPL", Commodity: "INR", Quantity: decimal.NewFromInt(1000), Amount: decimal.NewFromInt(1000)},
+		{TransactionID: "div1", Date: parseDay("2024-12-01"), Account: "Income:Dividend:AAPL", Commodity: "INR", Quantity: decimal.NewFromInt(-50), Amount: decimal.NewFromInt(-50)},
+	}).Error)
+
+	// As of 2025-01-01 (before second buy on 2025-06-01), balance must be 1000 (not 2000) and TTM yield 5%
+	holdings := computeInvestmentIncomeByHolding(db, parseDay("2025-01-01"))
+	require.Len(t, holdings, 1)
+	assert.True(t, holdings[0].CurrentBalance.Equal(decimal.NewFromInt(1000)), "expected as-of balance 1000, got %s", holdings[0].CurrentBalance)
+	assert.True(t, holdings[0].TTMYield.Equal(decimal.NewFromInt(5)), "expected TTM yield 5%%, got %s", holdings[0].TTMYield)
+}

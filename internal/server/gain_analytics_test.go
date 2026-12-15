@@ -10,6 +10,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
+	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
@@ -239,4 +240,26 @@ checking_accounts:
 	assert.Equal(t, "50", byAcc["Assets:Equity:AAPL"].income)
 	assert.Equal(t, "5", byAcc["Assets:Equity:AAPL"].yield)
 	assert.Equal(t, "100", byAcc["Assets:Debt:PPF"].income)
+}
+
+func TestGetGain_ReinvestedInterestNotDoubleCounted(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+	service.ClearInterestCache()
+	d1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{TransactionID: "buy1", Date: d1, Account: "Assets:Debt:PPF", Commodity: "INR", Quantity: decimal.NewFromInt(1000), Amount: decimal.NewFromInt(1000)},
+		{TransactionID: "int1", Date: d2, Account: "Income:Interest:Debt:PPF", Commodity: "INR", Quantity: decimal.NewFromInt(-100), Amount: decimal.NewFromInt(-100)},
+		{TransactionID: "int1", Date: d2, Account: "Assets:Debt:PPF", Commodity: "INR", Quantity: decimal.NewFromInt(100), Amount: decimal.NewFromInt(100)},
+	}).Error)
+
+	resp := GetGainAsOf(db, time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
+	gains := resp["gain_breakdown"].([]Gain)
+	require.Len(t, gains, 1)
+	assert.True(t, gains[0].IncomeReceived.Equal(decimal.NewFromInt(100)))
+	assert.True(t, gains[0].PriceAppreciation.Equal(decimal.NewFromInt(100)))
+	// TotalReturn must be 100, not 200 (reinvested interest is already in PriceAppreciation)
+	assert.True(t, gains[0].TotalReturn.Equal(decimal.NewFromInt(100)), "expected TotalReturn 100, got %s", gains[0].TotalReturn)
 }

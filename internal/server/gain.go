@@ -70,8 +70,9 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 	var includedPostings []posting.Posting
 
 	type incomeSums struct {
-		total decimal.Decimal
-		ttm   decimal.Decimal
+		total      decimal.Decimal
+		ttm        decimal.Decimal
+		reinvested decimal.Decimal
 	}
 	resolveAllIncome := func(holdingMap map[string][]posting.Posting) map[string]incomeSums {
 		incomePostings := query.Init(db).UntilDate(asOfDate).Like(investmentIncomeLikePatterns()...).All()
@@ -85,10 +86,17 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 			activeHoldings = append(activeHoldings, acc)
 		}
 		txHoldings := make(map[string][]string)
+		interestTxAccounts := make(map[string]map[string]bool)
 		for _, acc := range activeHoldings {
 			for _, p := range holdingMap[acc] {
 				if p.TransactionID != "" {
 					txHoldings[p.TransactionID] = append(txHoldings[p.TransactionID], acc)
+					if (service.IsInterest(db, p) || service.IsInterestRepayment(db, p)) && p.Amount.GreaterThan(decimal.Zero) {
+						if interestTxAccounts[acc] == nil {
+							interestTxAccounts[acc] = make(map[string]bool)
+						}
+						interestTxAccounts[acc][p.TransactionID] = true
+					}
 				}
 			}
 		}
@@ -137,6 +145,9 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 			if !p.Date.Before(ttmStart) {
 				sums.ttm = sums.ttm.Add(amount)
 			}
+			if p.TransactionID != "" && interestTxAccounts[acc][p.TransactionID] {
+				sums.reinvested = sums.reinvested.Add(amount)
+			}
 			incomeByAccount[acc] = sums
 		}
 		return incomeByAccount
@@ -157,13 +168,14 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 			networth = computeNetworthAsOf(db, ps, asOfDate)
 		}
 		sums := incomeByAccount[account]
-		incomeReceived, ttmIncome := sums.total, sums.ttm
+		incomeReceived, ttmIncome, reinvestedIncome := sums.total, sums.ttm, sums.reinvested
 		ttmYield := decimal.Zero
 		if networth.BalanceAmount.GreaterThan(decimal.Zero) {
 			ttmYield = ttmIncome.Div(networth.BalanceAmount).Mul(decimal.NewFromInt(100))
 		}
 		priceAppreciation := networth.GainAmount
-		totalReturn := priceAppreciation.Add(incomeReceived)
+		// Reinvested interest is already included in networth.GainAmount; avoid double counting it in TotalReturn.
+		totalReturn := priceAppreciation.Add(incomeReceived.Sub(reinvestedIncome))
 		xirrVal := service.XIRRAsOf(db, ps, asOfDate)
 		twrVal := computeTWR(timeline)
 		riskMetrics := computeRiskMetrics(timeline, 6.0)
@@ -229,13 +241,13 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	if len(networthTimeline) > 0 {
 		networth = networthTimeline[len(networthTimeline)-1]
 	}
-	incomeReceived, ttmIncome := computeInvestmentIncomeForAccount(db, account, asOfDate)
+	incomeReceived, ttmIncome, reinvestedIncome := computeInvestmentIncomeForAccount(db, account, asOfDate)
 	ttmYield := decimal.Zero
 	if networth.BalanceAmount.GreaterThan(decimal.Zero) {
 		ttmYield = ttmIncome.Div(networth.BalanceAmount).Mul(decimal.NewFromInt(100))
 	}
 	priceAppreciation := networth.GainAmount
-	totalReturn := priceAppreciation.Add(incomeReceived)
+	totalReturn := priceAppreciation.Add(incomeReceived.Sub(reinvestedIncome))
 	xirrVal := service.XIRRAsOf(db, postings, asOfDate)
 	twrVal := computeTWR(networthTimeline)
 	riskMetrics := computeRiskMetrics(networthTimeline, 6.0)
@@ -277,7 +289,7 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	}
 }
 
-func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate time.Time) (decimal.Decimal, decimal.Decimal) {
+func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate time.Time) (decimal.Decimal, decimal.Decimal, decimal.Decimal) {
 	assetPostings := query.Init(db).UntilDate(asOfDate).Like("Assets:%", "Income:CapitalGains:%").NotAccountPrefix("Assets:Checking").All()
 	byAccount := lo.GroupBy(assetPostings, func(p posting.Posting) string {
 		if service.IsCapitalGains(p) {
@@ -293,10 +305,14 @@ func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate tim
 		activeHoldings = append(activeHoldings, acc)
 	}
 	txHoldings := make(map[string][]string)
+	interestTxForAccount := make(map[string]bool)
 	for _, acc := range activeHoldings {
 		for _, p := range byAccount[acc] {
 			if p.TransactionID != "" {
 				txHoldings[p.TransactionID] = append(txHoldings[p.TransactionID], acc)
+				if acc == account && (service.IsInterest(db, p) || service.IsInterestRepayment(db, p)) && p.Amount.GreaterThan(decimal.Zero) {
+					interestTxForAccount[p.TransactionID] = true
+				}
 			}
 		}
 	}
@@ -305,6 +321,7 @@ func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate tim
 	ttmStart := trailing12MonthsStart(asOfDate)
 	total := decimal.Zero
 	ttm := decimal.Zero
+	reinvested := decimal.Zero
 	for _, p := range incomePostings {
 		mapped := investmentIncomeHoldingAccount(p.Account)
 		resolved := mapped
@@ -344,6 +361,9 @@ func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate tim
 		if !p.Date.Before(ttmStart) {
 			ttm = ttm.Add(amount)
 		}
+		if p.TransactionID != "" && interestTxForAccount[p.TransactionID] {
+			reinvested = reinvested.Add(amount)
+		}
 	}
-	return total, ttm
+	return total, ttm, reinvested
 }

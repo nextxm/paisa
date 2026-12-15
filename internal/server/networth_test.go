@@ -7,6 +7,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/service"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -222,4 +223,33 @@ func TestComputeNetworth_MatchesTimeline(t *testing.T) {
 	require.NotEmpty(t, timelineZero)
 	lastZero := timelineZero[len(timelineZero)-1]
 	assert.Equal(t, lastZero.Date, directZero.Date, "Zero-balance Date must match early-break timeline date")
+}
+
+func TestComputeFXImpactForCommodity_ExitDayLiquidation(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+currencies:
+  - USD
+`), ""))
+	db := openTestDB(t)
+	d1 := mustParseDate("2025-01-01")
+	d2 := mustParseDate("2025-01-02")
+	require.NoError(t, db.Create(&[]price.Price{
+		{CommodityName: "USD", QuoteCommodity: "INR", Value: decimal.NewFromInt(80), Date: d1},
+		{CommodityName: "USD", QuoteCommodity: "INR", Value: decimal.NewFromInt(85), Date: d2},
+	}).Error)
+
+	fxState := map[string]networthFXState{}
+	// Day 1: hold 100 USD at rate 80
+	imp1 := computeFXImpactForCommodity(db, "USD", networthRunningSum{balanceUnits: decimal.NewFromInt(100)}, utils.EndOfDay(d1), fxState)
+	assert.True(t, imp1.IsZero())
+	// Day 2: liquidate to 0 USD when rate moved to 85 -> exit-day FX impact = 100 * (85 - 80) = 500
+	imp2 := computeFXImpactForCommodity(db, "USD", networthRunningSum{balanceUnits: decimal.Zero}, utils.EndOfDay(d2), fxState)
+	assert.True(t, imp2.Equal(decimal.NewFromInt(500)), "expected exit-day FX impact 500, got %s", imp2)
+	_, stillTracked := fxState["USD"]
+	assert.False(t, stillTracked)
 }

@@ -122,7 +122,7 @@ func computeRiskMetrics(timeline []Networth, riskFreeRatePct float64) *RiskMetri
 
 	varSum := 0.0
 	downsideSum := 0.0
-	rfDaily := (riskFreeRatePct / 100.0) / 252.0
+	rfDaily := (riskFreeRatePct / 100.0) / 365.0
 	for _, r := range dailyReturns {
 		diff := r - mean
 		varSum += diff * diff
@@ -132,8 +132,8 @@ func computeRiskMetrics(timeline []Networth, riskFreeRatePct float64) *RiskMetri
 		}
 	}
 	dailyVol := math.Sqrt(varSum / (n - 1.0))
-	annVol := dailyVol * math.Sqrt(252.0) * 100.0
-	annDownside := math.Sqrt(downsideSum/n) * math.Sqrt(252.0) * 100.0
+	annVol := dailyVol * math.Sqrt(365.0) * 100.0
+	annDownside := math.Sqrt(downsideSum/n) * math.Sqrt(365.0) * 100.0
 
 	totalDays := wealth[len(wealth)-1].date.Sub(wealth[0].date).Hours() / 24.0
 	annReturn := 0.0
@@ -219,7 +219,7 @@ func computeTWR(timeline []Networth) decimal.Decimal {
 	}
 
 	twrFactor := 1.0
-	var activeStart time.Time
+	activeDays := 0.0
 	hasSubPeriod := false
 
 	for i := 1; i < len(timeline); i++ {
@@ -229,15 +229,17 @@ func computeTWR(timeline []Networth) decimal.Decimal {
 		if prevVal <= 0 {
 			continue
 		}
-		if activeStart.IsZero() {
-			activeStart = prev.Date
-		}
 		currVal := curr.BalanceAmount.InexactFloat64()
 		netFlow := curr.NetInvestmentAmount.Sub(prev.NetInvestmentAmount).InexactFloat64()
 		subReturn := (currVal - netFlow - prevVal) / prevVal
 		if 1.0+subReturn <= 0 {
 			continue
 		}
+		days := curr.Date.Sub(prev.Date).Hours() / 24.0
+		if days < 1.0 {
+			days = 1.0
+		}
+		activeDays += days
 		twrFactor *= 1.0 + subReturn
 		hasSubPeriod = true
 	}
@@ -247,8 +249,7 @@ func computeTWR(timeline []Networth) decimal.Decimal {
 	}
 
 	cumReturn := twrFactor - 1.0
-	endDate := timeline[len(timeline)-1].Date
-	years := endDate.Sub(activeStart).Hours() / (24.0 * 365.25)
+	years := activeDays / 365.25
 	resultPct := cumReturn * 100.0
 	if years >= 1.0 && twrFactor > 0 {
 		resultPct = (math.Pow(twrFactor, 1.0/years) - 1.0) * 100.0

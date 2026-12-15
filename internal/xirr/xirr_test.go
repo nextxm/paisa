@@ -170,3 +170,17 @@ func TestXIRRWithConvergence_AgreesWithXIRR(t *testing.T) {
 		assert.Equal(t, XIRR(cashflows), result, "XIRRWithConvergence value must match XIRR for fixture %s", f.Name())
 	}
 }
+
+func TestXIRR_HighReturnConvergenceAndImmutability(t *testing.T) {
+	// Unsorted cashflows with >100% return (4x in 1 year -> ~300% XIRR)
+	orig := []Cashflow{
+		{Date: date(2025, 1, 1), Amount: 4000},
+		{Date: date(2024, 1, 1), Amount: -1000},
+	}
+	rate, ok := XIRRWithConvergence(orig)
+	assert.True(t, ok, "expected >100%% XIRR to converge")
+	assert.True(t, rate.GreaterThan(decimal.NewFromInt(290)) && rate.LessThan(decimal.NewFromInt(310)), "expected ~300%% XIRR, got %s", rate)
+	// Caller slice must not be mutated (sorted in place)
+	assert.Equal(t, date(2025, 1, 1), orig[0].Date)
+	assert.Equal(t, date(2024, 1, 1), orig[1].Date)
+}

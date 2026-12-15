@@ -322,8 +322,16 @@ func computeFXImpactForCommodity(
 	fxStateByCommodity map[string]networthFXState,
 ) decimal.Decimal {
 	if rs.balanceUnits.IsZero() {
+		prev, hasPrev := fxStateByCommodity[commodity]
 		delete(fxStateByCommodity, commodity)
-		return decimal.Zero
+		if !hasPrev || !prev.hasRate || prev.quote == "" {
+			return decimal.Zero
+		}
+		exitRate, ok := service.GetRate(db, prev.quote, config.DefaultCurrency(), dayEnd)
+		if !ok {
+			return decimal.Zero
+		}
+		return prev.localValue.Mul(exitRate.Sub(prev.rate))
 	}
 
 	localValue, quote, rate, hasRate, trackFX := commodityFXState(db, commodity, rs.balanceUnits, dayEnd)
