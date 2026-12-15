@@ -490,8 +490,30 @@ func parseAndValidateConfig(content []byte) (Config, *time.Location, []string, e
 		newCfg.Commodities[i].Price.Provider = normalizePriceProvider(newCfg.Commodities[i].Price.Provider)
 	}
 
-	if err := mergo.Merge(&newCfg, defaultConfig); err != nil {
+	explicitEmptyChecking := newCfg.CheckingAccounts != nil && len(newCfg.CheckingAccounts) == 0
+	explicitEmptyNegBal := newCfg.Doctor.NegativeBalance.Pattern != nil && len(newCfg.Doctor.NegativeBalance.Pattern) == 0
+	explicitEmptyNonCred := newCfg.Doctor.NonCreditAccount.Pattern != nil && len(newCfg.Doctor.NonCreditAccount.Pattern) == 0
+	explicitEmptyNonDeb := newCfg.Doctor.NonDebitAccount.Pattern != nil && len(newCfg.Doctor.NonDebitAccount.Pattern) == 0
+	explicitEmptyAssetAlloc := newCfg.Doctor.AssetAllocationMissing.Pattern != nil && len(newCfg.Doctor.AssetAllocationMissing.Pattern) == 0
+
+	if err := mergo.Merge(&newCfg, defaultConfig, mergo.WithOverrideEmptySlice); err != nil {
 		return Config{}, nil, nil, err
+	}
+
+	if explicitEmptyChecking {
+		newCfg.CheckingAccounts = []string{}
+	}
+	if explicitEmptyNegBal {
+		newCfg.Doctor.NegativeBalance.Pattern = []string{}
+	}
+	if explicitEmptyNonCred {
+		newCfg.Doctor.NonCreditAccount.Pattern = []string{}
+	}
+	if explicitEmptyNonDeb {
+		newCfg.Doctor.NonDebitAccount.Pattern = []string{}
+	}
+	if explicitEmptyAssetAlloc {
+		newCfg.Doctor.AssetAllocationMissing.Pattern = []string{}
 	}
 
 	normalizeFeatures(&newCfg.Features)
