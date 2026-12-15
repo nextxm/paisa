@@ -20,7 +20,7 @@
       "note": "",
       "transaction_note": "\nGlobal note\n:interest:\n",
       "market_amount": 1000,
-      "balance": 20717.7696
+      "balance": 20927.3
     },
     {
       "id": 26,
@@ -64,7 +64,7 @@
       "note": "",
       "transaction_note": "",
       "market_amount": -804.42048,
-      "balance": 19717.7696
+      "balance": -209.5304
     },
     {
       "id": 24,
@@ -86,7 +86,7 @@
       "note": "",
       "transaction_note": "",
       "market_amount": -100,
-      "balance": 19727.7696
+      "balance": 19927.3
     },
     {
       "id": 23,
@@ -152,7 +152,7 @@
       "note": "",
       "transaction_note": "",
       "market_amount": 10027.3,
-      "balance": 19827.7696
+      "balance": 20027.3
     },
     {
       "id": 20,
@@ -218,7 +218,7 @@
       "note": "",
       "transaction_note": "",
       "market_amount": -8025.3170071296,
-      "balance": 9800.4696
+      "balance": -199.5304
     },
     {
       "id": 17,
@@ -262,7 +262,7 @@
       "note": "",
       "transaction_note": "",
       "market_amount": -10000,
-      "balance": 9900.2348
+      "balance": 10000
     },
     {
       "id": 15,
@@ -306,7 +306,7 @@
       "note": "",
       "transaction_note": "",
       "market_amount": -8025.3170071296,
-      "balance": 19900.2348
+      "balance": -99.7652
     },
     {
       "id": 13,

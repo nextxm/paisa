@@ -259,3 +259,19 @@ func TestComputeBreakdownAt_BalanceUnitsAndAsOfXIRR(t *testing.T) {
 	assert.True(t, bd.BalanceUnits.Equal(decimal.NewFromInt(6)), "expected 6 remaining units even after Income:CapitalGains posting, got %s", bd.BalanceUnits)
 	assert.True(t, bd.XIRR.GreaterThan(decimal.NewFromInt(30)), "as_of XIRR should use asOfDate (2026-01-01) not today (2026-06-01), got %s", bd.XIRR)
 }
+
+func TestComputeBreakdownAt_ExcludesForeignCurrencyFromBalanceUnits(t *testing.T) {
+	orig := config.GetConfig()
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\ntime_zone: UTC\ndefault_currency: INR\ncurrencies:\n  - USD\nchecking_accounts:\n  - Assets:Checking\n"), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ndb_path: "+orig.DBPath), "")
+	})
+	db := openTestDB(t)
+
+	ps := []posting.Posting{
+		{Date: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), Account: "Assets:Checking", Commodity: "INR", Quantity: decimal.NewFromInt(10000), Amount: decimal.NewFromInt(10000)},
+		{Date: time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC), Account: "Assets:Checking", Commodity: "USD", Quantity: decimal.NewFromFloat(-109.7652), Amount: decimal.NewFromInt(-8830)},
+	}
+	bd := ComputeBreakdownAt(db, ps, true, "Assets:Checking", time.Date(2025, 1, 3, 0, 0, 0, 0, time.UTC))
+	assert.True(t, bd.BalanceUnits.IsZero(), "expected BalanceUnits 0 for checking with foreign currency cash, got %s", bd.BalanceUnits)
+}

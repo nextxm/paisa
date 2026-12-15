@@ -48,7 +48,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 21890.23437228
+          "balance": 22000
         }
       ],
       "tag_recurring": "",
@@ -83,7 +83,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 20890.23437228
+          "balance": 21000
         },
         {
           "id": 23,
@@ -162,7 +162,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19817.53437228
+          "balance": -109.76562772
         }
       ],
       "tag_recurring": "",
@@ -219,7 +219,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19827.5348
+          "balance": 19927.3
         },
         {
           "id": 18,
@@ -263,7 +263,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19817.5348
+          "balance": -109.7652
         }
       ],
       "tag_recurring": "",
@@ -342,7 +342,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19927.5348
+          "balance": 20027.3
         }
       ],
       "tag_recurring": "",
@@ -399,7 +399,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 9900.2348
+          "balance": 10000
         }
       ],
       "tag_recurring": "",
@@ -456,7 +456,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19900.2348
+          "balance": -99.7652
         }
       ],
       "tag_recurring": "",

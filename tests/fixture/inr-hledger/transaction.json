@@ -51,7 +51,7 @@
           "note": "",
           "transaction_note": "\nGlobal note\n:interest:\n",
           "market_amount": 0,
-          "balance": 20717.7696,
+          "balance": 20927.3,
           "tags": [
             "interest"
           ]
@@ -59,13 +59,13 @@
       ],
       "tag_recurring": "",
       "tag_period": "",
+      "tags": [
+        "interest"
+      ],
       "beginLine": 54,
       "endLine": 59,
       "fileName": "main.ledger",
-      "note": "\nGlobal note\n:interest:\n",
-      "tags": [
-        "interest"
-      ]
+      "note": "\nGlobal note\n:interest:\n"
     },
     {
       "id": "8",
@@ -114,7 +114,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 9800.4696
+          "balance": -199.5304
         }
       ],
       "tag_recurring": "",
@@ -193,7 +193,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19727.7696
+          "balance": 19927.3
         },
         {
           "id": 25,
@@ -215,7 +215,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19717.7696
+          "balance": -209.5304
         }
       ],
       "tag_recurring": "",
@@ -294,7 +294,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19827.7696
+          "balance": 20027.3
         }
       ],
       "tag_recurring": "",
@@ -351,7 +351,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 9900.2348
+          "balance": 10000
         }
       ],
       "tag_recurring": "",
@@ -408,7 +408,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19900.2348
+          "balance": -99.7652
         }
       ],
       "tag_recurring": "",

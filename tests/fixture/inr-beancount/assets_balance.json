@@ -7,7 +7,7 @@
       "marketAmount": 102218.4,
       "balanceUnits": 0,
       "latestPrice": 0,
-      "xirr": 12.81,
+      "xirr": 13.19,
       "absoluteReturn": 0.1357478404444131,
       "gainAmount": 13415.928106197629,
       "originalBalances": [
@@ -109,7 +109,7 @@
       "marketAmount": 88243.7170071296,
       "balanceUnits": 0,
       "latestPrice": 0,
-      "xirr": 3.23,
+      "xirr": 3.33,
       "absoluteReturn": 0.0025064953371396,
       "gainAmount": 245.7,
       "originalBalances": [
@@ -125,7 +125,7 @@
       "investmentAmount": 10000,
       "withdrawalAmount": 10027.3,
       "marketAmount": 0,
-      "balanceUnits": -100,
+      "balanceUnits": 0,
       "latestPrice": 0,
       "xirr": 170.5,
       "absoluteReturn": 0.00273,
@@ -153,7 +153,7 @@
       "marketAmount": 80218.4,
       "balanceUnits": 800,
       "latestPrice": 0,
-      "xirr": 3.16,
+      "xirr": 3.26,
       "absoluteReturn": 0.00273,
       "gainAmount": 218.4,
       "originalBalances": [

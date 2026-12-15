@@ -118,7 +118,7 @@
       "balanceUnits": 0,
       "netInvestmentAmount": 99900
     },
-    "xirr": 12.85
+    "xirr": 13.23
   },
   "transactionSequences": [],
   "transactions": [
@@ -169,7 +169,7 @@
           "note": "",
           "transaction_note": "\nGlobal note\n:interest:\n",
           "market_amount": 0,
-          "balance": 20717.7696
+          "balance": 20927.3
         }
       ],
       "tag_recurring": "",
@@ -226,7 +226,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 9800.4696
+          "balance": -199.5304
         }
       ],
       "tag_recurring": "",
@@ -305,7 +305,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19727.7696
+          "balance": 19927.3
         },
         {
           "id": 25,
@@ -327,7 +327,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19717.7696
+          "balance": -209.5304
         }
       ],
       "tag_recurring": "",
@@ -406,7 +406,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19827.7696
+          "balance": 20027.3
         }
       ],
       "tag_recurring": "",
@@ -463,7 +463,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 9900.2348
+          "balance": 10000
         }
       ],
       "tag_recurring": "",
@@ -520,7 +520,7 @@
           "note": "",
           "transaction_note": "",
           "market_amount": 0,
-          "balance": 19900.2348
+          "balance": -99.7652
         }
       ],
       "tag_recurring": "",

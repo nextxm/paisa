@@ -14,7 +14,7 @@
         "fx_impact": 0,
         "investment_return": 20
       },
-      "xirr": 2.17,
+      "xirr": 2.23,
       "postings": [
         {
           "id": 7,
@@ -50,9 +50,9 @@
         "max_drawdown_pct": 0,
         "recovery_days": 0,
         "in_drawdown": false,
-        "volatility_pct": 0.55,
-        "sharpe_ratio": -10.5,
-        "sortino_ratio": -15.58
+        "volatility_pct": 0.66,
+        "sharpe_ratio": -8.72,
+        "sortino_ratio": -18.75
       }
     }
   ],
@@ -60,8 +60,8 @@
     "max_drawdown_pct": 0,
     "recovery_days": 0,
     "in_drawdown": false,
-    "volatility_pct": 0.55,
-    "sharpe_ratio": -10.5,
-    "sortino_ratio": -15.58
+    "volatility_pct": 0.66,
+    "sharpe_ratio": -8.72,
+    "sortino_ratio": -18.75
   }
 }

@@ -52,7 +52,7 @@
         "in_drawdown": false,
         "volatility_pct": 0,
         "sharpe_ratio": 0,
-        "sortino_ratio": -15.87
+        "sortino_ratio": -19.1
       }
     },
     {
@@ -107,7 +107,7 @@
         "in_drawdown": false,
         "volatility_pct": 0,
         "sharpe_ratio": 0,
-        "sortino_ratio": -15.87
+        "sortino_ratio": -19.1
       }
     },
     {
@@ -253,7 +253,7 @@
         "in_drawdown": false,
         "volatility_pct": 0,
         "sharpe_ratio": 0,
-        "sortino_ratio": -15.87
+        "sortino_ratio": -19.1
       }
     },
     {
@@ -270,7 +270,7 @@
         "balanceUnits": 0,
         "netInvestmentAmount": 80000
       },
-      "xirr": 3.16,
+      "xirr": 3.26,
       "twr": 0.27,
       "postings": [
         {
@@ -306,9 +306,9 @@
         "max_drawdown_pct": 0,
         "recovery_days": 0,
         "in_drawdown": false,
-        "volatility_pct": 0.78,
-        "sharpe_ratio": -7.36,
-        "sortino_ratio": -15.4
+        "volatility_pct": 0.94,
+        "sharpe_ratio": -6.11,
+        "sortino_ratio": -18.54
       }
     }
   ],
@@ -316,8 +316,8 @@
     "max_drawdown_pct": 0,
     "recovery_days": 0,
     "in_drawdown": false,
-    "volatility_pct": 0.7,
-    "sharpe_ratio": -8.15,
-    "sortino_ratio": -15.66
+    "volatility_pct": 0.85,
+    "sharpe_ratio": -6.77,
+    "sortino_ratio": -18.85
   }
 }
