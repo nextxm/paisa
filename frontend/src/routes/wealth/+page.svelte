@@ -421,7 +421,6 @@
       const today = todayISODate();
       const nextGlobal = asOfDate && asOfDate !== today ? asOfDate : "";
       if (nextGlobal !== $globalAsOfDate) {
-        lastWealthAsOf = nextGlobal;
         setGlobalAsOfDate(nextGlobal);
       }
     }
@@ -437,6 +436,8 @@
       assetBreakdowns = Object.values(balRes.asset_breakdowns || {}).sort(
         (a, b) => (b.marketAmount || 0) - (a.marketAmount || 0)
       );
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to refresh assets";
     } finally {
       assetsRefreshing = false;
     }

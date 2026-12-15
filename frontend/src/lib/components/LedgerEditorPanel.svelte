@@ -247,7 +247,9 @@
       files = files.map((f) => (f.file_name === selectedFileName ? { ...f, content } : f));
       await triggerSync({ journal: true });
       await validateFile();
-      status = "Saved and synced.";
+      if (validationErrors.length === 0) {
+        status = "Saved and synced.";
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to save ledger file";
     } finally {

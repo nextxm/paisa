@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/gin-gonic/gin"
@@ -165,7 +166,7 @@ func applyBulkTriageToLines(lines []string, items []BulkTriageItem, req BulkTria
 	})
 
 	for _, it := range sorted {
-		endLine := clampEndLine(it.BeginLine, it.EndLine, len(lines))
+		endLine := normalizeEndLine(lines, it.BeginLine, it.EndLine)
 		if it.BeginLine < 1 || endLine < it.BeginLine || endLine > len(lines) {
 			continue
 		}
@@ -240,10 +241,24 @@ func BulkTriageHandler() gin.HandlerFunc {
 				invalidateJournalDirtyCache()
 			}
 		}()
+		type stagedFileEdit struct {
+			fullPath        string
+			existingContent []byte
+			newContent      string
+			perm            os.FileMode
+			count           int
+		}
+		var staged []stagedFileEdit
+
 		for fileName, items := range byFile {
 			fullPath, err := resolveJournalSubPath(fileName)
 			if err != nil {
 				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+				return
+			}
+			fileStat, err := os.Stat(fullPath)
+			if err != nil {
+				RespondError(c, http.StatusNotFound, ErrCodeInvalidRequest, fmt.Sprintf("failed to stat %s", fileName))
 				return
 			}
 			rawBytes, err := os.ReadFile(fullPath)
@@ -265,13 +280,42 @@ func BulkTriageHandler() gin.HandlerFunc {
 				if useCRLF {
 					sep = "\r\n"
 				}
-				if err := os.WriteFile(fullPath, []byte(strings.Join(lines, sep)), 0644); err != nil {
-					RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to write updated journal")
+				newContent := strings.Join(lines, sep)
+				errors, _, err := validateWithTempFile(fullPath, newContent)
+				if err != nil {
+					RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
 					return
 				}
-				totalUpdated += count
-				anyFileChanged = true
+				if len(errors) > 0 {
+					c.JSON(http.StatusOK, gin.H{
+						"success": false,
+						"errors":  errors,
+						"message": "Validation failed",
+					})
+					return
+				}
+				staged = append(staged, stagedFileEdit{
+					fullPath:        fullPath,
+					existingContent: rawBytes,
+					newContent:      newContent,
+					perm:            fileStat.Mode().Perm(),
+					count:           count,
+				})
 			}
+		}
+
+		for _, s := range staged {
+			backupPath := s.fullPath + ".backup." + time.Now().Format("2006-01-02-15-04-05.000")
+			if err := os.WriteFile(backupPath, s.existingContent, s.perm); err != nil {
+				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create backup")
+				return
+			}
+			if err := os.WriteFile(s.fullPath, []byte(s.newContent), s.perm); err != nil {
+				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to write updated journal")
+				return
+			}
+			totalUpdated += s.count
+			anyFileChanged = true
 		}
 
 		c.JSON(http.StatusOK, gin.H{

@@ -226,6 +226,8 @@
           [commodity]: res.prices?.[commodity] || groupedPrices[commodity] || []
         };
         loadedHistoryRows = { ...loadedHistoryRows, [commodity]: true };
+      } catch (e) {
+        error = e instanceof Error ? e.message : "Failed to load price history";
       } finally {
         loadingHistoryRows = { ...loadingHistoryRows, [commodity]: false };
       }
@@ -488,8 +490,13 @@
             <button
               type="button"
               onclick={async () => {
-                await apiPost("/api/price/delete", undefined, { background: true });
-                await Promise.all([loadFiltersAndProviders(), fetchPrices()]);
+                error = null;
+                try {
+                  await apiPost("/api/price/delete", undefined, { background: true });
+                  await Promise.all([loadFiltersAndProviders(), fetchPrices()]);
+                } catch (e) {
+                  error = e instanceof Error ? e.message : "Failed to clear price cache";
+                }
               }}
               class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--loss)] hover:bg-[var(--loss)]/10 cursor-pointer"
             >
@@ -512,12 +519,17 @@
                   type="button"
                   title="Clear provider cache"
                   onclick={async () => {
-                    await apiPost(
-                      `/api/price/providers/delete/${encodeURIComponent(prov.code || "")}`,
-                      undefined,
-                      { background: true }
-                    );
-                    await fetchPrices();
+                    error = null;
+                    try {
+                      await apiPost(
+                        `/api/price/providers/delete/${encodeURIComponent(prov.code || "")}`,
+                        undefined,
+                        { background: true }
+                      );
+                      await fetchPrices();
+                    } catch (e) {
+                      error = e instanceof Error ? e.message : "Failed to clear provider cache";
+                    }
                   }}
                   class="text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
                 >

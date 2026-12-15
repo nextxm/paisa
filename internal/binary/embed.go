@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -20,6 +21,7 @@ var DEFAULT_PATH = []string{
 	"/opt/homebrew/bin",
 }
 
+var binaryMu sync.Mutex
 var cachedLedgerBinaryPath string
 var cachedBeancountBinaryPaths = map[string]string{}
 
@@ -44,6 +46,9 @@ func LookPath(name string) (string, error) {
 }
 
 func BeancountBinaryPath(name string) (string, error) {
+	binaryMu.Lock()
+	defer binaryMu.Unlock()
+
 	if path, ok := cachedBeancountBinaryPaths[name]; ok {
 		return path, nil
 	}
@@ -90,6 +95,9 @@ func BeancountBinaryPath(name string) (string, error) {
 }
 
 func LedgerBinaryPath() (string, error) {
+	binaryMu.Lock()
+	defer binaryMu.Unlock()
+
 	if cachedLedgerBinaryPath != "" {
 		return cachedLedgerBinaryPath, nil
 	}
@@ -182,8 +190,9 @@ func stage(p string, binData []byte, filemode os.FileMode) error {
 
 	log.Debugf("Writing static file: '%s'", p)
 
+	_ = os.Chmod(p, 0755)
 	_ = os.Remove(p)
-	err = os.WriteFile(p, binData, 0550)
+	err = os.WriteFile(p, binData, 0755)
 	if err != nil {
 		return fmt.Errorf("unable to copy to '%s': %w", p, err)
 	}

@@ -131,6 +131,12 @@ func GetHistory(ticker string, commodityName string, since time.Time) ([]*price.
 		if err != nil {
 			return nil, err
 		}
+		if exchangeResponse.Chart.Error != nil {
+			if strings.Contains(exchangeResponse.Chart.Error.Description, "Data doesn't exist") || strings.Contains(exchangeResponse.Chart.Error.Description, "start date cannot be after end date") {
+				return prices, nil
+			}
+			return nil, fmt.Errorf("Failed to fetch exchange data for %s: %s", exchangeTicker, exchangeResponse.Chart.Error.Description)
+		}
 		if len(exchangeResponse.Chart.Result) == 0 {
 			return nil, fmt.Errorf("Failed to fetch exchange data for %s", exchangeTicker)
 		}

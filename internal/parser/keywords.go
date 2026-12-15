@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/ananthakumaran/paisa/internal/config"
@@ -62,16 +63,34 @@ func LoadKeywordsFromConfig(cfg *config.Config) KeywordMatcher {
 // Used to detect transaction patterns from text.
 func KeywordScore(text string, keywords []string) (bool, float64) {
 	text = strings.ToLower(strings.TrimSpace(text))
+	if text == "" {
+		return false, 0.0
+	}
 
-	// TODO: Implement keyword scoring
-	// - Check if any keyword appears in text (substring or word boundary)
-	// - Return (found bool, score float64)
-	// - Score higher for exact matches, lower for partial matches
-	// - Examples:
-	//   - "bought groceries" contains "bought" -> (true, 0.95)
-	//   - "I bought milk" contains "bought" -> (true, 0.90)
-	//   - "rebought" contains "bought" substring but not word -> (false, 0)
+	bestScore := 0.0
+	for _, kw := range keywords {
+		lowerKW := strings.ToLower(strings.TrimSpace(kw))
+		if lowerKW == "" {
+			continue
+		}
+		if text == lowerKW {
+			return true, 1.0
+		}
+		pattern := `(?i)(?:^|\b)` + regexp.QuoteMeta(lowerKW) + `(?:$|\b)`
+		if matched, _ := regexp.MatchString(pattern, text); matched {
+			score := 0.90
+			if strings.HasPrefix(text, lowerKW+" ") || strings.HasSuffix(text, " "+lowerKW) {
+				score = 0.95
+			}
+			if score > bestScore {
+				bestScore = score
+			}
+		}
+	}
 
+	if bestScore > 0 {
+		return true, bestScore
+	}
 	return false, 0.0
 }
 

@@ -260,7 +260,7 @@ func (HLedgerCLI) Prices(journalPath string) ([]price.Price, error) {
 	}
 
 	commoditiesStyles := lo.Map(commodities, func(c string, _ int) string {
-		return fmt.Sprintf(`--commodity-style="%s" 1,000.00`, c)
+		return fmt.Sprintf(`--commodity-style=%s 1,000.00`, c)
 	})
 
 	args := append([]string{"-f", journalPath, "--infer-market-prices", "--infer-costs", "prices"}, commoditiesStyles...)
@@ -408,6 +408,8 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 			pr := lookupPrice(pricesTree, costCurrency, date)
 			if !pr.Equal(decimal.Zero) {
 				amount = amount.Mul(pr)
+			} else {
+				log.WithFields(log.Fields{"currency": costCurrency, "date": date.Format("2006-01-02")}).Warn("No exchange price found for foreign currency; leaving amount unconverted")
 			}
 		}
 
@@ -773,7 +775,7 @@ func beancountPrice(dateString, commodity, target string, value decimal.Decimal)
 }
 
 func parseAmount(amount string) (string, decimal.Decimal, error) {
-	match := regexp.MustCompile(`^(-?[0-9.,]+(?:[Ee]-?[0-9]+)?)([^\d,.-]+|\s*"[^"]+")$|([^\d,.-]+|\s*"[^"]+"\s*)(-?[0-9.,]+(?:[Ee]-?[0-9]+)?)$`).FindStringSubmatch(amount)
+	match := regexp.MustCompile(`^(?:(-?[0-9.,]+(?:[Ee][+-]?[0-9]+)?)([^\d,.-]+|\s*"[^"]+")|([^\d,.-]+|\s*"[^"]+"\s*)(-?[0-9.,]+(?:[Ee][+-]?[0-9]+)?))$`).FindStringSubmatch(amount)
 	if len(match) == 0 {
 		log.Errorf("Could not parse amount: <%s>", amount)
 		return "", decimal.Zero, fmt.Errorf("Could not parse amount: <%s>", amount)
@@ -1131,7 +1133,11 @@ func buildHLedgerPostings(journalPath string, p HLedgerPosting, t HLedgerTransac
 						pr = lookupPrice(pricesTree, amount.Price.Contents.Commodity, date)
 						if !pr.Equal(decimal.Zero) {
 							totalAmount = unconvertedTotal.Mul(pr)
+							totalAmountSet = true
 						}
+					}
+					if !totalAmountSet {
+						log.WithFields(log.Fields{"commodity": amount.Commodity, "priceCurrency": amount.Price.Contents.Commodity, "date": date.Format("2006-01-02")}).Warn("No exchange price found for foreign currency; leaving amount unconverted")
 					}
 				} else {
 					totalAmount = unconvertedTotal
@@ -1140,6 +1146,8 @@ func buildHLedgerPostings(journalPath string, p HLedgerPosting, t HLedgerTransac
 				pr := lookupPrice(pricesTree, amount.Commodity, date)
 				if !pr.Equal(decimal.Zero) {
 					totalAmount = decimal.NewFromFloat(amount.Quantity.Value).Mul(pr)
+				} else {
+					log.WithFields(log.Fields{"commodity": amount.Commodity, "date": date.Format("2006-01-02")}).Warn("No exchange price found for foreign currency; leaving amount unconverted")
 				}
 			}
 		}

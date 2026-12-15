@@ -74,6 +74,10 @@ func Upsert(name string, content string) Template {
 }
 
 func Delete(name string) {
+	if config.GetConfig().Readonly {
+		return
+	}
+
 	cfg := config.GetConfig()
 	cfg.ImportTemplates = lo.Filter(cfg.ImportTemplates, func(t config.ImportTemplate, _ int) bool {
 		return t.Name != name

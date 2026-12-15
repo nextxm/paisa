@@ -77,7 +77,14 @@ func (p Posting) GroupDate() time.Time {
 }
 
 func (p *Posting) RestName(level int) string {
-	return strings.Join(strings.Split(p.Account, ":")[level:], ":")
+	parts := strings.Split(p.Account, ":")
+	if level < 0 {
+		level = 0
+	}
+	if level >= len(parts) {
+		return ""
+	}
+	return strings.Join(parts[level:], ":")
 }
 
 func (p Posting) Negate() Posting {
@@ -149,7 +156,7 @@ func (p Posting) HasBehaviour(behaviour string) bool {
 // (via ComputeTransactionHash) into a single per-transaction hash.
 func contentHash(p *Posting) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%v|%s|%s",
+	fmt.Fprintf(h, "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%s|%v|%s|%s",
 		p.TransactionID,
 		p.Date.Format("2006-01-02"),
 		p.Payee,
@@ -157,9 +164,14 @@ func contentHash(p *Posting) string {
 		p.Commodity,
 		p.Quantity.String(),
 		p.Amount.String(),
+		p.OriginalAmount.String(),
 		p.Status,
+		p.TagRecurring,
+		p.TagPeriod,
+		p.FileName,
 		p.TransactionBeginLine,
 		p.TransactionEndLine,
+		"",
 		p.Forecast,
 		p.Note,
 		p.TransactionNote,

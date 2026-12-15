@@ -42,9 +42,14 @@ func init() {
 
 func Initialize() {
 	InitLogger(false, nil)
+	for _, arg := range os.Args[1:] {
+		if arg == "-h" || arg == "--help" || arg == "help" {
+			return
+		}
+	}
 	currentCommand, _, _ := rootCmd.Find(os.Args[1:])
 
-	if lo.Contains([]string{"serve", "update", "export"}, currentCommand.Name()) {
+	if currentCommand != nil && lo.Contains([]string{"serve", "update", "export"}, currentCommand.Name()) {
 		InitConfig()
 	}
 

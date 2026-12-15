@@ -74,10 +74,8 @@
         Number(lot.tax?.long_term_capital_gain || 0) +
         Number(lot.tax?.short_term_capital_gain || 0) +
         Number(lot.tax?.slab_capital_gain || 0);
-      const fallbackGain = Math.max(
-        0,
-        Number(lot.current_price || 0) - Number(lot.purchase_price || 0)
-      );
+      const fallbackGain =
+        Math.max(0, Number(lot.current_price || 0) - Number(lot.purchase_price || 0)) * lotUnits;
       const lotTaxableGain = taxGain > 0 ? taxGain : fallbackGain;
       if (lotTaxableGain <= 0) {
         totalUnits += lotUnits;

@@ -138,7 +138,7 @@ func SyncJournal(db *gorm.DB, forceJournal bool) (SyncResult, error) {
 	log.WithFields(log.Fields{"stage": "journal.validate"}).Info("Syncing transactions from journal")
 
 	errors, _, err := ledger.Cli().ValidateFile(journalPath)
-	if err != nil {
+	if err != nil || len(errors) > 0 {
 		var message string
 		if len(errors) == 0 {
 			message = err.Error()
@@ -147,6 +147,9 @@ func SyncJournal(db *gorm.DB, forceJournal bool) (SyncResult, error) {
 				message += e.String() + "\n\n"
 			}
 			message = strings.TrimRight(message, "\n")
+		}
+		if err == nil {
+			err = fmt.Errorf("%s", message)
 		}
 		log.WithFields(log.Fields{"stage": "journal.validate", "error": message}).Error("Journal validation failed")
 		return SyncResult{FailedStage: "journal.validate", Message: message}, err

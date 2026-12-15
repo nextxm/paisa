@@ -279,12 +279,16 @@
           <button
             type="button"
             onclick={() => {
+              error = null;
               if (!rawMode) {
                 rawJsonText = JSON.stringify(draft, null, 2);
               } else {
                 try {
                   draft = JSON.parse(rawJsonText) as Record<string, unknown>;
-                } catch {}
+                } catch (e) {
+                  error = e instanceof Error ? `Invalid JSON: ${e.message}` : "Invalid JSON";
+                  return;
+                }
               }
               rawMode = !rawMode;
             }}

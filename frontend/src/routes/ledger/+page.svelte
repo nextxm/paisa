@@ -124,17 +124,27 @@
   });
 
   async function dismissFinding(finding: DoctorFinding) {
-    await apiPost(
-      "/api/doctor/dismiss",
-      { fingerprint: finding.id, rule_id: finding.rule_id },
-      { background: true }
-    );
-    await loadHealth();
+    error = null;
+    try {
+      await apiPost(
+        "/api/doctor/dismiss",
+        { fingerprint: finding.id, rule_id: finding.rule_id },
+        { background: true }
+      );
+      await loadHealth();
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to dismiss finding";
+    }
   }
 
   async function undismissFinding(finding: DoctorFinding) {
-    await apiPost("/api/doctor/undismiss", { fingerprint: finding.id }, { background: true });
-    await loadHealth();
+    error = null;
+    try {
+      await apiPost("/api/doctor/undismiss", { fingerprint: finding.id }, { background: true });
+      await loadHealth();
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to restore finding";
+    }
   }
 
   const filteredFindings = $derived.by(() => {

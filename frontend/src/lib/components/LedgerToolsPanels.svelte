@@ -60,6 +60,8 @@
       fxRates = res.rates || [];
       if (res.base) fxBase = res.base;
       if (res.quote) fxQuote = res.quote;
+    } catch (e) {
+      sheetMessage = e instanceof Error ? e.message : "Failed to load FX rates";
     } finally {
       fxLoading = false;
     }
@@ -309,14 +311,18 @@
                 disabled={!selectedSheetVersion}
                 onclick={async () => {
                   if (!selectedSheetVersion) return;
-                  const d = await apiPost<{ file?: { content?: string } }>(
-                    "/api/sheets/file",
-                    { name: selectedSheetVersion },
-                    { background: true }
-                  );
-                  if (d.file?.content !== undefined) {
-                    sheetDraft = d.file.content;
-                    sheetMessage = `Loaded version ${selectedSheetVersion}`;
+                  try {
+                    const d = await apiPost<{ file?: { content?: string } }>(
+                      "/api/sheets/file",
+                      { name: selectedSheetVersion },
+                      { background: true }
+                    );
+                    if (d.file?.content !== undefined) {
+                      sheetDraft = d.file.content;
+                      sheetMessage = `Loaded version ${selectedSheetVersion}`;
+                    }
+                  } catch (e) {
+                    sheetMessage = e instanceof Error ? e.message : "Failed to load sheet version";
                   }
                 }}
                 class="px-2.5 py-1 rounded-lg border border-[var(--border)] text-xs cursor-pointer disabled:opacity-50"
@@ -327,12 +333,16 @@
             <button
               type="button"
               onclick={async () => {
-                await apiPost(
-                  "/api/sheets/file/delete_backups",
-                  { name: selectedSheetName },
-                  { background: true }
-                );
-                sheetMessage = "Sheet backups cleared.";
+                try {
+                  await apiPost(
+                    "/api/sheets/file/delete_backups",
+                    { name: selectedSheetName },
+                    { background: true }
+                  );
+                  sheetMessage = "Sheet backups cleared.";
+                } catch (e) {
+                  sheetMessage = e instanceof Error ? e.message : "Failed to clear sheet backups";
+                }
               }}
               class="px-2.5 py-1 rounded-lg border border-[var(--border)] text-xs text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
             >

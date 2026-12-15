@@ -490,7 +490,7 @@ func parseAndValidateConfig(content []byte) (Config, *time.Location, []string, e
 		newCfg.Commodities[i].Price.Provider = normalizePriceProvider(newCfg.Commodities[i].Price.Provider)
 	}
 
-	if err := mergo.Merge(&newCfg, defaultConfig, mergo.WithOverrideEmptySlice); err != nil {
+	if err := mergo.Merge(&newCfg, defaultConfig); err != nil {
 		return Config{}, nil, nil, err
 	}
 

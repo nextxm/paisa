@@ -86,7 +86,7 @@ func balancePostings(postings []posting.Posting) []PostingPair {
 
 		if !found && pair.Posting.Amount.Abs().GreaterThan(EPSILON) {
 			log.Infof("No counter posting found for %v \npending: %v \npairs: %v e: %v", pair.Posting, pending, pairs, EPSILON)
-			break
+			continue
 		}
 	}
 	return pairs
@@ -99,7 +99,11 @@ func BuildBalancedPostings(transactions []transaction.Transaction) []BalancedPos
 		pairs := balancePostings(postings)
 		for _, pair := range pairs {
 			var from, to posting.Posting
-			if pair.Posting.Quantity.IsPositive() {
+			isPositive := pair.Posting.Quantity.IsPositive()
+			if pair.Posting.Quantity.IsZero() {
+				isPositive = pair.Posting.Amount.IsPositive()
+			}
+			if isPositive {
 				to = pair.Posting
 				from = pair.CounterPosting
 			} else {

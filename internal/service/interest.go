@@ -112,6 +112,9 @@ func ClearInterestCache() {
 
 func CapitalGainsSourceAccount(account string) string {
 	parts := strings.Split(account, ":")
+	if len(parts) <= 2 {
+		return "Assets:" + account
+	}
 	return "Assets:" + strings.Join(parts[2:], ":")
 }
 

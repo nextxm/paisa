@@ -135,7 +135,10 @@
     return params;
   }
 
+  let txRequestSeq = 0;
+
   async function loadTransactions(append = false) {
+    const reqSeq = ++txRequestSeq;
     if (append) {
       loadingMore = true;
     } else {
@@ -155,6 +158,7 @@
         filtered_totals?: Record<string, number>;
         running_balance_mode?: "account" | "filtered" | "";
       }>(`/api/transaction?${params.toString()}`, append ? { background: true } : undefined);
+      if (reqSeq !== txRequestSeq) return;
       const batch = res.transactions || [];
       transactions = append ? [...transactions, ...batch] : batch;
       runningBalances = append
@@ -169,10 +173,13 @@
       runningBalanceMode = res.running_balance_mode || "";
       totalCount = res.total_count ?? transactions.length;
     } catch (e) {
+      if (reqSeq !== txRequestSeq) return;
       error = e instanceof Error ? e.message : "Failed to load transactions";
     } finally {
-      loading = false;
-      loadingMore = false;
+      if (reqSeq === txRequestSeq) {
+        loading = false;
+        loadingMore = false;
+      }
     }
   }
 
@@ -313,20 +320,18 @@
     bulkRunning = true;
     error = null;
     try {
-      const filesRes = await apiGet<{ files?: Array<{ name: string; content: string }> }>(
-        "/api/editor/files"
+      const res = await apiPost<{
+        success?: boolean;
+        message?: string;
+        errors?: Array<{ message?: string }>;
+      }>(
+        "/api/editor/bulk_replace",
+        { action: bulkAction, from: bulkFrom.trim(), to: bulkTo.trim() },
+        { background: true }
       );
-      for (const f of filesRes.files || []) {
-        if (!f.content.includes(bulkFrom)) continue;
-        const updated = f.content.split(bulkFrom).join(bulkTo);
-        const saveRes = await apiPost<{ saved?: boolean; message?: string; error?: string }>(
-          "/api/editor/save",
-          { name: f.name, content: updated },
-          { background: true }
-        );
-        if (!saveRes?.saved) {
-          throw new Error(saveRes?.message || saveRes?.error || `Failed to save ${f.name}`);
-        }
+      if (!res?.success) {
+        const firstErr = res?.errors?.[0]?.message;
+        throw new Error(firstErr || res?.message || "Bulk replace failed");
       }
       await triggerSync({ journal: true });
       bulkOpen = false;
@@ -636,6 +641,7 @@
             class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
             onclick={async () => {
               rulesSaving = true;
+              error = null;
               try {
                 await apiPost(
                   "/api/rules",
@@ -651,6 +657,8 @@
                 newRulePayee = "";
                 const r = await apiGet<{ rules?: typeof rules }>("/api/rules");
                 rules = r.rules || [];
+              } catch (e) {
+                error = e instanceof Error ? e.message : "Failed to add rule";
               } finally {
                 rulesSaving = false;
               }
@@ -673,10 +681,15 @@
                   type="button"
                   class="text-[var(--loss)] hover:underline cursor-pointer shrink-0"
                   onclick={async () => {
-                    await apiDelete(`/api/rules/${encodeURIComponent(rule.id)}`, undefined, {
-                      background: true
-                    });
-                    rules = rules.filter((r) => r.id !== rule.id);
+                    error = null;
+                    try {
+                      await apiDelete(`/api/rules/${encodeURIComponent(rule.id)}`, undefined, {
+                        background: true
+                      });
+                      rules = rules.filter((r) => r.id !== rule.id);
+                    } catch (e) {
+                      error = e instanceof Error ? e.message : "Failed to delete rule";
+                    }
                   }}
                 >
                   <Trash2 class="w-3.5 h-3.5" />

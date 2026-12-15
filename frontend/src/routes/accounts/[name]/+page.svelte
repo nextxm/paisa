@@ -63,8 +63,11 @@
     }
   }
 
+  let accountLoadSeq = 0;
+
   async function loadAccountData() {
     if (!accountName) return;
+    const reqSeq = ++accountLoadSeq;
     loading = true;
     error = null;
     try {
@@ -78,18 +81,18 @@
             ).catch(() => ({ account_note: null }))
           : Promise.resolve({ account_note: null })
       ]);
+      if (reqSeq !== accountLoadSeq) return;
       transactions = (txRes.transactions || []).slice().reverse();
       noteText = noteRes.account_note?.note || "";
     } catch (e) {
+      if (reqSeq !== accountLoadSeq) return;
       error = e instanceof Error ? e.message : "Failed to load account";
     } finally {
-      loading = false;
+      if (reqSeq === accountLoadSeq) {
+        loading = false;
+      }
     }
   }
-
-  onMount(() => {
-    void loadAccountData();
-  });
 
   $effect(() => {
     const _acc = accountName;

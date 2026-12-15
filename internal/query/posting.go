@@ -152,15 +152,24 @@ func (q *Query) LastNMonths(n int) *Query {
 }
 
 func (q *Query) Commodities(commodities []config.Commodity) *Query {
-	q.context = q.context.Where("commodity in ?", lo.Map(commodities, func(c config.Commodity, _ int) string { return c.Name }))
-	q.commodities = lo.Map(commodities, func(c config.Commodity, _ int) string { return c.Name })
+	names := lo.Map(commodities, func(c config.Commodity, _ int) string { return c.Name })
+	q.context = q.context.Where("commodity in ?", names)
+	if len(q.commodities) > 0 {
+		q.useLegacy = true
+	} else {
+		q.commodities = names
+	}
 	return q
 }
 
 func (q *Query) Status(status string) *Query {
 	if status == "cleared" || status == "pending" {
 		q.context = q.context.Where("status = ?", status)
-		q.statusFilter = status
+		if q.statusFilter != "" && q.statusFilter != status {
+			q.useLegacy = true
+		} else {
+			q.statusFilter = status
+		}
 	}
 	return q
 }
@@ -172,6 +181,9 @@ func (q *Query) Credit() *Query {
 }
 
 func (q *Query) AccountPrefix(account ...string) *Query {
+	if len(account) == 0 {
+		return q
+	}
 	query := "account like ? or account = ?"
 	for range account[1:] {
 		query += " or account like ? or account = ?"
@@ -216,6 +228,9 @@ func (q *Query) NotInactive() *Query {
 }
 
 func (q *Query) Like(accounts ...string) *Query {
+	if len(accounts) == 0 {
+		return q
+	}
 	query := "account like ?"
 	for range accounts[1:] {
 		query += " or account like ?"
@@ -248,7 +263,11 @@ func (q *Query) Where(query interface{}, args ...interface{}) *Query {
 	switch {
 	case queryString == "account = ?" && len(args) == 1:
 		if account, ok := args[0].(string); ok {
-			q.accountFilter = account
+			if q.accountFilter != "" && q.accountFilter != account {
+				q.useLegacy = true
+			} else {
+				q.accountFilter = account
+			}
 			return q
 		}
 	case queryString == "date between ? AND ?" && len(args) == 2:

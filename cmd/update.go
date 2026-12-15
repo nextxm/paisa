@@ -35,15 +35,21 @@ var updateCmd = &cobra.Command{
 		}
 
 		if syncAll || updateCommodities {
-			model.SyncCommodities(db, false, nil)
+			if _, err := model.SyncCommodities(db, false, nil); err != nil {
+				log.Fatal(err)
+			}
 		}
 
 		if syncAll || updatePortfolios {
-			model.SyncPortfolios(db)
+			if err := model.SyncPortfolios(db); err != nil {
+				log.Fatal(err)
+			}
 		}
 
 		if syncAll {
-			model.SyncCII(db)
+			if err := model.SyncCII(db); err != nil {
+				log.Fatal(err)
+			}
 		}
 	},
 }

@@ -29,7 +29,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/editor/file/delete_backups", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
+	writeGroup.POST("/api/editor/file/delete_backups", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
 		var ledgerFile LedgerFile
 		if !BindJSONOrError(c, &ledgerFile) {
 			return
@@ -56,6 +56,8 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		}
 		c.JSON(200, result)
 	})
+
+	writeGroup.POST("/api/editor/bulk_replace", FeatureMiddleware("ledger", "editor"), BulkReplaceHandler())
 
 	writeGroup.POST("/api/editor/save", FeatureMiddleware("ledger", "editor"), func(c *gin.Context) {
 		var ledgerFile LedgerFile
@@ -84,7 +86,7 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
-	router.POST("/api/sheets/file/delete_backups", FeatureMiddleware("ledger", "sheets"), func(c *gin.Context) {
+	writeGroup.POST("/api/sheets/file/delete_backups", FeatureMiddleware("ledger", "sheets"), func(c *gin.Context) {
 		var sheetFile SheetFile
 		if !BindJSONOrError(c, &sheetFile) {
 			return

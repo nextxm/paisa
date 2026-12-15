@@ -73,6 +73,17 @@ func newtonXIRR(transactions []Transaction, initialGuess float64) (float64, bool
 }
 
 func bisectionXIRR(transactions []Transaction) (float64, bool) {
+	allZero := true
+	for _, tx := range transactions {
+		if tx.Amount != 0 {
+			allZero = false
+			break
+		}
+	}
+	if allZero {
+		return 0, false
+	}
+
 	grid := []float64{-0.99, -0.9, -0.5, -0.2, 0.0, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0}
 	for i := 0; i < len(grid)-1; i++ {
 		lo, hi := grid[i], grid[i+1]

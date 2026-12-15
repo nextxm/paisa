@@ -124,11 +124,15 @@ func (f FeaturesConfig) IsEnabled(module, tab string) bool {
 
 // IsModuleEnabled reports whether the given module is enabled in the active config.
 func IsModuleEnabled(module string) bool {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return config.Features.IsModuleEnabled(module)
 }
 
 // IsFeatureEnabled reports whether the given module and tab/sub-feature are enabled.
 func IsFeatureEnabled(module, tab string) bool {
+	configMu.RLock()
+	defer configMu.RUnlock()
 	return config.Features.IsEnabled(module, tab)
 }
 

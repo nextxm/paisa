@@ -493,10 +493,13 @@
   let withdrawalTaxDrag = $state(0);
   let postFireMonthlyIncome = $state(0);
 
+  let simRequestSeq = 0;
+
   async function runMonteCarlo() {
+    const reqSeq = ++simRequestSeq;
     simLoading = true;
     try {
-      simData = await apiPost<SimResponse>(
+      const res = await apiPost<SimResponse>(
         "/api/projection/simulate",
         {
           iterations: 1000,
@@ -514,10 +517,14 @@
         },
         { background: true }
       );
+      if (reqSeq !== simRequestSeq) return;
+      simData = res;
     } catch {
       // keep previous simulation state on error
     } finally {
-      simLoading = false;
+      if (reqSeq === simRequestSeq) {
+        simLoading = false;
+      }
     }
   }
 
@@ -533,7 +540,10 @@
       const _inv = useInvestableNW;
       const _td = withdrawalTaxDrag;
       const _pf = postFireMonthlyIncome;
-      void runMonteCarlo();
+      const timer = setTimeout(() => {
+        void runMonteCarlo();
+      }, 150);
+      return () => clearTimeout(timer);
     }
   });
 

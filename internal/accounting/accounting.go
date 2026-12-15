@@ -28,7 +28,7 @@ func Register(postings []posting.Posting) []Balance {
 	for _, p := range postings {
 		sameDay := p.Date.Equal(current.Date)
 		current = Balance{Date: p.Date, Quantity: p.Quantity.Add(current.Quantity), Commodity: p.Commodity}
-		if sameDay {
+		if sameDay && len(balances) > 0 {
 			balances = balances[:len(balances)-1]
 		}
 		balances = append(balances, current)

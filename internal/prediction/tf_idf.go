@@ -63,6 +63,9 @@ func ensureVectorCacheLoaded(db *gorm.DB) {
 }
 
 func ClearCache() {
+	cache.loadMu.Lock()
+	defer cache.loadMu.Unlock()
+
 	cache.mu.Lock()
 	cache.loaded = false
 	cache.vector = nil

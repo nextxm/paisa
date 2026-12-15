@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -85,15 +87,26 @@ func (m *SpanMask) GetUnconsumedText() string {
 		return m.Source
 	}
 
+	sorted := make([]Span, len(m.ConsumedSpans))
+	copy(sorted, m.ConsumedSpans)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Start == sorted[j].Start {
+			return sorted[i].End < sorted[j].End
+		}
+		return sorted[i].Start < sorted[j].Start
+	})
+
 	var result strings.Builder
 	lastEnd := 0
 
-	for _, span := range m.ConsumedSpans {
+	for _, span := range sorted {
 		if span.Start > lastEnd {
 			result.WriteString(m.Source[lastEnd:span.Start])
 			result.WriteString(" ")
 		}
-		lastEnd = span.End
+		if span.End > lastEnd {
+			lastEnd = span.End
+		}
 	}
 
 	if lastEnd < len(m.Source) {
@@ -123,6 +136,7 @@ type Parser struct {
 	accountTokens    map[string][]string // Pre-cached tokens for each account (for fast matching)
 	historicalPayees map[string]int      // Set of payees from past transactions with frequency
 	genericTokens    map[string]bool     // Cache of generic/structural tokens to filter
+	spanMu           sync.Mutex          // Protects spanMask updates across concurrent calls
 	spanMask         *SpanMask           // Current span mask for tracking consumed regions during parsing
 }
 
@@ -223,10 +237,10 @@ func (p *Parser) ParseTransaction(text string) (*ParseResult, error) {
 	normalized := normalizeText(text)
 
 	// Initialize span mask to track consumed regions during extraction
-	p.spanMask = NewSpanMask(normalized)
+	mask := NewSpanMask(normalized)
 
 	// Step 2: Extract date (with span tracking)
-	date, dateConf, dateErr := p.extractDate(normalized)
+	date, dateConf, dateErr := p.extractDateWithMask(normalized, mask)
 	if dateErr != nil {
 		// Default to today if date extraction fails
 		date = time.Now()
@@ -234,13 +248,17 @@ func (p *Parser) ParseTransaction(text string) (*ParseResult, error) {
 	}
 
 	// Step 3: Extract amount (with span tracking)
-	amount, currency, amountConf, amountErr := p.extractAmount(normalized)
+	amount, currency, amountConf, amountErr := p.extractAmountWithMask(normalized, mask)
 	if amountErr != nil {
 		return nil, fmt.Errorf("failed to extract amount: %w", amountErr)
 	}
 
 	// Get unconsumed text for next steps
-	unconsumedText := p.spanMask.GetUnconsumedText()
+	unconsumedText := mask.GetUnconsumedText()
+
+	p.spanMu.Lock()
+	p.spanMask = mask
+	p.spanMu.Unlock()
 
 	// Step 4: Extract hints from unconsumed text
 	fromHint, toHint := p.extractHints(unconsumedText)
@@ -316,6 +334,10 @@ func normalizeText(text string) string {
 // Records the consumed span in the span mask for tracking.
 // Returns the parsed date, confidence (0-1), and error.
 func (p *Parser) extractDate(text string) (time.Time, float64, error) {
+	return p.extractDateWithMask(text, p.spanMask)
+}
+
+func (p *Parser) extractDateWithMask(text string, spanMask *SpanMask) (time.Time, float64, error) {
 	now := time.Now()
 
 	// Try ISO format first (2026-05-10, 2026/05/10)
@@ -324,8 +346,8 @@ func (p *Parser) extractDate(text string) (time.Time, float64, error) {
 		dateStr := strings.ReplaceAll(match, "/", "-")
 		if date, err := time.Parse("2006-01-02", dateStr); err == nil {
 			// Record consumed span (full match is indices[0]:indices[1])
-			if p.spanMask != nil {
-				p.spanMask.RecordSpan(indices[0], indices[1])
+			if spanMask != nil {
+				spanMask.RecordSpan(indices[0], indices[1])
 			}
 			return date, 0.95, nil // Very high confidence for ISO format
 		}
@@ -335,8 +357,8 @@ func (p *Parser) extractDate(text string) (time.Time, float64, error) {
 	if indices := p.patterns.DateDDMonthYYYY.FindStringSubmatchIndex(text); len(indices) >= 4 {
 		match := text[indices[2]:indices[3]]
 		if date, err := parseMonthNameDate(match); err == nil {
-			if p.spanMask != nil {
-				p.spanMask.RecordSpan(indices[0], indices[1])
+			if spanMask != nil {
+				spanMask.RecordSpan(indices[0], indices[1])
 			}
 			return date, 0.90, nil // High confidence for explicit year
 		}
@@ -346,8 +368,8 @@ func (p *Parser) extractDate(text string) (time.Time, float64, error) {
 	if indices := p.patterns.DateDDMonth.FindStringSubmatchIndex(text); len(indices) >= 4 {
 		match := text[indices[2]:indices[3]]
 		if date, err := parseMonthNameDate(match + " " + strconv.Itoa(now.Year())); err == nil {
-			if p.spanMask != nil {
-				p.spanMask.RecordSpan(indices[0], indices[1])
+			if spanMask != nil {
+				spanMask.RecordSpan(indices[0], indices[1])
 			}
 			return date, 0.80, nil // Medium-high confidence (year assumed)
 		}
@@ -357,8 +379,8 @@ func (p *Parser) extractDate(text string) (time.Time, float64, error) {
 	if indices := p.patterns.DateRelative.FindStringSubmatchIndex(text); len(indices) >= 4 {
 		match := text[indices[2]:indices[3]]
 		if date, err := parseRelativeDate(match); err == nil {
-			if p.spanMask != nil {
-				p.spanMask.RecordSpan(indices[0], indices[1])
+			if spanMask != nil {
+				spanMask.RecordSpan(indices[0], indices[1])
 			}
 			return date, 0.85, nil
 		}
@@ -450,13 +472,17 @@ func parseRelativeDate(relStr string) (time.Time, error) {
 // Records the consumed span in the span mask for tracking.
 // Returns amount, currency, confidence, and error.
 func (p *Parser) extractAmount(text string) (decimal.Decimal, string, float64, error) {
+	return p.extractAmountWithMask(text, p.spanMask)
+}
+
+func (p *Parser) extractAmountWithMask(text string, spanMask *SpanMask) (decimal.Decimal, string, float64, error) {
 	// Try dollar prefix first ($15.50)
 	if indices := p.patterns.AmountDollarPrefix.FindStringSubmatchIndex(text); len(indices) >= 4 {
 		amountStr := text[indices[2]:indices[3]]
 		amount, err := decimal.NewFromString(amountStr)
 		if err == nil {
-			if p.spanMask != nil {
-				p.spanMask.RecordSpan(indices[0], indices[1])
+			if spanMask != nil {
+				spanMask.RecordSpan(indices[0], indices[1])
 			}
 			return amount, "USD", 0.95, nil // High confidence
 		}
@@ -479,8 +505,8 @@ func (p *Parser) extractAmount(text string) (decimal.Decimal, string, float64, e
 					break
 				}
 			}
-			if p.spanMask != nil {
-				p.spanMask.RecordSpan(indices[0], indices[1])
+			if spanMask != nil {
+				spanMask.RecordSpan(indices[0], indices[1])
 			}
 			return amount, currency, 0.90, nil // High confidence
 		}
@@ -496,8 +522,8 @@ func (p *Parser) extractAmount(text string) (decimal.Decimal, string, float64, e
 			if strings.Contains(fullMatch, "rupees") || strings.Contains(fullMatch, "inr") {
 				currency = "INR"
 			}
-			if p.spanMask != nil {
-				p.spanMask.RecordSpan(indices[0], indices[1])
+			if spanMask != nil {
+				spanMask.RecordSpan(indices[0], indices[1])
 			}
 			return amount, currency, 0.60, nil // Lower confidence for word form
 		}
@@ -543,9 +569,9 @@ func (p *Parser) extractPayee(text string) (string, float64) {
 	// Remove amounts (including currency that follows)
 	// Matches: "20", "20.50", "$20", "20$", "20 usd", "20usd", etc.
 	amountPatterns := []*regexp.Regexp{
-		regexp.MustCompile(`\$\s*\d+(?:\.\d{2})?`),                                  // $20
-		regexp.MustCompile(`\d+(?:\.\d{2})?\s*\$`),                                  // 20$
-		regexp.MustCompile(`\d+(?:\.\d{2})?\s*(?:USD|INR|EUR|GBP|CAD|AUD|JPY|CNY)`), // 20 USD (case-insensitive)
+		regexp.MustCompile(`\$\s*\d+(?:\.\d{2})?`),                                      // $20
+		regexp.MustCompile(`\d+(?:\.\d{2})?\s*\$`),                                      // 20$
+		regexp.MustCompile(`(?i)\d+(?:\.\d{2})?\s*(?:USD|INR|EUR|GBP|CAD|AUD|JPY|CNY)`), // 20 USD (case-insensitive)
 	}
 	for _, pattern := range amountPatterns {
 		cleanedPayee = pattern.ReplaceAllString(cleanedPayee, "")
@@ -1123,10 +1149,16 @@ func (p *Parser) determineDirection(text, fromHint, toHint string) (string, floa
 	// Get keyword matcher
 	keywords := p.keywords
 
-	// Check for transfer keywords (move between accounts)
+	// Check for transfer keywords (move between accounts) using word boundaries
 	for _, keyword := range keywords.TransferMarkers {
-		lowerKeyword := strings.ToLower(keyword)
-		if strings.Contains(lowerText, lowerKeyword) || strings.Contains(combinedHints, lowerKeyword) {
+		lowerKeyword := strings.ToLower(strings.TrimSpace(keyword))
+		if lowerKeyword == "" {
+			continue
+		}
+		if matched, _ := KeywordScore(lowerText, []string{lowerKeyword}); matched {
+			return "transfer", 0.85
+		}
+		if matched, _ := KeywordScore(combinedHints, []string{lowerKeyword}); matched {
 			return "transfer", 0.85
 		}
 	}
@@ -1170,11 +1202,20 @@ func computeConfidence(scores ConfidenceScores) float64 {
 	//  - to_account: 0.25
 	//  - payee: 0.15
 	//  - date: 0.05 (less critical, defaults to today)
-	weighted := (scores.Amount * 0.30) +
-		(scores.FromAccount * 0.25) +
-		(scores.ToAccount * 0.25) +
-		(scores.Payee * 0.15) +
-		(scores.Date * 0.05)
+	clamp01 := func(v float64) float64 {
+		if v < 0.0 {
+			return 0.0
+		}
+		if v > 1.0 {
+			return 1.0
+		}
+		return v
+	}
+	weighted := (clamp01(scores.Amount) * 0.30) +
+		(clamp01(scores.FromAccount) * 0.25) +
+		(clamp01(scores.ToAccount) * 0.25) +
+		(clamp01(scores.Payee) * 0.15) +
+		(clamp01(scores.Date) * 0.05)
 
 	// Clamp to [0.0, 1.0]
 	if weighted < 0.0 {

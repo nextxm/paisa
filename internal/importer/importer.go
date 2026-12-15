@@ -197,20 +197,22 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	}
 
 	// Fetch active user rules
-	rules, _ := import_rule.ActiveRules(db)
-
-	// Fetch existing ledger postings for historical payee analysis
+	var rules []import_rule.Rule
 	var existingPostings []posting.Posting
-	db.Select("id, transaction_id, date, payee, account, amount, original_amount, note").
-		Find(&existingPostings)
+	var existingAccounts []string
+	if db != nil {
+		rules, _ = import_rule.ActiveRules(db)
+		// Fetch existing ledger postings for historical payee analysis
+		db.Select("id, transaction_id, date, payee, account, amount, original_amount, note").
+			Find(&existingPostings)
+		// Fetch existing chart of accounts for account resolution
+		existingAccounts = accounting.AllAccounts(db)
+	}
 
 	// Build historical payee mapping index & date-windowed transaction groups for fast safe deduplication
 	historyMap := BuildHistoricalPayeeMap(existingPostings)
 	windowedPostings := filterPostingsByCandidateWindow(existingPostings, candidates)
 	txGroups := buildExistingTxGroups(windowedPostings)
-
-	// Fetch existing chart of accounts for account resolution
-	existingAccounts := accounting.AllAccounts(db)
 
 	defaultCurr := config.DefaultCurrency()
 	if defaultCurr == "" {
