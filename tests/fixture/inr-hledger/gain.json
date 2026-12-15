@@ -17,6 +17,18 @@
       "xirr": 0,
       "asset_xirr": 0,
       "asset_currency": "USD",
+      "asset_values": {
+        "investmentAmount": 10,
+        "withdrawalAmount": 0,
+        "marketAmount": 10,
+        "gainAmount": 0,
+        "price_appreciation": 0,
+        "asset_return": 0,
+        "income_received": 0,
+        "total_return": 0,
+        "ttm_yield": 0,
+        "twr": 0
+      },
       "twr": 0,
       "postings": [
         {
@@ -167,6 +179,18 @@
       "xirr": 0,
       "asset_xirr": 0,
       "asset_currency": "USD",
+      "asset_values": {
+        "investmentAmount": 199.5304,
+        "withdrawalAmount": 0,
+        "marketAmount": 199.5304,
+        "gainAmount": 0,
+        "price_appreciation": 0,
+        "asset_return": 0,
+        "income_received": 0,
+        "total_return": 0,
+        "ttm_yield": 0,
+        "twr": 0
+      },
       "twr": 0,
       "postings": [
         {

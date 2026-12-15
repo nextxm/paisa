@@ -1374,6 +1374,17 @@
             },
             "type": "array"
           },
+          "jurisdiction": {
+            "default": "IN",
+            "description": "Default tax jurisdiction (IN, US, UK, AU) for Tax Center defaults, FY boundaries, and statutory schedules.",
+            "enum": [
+              "IN",
+              "US",
+              "UK",
+              "AU"
+            ],
+            "type": "string"
+          },
           "tax_paid_accounts": {
             "description": "Account patterns representing TDS and Advance Tax payments (defaults to Expenses:Tax:*).",
             "items": {
