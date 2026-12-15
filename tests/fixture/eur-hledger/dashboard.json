@@ -64,7 +64,7 @@
       "investment_return": 20,
       "fx_impact": 0,
       "balanceAmount": 11020,
-      "balanceUnits": 0,
+      "balanceUnits": 1,
       "netInvestmentAmount": 11000
     },
     "xirr": 1.81

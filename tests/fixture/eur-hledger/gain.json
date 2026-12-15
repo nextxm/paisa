@@ -11,10 +11,12 @@
         "investment_return": 20,
         "fx_impact": 0,
         "balanceAmount": 10025.05,
-        "balanceUnits": 0,
+        "balanceUnits": 1,
         "netInvestmentAmount": 10005.05
       },
       "xirr": 2.23,
+      "asset_xirr": 2.23,
+      "asset_currency": "EUR",
       "twr": 0.2,
       "postings": [
         {

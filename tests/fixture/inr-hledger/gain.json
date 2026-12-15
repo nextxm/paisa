@@ -11,10 +11,12 @@
         "investment_return": 0,
         "fx_impact": 0,
         "balanceAmount": 804.42048,
-        "balanceUnits": 0,
+        "balanceUnits": 10,
         "netInvestmentAmount": 804.42048
       },
       "xirr": 0,
+      "asset_xirr": 0,
+      "asset_currency": "USD",
       "twr": 0,
       "postings": [
         {
@@ -70,6 +72,8 @@
         "netInvestmentAmount": -27.3
       },
       "xirr": 170.5,
+      "asset_xirr": 170.5,
+      "asset_currency": "INR",
       "twr": 0.27,
       "postings": [
         {
@@ -157,10 +161,12 @@
         "investment_return": 0,
         "fx_impact": 0,
         "balanceAmount": 16050.6340142592,
-        "balanceUnits": 0,
+        "balanceUnits": 1.52,
         "netInvestmentAmount": 16050.6340142592
       },
       "xirr": 0,
+      "asset_xirr": 0,
+      "asset_currency": "USD",
       "twr": 0,
       "postings": [
         {
@@ -234,10 +240,12 @@
         "investment_return": 218.4,
         "fx_impact": 0,
         "balanceAmount": 80218.4,
-        "balanceUnits": 0,
+        "balanceUnits": 800,
         "netInvestmentAmount": 80000
       },
       "xirr": 3.32,
+      "asset_xirr": 3.32,
+      "asset_currency": "INR",
       "twr": 0.27,
       "postings": [
         {

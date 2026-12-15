@@ -8,13 +8,15 @@
         "withdrawalAmount": 0,
         "gainAmount": 20,
         "balanceAmount": 10025.05,
-        "balanceUnits": 0,
+        "balanceUnits": 1,
         "netInvestmentAmount": 10005.05,
         "contribution": 10005.05,
         "fx_impact": 0,
         "investment_return": 20
       },
       "xirr": 2.23,
+      "asset_xirr": 2.23,
+      "asset_currency": "EUR",
       "postings": [
         {
           "id": 7,

@@ -57,7 +57,7 @@
       "withdrawalAmount": 10005.05,
       "gainAmount": 20,
       "balanceAmount": 11020,
-      "balanceUnits": 0,
+      "balanceUnits": 1,
       "netInvestmentAmount": 11000,
       "contribution": 11000,
       "fx_impact": 0,
