@@ -4,9 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
+	"github.com/ananthakumaran/paisa/internal/taxation"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -209,4 +211,59 @@ func TestComputeTaxHarvestAnalysis_ExemptionOnlyEquityAnd8YearCarryForward(t *te
 	assert.True(t, h.NetTaxableLTCG.Equal(decimal.NewFromInt(80000)))
 	assert.True(t, h.HarvestableUnrealizedLTCG.Equal(decimal.NewFromInt(40000)))
 	assert.True(t, h.RecommendedGainHarvest.Equal(decimal.NewFromInt(40000)))
+}
+
+func TestResolveAnnualLTCGExemption_ByFY_AndPastFYHarvestSuppression(t *testing.T) {
+	// Pre-FY24-25 India Sec 112A exemption was ₹1,00,000; FY24-25+ is ₹1,25,000
+	assert.True(t, resolveAnnualLTCGExemption(JurisdictionIN, config.TaxConfig{}, "2023-24").Equal(decimal.NewFromInt(100000)))
+	assert.True(t, resolveAnnualLTCGExemption(JurisdictionIN, config.TaxConfig{}, "2024-25").Equal(decimal.NewFromInt(125000)))
+
+	// Past FY filter should suppress tax-gain harvest recommendations
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+commodities:
+  - name: INFY
+    type: stock
+    tax_category: equity
+    price:
+      provider: com-yahoo
+      code: INFY.NS
+`), ""))
+	db := openTestDB(t)
+	cache.Clear()
+	asOf := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		ID: 1, Account: "Assets:Stocks:INFY", Commodity: "INFY",
+		Quantity: decimal.NewFromInt(100), Amount: decimal.NewFromInt(100000),
+		Date: time.Date(2023, 1, 10, 0, 0, 0, 0, time.UTC),
+	}).Error)
+	require.NoError(t, db.Create(&price.Price{
+		CommodityName: "INFY", QuoteCommodity: "INR", Value: decimal.NewFromInt(1500), Date: asOf,
+	}).Error)
+
+	pastRes := GetTaxLots(db, "IN", "2024-25", asOf)
+	assert.Equal(t, 0, pastRes.Summary.GainHarvestCount)
+	for _, ins := range pastRes.Insights {
+		assert.NotEqual(t, "tax_gain_harvest", ins.Kind)
+	}
+}
+
+func TestNetFYCapitalGainsTax_LossOffset(t *testing.T) {
+	comm := config.Commodity{Name: "INFY", TaxCategory: config.Equity}
+	buyST := posting.Posting{Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)}
+	sellST := posting.Posting{Date: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC)}
+	buyLT := posting.Posting{Date: time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)}
+	sellLT := posting.Posting{Date: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC)}
+
+	// Realized STCL of -30,000 offsets LTCG of +100,000, leaving 70,000 taxable LTCG -> 70,000 * 12.5% = 8,750
+	tax := netFYCapitalGainsTax(comm, []PostingPair{
+		{Purchase: buyST, Sell: sellST, Tax: taxation.Tax{Gain: decimal.NewFromInt(-30000), Taxable: decimal.NewFromInt(-30000)}},
+		{Purchase: buyLT, Sell: sellLT, Tax: taxation.Tax{Gain: decimal.NewFromInt(100000), Taxable: decimal.NewFromInt(100000), LongTerm: decimal.NewFromInt(12500)}},
+	})
+	assert.True(t, tax.LongTerm.Equal(decimal.NewFromInt(8750)), "expected 8750 LTCG tax after STCL offset, got %s", tax.LongTerm)
+	assert.True(t, tax.ShortTerm.IsZero())
 }

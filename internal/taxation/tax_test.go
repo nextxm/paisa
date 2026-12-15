@@ -59,3 +59,32 @@ func TestCalculate_MissingCIIDoesNotPanic(t *testing.T) {
 	assert.True(t, res.Gain.Equal(decimal.NewFromInt(500)))
 	assert.True(t, res.LongTerm.Equal(decimal.NewFromInt(100))) // 20% of 500 without panic
 }
+
+func TestCalculate_ListedDebtAndPre2010Pre2001CII(t *testing.T) {
+	db := openTaxTestDB(t)
+	require.NoError(t, db.Create(&[]cii.CII{
+		{FinancialYear: "2001-02", CostInflationIndex: 100},
+		{FinancialYear: "2004-05", CostInflationIndex: 113},
+		{FinancialYear: "2023-24", CostInflationIndex: 348},
+	}).Error)
+
+	// ListedDebt bought after Apr 1, 2023 and held > 1 year -> LTCG 12.5% post-Jul 23, 2024 (not Sec 50AA SLAB)
+	listedBond := config.Commodity{Name: "NHAI_BOND", TaxCategory: config.ListedDebt}
+	buyBond := time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC)
+	sellBond := time.Date(2024, 9, 1, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t, "LTCG", ClassifyTerm(config.ListedDebt, buyBond, sellBond))
+	resBond := Calculate(db, decimal.NewFromInt(10), listedBond, decimal.NewFromInt(1000), buyBond, decimal.NewFromInt(1200), sellBond)
+	assert.True(t, resBond.LongTerm.Equal(decimal.NewFromInt(250)), "expected 12.5%% of 2000 = 250, got %s", resBond.LongTerm)
+	assert.True(t, resBond.Slab.IsZero())
+
+	// Pre-2010 Debt purchase in FY 2004-05 -> CII key "2004-05" (113), not "2004-5"
+	debtComm := config.Commodity{Name: "OLD_DEBT", TaxCategory: config.Debt}
+	res2004 := Calculate(db, decimal.NewFromInt(1), debtComm, decimal.NewFromInt(113), time.Date(2004, 6, 1, 0, 0, 0, 0, time.UTC), decimal.NewFromInt(500), time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC))
+	// Indexed cost = 113 * (348 / 113) = 348; taxable = 500 - 348 = 152; 20% = 30.4
+	assert.True(t, res2004.Taxable.Round(2).Equal(decimal.NewFromInt(152)), "expected taxable 152, got %s", res2004.Taxable)
+
+	// Pre-2001 purchase -> base CII "2001-02" (100)
+	res1999 := Calculate(db, decimal.NewFromInt(1), debtComm, decimal.NewFromInt(100), time.Date(1999, 5, 1, 0, 0, 0, 0, time.UTC), decimal.NewFromInt(500), time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC))
+	// Indexed cost = 100 * (348 / 100) = 348; taxable = 500 - 348 = 152
+	assert.True(t, res1999.Taxable.Equal(decimal.NewFromInt(152)), "expected pre-2001 base-year indexed taxable 152, got %s", res1999.Taxable)
+}

@@ -239,7 +239,7 @@ func ltcgThresholdDaysFor(jurisdiction TaxJurisdiction, category config.TaxCateg
 	return 365
 }
 
-func resolveAnnualLTCGExemption(jurisdiction TaxJurisdiction, taxCfg config.TaxConfig) decimal.Decimal {
+func resolveAnnualLTCGExemption(jurisdiction TaxJurisdiction, taxCfg config.TaxConfig, activeFY string) decimal.Decimal {
 	if taxCfg.AnnualLTCGExemption != nil {
 		if *taxCfg.AnnualLTCGExemption <= 0 {
 			return decimal.Zero
@@ -248,6 +248,12 @@ func resolveAnnualLTCGExemption(jurisdiction TaxJurisdiction, taxCfg config.TaxC
 	}
 	switch jurisdiction {
 	case JurisdictionIN:
+		// Sec 112A exemption was ₹1,00,000 before FY 2024-25 and raised to ₹1,25,000 from FY 2024-25 onwards.
+		if len(activeFY) >= 4 {
+			if startYear, err := strconv.Atoi(activeFY[:4]); err == nil && startYear < 2024 {
+				return decimal.NewFromInt(100000)
+			}
+		}
 		return decimal.NewFromInt(125000) // India Section 112A annual LTCG exemption
 	case JurisdictionUK:
 		return decimal.NewFromInt(3000) // UK annual CGT allowance
@@ -324,7 +330,7 @@ func computeTaxHarvestAnalysis(
 	lots []TaxLotEntry,
 	taxCfg config.TaxConfig,
 ) TaxHarvestAnalysis {
-	exemptionLimit := resolveAnnualLTCGExemption(jurisdiction, taxCfg)
+	exemptionLimit := resolveAnnualLTCGExemption(jurisdiction, taxCfg, activeFY)
 	washWindow := resolveWashSaleWindowDays(jurisdiction, taxCfg)
 
 	out := TaxHarvestAnalysis{
@@ -626,9 +632,12 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 					term = "STCG"
 				}
 			}
+			if term == "SLAB" {
+				daysToLTCG = 0
+			}
 
 			fx := decomposeMultiCurrencyGain(db, key.Commodity, lot.Date, asOfDate, costBasis, marketValue)
-			openWashRisk := gain.LessThan(decimal.NewFromInt(-100)) && hasBuyWithinWindow(buyDatesByCommodity[key.Commodity], asOfDate, washSaleWindow, nil)
+			openWashRisk := gain.LessThan(decimal.NewFromInt(-100)) && hasBuyWithinWindow(buyDatesByCommodity[key.Commodity], asOfDate, washSaleWindow, &lot.Date)
 			lots = append(lots, TaxLotEntry{
 				ID:                    fmt.Sprintf("open:%d:%d", lot.ID, idx),
 				Status:                "unrealized",
@@ -662,7 +671,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 				Tax:                   tax,
 			})
 
-			if daysToLTCG > 0 && daysToLTCG <= 60 && gain.GreaterThan(decimal.Zero) {
+			if term != "SLAB" && daysToLTCG > 0 && daysToLTCG <= 60 && gain.GreaterThan(decimal.Zero) {
 				insights = append(insights, TaxLotInsight{
 					Kind:        "approaching_ltcg",
 					Severity:    "info",
@@ -708,9 +717,10 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 	if activeFY == "" {
 		activeFY = formatJurisdictionFY(jurisdiction, asOfDate)
 	}
+	isCurrentOrFutureFY := activeFY >= formatJurisdictionFY(jurisdiction, asOfDate)
 	harvest := computeTaxHarvestAnalysis(jurisdiction, activeFY, lots, taxCfg)
 
-	if harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) {
+	if isCurrentOrFutureFY && harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) {
 		remaining := harvest.LTCGExemptionRemaining
 		for _, lot := range lots {
 			if remaining.LessThanOrEqual(decimal.Zero) {
@@ -747,13 +757,13 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 			summary.UnrealizedFXGainBase = summary.UnrealizedFXGainBase.Add(lot.FXGainBase)
 			if lot.Term == "LTCG" || lot.Term == "LONG" {
 				summary.UnrealizedLTCG = summary.UnrealizedLTCG.Add(lot.Gain)
-				if lot.Gain.GreaterThan(decimal.NewFromInt(100)) && harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) && isLTCGExemptionEligible(jurisdiction, lot.TaxCategory) {
+				if isCurrentOrFutureFY && lot.Gain.GreaterThan(decimal.NewFromInt(100)) && harvest.LTCGExemptionRemaining.GreaterThan(decimal.Zero) && isLTCGExemptionEligible(jurisdiction, lot.TaxCategory) {
 					summary.GainHarvestCount++
 				}
 			} else {
 				summary.UnrealizedSTCG = summary.UnrealizedSTCG.Add(lot.Gain)
 			}
-			if lot.DaysToLTCG > 0 && lot.DaysToLTCG <= 60 && lot.Gain.GreaterThan(decimal.Zero) {
+			if lot.Term != "SLAB" && lot.DaysToLTCG > 0 && lot.DaysToLTCG <= 60 && lot.Gain.GreaterThan(decimal.Zero) {
 				summary.ApproachingLTCGCount++
 			}
 			if lot.Gain.LessThan(decimal.NewFromInt(-100)) {

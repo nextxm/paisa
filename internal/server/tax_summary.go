@@ -11,6 +11,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/query"
+	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -67,24 +68,69 @@ type TaxPlanningSummary struct {
 
 // parseIndiaFYWindow parses "YYYY-YY" (e.g. "2026-27") into April 1 start and March 31 end.
 func parseIndiaFYWindow(fy string, fallbackDate time.Time) (string, time.Time, time.Time) {
+	loc := config.TimeZone()
 	trimmed := strings.TrimSpace(fy)
 	if len(trimmed) >= 4 {
 		if startYear, err := strconv.Atoi(trimmed[:4]); err == nil && startYear >= 1970 && startYear <= 2200 {
-			start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, time.UTC)
-			end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, time.UTC)
+			start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, loc)
+			end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, loc)
 			return fmt.Sprintf("%d-%02d", startYear, (startYear+1)%100), start, end
 		}
 	}
 	fyLabel := formatJurisdictionFY(JurisdictionIN, fallbackDate)
 	startYear, _ := strconv.Atoi(fyLabel[:4])
-	start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, time.UTC)
-	end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, time.UTC)
+	start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, loc)
+	end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, loc)
 	return fyLabel, start, end
 }
 
 // computeIndiaNewRegimeTax computes FY 2025-26/2026-27 New Tax Regime slab tax (with up to ₹75k salaried std deduction & 4% cess).
 func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal, salaryIncomeOpt ...decimal.Decimal) decimal.Decimal {
+	return computeIndiaNewRegimeTaxForFY(grossOrdinary, 2025, salaryIncomeOpt...)
+}
+
+// computeIndiaNewRegimeTaxForFY computes India New Tax Regime slab tax for the given FY start year.
+func computeIndiaNewRegimeTaxForFY(grossOrdinary decimal.Decimal, fyStartYear int, salaryIncomeOpt ...decimal.Decimal) decimal.Decimal {
+	type slab struct {
+		limit int64
+		rate  float64
+	}
+
 	stdDedCap := decimal.NewFromInt(75000)
+	rebateLimit := decimal.NewFromInt(1200000)
+	slabs := []slab{
+		{400000, 0.00},
+		{800000, 0.05},
+		{1200000, 0.10},
+		{1600000, 0.15},
+		{2000000, 0.20},
+		{2400000, 0.25},
+		{1<<62 - 1, 0.30},
+	}
+	if fyStartYear <= 2023 {
+		stdDedCap = decimal.NewFromInt(50000)
+		rebateLimit = decimal.NewFromInt(700000)
+		slabs = []slab{
+			{300000, 0.00},
+			{600000, 0.05},
+			{900000, 0.10},
+			{1200000, 0.15},
+			{1500000, 0.20},
+			{1<<62 - 1, 0.30},
+		}
+	} else if fyStartYear == 2024 {
+		stdDedCap = decimal.NewFromInt(75000)
+		rebateLimit = decimal.NewFromInt(700000)
+		slabs = []slab{
+			{300000, 0.00},
+			{700000, 0.05},
+			{1000000, 0.10},
+			{1200000, 0.15},
+			{1500000, 0.20},
+			{1<<62 - 1, 0.30},
+		}
+	}
+
 	stdDed := stdDedCap
 	if len(salaryIncomeOpt) > 0 {
 		sal := salaryIncomeOpt[0]
@@ -97,24 +143,9 @@ func computeIndiaNewRegimeTax(grossOrdinary decimal.Decimal, salaryIncomeOpt ...
 	if !taxable.GreaterThan(decimal.Zero) {
 		return decimal.Zero
 	}
-	// Sec 87A rebate: up to ₹12L taxable income -> zero tax under FY25-26+ New Regime
-	rebateLimit := decimal.NewFromInt(1200000)
+	// Sec 87A rebate
 	if taxable.LessThanOrEqual(rebateLimit) {
 		return decimal.Zero
-	}
-
-	type slab struct {
-		limit int64
-		rate  float64
-	}
-	slabs := []slab{
-		{400000, 0.00},
-		{800000, 0.05},
-		{1200000, 0.10},
-		{1600000, 0.15},
-		{2000000, 0.20},
-		{2400000, 0.25},
-		{1<<62 - 1, 0.30},
 	}
 
 	tax := decimal.Zero
@@ -187,7 +218,11 @@ func computeIndiaOldRegimeTax(grossOrdinary, deductions decimal.Decimal, salaryI
 }
 
 func computeIndiaRegimeComparison(ordinaryIncome, deductions decimal.Decimal, salaryIncomeOpt ...decimal.Decimal) IndiaRegimeComparison {
-	newTax := computeIndiaNewRegimeTax(ordinaryIncome, salaryIncomeOpt...)
+	return computeIndiaRegimeComparisonForFY(ordinaryIncome, deductions, 2025, salaryIncomeOpt...)
+}
+
+func computeIndiaRegimeComparisonForFY(ordinaryIncome, deductions decimal.Decimal, fyStartYear int, salaryIncomeOpt ...decimal.Decimal) IndiaRegimeComparison {
+	newTax := computeIndiaNewRegimeTaxForFY(ordinaryIncome, fyStartYear, salaryIncomeOpt...)
 	oldTax := computeIndiaOldRegimeTax(ordinaryIncome, deductions, salaryIncomeOpt...)
 
 	rec := "new"
@@ -332,6 +367,10 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 		if strings.HasPrefix(p.Account, "Income:Dividend") ||
 			strings.HasPrefix(p.Account, "Income:Interest") ||
 			strings.HasPrefix(p.Account, "Income:Distribution") {
+			lowerAcc := strings.ToLower(p.Account)
+			if strings.Contains(lowerAcc, "ppf") || strings.Contains(lowerAcc, "epf") || strings.Contains(lowerAcc, "ssy") {
+				continue
+			}
 			dividendAndInterest = dividendAndInterest.Add(p.Amount.Neg())
 			continue
 		}
@@ -381,6 +420,7 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 		contributed := decimal.Zero
 		for _, p := range fyPostings {
 			if p.Amount.GreaterThan(decimal.Zero) &&
+				!service.IsInterest(db, p) &&
 				(matchesAnyPattern(p.Account, b.Accounts) || matchesAnyTag(p.Tags, b.Tags)) {
 				contributed = contributed.Add(p.Amount)
 			}
@@ -422,18 +462,51 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 	netTaxableLTCG := taxLots.Harvest.NetTaxableLTCG
 
 	ordinaryTotal := otherOrdinary.Add(dividendAndInterest).Add(slabNet)
-	regime := computeIndiaRegimeComparison(ordinaryTotal, totalOldDeductions, salaryIncome)
+	regime := computeIndiaRegimeComparisonForFY(ordinaryTotal, totalOldDeductions, fyStart.Year(), salaryIncome)
 	estOrdinaryTax := regime.NewRegimeTax
 	if regime.RecommendedRegime == "old" {
 		estOrdinaryTax = regime.OldRegimeTax
 	}
 
-	// India capital gains tax (pre-FY24-25: STCG 15% / LTCG 10%; FY24-25+: STCG 20% / LTCG 12.5%, + 4% cess)
+	// India capital gains tax: derive effective tax from realized lot tax amounts (handles pre/post Jul 23 2024 split and pre-FY24 20% non-equity LTCG) after loss set-off & Sec 112A exemption, + 4% cess.
+	posSTCG := decimal.Zero
+	rawSTCGTax := decimal.Zero
+	posLTCG := decimal.Zero
+	rawLTCGTax := decimal.Zero
+	for _, lot := range taxLots.Lots {
+		if lot.Status != "realized" || lot.FY != fy || !lot.Gain.GreaterThan(decimal.Zero) {
+			continue
+		}
+		switch lot.Term {
+		case "STCG":
+			posSTCG = posSTCG.Add(lot.Gain)
+			rawSTCGTax = rawSTCGTax.Add(lot.Tax.ShortTerm)
+		case "LTCG", "LONG":
+			posLTCG = posLTCG.Add(lot.Gain)
+			rawLTCGTax = rawLTCGTax.Add(lot.Tax.LongTerm)
+		}
+	}
 	stcgRate, ltcgRate := 0.20, 0.125
 	if fyStart.Year() < 2024 {
 		stcgRate, ltcgRate = 0.15, 0.10
 	}
-	cgTaxBase := netSTCG.Mul(decimal.NewFromFloat(stcgRate)).Add(netTaxableLTCG.Mul(decimal.NewFromFloat(ltcgRate)))
+	stcgTax := decimal.Zero
+	if netSTCG.GreaterThan(decimal.Zero) {
+		if posSTCG.GreaterThan(decimal.Zero) && rawSTCGTax.GreaterThan(decimal.Zero) {
+			stcgTax = rawSTCGTax.Mul(decimal.Min(decimal.NewFromInt(1), netSTCG.Div(posSTCG)))
+		} else {
+			stcgTax = netSTCG.Mul(decimal.NewFromFloat(stcgRate))
+		}
+	}
+	ltcgTax := decimal.Zero
+	if netTaxableLTCG.GreaterThan(decimal.Zero) {
+		if posLTCG.GreaterThan(decimal.Zero) && rawLTCGTax.GreaterThan(decimal.Zero) {
+			ltcgTax = rawLTCGTax.Mul(decimal.Min(decimal.NewFromInt(1), netTaxableLTCG.Div(posLTCG)))
+		} else {
+			ltcgTax = netTaxableLTCG.Mul(decimal.NewFromFloat(ltcgRate))
+		}
+	}
+	cgTaxBase := stcgTax.Add(ltcgTax)
 	estCGTax := cgTaxBase.Mul(decimal.NewFromFloat(1.04)).Round(2)
 
 	totalEstTax := estOrdinaryTax.Add(estCGTax).Round(2)
@@ -443,16 +516,17 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 	}
 
 	// Build India quarterly Advance Tax schedule (Jun 15: 15%, Sep 15: 45%, Dec 15: 75%, Mar 15: 100%)
+	loc := config.TimeZone()
 	startYear := fyStart.Year()
 	quarters := []struct {
 		label string
 		date  time.Time
 		pct   int
 	}{
-		{"Q1 (15%)", time.Date(startYear, time.June, 15, 23, 59, 59, 0, time.UTC), 15},
-		{"Q2 (45%)", time.Date(startYear, time.September, 15, 23, 59, 59, 0, time.UTC), 45},
-		{"Q3 (75%)", time.Date(startYear, time.December, 15, 23, 59, 59, 0, time.UTC), 75},
-		{"Q4 (100%)", time.Date(startYear+1, time.March, 15, 23, 59, 59, 0, time.UTC), 100},
+		{"Q1 (15%)", time.Date(startYear, time.June, 15, 23, 59, 59, 0, loc), 15},
+		{"Q2 (45%)", time.Date(startYear, time.September, 15, 23, 59, 59, 0, loc), 45},
+		{"Q3 (75%)", time.Date(startYear, time.December, 15, 23, 59, 59, 0, loc), 75},
+		{"Q4 (100%)", time.Date(startYear+1, time.March, 15, 23, 59, 59, 0, loc), 100},
 	}
 
 	schedule := make([]AdvanceTaxInstallment, 0, len(quarters))

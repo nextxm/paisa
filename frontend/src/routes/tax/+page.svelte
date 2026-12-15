@@ -28,6 +28,18 @@
     "schedule_fa"
   ];
 
+  interface HarvestBreakdownLot {
+    units: number | string;
+    purchase_date?: string;
+    purchase_price?: number | string;
+    current_price?: number | string;
+    tax?: {
+      long_term_capital_gain?: number | string;
+      short_term_capital_gain?: number | string;
+      slab_capital_gain?: number | string;
+    };
+  }
+
   interface HarvestableItem {
     account: string;
     tax_category?: string;
@@ -36,6 +48,50 @@
     unrealized_gain?: number;
     taxable_unrealized_gain?: number;
     current_unit_price?: number;
+    harvest_breakdown?: HarvestBreakdownLot[];
+  }
+
+  function estimateHarvestUnitsFIFO(h: HarvestableItem, targetGain: number): number {
+    if (targetGain <= 0 || (h.harvestable_units || 0) <= 0) return 0;
+    const lots = h.harvest_breakdown || [];
+    if (lots.length === 0) {
+      const avgTaxablePerUnit =
+        (h.harvestable_units || 0) > 0 && (h.taxable_unrealized_gain || 0) > 0
+          ? (h.taxable_unrealized_gain || 0) / h.harvestable_units
+          : 0;
+      return avgTaxablePerUnit > 0
+        ? Math.min(h.harvestable_units, targetGain / avgTaxablePerUnit)
+        : 0;
+    }
+
+    let remainingGain = targetGain;
+    let totalUnits = 0;
+    for (const lot of lots) {
+      if (remainingGain <= 0) break;
+      const lotUnits = Number(lot.units || 0);
+      if (lotUnits <= 0) continue;
+      const taxGain =
+        Number(lot.tax?.long_term_capital_gain || 0) +
+        Number(lot.tax?.short_term_capital_gain || 0) +
+        Number(lot.tax?.slab_capital_gain || 0);
+      const fallbackGain = Math.max(
+        0,
+        Number(lot.current_price || 0) - Number(lot.purchase_price || 0)
+      );
+      const lotTaxableGain = taxGain > 0 ? taxGain : fallbackGain;
+      if (lotTaxableGain <= 0) {
+        totalUnits += lotUnits;
+        continue;
+      }
+      if (lotTaxableGain <= remainingGain) {
+        totalUnits += lotUnits;
+        remainingGain -= lotTaxableGain;
+      } else {
+        totalUnits += lotUnits * (remainingGain / lotTaxableGain);
+        remainingGain = 0;
+      }
+    }
+    return Math.min(h.harvestable_units, totalUnits);
   }
 
   interface FYCapitalGainEntry {
@@ -74,7 +130,7 @@
   }
 
   let loading = $state(true);
-  let targetHarvestGain = $state(100000);
+  let targetHarvestGain = $state(125000);
   let harvestables = $state<HarvestableItem[]>([]);
   let capitalGains = $state<CapitalGainAccount[]>([]);
   let selectedCgYear = $state("");
@@ -333,14 +389,7 @@
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
               {#each harvestables as h}
-                {@const avgTaxablePerUnit =
-                  (h.harvestable_units || 0) > 0 && (h.taxable_unrealized_gain || 0) > 0
-                    ? (h.taxable_unrealized_gain || 0) / h.harvestable_units
-                    : 0}
-                {@const estUnits =
-                  avgTaxablePerUnit > 0
-                    ? Math.min(h.harvestable_units, targetHarvestGain / avgTaxablePerUnit)
-                    : 0}
+                {@const estUnits = estimateHarvestUnitsFIFO(h, targetHarvestGain)}
                 <tr class="hover:bg-[var(--surface-elevated)]/50">
                   <td class="py-2.5 px-4 font-medium">{h.account}</td>
                   <td class="py-2.5 px-3 text-xs text-[var(--muted)]">{h.tax_category || "—"}</td>

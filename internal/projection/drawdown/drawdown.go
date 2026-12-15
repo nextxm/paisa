@@ -223,12 +223,17 @@ func collectAvailableLots(db *gorm.DB, buckets []DrawdownBucket) []availableLot 
 				continue
 			}
 			commodity := baseCommodity
+			sellDate := utils.EndOfToday()
+			if currentPrice.Date.After(sellDate) {
+				sellDate = currentPrice.Date
+			}
+
 			bucketIndex := -1
 			if len(buckets) > 0 {
 				tentativeLot := availableLot{
 					Posting:   lot,
 					Commodity: commodity,
-					PriceDate: currentPrice.Date,
+					PriceDate: sellDate,
 				}
 				bucketIndex = firstMatchingBucketIndex(tentativeLot, buckets)
 				if bucketIndex < 0 {
@@ -237,16 +242,16 @@ func collectAvailableLots(db *gorm.DB, buckets []DrawdownBucket) []availableLot 
 				commodity.TaxCategory = applyBucketTaxCategoryOverride(commodity.TaxCategory, buckets[bucketIndex])
 			}
 
-			tax := taxation.EstimateSale(db, lot, commodity, lot.Quantity, currentPrice.Value, currentPrice.Date)
+			tax := taxation.EstimateSale(db, lot, commodity, lot.Quantity, currentPrice.Value, sellDate)
 			currentValue := currentPrice.Value.Mul(lot.Quantity)
 			lots = append(lots, availableLot{
 				Posting:          lot,
 				Commodity:        commodity,
 				CurrentUnitPrice: currentPrice.Value,
-				PriceDate:        currentPrice.Date,
+				PriceDate:        sellDate,
 				SortTaxRate:      effectiveTaxRate(tax, currentValue),
 				SortTaxAmount:    totalTaxAmount(tax),
-				HoldingDays:      int(currentPrice.Date.Sub(lot.Date).Hours() / 24),
+				HoldingDays:      int(sellDate.Sub(lot.Date).Hours() / 24),
 				BucketIndex:      bucketIndex,
 			})
 		}
@@ -255,22 +260,87 @@ func collectAvailableLots(db *gorm.DB, buckets []DrawdownBucket) []availableLot 
 	return orderLotsByBuckets(lots, buckets)
 }
 
+func lotTaxLess(a, b availableLot) bool {
+	if !a.SortTaxRate.Equal(b.SortTaxRate) {
+		return a.SortTaxRate.LessThan(b.SortTaxRate)
+	}
+	if !a.SortTaxAmount.Equal(b.SortTaxAmount) {
+		return a.SortTaxAmount.LessThan(b.SortTaxAmount)
+	}
+	if a.HoldingDays != b.HoldingDays {
+		return a.HoldingDays > b.HoldingDays
+	}
+	if !a.Posting.Date.Equal(b.Posting.Date) {
+		return a.Posting.Date.Before(b.Posting.Date)
+	}
+	if a.Posting.Account != b.Posting.Account {
+		return a.Posting.Account < b.Posting.Account
+	}
+	return a.Posting.Commodity < b.Posting.Commodity
+}
+
+// orderLotsTaxOptimalFIFO orders lots by lowest tax cost while respecting FIFO order within each (account, commodity).
+func orderLotsTaxOptimalFIFO(lots []availableLot) []availableLot {
+	if len(lots) <= 1 {
+		return lots
+	}
+	type queueKey struct {
+		account   string
+		commodity string
+	}
+	queuesMap := make(map[queueKey][]availableLot)
+	var keys []queueKey
+	for _, lot := range lots {
+		k := queueKey{account: lot.Posting.Account, commodity: lot.Posting.Commodity}
+		if _, ok := queuesMap[k]; !ok {
+			keys = append(keys, k)
+		}
+		queuesMap[k] = append(queuesMap[k], lot)
+	}
+	for _, k := range keys {
+		q := queuesMap[k]
+		sort.SliceStable(q, func(i, j int) bool {
+			return q[i].Posting.Date.Before(q[j].Posting.Date)
+		})
+		queuesMap[k] = q
+	}
+
+	heads := make(map[queueKey]int, len(keys))
+	ordered := make([]availableLot, 0, len(lots))
+	for len(ordered) < len(lots) {
+		var bestKey queueKey
+		var bestLot availableLot
+		hasBest := false
+		for _, k := range keys {
+			idx := heads[k]
+			q := queuesMap[k]
+			if idx >= len(q) {
+				continue
+			}
+			cand := q[idx]
+			if !hasBest || lotTaxLess(cand, bestLot) {
+				bestKey = k
+				bestLot = cand
+				hasBest = true
+			}
+		}
+		if !hasBest {
+			break
+		}
+		ordered = append(ordered, bestLot)
+		heads[bestKey]++
+	}
+	return ordered
+}
+
 func sortLotsByTaxCost(lots []availableLot) {
-	sort.Slice(lots, func(i, j int) bool {
-		if !lots[i].SortTaxRate.Equal(lots[j].SortTaxRate) {
-			return lots[i].SortTaxRate.LessThan(lots[j].SortTaxRate)
-		}
-		if !lots[i].SortTaxAmount.Equal(lots[j].SortTaxAmount) {
-			return lots[i].SortTaxAmount.LessThan(lots[j].SortTaxAmount)
-		}
-		return lots[i].HoldingDays > lots[j].HoldingDays
-	})
+	ordered := orderLotsTaxOptimalFIFO(lots)
+	copy(lots, ordered)
 }
 
 func orderLotsByBuckets(lots []availableLot, buckets []DrawdownBucket) []availableLot {
 	if len(buckets) == 0 {
-		sortLotsByTaxCost(lots)
-		return lots
+		return orderLotsTaxOptimalFIFO(lots)
 	}
 
 	bucketed := make([][]availableLot, len(buckets))
@@ -282,8 +352,7 @@ func orderLotsByBuckets(lots []availableLot, buckets []DrawdownBucket) []availab
 
 	ordered := make([]availableLot, 0, len(lots))
 	for bucketIndex := range buckets {
-		sortLotsByTaxCost(bucketed[bucketIndex])
-		ordered = append(ordered, bucketed[bucketIndex]...)
+		ordered = append(ordered, orderLotsTaxOptimalFIFO(bucketed[bucketIndex])...)
 	}
 
 	return ordered

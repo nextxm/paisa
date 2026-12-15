@@ -60,7 +60,7 @@ func resolveForeignSourceCurrency(db *gorm.DB, commodityName, baseCurrency strin
 		return baseUpper, false
 	}
 	// Foreign currency cash holding (e.g. USD, EUR, GBP)
-	if utils.IsCurrency(commUpper) {
+	if service.IsForeignCurrency(commUpper) {
 		return commUpper, true
 	}
 	// Check latest price quote currency for security
@@ -85,8 +85,9 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 		year = asOfDate.Year()
 	}
 
-	calStart := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
-	calEnd := time.Date(year, time.December, 31, 23, 59, 59, 0, time.UTC)
+	loc := config.TimeZone()
+	calStart := time.Date(year, time.January, 1, 0, 0, 0, 0, loc)
+	calEnd := time.Date(year, time.December, 31, 23, 59, 59, 0, loc)
 	effectiveEnd := calEnd
 	if asOfDate.Before(effectiveEnd) {
 		effectiveEnd = asOfDate
@@ -161,10 +162,21 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 		hadActivityInYear := false
 		grossProceeds := decimal.Zero
 
+		type preLot struct {
+			qty  decimal.Decimal
+			cost decimal.Decimal
+		}
+		var preLots []preLot
 		for _, p := range ps {
 			if _, isSplit := splitRatios[p.TransactionID]; isSplit {
 				if p.Date.Before(calStart) {
 					unitsBeforeYear = unitsBeforeYear.Add(p.Quantity)
+					ratio := splitRatios[p.TransactionID]
+					if ratio.GreaterThan(decimal.Zero) {
+						for i := range preLots {
+							preLots[i].qty = preLots[i].qty.Mul(ratio)
+						}
+					}
 				} else if !p.Date.After(effectiveEnd) {
 					hadActivityInYear = true
 				}
@@ -175,6 +187,30 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 			}
 			if p.Date.Before(calStart) {
 				unitsBeforeYear = unitsBeforeYear.Add(p.Quantity)
+				if p.Quantity.GreaterThan(decimal.Zero) {
+					c := p.Amount.Abs()
+					if c.IsZero() {
+						c = service.GetPrice(db, key.Commodity, p.Quantity, p.Date)
+					}
+					preLots = append(preLots, preLot{qty: p.Quantity, cost: c})
+				} else if p.Quantity.IsNegative() {
+					remSell := p.Quantity.Abs()
+					for i := 0; i < len(preLots) && remSell.GreaterThan(decimal.Zero); i++ {
+						if !preLots[i].qty.GreaterThan(decimal.Zero) {
+							continue
+						}
+						if preLots[i].qty.LessThanOrEqual(remSell) {
+							remSell = remSell.Sub(preLots[i].qty)
+							preLots[i].qty = decimal.Zero
+							preLots[i].cost = decimal.Zero
+						} else {
+							frac := remSell.Div(preLots[i].qty)
+							preLots[i].cost = preLots[i].cost.Sub(preLots[i].cost.Mul(frac))
+							preLots[i].qty = preLots[i].qty.Sub(remSell)
+							remSell = decimal.Zero
+						}
+					}
+				}
 			} else if !p.Date.After(effectiveEnd) {
 				hadActivityInYear = true
 				if p.Quantity.IsNegative() {
@@ -225,9 +261,20 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 			return service.GetPrice(db, key.Commodity, units, utils.EndOfDay(dt)).Round(2)
 		}
 
+		preCostBasis := decimal.Zero
+		for _, lot := range preLots {
+			if lot.qty.GreaterThan(decimal.Zero) {
+				preCostBasis = preCostBasis.Add(lot.cost)
+			}
+		}
+
 		initialVal := decimal.Zero
 		if unitsBeforeYear.GreaterThan(decimal.Zero) {
-			initialVal = valAt(unitsBeforeYear, calStart)
+			if preCostBasis.GreaterThan(decimal.Zero) {
+				initialVal = preCostBasis.Round(2)
+			} else {
+				initialVal = valAt(unitsBeforeYear, calStart)
+			}
 		} else {
 			// First purchase inside the calendar year
 			for _, p := range ps {

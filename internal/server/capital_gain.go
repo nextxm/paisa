@@ -51,7 +51,7 @@ func GetCapitalGains(db *gorm.DB, jurisdictionOpt ...string) gin.H {
 
 func GetCapitalGainsAsOf(db *gorm.DB, jurisdictionRaw string, asOfDate time.Time) gin.H {
 	commodities := lo.Filter(c.All(), func(c config.Commodity, _ int) bool {
-		if c.Type != config.MutualFund && c.Type != config.Stock {
+		if c.Type != config.MutualFund && c.Type != config.Stock && c.Type != config.Metal && c.Type != config.SIF {
 			return false
 		}
 		switch c.TaxCategory {
@@ -129,14 +129,18 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 			}
 			continue
 		}
+		if p.Quantity.IsZero() {
+			continue
+		}
 		if p.Quantity.GreaterThan(decimal.Zero) {
 			available = append(available, p)
 		} else {
 			quantity := p.Quantity.Neg()
 			sellUnitPrice := resolveSellUnitPrice(p, cgByTx)
-			sellProceeds := resolveSellProceeds(p, cgByTx)
 			totalTax := taxation.Tax{}
 			purchasePrice := decimal.Zero
+			matchedUnits := decimal.Zero
+			matchedProceeds := decimal.Zero
 			assetGainBase := decimal.Zero
 			fxGainBase := decimal.Zero
 			postingPairs := make([]PostingPair, 0)
@@ -147,6 +151,8 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 				q := ms.Quantity
 				pairCost := q.Mul(first.Price())
 				pairProceeds := q.Mul(sellUnitPrice)
+				matchedUnits = matchedUnits.Add(q)
+				matchedProceeds = matchedProceeds.Add(pairProceeds)
 				purchasePrice = purchasePrice.Add(pairCost)
 				tax := taxation.Calculate(db, q, commodity, first.Price(), first.Date, sellUnitPrice, p.Date)
 				totalTax = taxation.Add(totalTax, tax)
@@ -162,9 +168,9 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 			}
 			fyCapitalGain := capitalGain.FY[fy]
 			fyCapitalGain.Tax = taxation.Add(fyCapitalGain.Tax, totalTax)
-			fyCapitalGain.Units = fyCapitalGain.Units.Add(p.Quantity.Neg())
+			fyCapitalGain.Units = fyCapitalGain.Units.Add(matchedUnits)
 			fyCapitalGain.PurchasePrice = fyCapitalGain.PurchasePrice.Add(purchasePrice)
-			fyCapitalGain.SellPrice = fyCapitalGain.SellPrice.Add(sellProceeds)
+			fyCapitalGain.SellPrice = fyCapitalGain.SellPrice.Add(matchedProceeds)
 			fyCapitalGain.AssetGainBase = fyCapitalGain.AssetGainBase.Add(assetGainBase)
 			fyCapitalGain.FXGainBase = fyCapitalGain.FXGainBase.Add(fxGainBase)
 			fyCapitalGain.PostingPairs = append(fyCapitalGain.PostingPairs, postingPairs...)
@@ -174,5 +180,73 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 		}
 	}
 
+	// Net losses against gains within each FY so offsetting losses reduce FY tax.
+	for fy, entry := range capitalGain.FY {
+		entry.Tax = netFYCapitalGainsTax(commodity, entry.PostingPairs)
+		capitalGain.FY[fy] = entry
+	}
+
 	return capitalGain
+}
+
+func netFYCapitalGainsTax(commodity config.Commodity, pairs []PostingPair) taxation.Tax {
+	if len(pairs) == 0 {
+		return taxation.Tax{}
+	}
+	var grossGain, grossTaxable decimal.Decimal
+	var netSTCG, netLTCG, netSlab decimal.Decimal
+	var stTaxWeighted, ltTaxWeighted, stPositive, ltPositive decimal.Decimal
+
+	for _, pair := range pairs {
+		grossGain = grossGain.Add(pair.Tax.Gain)
+		grossTaxable = grossTaxable.Add(pair.Tax.Taxable)
+		term := taxation.ClassifyTerm(commodity.TaxCategory, pair.Purchase.Date, pair.Sell.Date)
+		switch term {
+		case "LTCG":
+			netLTCG = netLTCG.Add(pair.Tax.Taxable)
+			if pair.Tax.Taxable.GreaterThan(decimal.Zero) && pair.Tax.LongTerm.GreaterThan(decimal.Zero) {
+				st := pair.Tax.Taxable
+				ltPositive = ltPositive.Add(st)
+				ltTaxWeighted = ltTaxWeighted.Add(pair.Tax.LongTerm)
+			}
+		case "SLAB":
+			netSlab = netSlab.Add(pair.Tax.Taxable)
+		case "STCG":
+			netSTCG = netSTCG.Add(pair.Tax.Taxable)
+			if pair.Tax.Taxable.GreaterThan(decimal.Zero) && pair.Tax.ShortTerm.GreaterThan(decimal.Zero) {
+				stPositive = stPositive.Add(pair.Tax.Taxable)
+				stTaxWeighted = stTaxWeighted.Add(pair.Tax.ShortTerm)
+			}
+		}
+	}
+
+	// India set-off: STCL offsets STCG then LTCG; LTCL offsets LTCG only.
+	if netSTCG.IsNegative() && netLTCG.GreaterThan(decimal.Zero) {
+		offset := decimal.Min(netSTCG.Neg(), netLTCG)
+		netLTCG = netLTCG.Sub(offset)
+		netSTCG = netSTCG.Add(offset)
+	}
+	if netSlab.IsNegative() && netLTCG.GreaterThan(decimal.Zero) {
+		offset := decimal.Min(netSlab.Neg(), netLTCG)
+		netLTCG = netLTCG.Sub(offset)
+		netSlab = netSlab.Add(offset)
+	}
+
+	var shortTermTax, longTermTax, slabTaxable decimal.Decimal
+	if netSTCG.GreaterThan(decimal.Zero) && stPositive.GreaterThan(decimal.Zero) {
+		shortTermTax = netSTCG.Mul(stTaxWeighted.Div(stPositive))
+	}
+	if netLTCG.GreaterThan(decimal.Zero) && ltPositive.GreaterThan(decimal.Zero) {
+		longTermTax = netLTCG.Mul(ltTaxWeighted.Div(ltPositive))
+	}
+	if netSlab.GreaterThan(decimal.Zero) {
+		slabTaxable = netSlab
+	}
+	return taxation.Tax{
+		Gain:      grossGain,
+		Taxable:   grossTaxable,
+		ShortTerm: shortTermTax,
+		LongTerm:  longTermTax,
+		Slab:      slabTaxable,
+	}
 }

@@ -45,22 +45,23 @@ func parseFYDateRange(fy string, jurisdiction TaxJurisdiction, now time.Time) (s
 		startYear = y
 	}
 
+	loc := config.TimeZone()
 	switch jurisdiction {
 	case JurisdictionUS:
-		start := time.Date(startYear, time.January, 1, 0, 0, 0, 0, time.UTC)
-		end := time.Date(startYear, time.December, 31, 23, 59, 59, 0, time.UTC)
+		start := time.Date(startYear, time.January, 1, 0, 0, 0, 0, loc)
+		end := time.Date(startYear, time.December, 31, 23, 59, 59, 0, loc)
 		return fmt.Sprintf("%d", startYear), start, end, nil
 	case JurisdictionUK:
-		start := time.Date(startYear, time.April, 6, 0, 0, 0, 0, time.UTC)
-		end := time.Date(startYear+1, time.April, 5, 23, 59, 59, 0, time.UTC)
+		start := time.Date(startYear, time.April, 6, 0, 0, 0, 0, loc)
+		end := time.Date(startYear+1, time.April, 5, 23, 59, 59, 0, loc)
 		return fmt.Sprintf("%d-%02d", startYear, (startYear+1)%100), start, end, nil
 	case JurisdictionAU:
-		start := time.Date(startYear, time.July, 1, 0, 0, 0, 0, time.UTC)
-		end := time.Date(startYear+1, time.June, 30, 23, 59, 59, 0, time.UTC)
+		start := time.Date(startYear, time.July, 1, 0, 0, 0, 0, loc)
+		end := time.Date(startYear+1, time.June, 30, 23, 59, 59, 0, loc)
 		return fmt.Sprintf("%d-%02d", startYear, (startYear+1)%100), start, end, nil
 	default: // JurisdictionIN
-		start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, time.UTC)
-		end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, time.UTC)
+		start := time.Date(startYear, time.April, 1, 0, 0, 0, 0, loc)
+		end := time.Date(startYear+1, time.March, 31, 23, 59, 59, 0, loc)
 		return fmt.Sprintf("%d-%02d", startYear, (startYear+1)%100), start, end, nil
 	}
 }

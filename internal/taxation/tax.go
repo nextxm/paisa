@@ -83,7 +83,7 @@ func ClassifyTerm(category config.TaxCategoryType, purchaseDate, sellDate time.T
 	purchaseDay, sellDay := calendarDay(purchaseDate), calendarDay(sellDate)
 	switch category {
 	case config.Debt, config.ListedDebt, config.Equity35, config.UnlistedEquity:
-		if (category == config.Debt || category == config.ListedDebt) && !purchaseDay.Before(specifiedDebtFundPurchaseCutoffDate) {
+		if category == config.Debt && !purchaseDay.Before(specifiedDebtFundPurchaseCutoffDate) {
 			return "SLAB"
 		}
 		if !sellDay.Before(capitalGainsReformDate) {
@@ -119,7 +119,7 @@ func calculateSection112(db *gorm.DB, category config.TaxCategoryType, quantity,
 	shortTerm := Tax{Gain: gain, Taxable: gain, Slab: positiveOrZero(gain)}
 
 	// Only specified debt funds are deemed short-term under Section 50AA.
-	if (category == config.Debt || category == config.ListedDebt) && !purchaseDay.Before(specifiedDebtFundPurchaseCutoffDate) {
+	if category == config.Debt && !purchaseDay.Before(specifiedDebtFundPurchaseCutoffDate) {
 		return shortTerm
 	}
 
@@ -143,14 +143,16 @@ func calculateSection112(db *gorm.DB, category config.TaxCategoryType, quantity,
 		return shortTerm
 	}
 
+	purchaseFY := "2001-02"
 	if purchaseDay.After(CII_START_DATE) {
-		sellIdx := cii.GetIndex(db, utils.FY(sellDate))
-		purchaseIdx := cii.GetIndex(db, utils.FY(purchaseDate))
-		if sellIdx > 0 && purchaseIdx > 0 {
-			sellIndex := decimal.NewFromInt(int64(sellIdx))
-			purchaseIndex := decimal.NewFromInt(int64(purchaseIdx))
-			purchasePrice = purchasePrice.Mul(sellIndex.Div(purchaseIndex))
-		}
+		purchaseFY = utils.FY(purchaseDate)
+	}
+	sellIdx := cii.GetIndex(db, utils.FY(sellDate))
+	purchaseIdx := cii.GetIndex(db, purchaseFY)
+	if sellIdx > 0 && purchaseIdx > 0 {
+		sellIndex := decimal.NewFromInt(int64(sellIdx))
+		purchaseIndex := decimal.NewFromInt(int64(purchaseIdx))
+		purchasePrice = purchasePrice.Mul(sellIndex.Div(purchaseIndex))
 	}
 	taxable := sellPrice.Sub(purchasePrice).Mul(quantity)
 	return Tax{Gain: gain, Taxable: taxable, LongTerm: positiveOrZero(taxable).Mul(decimal.NewFromFloat(0.20))}

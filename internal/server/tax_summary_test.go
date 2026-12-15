@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
@@ -106,4 +107,36 @@ func TestGetTaxPlanningSummary_AdvanceTaxAndBuckets(t *testing.T) {
 	assert.True(t, res.Buckets[0].Remaining.Equal(decimal.NewFromInt(50000)))
 	assert.Equal(t, "80CCD(1B)", res.Buckets[1].Code)
 	assert.True(t, res.Buckets[1].Remaining.IsZero())
+}
+
+func TestComputeIndiaNewRegimeTaxForFY_AndTimezoneBoundary_AndExemptInterest(t *testing.T) {
+	// FY 2024-25: ₹75k std ded, 0-3-7-10-12-15L slabs, ₹7L rebate
+	// ₹10,00,000 salary -> ₹9,25,000 taxable -> 0-3L(0) + 3-7L(20k) + 7-9.25L(22.5k) = 42,500 + 4% = 44,200
+	fy24Tax := computeIndiaNewRegimeTaxForFY(decimal.NewFromInt(1000000), 2024, decimal.NewFromInt(1000000))
+	assert.True(t, fy24Tax.Equal(decimal.NewFromInt(44200)), "expected 44200 for FY24-25 10L salary, got %s", fy24Tax)
+
+	// Same ₹10L salary in FY 2025-26 is ₹0 due to ₹12L Sec 87A rebate
+	fy25Tax := computeIndiaNewRegimeTaxForFY(decimal.NewFromInt(1000000), 2025, decimal.NewFromInt(1000000))
+	assert.True(t, fy25Tax.IsZero())
+
+	// IST timezone boundary: 2025-03-31 20:00 UTC is 2025-04-01 01:30 IST (belongs to FY 2025-26)
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: Asia/Kolkata
+default_currency: INR
+`), ""))
+	db := openTestDB(t)
+	istMidnight := time.Date(2025, 4, 1, 1, 30, 0, 0, config.TimeZone())
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{ID: 1, Account: "Income:Salary", Commodity: "INR", Quantity: decimal.NewFromInt(-100000), Amount: decimal.NewFromInt(-100000), Date: istMidnight},
+		// Exempt PPF interest should NOT appear in DividendAndInterestIncome or 80C bucket contributions
+		{ID: 2, Account: "Income:Interest:PPF", Commodity: "INR", Quantity: decimal.NewFromInt(-15000), Amount: decimal.NewFromInt(-15000), Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), TransactionID: "99"},
+		{ID: 3, Account: "Assets:Retirement:PPF", Commodity: "INR", Quantity: decimal.NewFromInt(15000), Amount: decimal.NewFromInt(15000), Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), TransactionID: "99"},
+	}).Error)
+
+	res := GetTaxPlanningSummary(db, "2025-26", time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC))
+	assert.True(t, res.OtherOrdinaryIncome.Equal(decimal.NewFromInt(100000)), "expected 100000 salary in FY25-26 IST, got %s", res.OtherOrdinaryIncome)
+	assert.True(t, res.DividendAndInterestIncome.IsZero(), "expected exempt PPF interest excluded, got %s", res.DividendAndInterestIncome)
 }

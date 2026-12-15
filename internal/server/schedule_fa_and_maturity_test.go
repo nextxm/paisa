@@ -61,6 +61,39 @@ commodities:
 	assert.True(t, e.ClosingValue.Equal(decimal.NewFromInt(147840)), "expected closing 147840, got %s", e.ClosingValue)
 	assert.True(t, e.GrossProceeds.Equal(decimal.NewFromInt(38000)))
 	assert.True(t, e.GrossDividends.Equal(decimal.NewFromInt(4200)))
+	// Initial value uses FIFO cost basis of pre-year open lots (150,000)
+	assert.True(t, e.InitialValue.Equal(decimal.NewFromInt(150000)), "expected FIFO initial value 150000, got %s", e.InitialValue)
+}
+
+func TestGetScheduleFA_ForeignCurrencyCashIncluded_BaseExcluded(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+currencies:
+  - USD
+`), ""))
+	db := openTestDB(t)
+	cache.Clear()
+
+	require.NoError(t, db.Create(&[]price.Price{
+		{CommodityName: "USD", QuoteCommodity: "INR", Value: decimal.NewFromInt(85), Date: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)},
+	}).Error)
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		// Base currency INR cash should be excluded
+		{ID: 1, Account: "Assets:Checking:India", Commodity: "INR", Quantity: decimal.NewFromInt(50000), Amount: decimal.NewFromInt(50000), Date: time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)},
+		// Foreign currency USD cash should be included
+		{ID: 2, Account: "Assets:Checking:US_Bank", Commodity: "USD", Quantity: decimal.NewFromInt(1000), Amount: decimal.NewFromInt(85000), Date: time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)},
+	}).Error)
+
+	res := GetScheduleFA(db, 2025, time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC))
+	require.Len(t, res.Entries, 1)
+	assert.Equal(t, "USD", res.Entries[0].Commodity)
+	assert.Equal(t, "USD", res.Entries[0].SourceCurrency)
+	assert.True(t, res.Entries[0].ClosingValue.Equal(decimal.NewFromInt(85000)))
 }
 
 func TestGetMaturityAndFeesAsOf(t *testing.T) {

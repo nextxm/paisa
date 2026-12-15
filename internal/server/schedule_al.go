@@ -27,7 +27,7 @@ func init() {
 		{Code: "immovable", Section: "A (1)", Details: "Immovable Assets"},
 		{Code: "metal", Section: "B (1) (i)", Details: "Jewellery, bullion etc"},
 		{Code: "art", Section: "B (1) (ii)", Details: "Archaeological collections, drawings, painting, sculpture or any work of art"},
-		{Code: "vehicle", Section: "B (1) (ii)", Details: "Vehicles, yachts, boats and aircrafts"},
+		{Code: "vehicle", Section: "B (1) (iii)", Details: "Vehicles, yachts, boats and aircrafts"},
 		{Code: "bank", Section: "B (1) (iv) (a)", Details: "Financial assets: Bank (including all deposits)"},
 		{Code: "share", Section: "B (1) (iv) (b)", Details: "Financial assets: Shares and securities"},
 		{Code: "insurance", Section: "B (1) (iv) (c)", Details: "Financial assets: Insurance policies"},
@@ -67,7 +67,11 @@ func GetScheduleAL(db *gorm.DB, asOfOpt ...time.Time) gin.H {
 		}
 
 		start = start.AddDate(0, 0, -1)
-		scheduleALs[utils.FYHuman(start)] = ScheduleAL{Entries: computeScheduleAL(postings), Date: start}
+		reportDate := start
+		if reportDate.After(refDate) {
+			reportDate = refDate
+		}
+		scheduleALs[utils.FYHuman(start)] = ScheduleAL{Entries: computeScheduleAL(postings), Date: reportDate}
 	}
 
 	return gin.H{"schedule_als": scheduleALs}
