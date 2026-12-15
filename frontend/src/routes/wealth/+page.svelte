@@ -2140,6 +2140,13 @@
                     >{formatMoney(fifoSellSim.shortTermGain)}</strong
                   ></span
                 >
+                {#if (fifoSellSim.slabGain || 0) > 0}
+                  <span class="text-[var(--muted)]"
+                    >Slab Gain: <strong class="text-[var(--text)]"
+                      >{formatMoney(fifoSellSim.slabGain)}</strong
+                    ></span
+                  >
+                {/if}
                 <span class="text-[var(--muted)]"
                   >Taxable: <strong class="text-[var(--text)]"
                     >{formatMoney(fifoSellSim.taxableGain)}</strong

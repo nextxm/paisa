@@ -114,6 +114,10 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 		// the overall sync succeeded or failed.
 		details = append(details, commoditiesResult.Failures...)
 		if err != nil {
+			// Some commodities may have been updated before the failure; clear caches and mark snapshots dirty.
+			cache.Clear()
+			service.WarmCacheSync(db)
+			_ = markAllSnapshotsDirty(db)
 			return gin.H{
 				"success":      false,
 				"failed_stage": "commodities",

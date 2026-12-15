@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/ananthakumaran/paisa/internal/model/metadata"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -83,6 +84,10 @@ func snapshotDirtyKey(kind snapshotKind) string {
 	}
 }
 
+func snapshotDateKey(kind snapshotKind) string {
+	return "snapshot_date_" + string(kind)
+}
+
 func setSnapshotDirty(db *gorm.DB, kind snapshotKind, dirty bool) error {
 	key := snapshotDirtyKey(kind)
 	if key == "" {
@@ -91,6 +96,8 @@ func setSnapshotDirty(db *gorm.DB, kind snapshotKind, dirty bool) error {
 	value := "false"
 	if dirty {
 		value = "true"
+	} else {
+		_ = metadata.Set(db, snapshotDateKey(kind), utils.Now().Format("2006-01-02"))
 	}
 	return metadata.Set(db, key, value)
 }
@@ -105,7 +112,15 @@ func isSnapshotDirty(db *gorm.DB, kind snapshotKind) bool {
 		log.WithError(err).WithField("snapshot", kind).Warn("snapshot: failed reading dirty marker")
 		return false
 	}
-	return strings.EqualFold(value, "true")
+	if strings.EqualFold(value, "true") {
+		return true
+	}
+	// Roll over snapshots automatically when the calendar date changes.
+	dateVal, err := metadata.GetOrDefault(db, snapshotDateKey(kind), "")
+	if err != nil || dateVal == "" {
+		return false
+	}
+	return dateVal != utils.Now().Format("2006-01-02")
 }
 
 func markAllSnapshotsDirty(db *gorm.DB) error {

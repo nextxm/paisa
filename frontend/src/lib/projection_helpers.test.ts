@@ -123,16 +123,20 @@ describe("projection_helpers", () => {
       startDate
     });
 
-    // Years 1 & 2 (<= fireYear): no living expenses withdrawn
+    // Years 1 & 2 (<= fireYear): contributions active, no living expenses withdrawn
     expect(rows[0].isRetired).toBe(false);
+    expect(rows[0].contribution).toBe(600000);
     expect(rows[0].livingWithdrawn).toBe(0);
     expect(rows[1].isRetired).toBe(false);
+    expect(rows[1].contribution).toBe(600000);
     expect(rows[1].livingWithdrawn).toBe(0);
 
-    // Years 3 & 4 (> fireYear): inflated living expenses withdrawn
+    // Years 3 & 4 (> fireYear): contributions stop, inflated living expenses withdrawn
     expect(rows[2].isRetired).toBe(true);
+    expect(rows[2].contribution).toBe(0);
     expect(rows[2].livingWithdrawn).toBeCloseTo(400000 * Math.pow(1.06, 2), 2);
     expect(rows[3].isRetired).toBe(true);
+    expect(rows[3].contribution).toBe(0);
     expect(rows[3].livingWithdrawn).toBeCloseTo(400000 * Math.pow(1.06, 3), 2);
 
     for (const r of rows) {

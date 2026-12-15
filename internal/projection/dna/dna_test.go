@@ -283,3 +283,15 @@ func TestComputeNetworthBreakdown_ExcludesCapitalGains(t *testing.T) {
 	assert.True(t, total.Equal(decimal.NewFromInt(100000)), "expected 100000, got %s", total)
 	assert.True(t, investable.Equal(decimal.NewFromInt(100000)), "expected 100000, got %s", investable)
 }
+
+func TestGroupByYear_AnnualizesPartialCurrentYear(t *testing.T) {
+	now := date(2026, time.September, 15) // month 9 (>= 7) -> annualized by 12/9
+	postings := []posting.Posting{
+		{Date: date(2025, time.June, 1), Amount: decimal.NewFromInt(120000)},
+		{Date: date(2026, time.March, 1), Amount: decimal.NewFromInt(90000)},
+	}
+	res := groupByYear(postings, now)
+	assert.True(t, res[2025].Equal(decimal.NewFromInt(120000)))
+	// 90,000 * 12 / 9 = 120,000
+	assert.True(t, res[2026].Equal(decimal.NewFromInt(120000)), "expected annualized 120000, got %s", res[2026])
+}

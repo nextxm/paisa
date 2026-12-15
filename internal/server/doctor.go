@@ -226,7 +226,7 @@ func ruleExchangePriceMissing(db *gorm.DB) []error {
 	for _, p := range postings {
 		if !utils.IsCurrency(p.Commodity) {
 			externalPrice := service.GetUnitPrice(db, p.Commodity, p.Date)
-			if externalPrice.CommodityName != "" && externalPrice.CommodityName != p.Commodity {
+			if externalPrice.CommodityName == "" || externalPrice.Value.IsZero() || externalPrice.CommodityName != p.Commodity {
 				errs = append(errs, fmt.Errorf("Exchange price from <b>%s</b> to your default currency <b>%s</b> is not specified for posting %s", p.Commodity, config.DefaultCurrency(), formatPosting(p)))
 			}
 		}
@@ -843,7 +843,7 @@ func evaluateExchangePriceMissing(db *gorm.DB) []DoctorFinding {
 	for _, p := range postings {
 		if !utils.IsCurrency(p.Commodity) && !seenCommodities[p.Commodity] {
 			externalPrice := service.GetUnitPrice(db, p.Commodity, p.Date)
-			if externalPrice.CommodityName != "" && externalPrice.CommodityName != p.Commodity {
+			if externalPrice.CommodityName == "" || externalPrice.Value.IsZero() || externalPrice.CommodityName != p.Commodity {
 				seenCommodities[p.Commodity] = true
 				fingerprint := fmt.Sprintf("exchange_price_missing:%s", p.Commodity)
 				details := fmt.Sprintf("Exchange price from %s to %s is not specified (seen in %s on %s)", p.Commodity, config.DefaultCurrency(), p.Account, p.Date.Format(DATE_FORMAT))

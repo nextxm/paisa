@@ -451,9 +451,7 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 		for _, e := range errs {
 			message += e.Error() + "\n"
 		}
-		// Even with errors, we might have successfully updated some commodities,
-		// so we record the sync attempt time.
-		_ = metadata.Set(db, LastPriceSyncKey, time.Now().Format(time.RFC3339))
+		// Do not advance LastPriceSyncKey on partial failure so the next sync retries failed commodities.
 		return result, fmt.Errorf("%s", strings.Trim(message, "\n"))
 	}
 	_ = metadata.Set(db, LastPriceSyncKey, time.Now().Format(time.RFC3339))

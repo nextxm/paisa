@@ -46,12 +46,13 @@ type StressTestResult struct {
 
 // GoalCashflow represents a scheduled outflow for a goal at a specific month.
 type GoalCashflow struct {
-	GoalID        string          `json:"goal_id"`
-	Name          string          `json:"name"`
-	Month         int             `json:"month"`
-	Amount        decimal.Decimal `json:"amount"`
-	InflationRate decimal.Decimal `json:"inflation_rate"` // per-goal override; zero = use global
-	Priority      int             `json:"priority"`
+	GoalID           string          `json:"goal_id"`
+	Name             string          `json:"name"`
+	Month            int             `json:"month"`
+	Amount           decimal.Decimal `json:"amount"`
+	InflationRate    decimal.Decimal `json:"inflation_rate"` // per-goal override; zero = use global unless HasInflationRate is true
+	HasInflationRate bool            `json:"has_inflation_rate,omitempty"`
+	Priority         int             `json:"priority"`
 }
 
 // MonthlyPoint represents a single month's projected balance.
@@ -200,7 +201,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 	goalAllOutOfHorizon := make(map[string]bool)
 	for _, g := range cfg.Goals {
 		ir, _ := g.InflationRate.Float64()
-		if ir == 0 {
+		if !g.HasInflationRate && ir == 0 {
 			ir = globalInflationAnnual
 		} else {
 			ir = ir / 100.0
@@ -260,9 +261,15 @@ func Run(cfg SimulationConfig) SimulationResult {
 			// Apply return
 			balance = balance * (1.0 + monthlyReturn)
 
-			// Add contribution (grows monthly)
-			balance += contrib
-			contrib *= (1.0 + monthlyContribGrowth)
+			if fireMonth == -1 {
+				// Pre-FIRE: add growing monthly contribution
+				balance += contrib
+				contrib *= (1.0 + monthlyContribGrowth)
+			} else if grossAnnualWithdrawal > 0 {
+				// Post-FIRE: stop contributions and deduct inflation-adjusted living expenses
+				yearsFromStart := float64(m) / 12.0
+				balance -= (grossAnnualWithdrawal / 12.0) * math.Pow(1+globalInflationAnnual, yearsFromStart)
+			}
 
 			// Subtract goal outflows
 			if goals, ok := goalsByMonth[m]; ok {
@@ -356,6 +363,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 		annualReturn,
 		globalInflationAnnual,
 		targetCorpus,
+		grossAnnualWithdrawal,
 		cfg.MonthsToProject,
 		cfg.RealTerms,
 	)
@@ -398,7 +406,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 }
 
 func runHistoricalStressTests(
-	startNW, monthlyContrib, monthlyContribGrowth, baseAnnualReturn, baseInflation, targetCorpus float64,
+	startNW, monthlyContrib, monthlyContribGrowth, baseAnnualReturn, baseInflation, targetCorpus, grossAnnualWithdrawal float64,
 	months int,
 	realTerms bool,
 ) []StressTestResult {
@@ -455,8 +463,13 @@ func runHistoricalStressTests(
 			mInfl := math.Pow(1+annInfl, 1.0/12.0) - 1.0
 			cumInfl *= (1.0 + mInfl)
 
-			bal = bal*(1.0+mRet) + contrib
-			contrib *= (1.0 + monthlyContribGrowth)
+			bal = bal * (1.0 + mRet)
+			if fireYear == 0 {
+				bal += contrib
+				contrib *= (1.0 + monthlyContribGrowth)
+			} else if grossAnnualWithdrawal > 0 {
+				bal -= (grossAnnualWithdrawal / 12.0) * cumInfl
+			}
 
 			if bal < minBal {
 				minBal = bal

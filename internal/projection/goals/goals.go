@@ -57,12 +57,13 @@ func ExpandLifeGoals(lifeGoals []config.LifeGoal, startDate time.Time) ([]simula
 			}
 			if month >= 0 {
 				cashflows = append(cashflows, simulator.GoalCashflow{
-					GoalID:        goal.Name,
-					Name:          goal.Name,
-					Month:         month,
-					Amount:        decimal.NewFromFloat(goal.TargetAmount),
-					InflationRate: inflationDecimal(goal.InflationRate),
-					Priority:      goal.Priority,
+					GoalID:           goal.Name,
+					Name:             goal.Name,
+					Month:            month,
+					Amount:           decimal.NewFromFloat(goal.TargetAmount),
+					InflationRate:    inflationDecimal(goal.InflationRate),
+					HasInflationRate: goal.InflationRate != nil,
+					Priority:         goal.Priority,
 				})
 				meta.CashflowCount = 1
 			}
@@ -73,12 +74,13 @@ func ExpandLifeGoals(lifeGoals []config.LifeGoal, startDate time.Time) ([]simula
 			}
 			for _, month := range months {
 				cashflows = append(cashflows, simulator.GoalCashflow{
-					GoalID:        goal.Name,
-					Name:          goal.Name,
-					Month:         month,
-					Amount:        decimal.NewFromFloat(goal.MonthlyAlloc),
-					InflationRate: inflationDecimal(goal.InflationRate),
-					Priority:      goal.Priority,
+					GoalID:           goal.Name,
+					Name:             goal.Name,
+					Month:            month,
+					Amount:           decimal.NewFromFloat(goal.MonthlyAlloc),
+					InflationRate:    inflationDecimal(goal.InflationRate),
+					HasInflationRate: goal.InflationRate != nil,
+					Priority:         goal.Priority,
 				})
 			}
 			meta.CashflowCount = len(months)

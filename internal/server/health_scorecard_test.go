@@ -6,6 +6,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -74,4 +75,43 @@ func TestGetFinancialHealthScorecardAsOf_RefundsAndZeroAssetDebt(t *testing.T) {
 	assert.True(t, sc.AnnualDiscretionaryExpenses.Equal(decimal.NewFromInt(6000)))
 	assert.True(t, sc.DebtToAssetPct.Equal(decimal.NewFromInt(100)))
 	assert.Equal(t, "action", sc.Signals[2].Status)
+}
+
+func TestGetFinancialHealthScorecardAsOf_AfterTaxSavingsRate(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+	asOf := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		// Gross salary 1,000,000; tax 200,000 -> after-tax income 800,000
+		{ID: 1, Account: "Income:Salary", Commodity: "INR", Quantity: decimal.NewFromInt(-1000000), Amount: decimal.NewFromInt(-1000000), Date: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)},
+		{ID: 2, Account: "Expenses:Tax:IncomeTax", Commodity: "INR", Quantity: decimal.NewFromInt(200000), Amount: decimal.NewFromInt(200000), Date: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)},
+		// Living expenses 400,000 -> savings = 800k - 400k = 400k -> 50.0% after-tax savings rate
+		{ID: 3, Account: "Expenses:Rent", Commodity: "INR", Quantity: decimal.NewFromInt(400000), Amount: decimal.NewFromInt(400000), Date: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)},
+	}).Error)
+
+	sc := GetFinancialHealthScorecardAsOf(db, asOf)
+	assert.True(t, sc.SavingsPct.Equal(decimal.NewFromInt(50)), "expected 50%% after-tax savings rate, got %s", sc.SavingsPct)
+}
+
+func TestSnapshotPolicy_CalendarDateRollover_AndDoctorExchangePriceMissing(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+
+	utils.SetNow("2026-06-01")
+	defer utils.UnsetNow()
+	require.NoError(t, setSnapshotDirty(db, snapshotKindDashboard, false))
+	assert.False(t, isSnapshotDirty(db, snapshotKindDashboard))
+
+	// Next day -> snapshot should automatically be marked dirty
+	utils.SetNow("2026-06-02")
+	assert.True(t, isSnapshotDirty(db, snapshotKindDashboard))
+
+	// Doctor ExchangePriceMissing should flag commodity with no price in DB
+	require.NoError(t, db.Create(&posting.Posting{
+		ID: 1, Account: "Assets:Stocks:XYZ", Commodity: "XYZ", Quantity: decimal.NewFromInt(10), Amount: decimal.NewFromInt(1000), Date: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+	}).Error)
+	findings := evaluateExchangePriceMissing(db)
+	require.Len(t, findings, 1)
+	assert.Equal(t, "exchange_price_missing:XYZ", findings[0].ID)
 }

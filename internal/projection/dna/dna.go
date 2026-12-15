@@ -159,12 +159,14 @@ func computeExpenseMetrics(db *gorm.DB, now time.Time) (annualExpenses, growthRa
 // from the last 12 months of data, reusing the pattern from the existing
 // projection engine.
 func computeSavingsMetrics(db *gorm.DB, now time.Time) (monthlyContribution, savingsRate decimal.Decimal) {
-	incomePostings := query.Init(db).Like("Income:%").LastNMonths(12).All()
+	twelveMonthsAgo := utils.BeginningOfMonth(now).AddDate(0, -11, 0)
+	endOfNow := utils.EndOfDay(now)
+	incomePostings := query.Init(db).Like("Income:%").Where("date between ? AND ?", twelveMonthsAgo, endOfNow).All()
 	assetPostings := query.Init(db).
 		Like("Assets:%").
 		NotAccountPrefix("Assets:Checking").
 		Where("transaction_id not in (select transaction_id from postings p where p.account like ? and p.transaction_id = transaction_id)", "Liabilities:%").
-		LastNMonths(12).
+		Where("date between ? AND ?", twelveMonthsAgo, endOfNow).
 		All()
 
 	assetPostings = filterStockSplits(db, assetPostings)
@@ -355,6 +357,11 @@ func groupByYear(postings []posting.Posting, now time.Time) map[int]decimal.Deci
 			continue
 		}
 		result[year] = result[year].Add(p.Amount)
+	}
+	if currentMonth >= 7 && currentMonth < 12 {
+		if val, ok := result[currentYear]; ok {
+			result[currentYear] = val.Mul(decimal.NewFromInt(12)).Div(decimal.NewFromInt(int64(currentMonth)))
+		}
 	}
 	return result
 }

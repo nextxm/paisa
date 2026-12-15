@@ -97,6 +97,7 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 	ttmPostings := query.Init(db).Where("date >= ? AND date <= ?", ttmStart, utils.EndOfDay(asOfDate)).All()
 
 	annualIncome := decimal.Zero
+	annualTax := decimal.Zero
 	annualEssential := decimal.Zero
 	annualDiscretionary := decimal.Zero
 	ttmPassive := decimal.Zero
@@ -118,7 +119,11 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 			}
 			continue
 		}
-		if strings.HasPrefix(p.Account, "Expenses:") && !strings.HasPrefix(p.Account, "Expenses:Tax") {
+		if strings.HasPrefix(p.Account, "Expenses:Tax") {
+			annualTax = annualTax.Add(p.Amount)
+			continue
+		}
+		if strings.HasPrefix(p.Account, "Expenses:") {
 			if config.ClassifyExpenseAccount(p.Account) == "essential" {
 				annualEssential = annualEssential.Add(p.Amount)
 			} else {
@@ -145,17 +150,23 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 		emergencyMonths = liquidAssets.Div(monthlyEssential).Round(1)
 	}
 
+	if annualTax.IsNegative() {
+		annualTax = decimal.Zero
+	}
 	needsPct := decimal.Zero
 	wantsPct := decimal.Zero
 	savingsPct := decimal.Zero
 	if annualIncome.GreaterThan(decimal.Zero) {
 		needsPct = annualEssential.Div(annualIncome).Mul(decimal.NewFromInt(100)).Round(1)
 		wantsPct = annualDiscretionary.Div(annualIncome).Mul(decimal.NewFromInt(100)).Round(1)
-		netSav := annualIncome.Sub(annualTotalExp)
-		if netSav.IsNegative() {
-			netSav = decimal.Zero
+		afterTaxIncome := annualIncome.Sub(annualTax)
+		if afterTaxIncome.GreaterThan(decimal.Zero) {
+			netSav := afterTaxIncome.Sub(annualTotalExp)
+			if netSav.IsNegative() {
+				netSav = decimal.Zero
+			}
+			savingsPct = netSav.Div(afterTaxIncome).Mul(decimal.NewFromInt(100)).Round(1)
 		}
-		savingsPct = netSav.Div(annualIncome).Mul(decimal.NewFromInt(100)).Round(1)
 	}
 
 	dtiPct := decimal.Zero

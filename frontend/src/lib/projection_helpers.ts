@@ -193,7 +193,7 @@ function runMonthlySimulation(params: ProjectionSimParams): {
     for (let m = 0; m < 12; m++) {
       const monthIndex = (y - 1) * 12 + m + 1;
       const mr = curr * monthlyRate;
-      const monthContrib = monthlyContribution;
+      const monthContrib = isWithdrawing ? 0 : monthlyContribution;
       const monthLiving = isWithdrawing ? monthlyLivingExpense : 0;
 
       const outflow = outflowsByMonth.get(monthIndex);

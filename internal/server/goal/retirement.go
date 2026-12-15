@@ -22,7 +22,10 @@ func getRetirementSummary(db *gorm.DB, ps []posting.Posting, conf config.Retirem
 		yearlyExpenses = calculateAverageExpense(db, conf)
 	}
 
-	target := yearlyExpenses.Div(decimal.NewFromFloat(conf.SWR)).Mul(decimal.NewFromFloat(100))
+	target := decimal.Zero
+	if conf.SWR > 0 {
+		target = yearlyExpenses.Div(decimal.NewFromFloat(conf.SWR)).Mul(decimal.NewFromFloat(100))
+	}
 
 	return GoalSummary{
 		Type:     "retirement",
