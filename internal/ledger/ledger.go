@@ -1114,6 +1114,9 @@ func buildHLedgerPostings(journalPath string, p HLedgerPosting, t HLedgerTransac
 				var unconvertedTotal decimal.Decimal
 				if amount.Price.Tag == "TotalPrice" {
 					unconvertedTotal = decimal.NewFromFloat(amount.Price.Contents.Quantity.Value)
+					if amount.Quantity.Value < 0 && unconvertedTotal.IsPositive() {
+						unconvertedTotal = unconvertedTotal.Neg()
+					}
 				} else {
 					unconvertedTotal = decimal.NewFromFloat(amount.Price.Contents.Quantity.Value).Mul(decimal.NewFromFloat(amount.Quantity.Value))
 				}

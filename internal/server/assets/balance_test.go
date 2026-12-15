@@ -214,3 +214,48 @@ func TestComputeBreakdowns_Rollup(t *testing.T) {
 	assert.True(t, decimal.NewFromFloat(5000).Equal(checking.MarketAmount),
 		"Assets:Checking rollup: expected 5000, got %s", checking.MarketAmount)
 }
+
+func TestComputeBreakdownAt_BalanceUnitsAndAsOfXIRR(t *testing.T) {
+	loadTestConfig(t)
+	utils.SetNow("2026-06-01")
+	defer utils.UnsetNow()
+	db := openTestDB(t)
+
+	buyDate := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	sellDate := time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC)
+	asOf := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	ps := []posting.Posting{
+		{
+			TransactionID: "t1",
+			Date:          buyDate,
+			Account:       "Assets:Stocks:TCS",
+			Commodity:     "TCS",
+			Quantity:      decimal.NewFromInt(10),
+			Amount:        decimal.NewFromInt(10000),
+			MarketAmount:  decimal.NewFromInt(15000),
+		},
+		{
+			TransactionID: "t2",
+			Date:          sellDate,
+			Account:       "Assets:Stocks:TCS",
+			Commodity:     "TCS",
+			Quantity:      decimal.NewFromInt(-4),
+			Amount:        decimal.NewFromInt(-4000),
+			MarketAmount:  decimal.NewFromInt(-6000),
+		},
+		{
+			TransactionID: "t2",
+			Date:          sellDate,
+			Account:       "Income:CapitalGains:Stocks:TCS",
+			Commodity:     "INR",
+			Quantity:      decimal.NewFromInt(-2000),
+			Amount:        decimal.NewFromInt(-2000),
+			MarketAmount:  decimal.NewFromInt(-2000),
+		},
+	}
+
+	bd := ComputeBreakdownAt(db, ps, true, "Assets:Stocks:TCS", asOf)
+	assert.True(t, bd.BalanceUnits.Equal(decimal.NewFromInt(6)), "expected 6 remaining units even after Income:CapitalGains posting, got %s", bd.BalanceUnits)
+	assert.True(t, bd.XIRR.GreaterThan(decimal.NewFromInt(30)), "as_of XIRR should use asOfDate (2026-01-01) not today (2026-06-01), got %s", bd.XIRR)
+}

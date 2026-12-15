@@ -139,4 +139,22 @@ func TestBuildCorporateActionPreview_SplitBonusMergerRename(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, renamePrev.NewUnits.Equal(decimal.NewFromInt(100)))
 	assert.Contains(t, renamePrev.Entry, "Ticker Rename (ACME -> ACME2)")
+
+	// Merger where cashInLieu exceeds cost basis (15000 > 10000) -> emits Income:CapitalGains leg for 5000
+	excessMergerPrev, err := buildCorporateActionPreview(db, CorporateActionRequest{
+		ActionType:      CorporateActionMerger,
+		Date:            "2025-06-01",
+		Account:         "Assets:Stocks:ACME",
+		Commodity:       "ACME",
+		TargetAccount:   "Assets:Stocks:NEWCO",
+		TargetCommodity: "NEWCO",
+		Numerator:       "1",
+		Denominator:     "2",
+		CashInLieu:      "15000",
+		CashAccount:     "Assets:Bank:Checking",
+	})
+	require.NoError(t, err)
+	assert.True(t, excessMergerPrev.NewUnitCost.IsZero())
+	assert.Contains(t, excessMergerPrev.Entry, "Income:CapitalGains:Stocks:ACME")
+	assert.Contains(t, excessMergerPrev.Entry, "-5000.00 INR")
 }

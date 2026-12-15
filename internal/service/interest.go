@@ -9,6 +9,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/samber/lo"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
@@ -17,6 +18,7 @@ type interestCache struct {
 	loadMu   sync.Mutex
 	loaded   bool
 	postings map[int64][]posting.Posting
+	txIDs    map[string]bool
 }
 
 var icache interestCache
@@ -41,9 +43,16 @@ func ensureInterestCacheLoaded(db *gorm.DB) {
 
 	postings := query.Init(db).Like("Income:Interest:%").All()
 	grouped := lo.GroupBy(postings, func(p posting.Posting) int64 { return p.Date.Unix() })
+	txIDs := make(map[string]bool, len(postings))
+	for _, p := range postings {
+		if p.TransactionID != "" {
+			txIDs[p.TransactionID] = true
+		}
+	}
 
 	icache.mu.Lock()
 	icache.postings = grouped
+	icache.txIDs = txIDs
 	icache.loaded = true
 	icache.mu.Unlock()
 }
@@ -89,6 +98,7 @@ func ClearInterestCache() {
 	icache.mu.Lock()
 	icache.loaded = false
 	icache.postings = nil
+	icache.txIDs = nil
 	icache.mu.Unlock()
 	icache.loadMu.Unlock()
 
@@ -145,7 +155,7 @@ func IsRefund(p posting.Posting) bool {
 }
 
 func IsStockSplit(db *gorm.DB, p posting.Posting) bool {
-	if utils.IsCurrency(p.Commodity) {
+	if utils.IsCurrency(p.Commodity) || IsForeignCurrency(p.Commodity) {
 		return false
 	}
 
@@ -155,7 +165,7 @@ func IsStockSplit(db *gorm.DB, p posting.Posting) bool {
 	}
 
 	for _, tp := range t.Postings {
-		if utils.IsCurrency(tp.Commodity) || tp.Account != p.Account {
+		if utils.IsCurrency(tp.Commodity) || IsForeignCurrency(tp.Commodity) || tp.Account != p.Account {
 			return false
 		}
 	}
@@ -223,9 +233,16 @@ func IsInterest(db *gorm.DB, p posting.Posting) bool {
 	if !utils.IsCurrency(p.Commodity) {
 		return false
 	}
+	if !p.Amount.GreaterThan(decimal.Zero) {
+		return false
+	}
 
 	ensureInterestCacheLoaded(db)
 	icache.mu.RLock()
+	if p.TransactionID != "" && icache.txIDs[p.TransactionID] {
+		icache.mu.RUnlock()
+		return true
+	}
 	candidates := icache.postings[p.Date.Unix()]
 	icache.mu.RUnlock()
 

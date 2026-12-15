@@ -273,10 +273,10 @@ func ComputeBreakdownAt(db *gorm.DB, ps []posting.Posting, leaf bool, group stri
 	var balanceUnits decimal.Decimal
 	if leaf {
 		balanceUnits = lo.Reduce(ps, func(acc decimal.Decimal, p posting.Posting, _ int) decimal.Decimal {
-			if !utils.IsCurrency(p.Commodity) {
+			if !utils.IsCurrency(p.Commodity) && !service.IsCapitalGains(p) {
 				return acc.Add(p.Quantity)
 			}
-			return decimal.Zero
+			return acc
 		}, decimal.Zero)
 	}
 
@@ -284,7 +284,7 @@ func ComputeBreakdownAt(db *gorm.DB, ps []posting.Posting, leaf bool, group stri
 	gainAmount := decimal.Zero
 	absoluteReturn := decimal.Zero
 	if !utils.IsCheckingAccount(group) {
-		xirr = service.XIRR(db, ps)
+		xirr = service.XIRRAsOf(db, ps, asOfDate)
 		netInvestment := investmentAmount.Sub(withdrawalAmount)
 		gainAmount = marketAmount.Sub(netInvestment)
 		if !investmentAmount.IsZero() {

@@ -38,3 +38,13 @@ func TestAppendYahooPricesSkipsNilClose(t *testing.T) {
 	assert.Equal(t, "2026-04-20", prices[0].Date.UTC().Format("2006-01-02"))
 	assert.True(t, prices[0].Value.Equal(decimal.NewFromFloat(116.6)))
 }
+
+func TestNormalizeYahooCurrency(t *testing.T) {
+	curr, div := normalizeYahooCurrency("GBp")
+	assert.Equal(t, "GBP", curr)
+	assert.True(t, div.Equal(decimal.NewFromInt(100)))
+
+	curr, div = normalizeYahooCurrency("USD")
+	assert.Equal(t, "USD", curr)
+	assert.True(t, div.Equal(decimal.NewFromInt(1)))
+}

@@ -117,12 +117,24 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 		return sorted[i].ID < sorted[j].ID
 	})
 	capitalGain := CapitalGain{Account: account, TaxCategory: string(commodity.TaxCategory), FY: make(map[string]FYCapitalGain)}
+	cgByTx := loadCapitalGainsByTx(db, sorted)
+	splitRatios := collectSplitTxRatios(db, sorted)
+	appliedSplits := make(map[string]bool)
 	var available []posting.Posting
 	for _, p := range sorted {
+		if ratio, isSplit := splitRatios[p.TransactionID]; isSplit {
+			if !appliedSplits[p.TransactionID] {
+				available = applySplitToLots(available, ratio)
+				appliedSplits[p.TransactionID] = true
+			}
+			continue
+		}
 		if p.Quantity.GreaterThan(decimal.Zero) {
 			available = append(available, p)
 		} else {
 			quantity := p.Quantity.Neg()
+			sellUnitPrice := resolveSellUnitPrice(p, cgByTx)
+			sellProceeds := resolveSellProceeds(p, cgByTx)
 			totalTax := taxation.Tax{}
 			purchasePrice := decimal.Zero
 			assetGainBase := decimal.Zero
@@ -134,9 +146,9 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 				first := ms.Lot
 				q := ms.Quantity
 				pairCost := q.Mul(first.Price())
-				pairProceeds := q.Mul(p.Price())
+				pairProceeds := q.Mul(sellUnitPrice)
 				purchasePrice = purchasePrice.Add(pairCost)
-				tax := taxation.Calculate(db, q, commodity, first.Price(), first.Date, p.Price(), p.Date)
+				tax := taxation.Calculate(db, q, commodity, first.Price(), first.Date, sellUnitPrice, p.Date)
 				totalTax = taxation.Add(totalTax, tax)
 				fxBreakdown := decomposeMultiCurrencyGain(db, commodity.Name, first.Date, p.Date, pairCost, pairProceeds)
 				assetGainBase = assetGainBase.Add(fxBreakdown.AssetGainBase)
@@ -152,7 +164,7 @@ func computeCapitalGains(db *gorm.DB, account string, commodity config.Commodity
 			fyCapitalGain.Tax = taxation.Add(fyCapitalGain.Tax, totalTax)
 			fyCapitalGain.Units = fyCapitalGain.Units.Add(p.Quantity.Neg())
 			fyCapitalGain.PurchasePrice = fyCapitalGain.PurchasePrice.Add(purchasePrice)
-			fyCapitalGain.SellPrice = fyCapitalGain.SellPrice.Add(p.Amount.Neg())
+			fyCapitalGain.SellPrice = fyCapitalGain.SellPrice.Add(sellProceeds)
 			fyCapitalGain.AssetGainBase = fyCapitalGain.AssetGainBase.Add(assetGainBase)
 			fyCapitalGain.FXGainBase = fyCapitalGain.FXGainBase.Add(fxGainBase)
 			fyCapitalGain.PostingPairs = append(fyCapitalGain.PostingPairs, postingPairs...)

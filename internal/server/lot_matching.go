@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 )
 
 var (
@@ -148,4 +150,119 @@ func matchSellAgainstLots(available []posting.Posting, sell posting.Posting, sel
 	}
 
 	return matched, available
+}
+
+// loadCapitalGainsByTx bulk-loads Income:CapitalGains:% postings for all
+// non-empty TransactionIDs referenced by negative-quantity postings in ps.
+func loadCapitalGainsByTx(db *gorm.DB, ps []posting.Posting) map[string][]posting.Posting {
+	res := make(map[string][]posting.Posting)
+	if db == nil {
+		return res
+	}
+	txSet := make(map[string]bool)
+	txIDs := make([]string, 0)
+	for _, p := range ps {
+		if p.TransactionID != "" && p.Quantity.IsNegative() && !txSet[p.TransactionID] {
+			txSet[p.TransactionID] = true
+			txIDs = append(txIDs, p.TransactionID)
+		}
+	}
+	if len(txIDs) == 0 {
+		return res
+	}
+	var cgPostings []posting.Posting
+	if err := db.Where("transaction_id IN ? AND account LIKE ? AND forecast = ?", txIDs, "Income:CapitalGains:%", false).Find(&cgPostings).Error; err != nil {
+		return res
+	}
+	for _, cg := range cgPostings {
+		res[cg.TransactionID] = append(res[cg.TransactionID], cg)
+	}
+	return res
+}
+
+// resolveSellProceeds computes total sale proceeds in base currency for a sell
+// posting. For Beancount/Ledger `{cost} @ price` sales where p.Amount holds the
+// lot cost basis rather than proceeds, adding the paired Income:CapitalGains
+// posting(s) recovers the exact proceeds: (-cost) + (-gain) = proceeds.
+func resolveSellProceeds(sell posting.Posting, cgByTx map[string][]posting.Posting) decimal.Decimal {
+	baseProceeds := sell.Amount.Neg()
+	if sell.TransactionID == "" || len(cgByTx) == 0 {
+		return baseProceeds
+	}
+	cgs := cgByTx[sell.TransactionID]
+	if len(cgs) == 0 {
+		return baseProceeds
+	}
+
+	cgSum := decimal.Zero
+	matchedExact := false
+	for _, cg := range cgs {
+		if service.CapitalGainsSourceAccount(cg.Account) == sell.Account {
+			cgSum = cgSum.Add(cg.Amount.Neg())
+			matchedExact = true
+		}
+	}
+	if !matchedExact {
+		for _, cg := range cgs {
+			cgSum = cgSum.Add(cg.Amount.Neg())
+		}
+	}
+	return baseProceeds.Add(cgSum)
+}
+
+func resolveSellUnitPrice(sell posting.Posting, cgByTx map[string][]posting.Posting) decimal.Decimal {
+	qty := sell.Quantity.Abs()
+	if qty.IsZero() {
+		return decimal.Zero
+	}
+	proceeds := resolveSellProceeds(sell, cgByTx)
+	if proceeds.IsZero() {
+		return decimal.Zero
+	}
+	return proceeds.Div(qty)
+}
+
+// collectSplitTxRatios identifies stock-split transactions among ps and returns
+// a map of TransactionID -> split ratio (newQty / oldQty).
+func collectSplitTxRatios(db *gorm.DB, ps []posting.Posting) map[string]decimal.Decimal {
+	ratios := make(map[string]decimal.Decimal)
+	if db == nil {
+		return ratios
+	}
+	byTx := make(map[string][]posting.Posting)
+	for _, p := range ps {
+		if p.TransactionID != "" {
+			byTx[p.TransactionID] = append(byTx[p.TransactionID], p)
+		}
+	}
+	for txID, tps := range byTx {
+		if len(tps) < 2 || !service.IsStockSplit(db, tps[0]) {
+			continue
+		}
+		oldQty := decimal.Zero
+		newQty := decimal.Zero
+		for _, tp := range tps {
+			if tp.Quantity.IsNegative() {
+				oldQty = oldQty.Add(tp.Quantity.Neg())
+			} else if tp.Quantity.IsPositive() {
+				newQty = newQty.Add(tp.Quantity)
+			}
+		}
+		if oldQty.GreaterThan(decimal.Zero) && newQty.GreaterThan(decimal.Zero) {
+			ratios[txID] = newQty.Div(oldQty)
+		}
+	}
+	return ratios
+}
+
+// applySplitToLots scales the unit quantity of every open lot by ratio while
+// preserving each lot's total cost basis (Amount) and original acquisition Date.
+func applySplitToLots(available []posting.Posting, ratio decimal.Decimal) []posting.Posting {
+	if ratio.LessThanOrEqual(decimal.Zero) {
+		return available
+	}
+	for i := range available {
+		available[i].Quantity = available[i].Quantity.Mul(ratio)
+	}
+	return available
 }

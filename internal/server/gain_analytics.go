@@ -290,6 +290,7 @@ func computeBenchmarkPME(
 	}
 	flows := make([]datedFlow, 0, len(postings))
 
+	cgByTx := loadCapitalGainsByTx(db, postings)
 	for _, p := range postings {
 		if service.IsCapitalGains(p) || service.IsInvestmentIncome(p) || service.IsStockSplit(db, p) {
 			continue
@@ -297,7 +298,12 @@ func computeBenchmarkPME(
 		if service.IsInterest(db, p) || service.IsInterestRepayment(db, p) {
 			continue
 		}
-		flowAmt := service.GetMarketPrice(db, p, p.Date)
+		var flowAmt decimal.Decimal
+		if p.Quantity.IsNegative() && len(cgByTx[p.TransactionID]) > 0 {
+			flowAmt = resolveSellProceeds(p, cgByTx).Neg()
+		} else {
+			flowAmt = service.GetMarketPrice(db, p, p.Date)
+		}
 		if flowAmt.IsZero() {
 			continue
 		}

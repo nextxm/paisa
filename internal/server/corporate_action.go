@@ -5,14 +5,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/ledger"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
+	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 	log "github.com/sirupsen/logrus"
@@ -80,11 +81,33 @@ func parseNonNegativeDecimal(raw string) (decimal.Decimal, error) {
 }
 
 func computeOpenPositionAsOf(db *gorm.DB, account, commodity string, asOf time.Time) (decimal.Decimal, decimal.Decimal) {
-	ps := query.Init(db).Like(account).Commodities([]config.Commodity{{Name: commodity}}).UntilDate(asOf).All()
+	ps := query.Init(db).Where("account = ?", account).Commodities([]config.Commodity{{Name: commodity}}).UntilDate(asOf).All()
 	if len(ps) == 0 {
 		return decimal.Zero, decimal.Zero
 	}
-	available := accounting.FIFO(ps)
+	sort.SliceStable(ps, func(i, j int) bool {
+		if !ps[i].Date.Equal(ps[j].Date) {
+			return ps[i].Date.Before(ps[j].Date)
+		}
+		return ps[i].ID < ps[j].ID
+	})
+	splitRatios := collectSplitTxRatios(db, ps)
+	appliedSplits := make(map[string]bool)
+	var available []posting.Posting
+	for _, p := range ps {
+		if ratio, isSplit := splitRatios[p.TransactionID]; isSplit {
+			if !appliedSplits[p.TransactionID] {
+				available = applySplitToLots(available, ratio)
+				appliedSplits[p.TransactionID] = true
+			}
+			continue
+		}
+		if p.Quantity.GreaterThan(decimal.Zero) {
+			available = append(available, p)
+		} else {
+			_, available = matchSellAgainstLots(available, p, p.Quantity.Neg())
+		}
+	}
 	totalUnits := decimal.Zero
 	totalCost := decimal.Zero
 	for _, lot := range available {
@@ -249,9 +272,11 @@ func buildCorporateActionPreview(db *gorm.DB, req CorporateActionRequest) (Corpo
 		ratio := num.Div(den)
 		newUnits = currentUnits.Mul(ratio)
 		remainingCost := currentCostBasis.Sub(cashInLieu)
+		excessCashGain := decimal.Zero
 		if remainingCost.IsNegative() {
+			excessCashGain = remainingCost.Abs()
 			remainingCost = decimal.Zero
-			warnings = append(warnings, "Cash in lieu exceeds current cost basis; new lot cost basis clamped to 0.")
+			warnings = append(warnings, "Cash in lieu exceeds current cost basis; new lot cost basis clamped to 0 and excess recorded as capital gain.")
 		}
 		if newUnits.GreaterThan(decimal.Zero) {
 			newUnitCost = remainingCost.Div(newUnits)
@@ -271,6 +296,9 @@ func buildCorporateActionPreview(db *gorm.DB, req CorporateActionRequest) (Corpo
 				}
 				postings = append(postings, fmt.Sprintf("%s  %s %s", cashAcc, cashInLieu.StringFixed(2), baseCurrency))
 			}
+			if excessCashGain.GreaterThan(decimal.Zero) {
+				postings = append(postings, fmt.Sprintf("%s  -%s %s", service.CapitalGainsAccount(account), excessCashGain.StringFixed(2), baseCurrency))
+			}
 		} else {
 			postings = []string{
 				fmt.Sprintf("%s    -%s %s @ %s %s", account, currentUnits.StringFixed(4), commodity, formatUnitPrice(oldUnitCost.InexactFloat64()), baseCurrency),
@@ -282,6 +310,9 @@ func buildCorporateActionPreview(db *gorm.DB, req CorporateActionRequest) (Corpo
 					cashAcc = "Assets:Bank"
 				}
 				postings = append(postings, fmt.Sprintf("%s    %s %s", cashAcc, cashInLieu.StringFixed(2), baseCurrency))
+			}
+			if excessCashGain.GreaterThan(decimal.Zero) {
+				postings = append(postings, fmt.Sprintf("%s    -%s %s", service.CapitalGainsAccount(account), excessCashGain.StringFixed(2), baseCurrency))
 			}
 		}
 

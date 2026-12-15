@@ -114,7 +114,12 @@ func (p Posting) WithQuantity(quantity decimal.Decimal) Posting {
 func (p Posting) WithAmount(amount decimal.Decimal) Posting {
 	clone := p
 	clone.Amount = amount
-	clone.Quantity = amount.Div(p.Price())
+	price := p.Price()
+	if price.IsZero() {
+		clone.Quantity = decimal.Zero
+	} else {
+		clone.Quantity = amount.Div(price)
+	}
 	return clone
 }
 
@@ -362,7 +367,7 @@ func Behaviours(account string) []string {
 		behaviours = append(behaviours, INCOME_DIVIDEND)
 	}
 
-	if utils.IsSameOrParent(account, "Income:Capital Gains") {
+	if utils.IsSameOrParent(account, "Income:CapitalGains") {
 		behaviours = append(behaviours, INCOME_CAPITAL_GAINS)
 	}
 

@@ -154,12 +154,22 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 		})
 
 		// Determine units held before calStart, first acquired date, and activity during year
+		cgByTx := loadCapitalGainsByTx(db, ps)
+		splitRatios := collectSplitTxRatios(db, ps)
 		unitsBeforeYear := decimal.Zero
 		firstAcquired := time.Time{}
 		hadActivityInYear := false
 		grossProceeds := decimal.Zero
 
 		for _, p := range ps {
+			if _, isSplit := splitRatios[p.TransactionID]; isSplit {
+				if p.Date.Before(calStart) {
+					unitsBeforeYear = unitsBeforeYear.Add(p.Quantity)
+				} else if !p.Date.After(effectiveEnd) {
+					hadActivityInYear = true
+				}
+				continue
+			}
 			if p.Quantity.GreaterThan(decimal.Zero) && firstAcquired.IsZero() {
 				firstAcquired = p.Date
 			}
@@ -169,7 +179,7 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 				hadActivityInYear = true
 				if p.Quantity.IsNegative() {
 					// Sale proceeds in base currency
-					proc := p.Amount.Abs()
+					proc := resolveSellProceeds(p, cgByTx).Abs()
 					if proc.IsZero() {
 						proc = service.GetPrice(db, key.Commodity, p.Quantity.Abs(), p.Date)
 					}

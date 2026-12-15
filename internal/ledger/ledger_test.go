@@ -9,6 +9,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/utils"
+	"github.com/google/btree"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -199,4 +200,43 @@ func TestParseBeancountIncludes(t *testing.T) {
 	assert.Contains(t, files, filepath.Clean(optFile))
 	assert.True(t, IsFileIncluded(mainFile, accFile))
 	assert.False(t, IsFileIncluded(mainFile, filepath.Join(tmpDir, "unlinked.beancount")))
+}
+
+func TestBuildHLedgerPostings_TotalPriceSellSign(t *testing.T) {
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\ndefault_currency: INR\n"), ""))
+
+	tx := HLedgerTransaction{
+		Date:        "2025-05-01",
+		Description: "Sell FOO",
+		ID:          42,
+		Status:      "Cleared",
+	}
+	var hp HLedgerPosting
+	hp.Account = "Assets:Stocks:FOO"
+	hp.Amount = make([]struct {
+		Commodity string `json:"acommodity"`
+		Quantity  struct {
+			Value float64 `json:"floatingPoint"`
+		} `json:"aquantity"`
+		Price struct {
+			Contents struct {
+				Commodity string `json:"acommodity"`
+				Quantity  struct {
+					Value float64 `json:"floatingPoint"`
+				} `json:"aquantity"`
+			} `json:"contents"`
+			Tag string `json:"tag"`
+		} `json:"aprice"`
+	}, 1)
+	hp.Amount[0].Commodity = "FOO"
+	hp.Amount[0].Quantity.Value = -10
+	hp.Amount[0].Price.Tag = "TotalPrice"
+	hp.Amount[0].Price.Contents.Commodity = "INR"
+	hp.Amount[0].Price.Contents.Quantity.Value = 1500
+
+	ps, err := buildHLedgerPostings("main.ledger", hp, tx, map[string]*btree.BTree{}, time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Len(t, ps, 1)
+	assert.True(t, ps[0].Quantity.Equal(decimal.NewFromInt(-10)))
+	assert.True(t, ps[0].Amount.Equal(decimal.NewFromInt(-1500)), "expected -1500, got %s", ps[0].Amount)
 }

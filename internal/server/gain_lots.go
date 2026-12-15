@@ -1,9 +1,9 @@
 package server
 
 import (
+	"sort"
 	"time"
 
-	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
 	c "github.com/ananthakumaran/paisa/internal/model/commodity"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
@@ -67,7 +67,31 @@ func computeHoldingLots(db *gorm.DB, account string, postings []posting.Posting,
 
 	lots := make([]HoldingLot, 0)
 	for commodityName, commPostings := range byCommodity {
-		available := accounting.FIFO(commPostings)
+		sorted := make([]posting.Posting, len(commPostings))
+		copy(sorted, commPostings)
+		sort.SliceStable(sorted, func(i, j int) bool {
+			if !sorted[i].Date.Equal(sorted[j].Date) {
+				return sorted[i].Date.Before(sorted[j].Date)
+			}
+			return sorted[i].ID < sorted[j].ID
+		})
+		splitRatios := collectSplitTxRatios(db, sorted)
+		appliedSplits := make(map[string]bool)
+		var available []posting.Posting
+		for _, p := range sorted {
+			if ratio, isSplit := splitRatios[p.TransactionID]; isSplit {
+				if !appliedSplits[p.TransactionID] {
+					available = applySplitToLots(available, ratio)
+					appliedSplits[p.TransactionID] = true
+				}
+				continue
+			}
+			if p.Quantity.GreaterThan(decimal.Zero) {
+				available = append(available, p)
+			} else {
+				_, available = matchSellAgainstLots(available, p, p.Quantity.Neg())
+			}
+		}
 		if len(available) == 0 {
 			continue
 		}

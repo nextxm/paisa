@@ -175,27 +175,34 @@ func RunningBalance(db *gorm.DB, postings []posting.Posting) []Point {
 		return series
 	}
 
+	type commoditySum struct {
+		units decimal.Decimal
+		cost  decimal.Decimal
+	}
 	var p posting.Posting
-	accumulator := make(map[string]decimal.Decimal)
+	accumulator := make(map[string]commoditySum)
 
 	end := utils.EndOfToday()
 	for start := sorted[0].Date; start.Before(end); start = start.AddDate(0, 0, 1) {
 		for len(sorted) > 0 && (sorted[0].Date.Before(start) || sorted[0].Date.Equal(start)) {
 			p, sorted = sorted[0], sorted[1:]
-			accumulator[p.Commodity] = accumulator[p.Commodity].Add(p.Quantity)
+			cs := accumulator[p.Commodity]
+			cs.units = cs.units.Add(p.Quantity)
+			cs.cost = cs.cost.Add(p.Amount)
+			accumulator[p.Commodity] = cs
 		}
 
 		balance := decimal.Zero
 
-		for commodity, quantity := range accumulator {
+		for commodity, cs := range accumulator {
 			if utils.IsCurrency(commodity) {
-				balance = balance.Add(quantity)
+				balance = balance.Add(cs.cost)
 			} else {
 				price := service.GetUnitPrice(db, commodity, start)
 				if !price.Value.Equal(decimal.Zero) {
-					balance = balance.Add(quantity.Mul(price.Value))
+					balance = balance.Add(cs.units.Mul(price.Value))
 				} else {
-					balance = balance.Add(quantity)
+					balance = balance.Add(cs.cost)
 				}
 			}
 		}
@@ -234,8 +241,9 @@ func PopulateBalance(postings []posting.Posting) []posting.Posting {
 	accumulator := make(map[string]decimal.Decimal)
 
 	for i, p := range postings {
-		accumulator[p.Account] = accumulator[p.Account].Add(p.Quantity)
-		postings[i].Balance = accumulator[p.Account]
+		key := p.Account + "|" + p.Commodity
+		accumulator[key] = accumulator[key].Add(p.Quantity)
+		postings[i].Balance = accumulator[key]
 	}
 	return postings
 }

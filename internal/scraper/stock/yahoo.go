@@ -106,7 +106,7 @@ func GetHistory(ticker string, commodityName string, since time.Time) ([]*price.
 		return nil, fmt.Errorf("Failed to fetch data for %s, is the ticker valid?", ticker)
 	}
 	result := response.Chart.Result[0]
-	nativeCurrency := result.Meta.Currency
+	nativeCurrency, subUnitScale := normalizeYahooCurrency(result.Meta.Currency)
 	defaultCurrency := config.DefaultCurrency()
 	needExchangePrice := !utils.IsCurrency(nativeCurrency)
 
@@ -117,7 +117,7 @@ func GetHistory(ticker string, commodityName string, since time.Time) ([]*price.
 			CommodityType:  config.Stock,
 			CommodityID:    ticker,
 			CommodityName:  commodityName,
-			Value:          decimal.NewFromFloat(value),
+			Value:          decimal.NewFromFloat(value).Div(subUnitScale),
 			QuoteCommodity: nativeCurrency,
 		}
 	})
@@ -149,6 +149,22 @@ func GetHistory(ticker string, commodityName string, since time.Time) ([]*price.
 	}
 
 	return prices, nil
+}
+
+// normalizeYahooCurrency converts Yahoo sub-unit currencies (GBp, ZAc, ILA) into
+// their standard ISO currency codes and returns the divisor needed to scale
+// prices from minor units to major units.
+func normalizeYahooCurrency(curr string) (string, decimal.Decimal) {
+	switch curr {
+	case "GBp", "GBX":
+		return "GBP", decimal.NewFromInt(100)
+	case "ZAc":
+		return "ZAR", decimal.NewFromInt(100)
+	case "ILA":
+		return "ILS", decimal.NewFromInt(100)
+	default:
+		return curr, decimal.NewFromInt(1)
+	}
 }
 
 func appendYahooPrices(prices []*price.Price, result Result, build func(time.Time, float64) price.Price) []*price.Price {

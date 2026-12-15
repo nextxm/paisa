@@ -82,8 +82,17 @@ func computeHarvestable(db *gorm.DB, account string, commodity config.Commodity,
 		return sorted[i].ID < sorted[j].ID
 	})
 
+	splitRatios := collectSplitTxRatios(db, sorted)
+	appliedSplits := make(map[string]bool)
 	var available []posting.Posting
 	for _, p := range sorted {
+		if ratio, isSplit := splitRatios[p.TransactionID]; isSplit {
+			if !appliedSplits[p.TransactionID] {
+				available = applySplitToLots(available, ratio)
+				appliedSplits[p.TransactionID] = true
+			}
+			continue
+		}
 		if p.Quantity.IsZero() {
 			continue
 		}

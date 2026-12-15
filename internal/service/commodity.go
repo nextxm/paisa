@@ -77,6 +77,10 @@ func GetNativeUnitPrice(db *gorm.DB, commodity string, date time.Time) (decimal.
 //   - it has price entries with a QuoteCommodity that differs from the default
 //     currency (e.g. AAPL priced in USD in an INR ledger).
 func IsSecurity(db *gorm.DB, commodity string) bool {
+	if IsForeignCurrency(commodity) {
+		return false
+	}
+
 	ensurePriceCacheLoaded(db)
 
 	pcacheMu.RLock()
@@ -89,18 +93,23 @@ func IsSecurity(db *gorm.DB, commodity string) bool {
 
 	dc := config.DefaultCurrency()
 	isSecurity := false
+	allFX := true
 	pt.Ascend(func(item btree.Item) bool {
 		p := item.(price.Price)
+		if !strings.HasSuffix(p.CommodityID, "=X") {
+			allFX = false
+		}
 		if p.CommodityType != config.Unknown {
 			isSecurity = true
-			return false
 		}
 		if !isDefaultCurrency(p.QuoteCommodity, dc) {
 			isSecurity = true
-			return false
 		}
 		return true
 	})
+	if allFX {
+		return false
+	}
 	return isSecurity
 }
 

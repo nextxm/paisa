@@ -488,9 +488,19 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 		commCfg := c.FindByName(key.Commodity)
 		thresholdDays := ltcgThresholdDaysFor(jurisdiction, commCfg.TaxCategory)
 		currentPrice := service.GetUnitPrice(db, key.Commodity, asOfDate)
+		cgByTx := loadCapitalGainsByTx(db, ps)
+		splitRatios := collectSplitTxRatios(db, ps)
+		appliedSplits := make(map[string]bool)
 
 		var available []posting.Posting
 		for _, p := range ps {
+			if ratio, isSplit := splitRatios[p.TransactionID]; isSplit {
+				if !appliedSplits[p.TransactionID] {
+					available = applySplitToLots(available, ratio)
+					appliedSplits[p.TransactionID] = true
+				}
+				continue
+			}
 			if p.Quantity.IsZero() {
 				continue
 			}
@@ -501,7 +511,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 
 			// Realized sell matched via SpecID (if explicit lot hint) or FIFO fallback
 			sellQty := p.Quantity.Neg()
-			sellUnitPrice := p.Price()
+			sellUnitPrice := resolveSellUnitPrice(p, cgByTx)
 			if sellUnitPrice.IsZero() && !sellQty.IsZero() && !p.Amount.IsZero() {
 				sellUnitPrice = p.Amount.Abs().Div(sellQty)
 			}

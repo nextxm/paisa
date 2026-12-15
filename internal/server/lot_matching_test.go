@@ -134,3 +134,71 @@ allocation_targets:
 	assert.True(t, eqItem.EstimatedTax.Equal(decimal.NewFromInt(3125)))
 	assert.True(t, eqItem.TaxDragPct.Equal(decimal.NewFromFloat(6.25)))
 }
+
+func TestLotMatching_CostBasisSaleProceedsAndStockSplit(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+commodities:
+  - name: ACME
+    type: stock
+    tax_category: equity
+    price:
+      provider: com-yahoo
+      code: ACME
+`), ""))
+	db := openTestDB(t)
+	cache.Clear()
+
+	buyDate := time.Date(2023, 1, 10, 0, 0, 0, 0, time.UTC)
+	splitDate := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	sellDate := time.Date(2025, 1, 20, 0, 0, 0, 0, time.UTC)
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		// Buy 10 ACME @ 100 INR = 1000 INR
+		{ID: 1, TransactionID: "tx-buy", Date: buyDate, Account: "Assets:Stocks:ACME", Commodity: "ACME", Quantity: decimal.NewFromInt(10), Amount: decimal.NewFromInt(1000)},
+		// 2:1 Stock split -> -10 ACME, +20 ACME in same transaction
+		{ID: 2, TransactionID: "tx-split", Date: splitDate, Account: "Assets:Stocks:ACME", Commodity: "ACME", Quantity: decimal.NewFromInt(-10), Amount: decimal.NewFromInt(-1000)},
+		{ID: 3, TransactionID: "tx-split", Date: splitDate, Account: "Assets:Stocks:ACME", Commodity: "ACME", Quantity: decimal.NewFromInt(20), Amount: decimal.NewFromInt(1000)},
+		// Beancount/Ledger {cost} sell of 10 post-split shares (cost = 500, proceeds = 800, gain = -300)
+		{ID: 4, TransactionID: "tx-sell", Date: sellDate, Account: "Assets:Stocks:ACME", Commodity: "ACME", Quantity: decimal.NewFromInt(-10), Amount: decimal.NewFromInt(-500)},
+		{ID: 5, TransactionID: "tx-sell", Date: sellDate, Account: "Income:CapitalGains:Stocks:ACME", Commodity: "INR", Quantity: decimal.NewFromInt(-300), Amount: decimal.NewFromInt(-300)},
+	}).Error)
+
+	require.NoError(t, db.Create(&price.Price{
+		CommodityName:  "ACME",
+		QuoteCommodity: "INR",
+		Value:          decimal.NewFromInt(90),
+		Date:           sellDate,
+	}).Error)
+
+	res := GetTaxLots(db, "IN", "", sellDate)
+	require.Equal(t, 1, res.Summary.TotalRealizedLots, "split should not create realized lots")
+	require.Equal(t, 1, res.Summary.TotalOpenLots, "10 post-split shares should remain open")
+
+	var realized, open *TaxLotEntry
+	for i := range res.Lots {
+		if res.Lots[i].Status == "realized" {
+			realized = &res.Lots[i]
+		} else {
+			open = &res.Lots[i]
+		}
+	}
+	require.NotNil(t, realized)
+	require.NotNil(t, open)
+
+	// Realized lot: 10 units, cost 500, proceeds 800, gain 300, LTCG from original buyDate (2023-01-10)
+	assert.Equal(t, "2023-01-10", realized.PurchaseDate.Format("2006-01-02"))
+	assert.Equal(t, "LTCG", realized.Term)
+	assert.True(t, realized.CostBasis.Equal(decimal.NewFromInt(500)))
+	assert.True(t, realized.ProceedsOrValue.Equal(decimal.NewFromInt(800)), "expected 800 proceeds, got %s", realized.ProceedsOrValue)
+	assert.True(t, realized.Gain.Equal(decimal.NewFromInt(300)), "expected 300 gain, got %s", realized.Gain)
+
+	// Open lot: 10 units, cost 500, original buyDate preserved
+	assert.Equal(t, "2023-01-10", open.PurchaseDate.Format("2006-01-02"))
+	assert.True(t, open.Units.Equal(decimal.NewFromInt(10)))
+	assert.True(t, open.CostBasis.Equal(decimal.NewFromInt(500)))
+}
