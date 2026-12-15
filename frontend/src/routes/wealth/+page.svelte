@@ -33,10 +33,13 @@
     buildBenchmarkChartPaths,
     filterNormalizedGains,
     normalizeGainRow,
+    resolveGainDisplay,
     sortNormalizedGains,
     type BenchmarkPoint,
     type BenchmarkSummary,
+    type GainCurrencyMode,
     type GainSortField,
+    type RawAssetCurrencyValues,
     type RawGainRow,
     type RiskMetrics
   } from "$lib/gain_helpers";
@@ -257,6 +260,9 @@
     lots?: RawHoldingLot[];
     gain_timeline_breakdown?: {
       xirr?: number | string;
+      asset_xirr?: number | string;
+      asset_currency?: string;
+      asset_values?: RawAssetCurrencyValues | null;
       twr?: number | string;
       asset_return?: number | string;
       fx_return?: number | string;
@@ -284,7 +290,8 @@
   let corpActionOpen = $state(false);
   let corpActionAccount = $state("");
   let corpActionCommodity = $state("");
-  let holdingLots = $derived(normalizeHoldingLots(holdingDetail?.lots));
+  let gainCurrencyMode = $state<GainCurrencyMode>("default");
+  let holdingLots = $derived(normalizeHoldingLots(holdingDetail?.lots, gainCurrencyMode));
   let holdingLotSummary = $derived.by(() => {
     let costBasis = 0;
     let marketValue = 0;
@@ -381,7 +388,8 @@
     sortNormalizedGains(
       filterNormalizedGains(normalizedGains, holdingSearch, hideZeroHoldings),
       gainSortField,
-      gainSortAsc
+      gainSortAsc,
+      gainCurrencyMode
     )
   );
   let liabilities = $state<LiabilityRow[]>([]);
@@ -460,8 +468,16 @@
     }));
     gains = (gainRes.gain_breakdown || []).sort(
       (a, b) =>
-        (Number(b.marketAmount ?? (b as unknown as RawGainRow).networth?.marketAmount) || 0) -
-        (Number(a.marketAmount ?? (a as unknown as RawGainRow).networth?.marketAmount) || 0)
+        (Number(
+          b.marketAmount ??
+            (b as unknown as RawGainRow).networth?.balanceAmount ??
+            (b as unknown as RawGainRow).networth?.marketAmount
+        ) || 0) -
+        (Number(
+          a.marketAmount ??
+            (a as unknown as RawGainRow).networth?.balanceAmount ??
+            (a as unknown as RawGainRow).networth?.marketAmount
+        ) || 0)
     );
     portfolioBenchmark = gainRes.portfolio_benchmark || null;
     portfolioRisk = gainRes.portfolio_risk || null;
@@ -1476,6 +1492,32 @@
           <input type="checkbox" bind:checked={hideZeroHoldings} />
           Hide 0
         </label>
+        <div
+          class="inline-flex rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] p-0.5"
+          role="group"
+          aria-label="Currency display mode"
+        >
+          <button
+            type="button"
+            onclick={() => (gainCurrencyMode = "default")}
+            class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer {gainCurrencyMode ===
+            'default'
+              ? 'bg-[var(--accent)] text-white'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            {runtime.defaultCurrency || "Default"}
+          </button>
+          <button
+            type="button"
+            onclick={() => (gainCurrencyMode = "asset")}
+            class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer {gainCurrencyMode ===
+            'asset'
+              ? 'bg-[var(--accent)] text-white'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            Asset Currency
+          </button>
+        </div>
         <div class="flex items-center gap-2">
           <label class="text-[var(--muted)] font-medium" for="wealth-benchmark-select">
             Benchmark (PME):
@@ -1547,63 +1589,62 @@
           </div>
         {/if}
       </div>
-
-      {#if portfolioRisk}
-        <div
-          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs tabular-nums"
-        >
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Portfolio Risk
-          </span>
-          <span>
-            <span class="text-[var(--muted)]">Max DD:</span>
-            <strong class="ml-1 text-[var(--loss)]"
-              >{Number(portfolioRisk.max_drawdown_pct).toFixed(2)}%</strong
-            >
-            {#if portfolioRisk.recovery_days > 0}
-              <span class="text-[10px] text-[var(--muted)] ml-1"
-                >({portfolioRisk.recovery_days}d rec.)</span
-              >
-            {/if}
-          </span>
-          <span>
-            <span class="text-[var(--muted)]">Volatility:</span>
-            <strong class="ml-1">{Number(portfolioRisk.volatility_pct).toFixed(2)}%</strong>
-          </span>
-          <span>
-            <span class="text-[var(--muted)]">Sharpe:</span>
-            <strong class="ml-1">{Number(portfolioRisk.sharpe_ratio).toFixed(2)}</strong>
-          </span>
-          <span>
-            <span class="text-[var(--muted)]">Sortino:</span>
-            <strong class="ml-1">{Number(portfolioRisk.sortino_ratio).toFixed(2)}</strong>
-          </span>
-          {#if portfolioRisk.rolling_1y_pct != null}
-            <span>
-              <span class="text-[var(--muted)]">1Y:</span>
-              <strong
-                class="ml-1 {Number(portfolioRisk.rolling_1y_pct) >= 0
-                  ? 'text-[var(--gain)]'
-                  : 'text-[var(--loss)]'}"
-                >{Number(portfolioRisk.rolling_1y_pct).toFixed(1)}%</strong
-              >
-            </span>
-          {/if}
-          {#if portfolioRisk.rolling_3y_pct != null}
-            <span>
-              <span class="text-[var(--muted)]">3Y CAGR:</span>
-              <strong class="ml-1">{Number(portfolioRisk.rolling_3y_pct).toFixed(1)}%</strong>
-            </span>
-          {/if}
-          {#if portfolioRisk.rolling_5y_pct != null}
-            <span>
-              <span class="text-[var(--muted)]">5Y CAGR:</span>
-              <strong class="ml-1">{Number(portfolioRisk.rolling_5y_pct).toFixed(1)}%</strong>
-            </span>
-          {/if}
-        </div>
-      {/if}
     </div>
+
+    {#if portfolioRisk}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs tabular-nums"
+      >
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+          Portfolio Risk
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Max DD:</span>
+          <strong class="ml-1 text-[var(--loss)]"
+            >{Number(portfolioRisk.max_drawdown_pct).toFixed(2)}%</strong
+          >
+          {#if portfolioRisk.recovery_days > 0}
+            <span class="text-[10px] text-[var(--muted)] ml-1"
+              >({portfolioRisk.recovery_days}d rec.)</span
+            >
+          {/if}
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Volatility:</span>
+          <strong class="ml-1">{Number(portfolioRisk.volatility_pct).toFixed(2)}%</strong>
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Sharpe:</span>
+          <strong class="ml-1">{Number(portfolioRisk.sharpe_ratio).toFixed(2)}</strong>
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Sortino:</span>
+          <strong class="ml-1">{Number(portfolioRisk.sortino_ratio).toFixed(2)}</strong>
+        </span>
+        {#if portfolioRisk.rolling_1y_pct != null}
+          <span>
+            <span class="text-[var(--muted)]">1Y:</span>
+            <strong
+              class="ml-1 {Number(portfolioRisk.rolling_1y_pct) >= 0
+                ? 'text-[var(--gain)]'
+                : 'text-[var(--loss)]'}">{Number(portfolioRisk.rolling_1y_pct).toFixed(1)}%</strong
+            >
+          </span>
+        {/if}
+        {#if portfolioRisk.rolling_3y_pct != null}
+          <span>
+            <span class="text-[var(--muted)]">3Y CAGR:</span>
+            <strong class="ml-1">{Number(portfolioRisk.rolling_3y_pct).toFixed(1)}%</strong>
+          </span>
+        {/if}
+        {#if portfolioRisk.rolling_5y_pct != null}
+          <span>
+            <span class="text-[var(--muted)]">5Y CAGR:</span>
+            <strong class="ml-1">{Number(portfolioRisk.rolling_5y_pct).toFixed(1)}%</strong>
+          </span>
+        {/if}
+      </div>
+    {/if}
 
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
       {#if normalizedGains.length === 0}
@@ -1733,9 +1774,14 @@
                     type="button"
                     class="cursor-pointer hover:text-[var(--text)]"
                     onclick={() => toggleGainSort("assetXirr")}
-                    title="XIRR in the holding's native asset currency"
+                    title={gainCurrencyMode === "asset"
+                      ? `XIRR in ${runtime.defaultCurrency || "default"} currency`
+                      : "XIRR in the holding's native asset currency"}
                   >
-                    Asset XIRR {gainSortField === "assetXirr" ? (gainSortAsc ? "▲" : "▼") : ""}
+                    {gainCurrencyMode === "asset"
+                      ? `${runtime.defaultCurrency || "Default"} XIRR`
+                      : "Asset XIRR"}
+                    {gainSortField === "assetXirr" ? (gainSortAsc ? "▲" : "▼") : ""}
                   </button>
                 </th>
                 {#if benchmark}
@@ -1753,6 +1799,7 @@
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
               {#each filteredGains as g}
+                {@const d = resolveGainDisplay(g, gainCurrencyMode)}
                 <tr
                   class="hover:bg-[var(--surface-elevated)]/50 cursor-pointer"
                   onclick={async () => {
@@ -1761,44 +1808,61 @@
                     await loadHoldingDetail(g.account);
                   }}
                 >
-                  <td class="py-2.5 px-4 font-medium">{g.account}</td>
+                  <td class="py-2.5 px-4 font-medium">
+                    <span>{g.account}</span>
+                    {#if gainCurrencyMode === "asset" && g.assetCurrency && g.assetCurrency !== runtime.defaultCurrency}
+                      <span
+                        class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--surface-elevated)] text-[var(--muted)]"
+                      >
+                        {g.assetCurrency}
+                      </span>
+                    {/if}
+                  </td>
                   <td class="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
                     {g.balanceUnits
-                      ? g.balanceUnits.toLocaleString(undefined, { maximumFractionDigits: 4 })
+                      ? g.balanceUnits.toLocaleString(undefined, {
+                          maximumFractionDigits: Math.abs(g.balanceUnits) < 0.001 ? 8 : 4
+                        })
                       : "—"}
                   </td>
-                  <td class="py-2.5 px-3 text-right">{formatMoney(g.investmentAmount)}</td>
+                  <td class="py-2.5 px-3 text-right">
+                    {formatMoney(d.investmentAmount, d.currency)}
+                  </td>
                   <td class="py-2.5 px-3 text-right font-semibold">
-                    {formatMoney(g.marketAmount)}
+                    {formatMoney(d.marketAmount, d.currency)}
                   </td>
                   <td
-                    class="py-2.5 px-3 text-right {g.assetReturn >= 0
+                    class="py-2.5 px-3 text-right {d.assetReturn >= 0
                       ? 'text-[var(--gain)]'
                       : 'text-[var(--loss)]'}"
                   >
-                    {formatMoney(g.assetReturn)}
+                    {formatMoney(d.assetReturn, d.currency)}
                   </td>
                   <td
-                    class="py-2.5 px-3 text-right {g.fxReturn === 0
+                    class="py-2.5 px-3 text-right {d.fxReturn === 0
                       ? 'text-[var(--muted)]'
-                      : g.fxReturn > 0
+                      : d.fxReturn > 0
                         ? 'text-[var(--gain)]'
                         : 'text-[var(--loss)]'}"
                   >
-                    {g.fxReturn === 0 ? "—" : formatMoney(g.fxReturn)}
-                  </td>
-                  <td class="py-2.5 px-3 text-right text-[var(--gain)]">
-                    {formatMoney(g.incomeReceived)}
+                    {d.fxReturn === 0 ? "—" : formatMoney(d.fxReturn, d.currency)}
                   </td>
                   <td
-                    class="py-2.5 px-3 text-right font-medium {g.totalReturn >= 0
+                    class="py-2.5 px-3 text-right {d.incomeReceived === 0
+                      ? 'text-[var(--muted)]'
+                      : 'text-[var(--gain)]'}"
+                  >
+                    {d.incomeReceived === 0 ? "—" : formatMoney(d.incomeReceived, d.currency)}
+                  </td>
+                  <td
+                    class="py-2.5 px-3 text-right font-medium {d.totalReturn >= 0
                       ? 'text-[var(--gain)]'
                       : 'text-[var(--loss)]'}"
                   >
-                    {formatMoney(g.totalReturn)}
+                    {formatMoney(d.totalReturn, d.currency)}
                   </td>
                   <td class="py-2.5 px-3 text-right text-xs text-[var(--muted)]">
-                    {g.ttmYield ? `${g.ttmYield.toFixed(2)}%` : "—"}
+                    {d.ttmYield ? `${d.ttmYield.toFixed(2)}%` : "—"}
                   </td>
                   <td class="py-2.5 px-3 text-right">
                     <button
@@ -1810,7 +1874,7 @@
                       class="hover:underline decoration-dotted cursor-pointer"
                       title="Show TWR calculation"
                     >
-                      {g.twr.toFixed(1)}%
+                      {d.twr.toFixed(1)}%
                     </button>
                   </td>
                   <td class="py-2.5 px-4 text-right">
@@ -1823,13 +1887,15 @@
                       class="hover:underline decoration-dotted cursor-pointer"
                       title="Show XIRR calculation"
                     >
-                      {g.xirr.toFixed(1)}%
+                      {d.xirr.toFixed(1)}%
                     </button>
                   </td>
                   <td class="py-2.5 px-4 text-right">
                     {#if g.assetCurrency && g.assetCurrency !== runtime.defaultCurrency}
-                      <span>{g.assetXirr.toFixed(1)}%</span>
-                      <span class="ml-1 text-[10px] text-[var(--muted)]">{g.assetCurrency}</span>
+                      <span>{d.secondaryXirr.toFixed(1)}%</span>
+                      <span class="ml-1 text-[10px] text-[var(--muted)]">
+                        {gainCurrencyMode === "asset" ? runtime.defaultCurrency : g.assetCurrency}
+                      </span>
                     {:else}
                       <span class="text-[var(--muted)]">—</span>
                     {/if}
@@ -1875,6 +1941,9 @@
 
     {#if selectedHolding && holdingDetail}
       {@const gd = holdingDetail.gain_timeline_breakdown}
+      {@const detailCurrency =
+        gainCurrencyMode === "asset" ? gd?.asset_currency || undefined : undefined}
+      {@const gdAssetValues = gainCurrencyMode === "asset" ? gd?.asset_values : null}
       <div class="mt-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1907,7 +1976,9 @@
                   class="hover:underline decoration-dotted cursor-pointer"
                   title="Show XIRR calculation"
                 >
-                  {Number(gd.xirr || 0).toFixed(1)}%
+                  {Number(
+                    (gainCurrencyMode === "asset" ? gd.asset_xirr : gd.xirr) ?? gd.xirr ?? 0
+                  ).toFixed(1)}%
                 </button>
                 <span class="text-[var(--muted)]">/</span>
                 <button
@@ -1917,7 +1988,7 @@
                   class="hover:underline decoration-dotted cursor-pointer"
                   title="Show TWR calculation"
                 >
-                  {Number(gd.twr || 0).toFixed(1)}%
+                  {Number(gdAssetValues?.twr ?? gd.twr ?? 0).toFixed(1)}%
                 </button>
               </div>
             </div>
@@ -1928,7 +1999,10 @@
                 Asset Return
               </div>
               <div class="font-semibold text-sm mt-0.5">
-                {formatMoney(Number(gd.asset_return || 0))}
+                {formatMoney(
+                  Number(gdAssetValues?.asset_return ?? gd.asset_return ?? 0),
+                  detailCurrency
+                )}
               </div>
             </div>
             <div
@@ -1936,7 +2010,7 @@
             >
               <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">FX Return</div>
               <div class="font-semibold text-sm mt-0.5">
-                {formatMoney(Number(gd.fx_return || 0))}
+                {gdAssetValues ? "—" : formatMoney(Number(gd.fx_return || 0))}
               </div>
             </div>
             {#if gd.benchmark?.benchmark}
@@ -2018,7 +2092,7 @@
             >
               <div class="text-[var(--muted)] uppercase tracking-wider text-[10px]">Cost Basis</div>
               <div class="font-semibold text-sm mt-0.5">
-                {formatMoney(holdingLotSummary.costBasis)}
+                {formatMoney(holdingLotSummary.costBasis, detailCurrency)}
               </div>
             </div>
             <div
@@ -2028,7 +2102,7 @@
                 Market Value
               </div>
               <div class="font-semibold text-sm mt-0.5">
-                {formatMoney(holdingLotSummary.marketValue)}
+                {formatMoney(holdingLotSummary.marketValue, detailCurrency)}
               </div>
             </div>
             <div
@@ -2042,7 +2116,7 @@
                   ? 'text-[var(--gain)]'
                   : 'text-[var(--loss)]'}"
               >
-                {formatMoney(holdingLotSummary.unrealizedGain)}
+                {formatMoney(holdingLotSummary.unrealizedGain, detailCurrency)}
               </div>
             </div>
             <div
@@ -2105,18 +2179,20 @@
                     </td>
                     <td class="py-2 px-3 text-right">{lot.units.toFixed(3)}</td>
                     <td class="py-2 px-3 text-right text-[var(--muted)]">
-                      {formatMoney(lot.purchaseUnitPrice)}
+                      {formatMoney(lot.purchaseUnitPrice, detailCurrency)}
                     </td>
-                    <td class="py-2 px-3 text-right">{formatMoney(lot.costBasis)}</td>
+                    <td class="py-2 px-3 text-right"
+                      >{formatMoney(lot.costBasis, detailCurrency)}</td
+                    >
                     <td class="py-2 px-3 text-right font-medium">
-                      {formatMoney(lot.marketValue)}
+                      {formatMoney(lot.marketValue, detailCurrency)}
                     </td>
                     <td
                       class="py-2 px-3 text-right font-semibold {lot.unrealizedGain >= 0
                         ? 'text-[var(--gain)]'
                         : 'text-[var(--loss)]'}"
                     >
-                      {formatMoney(lot.unrealizedGain)}
+                      {formatMoney(lot.unrealizedGain, detailCurrency)}
                     </td>
                     <td class="py-2 px-3 text-right text-[var(--muted)]">
                       {formatMoney(lot.taxableGain)}

@@ -299,6 +299,14 @@ commodities:
 			Quantity:      decimal.NewFromInt(10),
 			Amount:        decimal.NewFromInt(80000),
 		},
+		{
+			TransactionID: "buy-aapl",
+			Date:          d1,
+			Account:       "Assets:Checking",
+			Commodity:     "INR",
+			Quantity:      decimal.NewFromInt(-80000),
+			Amount:        decimal.NewFromInt(-80000),
+		},
 	}).Error)
 
 	resp := GetGainAsOf(db, d2)
@@ -314,4 +322,21 @@ commodities:
 		"expected USD XIRR ~20%%, got %s", g.AssetXIRR)
 	assert.True(t, g.XIRR.GreaterThan(g.AssetXIRR),
 		"expected INR XIRR (%s) > USD XIRR (%s) when USD appreciates vs INR", g.XIRR, g.AssetXIRR)
+
+	require.NotNil(t, g.AssetValues)
+	assert.True(t, g.AssetValues.InvestmentAmount.Equal(decimal.NewFromInt(1000)), "expected USD invested 1000, got %s", g.AssetValues.InvestmentAmount)
+	assert.True(t, g.AssetValues.MarketAmount.Equal(decimal.NewFromInt(1200)), "expected USD market 1200, got %s", g.AssetValues.MarketAmount)
+	assert.True(t, g.AssetValues.AssetReturn.Equal(decimal.NewFromInt(200)), "expected USD return 200, got %s", g.AssetValues.AssetReturn)
+	assert.True(t, g.AssetValues.TotalReturn.Equal(decimal.NewFromInt(200)), "expected USD total return 200, got %s", g.AssetValues.TotalReturn)
+
+	accResp := GetAccountGain(db, "Assets:Equity:AAPL", d2)
+	accGain := accResp["gain_timeline_breakdown"].(AccountGain)
+	require.NotNil(t, accGain.AssetValues)
+	assert.True(t, accGain.AssetValues.MarketAmount.Equal(decimal.NewFromInt(1200)))
+	lots := accResp["lots"].([]HoldingLot)
+	require.Len(t, lots, 1)
+	require.NotNil(t, lots[0].AssetCostBasis)
+	require.NotNil(t, lots[0].AssetMarketValue)
+	assert.True(t, lots[0].AssetCostBasis.Equal(decimal.NewFromInt(1000)))
+	assert.True(t, lots[0].AssetMarketValue.Equal(decimal.NewFromInt(1200)))
 }

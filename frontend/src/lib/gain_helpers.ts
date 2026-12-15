@@ -23,6 +23,34 @@ export interface BenchmarkPoint {
   benchmark_value: number;
 }
 
+export type GainCurrencyMode = "default" | "asset";
+
+export interface AssetCurrencyValues {
+  investmentAmount: number;
+  withdrawalAmount: number;
+  marketAmount: number;
+  gainAmount: number;
+  priceAppreciation: number;
+  assetReturn: number;
+  incomeReceived: number;
+  totalReturn: number;
+  ttmYield: number;
+  twr: number;
+}
+
+export interface RawAssetCurrencyValues {
+  investmentAmount?: number | string;
+  withdrawalAmount?: number | string;
+  marketAmount?: number | string;
+  gainAmount?: number | string;
+  price_appreciation?: number | string;
+  asset_return?: number | string;
+  income_received?: number | string;
+  total_return?: number | string;
+  ttm_yield?: number | string;
+  twr?: number | string;
+}
+
 export interface NormalizedGainRow {
   account: string;
   balanceUnits: number;
@@ -32,6 +60,7 @@ export interface NormalizedGainRow {
   xirr: number;
   assetXirr: number;
   assetCurrency: string;
+  assetValues: AssetCurrencyValues | null;
   twr: number;
   priceAppreciation: number;
   assetReturn: number;
@@ -60,6 +89,7 @@ export interface RawGainRow {
   xirr?: number | string;
   asset_xirr?: number | string;
   asset_currency?: string;
+  asset_values?: RawAssetCurrencyValues | null;
   twr?: number | string;
   price_appreciation?: number | string;
   asset_return?: number | string;
@@ -93,6 +123,21 @@ export function normalizeGainRow(raw: RawGainRow): NormalizedGainRow {
   const totalReturn = num(raw.total_return, priceAppreciation + incomeReceived);
   const xirr = num(raw.xirr, 0);
 
+  const assetValues: AssetCurrencyValues | null = raw.asset_values
+    ? {
+        investmentAmount: num(raw.asset_values.investmentAmount, investmentAmount),
+        withdrawalAmount: num(raw.asset_values.withdrawalAmount, 0),
+        marketAmount: num(raw.asset_values.marketAmount, marketAmount),
+        gainAmount: num(raw.asset_values.gainAmount, gainAmount),
+        priceAppreciation: num(raw.asset_values.price_appreciation, priceAppreciation),
+        assetReturn: num(raw.asset_values.asset_return, assetReturn),
+        incomeReceived: num(raw.asset_values.income_received, incomeReceived),
+        totalReturn: num(raw.asset_values.total_return, totalReturn),
+        ttmYield: num(raw.asset_values.ttm_yield, 0),
+        twr: num(raw.asset_values.twr, 0)
+      }
+    : null;
+
   return {
     account: raw.account,
     balanceUnits: num(raw.balanceUnits ?? nw?.balanceUnits, 0),
@@ -102,6 +147,7 @@ export function normalizeGainRow(raw: RawGainRow): NormalizedGainRow {
     xirr,
     assetXirr: num(raw.asset_xirr, xirr),
     assetCurrency: raw.asset_currency ?? "",
+    assetValues,
     twr: num(raw.twr, 0),
     priceAppreciation,
     assetReturn,
@@ -197,10 +243,60 @@ export type GainSortField =
   | "assetXirr"
   | "alpha";
 
+export interface ResolvedGainDisplay {
+  currency: string | undefined;
+  investmentAmount: number;
+  marketAmount: number;
+  assetReturn: number;
+  fxReturn: number;
+  incomeReceived: number;
+  totalReturn: number;
+  ttmYield: number;
+  twr: number;
+  xirr: number;
+  secondaryXirr: number;
+}
+
+export function resolveGainDisplay(
+  row: NormalizedGainRow,
+  mode: GainCurrencyMode = "default"
+): ResolvedGainDisplay {
+  if (mode === "asset") {
+    const av = row.assetValues;
+    return {
+      currency: row.assetCurrency || undefined,
+      investmentAmount: av ? av.investmentAmount : row.investmentAmount,
+      marketAmount: av ? av.marketAmount : row.marketAmount,
+      assetReturn: av ? av.assetReturn : row.assetReturn,
+      fxReturn: av ? 0 : row.fxReturn,
+      incomeReceived: av ? av.incomeReceived : row.incomeReceived,
+      totalReturn: av ? av.totalReturn : row.totalReturn,
+      ttmYield: av ? av.ttmYield : row.ttmYield,
+      twr: av ? av.twr : row.twr,
+      xirr: row.assetXirr,
+      secondaryXirr: row.xirr
+    };
+  }
+  return {
+    currency: undefined,
+    investmentAmount: row.investmentAmount,
+    marketAmount: row.marketAmount,
+    assetReturn: row.assetReturn,
+    fxReturn: row.fxReturn,
+    incomeReceived: row.incomeReceived,
+    totalReturn: row.totalReturn,
+    ttmYield: row.ttmYield,
+    twr: row.twr,
+    xirr: row.xirr,
+    secondaryXirr: row.assetXirr
+  };
+}
+
 export function sortNormalizedGains(
   rows: NormalizedGainRow[],
   field: GainSortField,
-  asc: boolean
+  asc: boolean,
+  mode: GainCurrencyMode = "default"
 ): NormalizedGainRow[] {
   const dir = asc ? 1 : -1;
   return [...rows].sort((a, b) => {
@@ -213,6 +309,14 @@ export function sortNormalizedGains(
       if (av === bv) return 0;
       return (av - bv) * dir;
     }
-    return (a[field] - b[field]) * dir;
+    if (field === "balanceUnits") {
+      return (a.balanceUnits - b.balanceUnits) * dir;
+    }
+    const da = resolveGainDisplay(a, mode);
+    const db = resolveGainDisplay(b, mode);
+    if (field === "assetXirr") {
+      return (da.secondaryXirr - db.secondaryXirr) * dir;
+    }
+    return (da[field] - db[field]) * dir;
   });
 }

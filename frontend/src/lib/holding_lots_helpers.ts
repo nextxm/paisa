@@ -8,6 +8,10 @@ export interface RawHoldingLot {
   cost_basis?: number | string;
   current_unit_price?: number | string;
   market_value?: number | string;
+  asset_purchase_unit_price?: number | string;
+  asset_cost_basis?: number | string;
+  asset_current_unit_price?: number | string;
+  asset_market_value?: number | string;
   tax_category?: string;
   tax?: {
     gain?: number | string;
@@ -65,24 +69,29 @@ function toNum(v: number | string | undefined | null): number {
 }
 
 export function normalizeHoldingLots(
-  rawLots: RawHoldingLot[] | undefined | null
+  rawLots: RawHoldingLot[] | undefined | null,
+  currencyMode: "default" | "asset" = "default"
 ): NormalizedHoldingLot[] {
   if (!Array.isArray(rawLots)) return [];
   return rawLots
     .map((lot) => {
-      const costBasis = toNum(lot.cost_basis);
-      const marketValue = toNum(lot.market_value);
+      const useAsset = currencyMode === "asset" && lot.asset_market_value !== undefined;
+      const costBasis = toNum(useAsset ? lot.asset_cost_basis : lot.cost_basis);
+      const marketValue = toNum(useAsset ? lot.asset_market_value : lot.market_value);
       const gainFromTax = toNum(lot.tax?.gain);
-      const unrealizedGain = lot.tax?.gain !== undefined ? gainFromTax : marketValue - costBasis;
+      const unrealizedGain =
+        !useAsset && lot.tax?.gain !== undefined ? gainFromTax : marketValue - costBasis;
       return {
         commodity: lot.commodity || "",
         purchaseDate: (lot.purchase_date || "").slice(0, 10),
         holdingDays: Number(lot.holding_days) || 0,
         term: lot.term || "—",
         units: toNum(lot.units),
-        purchaseUnitPrice: toNum(lot.purchase_unit_price),
+        purchaseUnitPrice: toNum(
+          useAsset ? lot.asset_purchase_unit_price : lot.purchase_unit_price
+        ),
         costBasis,
-        currentUnitPrice: toNum(lot.current_unit_price),
+        currentUnitPrice: toNum(useAsset ? lot.asset_current_unit_price : lot.current_unit_price),
         marketValue,
         unrealizedGain,
         taxableGain: toNum(lot.tax?.taxable),

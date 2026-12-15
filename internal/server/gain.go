@@ -18,40 +18,55 @@ import (
 	"gorm.io/gorm"
 )
 
+type AssetCurrencyMetrics struct {
+	InvestmentAmount  decimal.Decimal `json:"investmentAmount"`
+	WithdrawalAmount  decimal.Decimal `json:"withdrawalAmount"`
+	MarketAmount      decimal.Decimal `json:"marketAmount"`
+	GainAmount        decimal.Decimal `json:"gainAmount"`
+	PriceAppreciation decimal.Decimal `json:"price_appreciation"`
+	AssetReturn       decimal.Decimal `json:"asset_return"`
+	IncomeReceived    decimal.Decimal `json:"income_received"`
+	TotalReturn       decimal.Decimal `json:"total_return"`
+	TTMYield          decimal.Decimal `json:"ttm_yield"`
+	TWR               decimal.Decimal `json:"twr"`
+}
+
 type Gain struct {
-	Account           string               `json:"account"`
-	Networth          Networth             `json:"networth"`
-	XIRR              decimal.Decimal      `json:"xirr"`
-	AssetXIRR         decimal.Decimal      `json:"asset_xirr"`
-	AssetCurrency     string               `json:"asset_currency,omitempty"`
-	TWR               decimal.Decimal      `json:"twr"`
-	Postings          []posting.Posting    `json:"postings"`
-	IncomeReceived    decimal.Decimal      `json:"income_received"`
-	PriceAppreciation decimal.Decimal      `json:"price_appreciation"`
-	AssetReturn       decimal.Decimal      `json:"asset_return"`
-	FXReturn          decimal.Decimal      `json:"fx_return"`
-	TotalReturn       decimal.Decimal      `json:"total_return"`
-	TTMYield          decimal.Decimal      `json:"ttm_yield"`
-	Benchmark         *BenchmarkComparison `json:"benchmark,omitempty"`
-	Risk              *RiskMetrics         `json:"risk,omitempty"`
+	Account           string                `json:"account"`
+	Networth          Networth              `json:"networth"`
+	XIRR              decimal.Decimal       `json:"xirr"`
+	AssetXIRR         decimal.Decimal       `json:"asset_xirr"`
+	AssetCurrency     string                `json:"asset_currency,omitempty"`
+	AssetValues       *AssetCurrencyMetrics `json:"asset_values,omitempty"`
+	TWR               decimal.Decimal       `json:"twr"`
+	Postings          []posting.Posting     `json:"postings"`
+	IncomeReceived    decimal.Decimal       `json:"income_received"`
+	PriceAppreciation decimal.Decimal       `json:"price_appreciation"`
+	AssetReturn       decimal.Decimal       `json:"asset_return"`
+	FXReturn          decimal.Decimal       `json:"fx_return"`
+	TotalReturn       decimal.Decimal       `json:"total_return"`
+	TTMYield          decimal.Decimal       `json:"ttm_yield"`
+	Benchmark         *BenchmarkComparison  `json:"benchmark,omitempty"`
+	Risk              *RiskMetrics          `json:"risk,omitempty"`
 }
 
 type AccountGain struct {
-	Account           string               `json:"account"`
-	NetworthTimeline  []Networth           `json:"networthTimeline"`
-	XIRR              decimal.Decimal      `json:"xirr"`
-	AssetXIRR         decimal.Decimal      `json:"asset_xirr"`
-	AssetCurrency     string               `json:"asset_currency,omitempty"`
-	TWR               decimal.Decimal      `json:"twr"`
-	Postings          []posting.Posting    `json:"postings"`
-	IncomeReceived    decimal.Decimal      `json:"income_received"`
-	PriceAppreciation decimal.Decimal      `json:"price_appreciation"`
-	AssetReturn       decimal.Decimal      `json:"asset_return"`
-	FXReturn          decimal.Decimal      `json:"fx_return"`
-	TotalReturn       decimal.Decimal      `json:"total_return"`
-	TTMYield          decimal.Decimal      `json:"ttm_yield"`
-	Benchmark         *BenchmarkComparison `json:"benchmark,omitempty"`
-	Risk              *RiskMetrics         `json:"risk,omitempty"`
+	Account           string                `json:"account"`
+	NetworthTimeline  []Networth            `json:"networthTimeline"`
+	XIRR              decimal.Decimal       `json:"xirr"`
+	AssetXIRR         decimal.Decimal       `json:"asset_xirr"`
+	AssetCurrency     string                `json:"asset_currency,omitempty"`
+	AssetValues       *AssetCurrencyMetrics `json:"asset_values,omitempty"`
+	TWR               decimal.Decimal       `json:"twr"`
+	Postings          []posting.Posting     `json:"postings"`
+	IncomeReceived    decimal.Decimal       `json:"income_received"`
+	PriceAppreciation decimal.Decimal       `json:"price_appreciation"`
+	AssetReturn       decimal.Decimal       `json:"asset_return"`
+	FXReturn          decimal.Decimal       `json:"fx_return"`
+	TotalReturn       decimal.Decimal       `json:"total_return"`
+	TTMYield          decimal.Decimal       `json:"ttm_yield"`
+	Benchmark         *BenchmarkComparison  `json:"benchmark,omitempty"`
+	Risk              *RiskMetrics          `json:"risk,omitempty"`
 }
 
 func GetGain(db *gorm.DB) gin.H {
@@ -78,6 +93,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		total      decimal.Decimal
 		ttm        decimal.Decimal
 		reinvested decimal.Decimal
+		postings   []posting.Posting
 	}
 	resolveAllIncome := func(holdingMap map[string][]posting.Posting) map[string]incomeSums {
 		incomePostings := query.Init(db).UntilDate(asOfDate).Like(investmentIncomeLikePatterns()...).All()
@@ -153,6 +169,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 			if p.TransactionID != "" && interestTxAccounts[acc][p.TransactionID] {
 				sums.reinvested = sums.reinvested.Add(amount)
 			}
+			sums.postings = append(sums.postings, p)
 			incomeByAccount[acc] = sums
 		}
 		return incomeByAccount
@@ -184,8 +201,13 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		xirrVal := service.XIRRAsOf(db, ps, asOfDate)
 		assetCurrency := service.AssetCurrency(db, ps, asOfDate)
 		assetXIRR := xirrVal
+		var assetValues *AssetCurrencyMetrics
 		if assetCurrency != "" && assetCurrency != config.DefaultCurrency() {
 			assetXIRR = service.XIRRInCurrencyAsOf(db, ps, assetCurrency, asOfDate)
+			reinvestedTxs := interestTxSet(db, ps)
+			assetValues = computeAssetCurrencyMetrics(db, ps, assetCurrency, asOfDate, sums.postings, func(p posting.Posting) bool {
+				return p.TransactionID != "" && reinvestedTxs[p.TransactionID]
+			})
 		}
 		twrVal := computeTWR(timeline)
 		riskMetrics := computeRiskMetrics(timeline, 6.0)
@@ -198,6 +220,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 			XIRR:              xirrVal,
 			AssetXIRR:         assetXIRR,
 			AssetCurrency:     assetCurrency,
+			AssetValues:       assetValues,
 			TWR:               twrVal,
 			Networth:          networth,
 			Postings:          ps,
@@ -253,7 +276,7 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	if len(networthTimeline) > 0 {
 		networth = networthTimeline[len(networthTimeline)-1]
 	}
-	incomeReceived, ttmIncome, reinvestedIncome := computeInvestmentIncomeForAccount(db, account, asOfDate)
+	incomeReceived, ttmIncome, reinvestedIncome, incomePostings := computeInvestmentIncomeForAccount(db, account, asOfDate)
 	ttmYield := decimal.Zero
 	if networth.BalanceAmount.GreaterThan(decimal.Zero) {
 		ttmYield = ttmIncome.Div(networth.BalanceAmount).Mul(decimal.NewFromInt(100))
@@ -263,8 +286,13 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	xirrVal := service.XIRRAsOf(db, postings, asOfDate)
 	assetCurrency := service.AssetCurrency(db, postings, asOfDate)
 	assetXIRR := xirrVal
+	var assetValues *AssetCurrencyMetrics
 	if assetCurrency != "" && assetCurrency != config.DefaultCurrency() {
 		assetXIRR = service.XIRRInCurrencyAsOf(db, postings, assetCurrency, asOfDate)
+		reinvestedTxs := interestTxSet(db, postings)
+		assetValues = computeAssetCurrencyMetrics(db, postings, assetCurrency, asOfDate, incomePostings, func(p posting.Posting) bool {
+			return p.TransactionID != "" && reinvestedTxs[p.TransactionID]
+		})
 	}
 	twrVal := computeTWR(networthTimeline)
 	riskMetrics := computeRiskMetrics(networthTimeline, 6.0)
@@ -277,6 +305,7 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 		XIRR:              xirrVal,
 		AssetXIRR:         assetXIRR,
 		AssetCurrency:     assetCurrency,
+		AssetValues:       assetValues,
 		TWR:               twrVal,
 		NetworthTimeline:  networthTimeline,
 		Postings:          postings,
@@ -308,7 +337,7 @@ func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOp
 	}
 }
 
-func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate time.Time) (decimal.Decimal, decimal.Decimal, decimal.Decimal) {
+func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate time.Time) (decimal.Decimal, decimal.Decimal, decimal.Decimal, []posting.Posting) {
 	assetPostings := query.Init(db).UntilDate(asOfDate).Like("Assets:%", "Income:CapitalGains:%").NotAccountPrefix("Assets:Checking").All()
 	byAccount := lo.GroupBy(assetPostings, func(p posting.Posting) string {
 		if service.IsCapitalGains(p) {
@@ -341,6 +370,7 @@ func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate tim
 	total := decimal.Zero
 	ttm := decimal.Zero
 	reinvested := decimal.Zero
+	var matchedPostings []posting.Posting
 	for _, p := range incomePostings {
 		mapped := investmentIncomeHoldingAccount(p.Account)
 		resolved := mapped
@@ -383,6 +413,181 @@ func computeInvestmentIncomeForAccount(db *gorm.DB, account string, asOfDate tim
 		if p.TransactionID != "" && interestTxForAccount[p.TransactionID] {
 			reinvested = reinvested.Add(amount)
 		}
+		matchedPostings = append(matchedPostings, p)
 	}
-	return total, ttm, reinvested
+	return total, ttm, reinvested, matchedPostings
+}
+
+func interestTxSet(db *gorm.DB, ps []posting.Posting) map[string]bool {
+	set := make(map[string]bool)
+	for _, p := range ps {
+		if p.TransactionID != "" && (service.IsInterest(db, p) || service.IsInterestRepayment(db, p)) && p.Amount.GreaterThan(decimal.Zero) {
+			set[p.TransactionID] = true
+		}
+	}
+	return set
+}
+
+func postingValueInCurrency(db *gorm.DB, p posting.Posting, date time.Time, currency string) decimal.Decimal {
+	if p.Commodity == currency {
+		return p.Quantity
+	}
+	dc := config.DefaultCurrency()
+	if rate, ok := service.GetRate(db, currency, dc, date); ok && rate.GreaterThan(decimal.Zero) {
+		return service.GetMarketPrice(db, p, date).Div(rate)
+	}
+	if nativePrice, nativeQuote, ok := service.GetNativeUnitPrice(db, p.Commodity, date); ok && nativeQuote == currency && !nativePrice.IsZero() {
+		return p.Quantity.Mul(nativePrice)
+	}
+	return service.GetMarketPrice(db, p, date)
+}
+
+func computeAssetCurrencyMetrics(
+	db *gorm.DB,
+	ps []posting.Posting,
+	assetCurrency string,
+	asOfDate time.Time,
+	incomePostings []posting.Posting,
+	isReinvested func(posting.Posting) bool,
+) *AssetCurrencyMetrics {
+	if len(ps) == 0 || assetCurrency == "" {
+		return nil
+	}
+	sorted := make([]posting.Posting, len(ps))
+	copy(sorted, ps)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if !sorted[i].Date.Equal(sorted[j].Date) {
+			return sorted[i].Date.Before(sorted[j].Date)
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+
+	type assetRunningSum struct {
+		investment   decimal.Decimal
+		withdrawal   decimal.Decimal
+		balance      decimal.Decimal
+		balanceUnits decimal.Decimal
+	}
+	dc := config.DefaultCurrency()
+	accumulator := make(map[string]assetRunningSum)
+	var timeline []Networth
+	end := utils.EndOfDay(asOfDate)
+
+	for start := sorted[0].Date; start.Before(end); start = start.AddDate(0, 0, 1) {
+		dayEnd := utils.EndOfDay(start)
+		for len(sorted) > 0 && !sorted[0].Date.After(dayEnd) {
+			p := sorted[0]
+			sorted = sorted[1:]
+			rs := accumulator[p.Commodity]
+			isInterest := service.IsInterest(db, p)
+			isInterestRepayment := service.IsInterestRepayment(db, p)
+			isStockSplit := service.IsStockSplit(db, p)
+			isCapitalGains := service.IsCapitalGains(p)
+			isInvestmentIncome := isInvestmentIncomePosting(p)
+
+			if isInterest || isInterestRepayment {
+				rs.balance = rs.balance.Add(postingValueInCurrency(db, p, p.Date, assetCurrency))
+				if p.Commodity == assetCurrency {
+					rs.balanceUnits = rs.balanceUnits.Add(p.Quantity)
+				}
+			} else if isCapitalGains || isInvestmentIncome {
+				rs.withdrawal = rs.withdrawal.Add(postingValueInCurrency(db, p, p.Date, assetCurrency).Neg())
+			} else {
+				val := postingValueInCurrency(db, p, p.Date, assetCurrency)
+				if p.Amount.GreaterThan(decimal.Zero) && !isStockSplit {
+					rs.investment = rs.investment.Add(val)
+				}
+				if p.Amount.LessThan(decimal.Zero) && !isStockSplit {
+					rs.withdrawal = rs.withdrawal.Add(val.Neg())
+				}
+				rs.balance = rs.balance.Add(val)
+				rs.balanceUnits = rs.balanceUnits.Add(p.Quantity)
+			}
+			accumulator[p.Commodity] = rs
+		}
+
+		investment, withdrawal, balance := decimal.Zero, decimal.Zero, decimal.Zero
+		for commodity, rs := range accumulator {
+			investment = investment.Add(rs.investment)
+			withdrawal = withdrawal.Add(rs.withdrawal)
+			if commodity == assetCurrency {
+				balance = balance.Add(rs.balance)
+			} else if !rs.balanceUnits.IsZero() || !rs.balance.IsZero() {
+				if nativePrice, nativeQuote, ok := service.GetNativeUnitPrice(db, commodity, dayEnd); ok && nativeQuote == assetCurrency && !nativePrice.IsZero() {
+					balance = balance.Add(rs.balanceUnits.Mul(nativePrice))
+				} else if rate, ok := service.GetRate(db, assetCurrency, dc, dayEnd); ok && rate.GreaterThan(decimal.Zero) {
+					price := service.GetUnitPrice(db, commodity, dayEnd)
+					if !price.Value.Equal(decimal.Zero) {
+						balance = balance.Add(rs.balanceUnits.Mul(price.Value).Div(rate))
+					} else {
+						balance = balance.Add(rs.balance.Div(rate))
+					}
+				} else {
+					balance = balance.Add(rs.balance)
+				}
+			}
+		}
+
+		gain := balance.Add(withdrawal).Sub(investment)
+		netInvestment := investment.Sub(withdrawal)
+		timeline = append(timeline, Networth{
+			Date:                start,
+			InvestmentAmount:    investment,
+			WithdrawalAmount:    withdrawal,
+			GainAmount:          gain,
+			Contribution:        netInvestment,
+			InvestmentReturn:    gain,
+			FXImpact:            decimal.Zero,
+			BalanceAmount:       balance,
+			NetInvestmentAmount: netInvestment,
+		})
+		if len(sorted) == 0 && balance.Abs().LessThan(decimal.NewFromFloat(0.01)) {
+			break
+		}
+	}
+
+	var latest Networth
+	if len(timeline) > 0 {
+		latest = timeline[len(timeline)-1]
+	}
+
+	ttmStart := trailing12MonthsStart(asOfDate)
+	incomeReceived, ttmIncome, reinvestedIncome := decimal.Zero, decimal.Zero, decimal.Zero
+	for _, p := range incomePostings {
+		var amt decimal.Decimal
+		if p.Commodity == assetCurrency {
+			amt = p.Quantity.Neg()
+		} else if rate, ok := service.GetRate(db, assetCurrency, dc, p.Date); ok && rate.GreaterThan(decimal.Zero) {
+			amt = p.Amount.Neg().Div(rate)
+		} else {
+			amt = p.Amount.Neg()
+		}
+		incomeReceived = incomeReceived.Add(amt)
+		if !p.Date.Before(ttmStart) {
+			ttmIncome = ttmIncome.Add(amt)
+		}
+		if isReinvested != nil && isReinvested(p) {
+			reinvestedIncome = reinvestedIncome.Add(amt)
+		}
+	}
+
+	ttmYield := decimal.Zero
+	if latest.BalanceAmount.GreaterThan(decimal.Zero) {
+		ttmYield = ttmIncome.Div(latest.BalanceAmount).Mul(decimal.NewFromInt(100))
+	}
+	priceAppreciation := latest.GainAmount
+	totalReturn := priceAppreciation.Add(incomeReceived.Sub(reinvestedIncome))
+
+	return &AssetCurrencyMetrics{
+		InvestmentAmount:  latest.InvestmentAmount,
+		WithdrawalAmount:  latest.WithdrawalAmount,
+		MarketAmount:      latest.BalanceAmount,
+		GainAmount:        latest.GainAmount,
+		PriceAppreciation: priceAppreciation,
+		AssetReturn:       priceAppreciation,
+		IncomeReceived:    incomeReceived,
+		TotalReturn:       totalReturn,
+		TTMYield:          ttmYield,
+		TWR:               computeTWR(timeline),
+	}
 }

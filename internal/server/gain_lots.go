@@ -15,17 +15,21 @@ import (
 )
 
 type HoldingLot struct {
-	Commodity         string          `json:"commodity"`
-	PurchaseDate      time.Time       `json:"purchase_date"`
-	HoldingDays       int             `json:"holding_days"`
-	Term              string          `json:"term"`
-	Units             decimal.Decimal `json:"units"`
-	PurchaseUnitPrice decimal.Decimal `json:"purchase_unit_price"`
-	CostBasis         decimal.Decimal `json:"cost_basis"`
-	CurrentUnitPrice  decimal.Decimal `json:"current_unit_price"`
-	MarketValue       decimal.Decimal `json:"market_value"`
-	Tax               taxation.Tax    `json:"tax"`
-	TaxCategory       string          `json:"tax_category"`
+	Commodity              string           `json:"commodity"`
+	PurchaseDate           time.Time        `json:"purchase_date"`
+	HoldingDays            int              `json:"holding_days"`
+	Term                   string           `json:"term"`
+	Units                  decimal.Decimal  `json:"units"`
+	PurchaseUnitPrice      decimal.Decimal  `json:"purchase_unit_price"`
+	CostBasis              decimal.Decimal  `json:"cost_basis"`
+	CurrentUnitPrice       decimal.Decimal  `json:"current_unit_price"`
+	MarketValue            decimal.Decimal  `json:"market_value"`
+	AssetPurchaseUnitPrice *decimal.Decimal `json:"asset_purchase_unit_price,omitempty"`
+	AssetCostBasis         *decimal.Decimal `json:"asset_cost_basis,omitempty"`
+	AssetCurrentUnitPrice  *decimal.Decimal `json:"asset_current_unit_price,omitempty"`
+	AssetMarketValue       *decimal.Decimal `json:"asset_market_value,omitempty"`
+	Tax                    taxation.Tax     `json:"tax"`
+	TaxCategory            string           `json:"tax_category"`
 }
 
 func classifyLotTermFor(category config.TaxCategoryType, purchaseDate, sellDate time.Time, tax taxation.Tax, holdingDays int) string {
@@ -64,6 +68,10 @@ func computeHoldingLots(db *gorm.DB, account string, postings []posting.Posting,
 	byCommodity := lo.GroupBy(assetPostings, func(p posting.Posting) string {
 		return p.Commodity
 	})
+
+	dc := config.DefaultCurrency()
+	assetCurrency := service.AssetCurrency(db, postings, asOfDate)
+	hasForeignAssetCurrency := assetCurrency != "" && assetCurrency != dc
 
 	lots := make([]HoldingLot, 0)
 	for commodityName, commPostings := range byCommodity {
@@ -114,18 +122,54 @@ func computeHoldingLots(db *gorm.DB, account string, postings []posting.Posting,
 				holdingDays = 0
 			}
 
+			var assetUnitCostPtr, assetCostBasisPtr, assetCurPricePtr, assetMarketValPtr *decimal.Decimal
+			if hasForeignAssetCurrency {
+				assetUnitCost := unitCost
+				assetCostBasis := costBasis
+				if commodityName == assetCurrency {
+					assetUnitCost = decimal.NewFromInt(1)
+					assetCostBasis = lot.Quantity
+				} else if rate, ok := service.GetRate(db, assetCurrency, dc, lot.Date); ok && rate.GreaterThan(decimal.Zero) {
+					assetUnitCost = unitCost.Div(rate)
+					assetCostBasis = costBasis.Div(rate)
+				} else if nativePrice, nativeQuote, ok := service.GetNativeUnitPrice(db, commodityName, lot.Date); ok && nativeQuote == assetCurrency && !nativePrice.IsZero() {
+					assetUnitCost = nativePrice
+					assetCostBasis = nativePrice.Mul(lot.Quantity)
+				}
+				assetCurPrice := currentPrice.Value
+				assetMarketVal := marketValue
+				if commodityName == assetCurrency {
+					assetCurPrice = decimal.NewFromInt(1)
+					assetMarketVal = lot.Quantity
+				} else if nativePrice, nativeQuote, ok := service.GetNativeUnitPrice(db, commodityName, asOfDate); ok && nativeQuote == assetCurrency && !nativePrice.IsZero() {
+					assetCurPrice = nativePrice
+					assetMarketVal = nativePrice.Mul(lot.Quantity)
+				} else if rate, ok := service.GetRate(db, assetCurrency, dc, asOfDate); ok && rate.GreaterThan(decimal.Zero) {
+					assetCurPrice = currentPrice.Value.Div(rate)
+					assetMarketVal = marketValue.Div(rate)
+				}
+				assetUnitCostPtr = &assetUnitCost
+				assetCostBasisPtr = &assetCostBasis
+				assetCurPricePtr = &assetCurPrice
+				assetMarketValPtr = &assetMarketVal
+			}
+
 			lots = append(lots, HoldingLot{
-				Commodity:         commodityName,
-				PurchaseDate:      lot.Date,
-				HoldingDays:       holdingDays,
-				Term:              classifyLotTermFor(commodity.TaxCategory, lot.Date, asOfDate, tax, holdingDays),
-				Units:             lot.Quantity,
-				PurchaseUnitPrice: unitCost,
-				CostBasis:         costBasis,
-				CurrentUnitPrice:  currentPrice.Value,
-				MarketValue:       marketValue,
-				Tax:               tax,
-				TaxCategory:       string(commodity.TaxCategory),
+				Commodity:              commodityName,
+				PurchaseDate:           lot.Date,
+				HoldingDays:            holdingDays,
+				Term:                   classifyLotTermFor(commodity.TaxCategory, lot.Date, asOfDate, tax, holdingDays),
+				Units:                  lot.Quantity,
+				PurchaseUnitPrice:      unitCost,
+				CostBasis:              costBasis,
+				CurrentUnitPrice:       currentPrice.Value,
+				MarketValue:            marketValue,
+				AssetPurchaseUnitPrice: assetUnitCostPtr,
+				AssetCostBasis:         assetCostBasisPtr,
+				AssetCurrentUnitPrice:  assetCurPricePtr,
+				AssetMarketValue:       assetMarketValPtr,
+				Tax:                    tax,
+				TaxCategory:            string(commodity.TaxCategory),
 			})
 		}
 	}

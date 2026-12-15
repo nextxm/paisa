@@ -3,6 +3,7 @@ import {
   buildBenchmarkChartPaths,
   filterNormalizedGains,
   normalizeGainRow,
+  resolveGainDisplay,
   sortNormalizedGains
 } from "./gain_helpers";
 
@@ -148,5 +149,53 @@ describe("gain_helpers", () => {
       "Assets:Equity:AAPL",
       "Assets:Equity:NIFTY"
     ]);
+  });
+
+  test("resolveGainDisplay switches between default and asset currency values", () => {
+    const row = normalizeGainRow({
+      account: "Assets:US:VTI",
+      networth: {
+        investmentAmount: 80000,
+        balanceAmount: 102000,
+        investment_return: 16000,
+        fx_impact: 6000
+      },
+      xirr: 27.4,
+      asset_xirr: 19.9,
+      asset_currency: "USD",
+      twr: 27.5,
+      income_received: 850,
+      total_return: 22850,
+      ttm_yield: 0.83,
+      asset_values: {
+        investmentAmount: 1000,
+        marketAmount: 1200,
+        asset_return: 200,
+        income_received: 10,
+        total_return: 210,
+        ttm_yield: 0.83,
+        twr: 20
+      }
+    });
+
+    const def = resolveGainDisplay(row, "default");
+    expect(def.currency).toBe(undefined);
+    expect(def.investmentAmount).toBe(80000);
+    expect(def.marketAmount).toBe(102000);
+    expect(def.fxReturn).toBe(6000);
+    expect(def.xirr).toBe(27.4);
+    expect(def.secondaryXirr).toBe(19.9);
+
+    const asset = resolveGainDisplay(row, "asset");
+    expect(asset.currency).toBe("USD");
+    expect(asset.investmentAmount).toBe(1000);
+    expect(asset.marketAmount).toBe(1200);
+    expect(asset.assetReturn).toBe(200);
+    expect(asset.fxReturn).toBe(0);
+    expect(asset.incomeReceived).toBe(10);
+    expect(asset.totalReturn).toBe(210);
+    expect(asset.twr).toBe(20);
+    expect(asset.xirr).toBe(19.9);
+    expect(asset.secondaryXirr).toBe(27.4);
   });
 });
