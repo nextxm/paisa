@@ -62,13 +62,25 @@ export function resolveLayoutHref(href: string, mode: UiLayoutMode): string {
     if (tab === "expenses" || tab === "budget" || tab === "recurring") {
       return `/spend?tab=${tab}`;
     }
+    if (tab === "statement" || tab === "sankey" || tab === "income") {
+      return `/spend?tab=cashflow&view=${tab}`;
+    }
     return "/spend?tab=cashflow";
   }
-  if (pathPart === "/planning") return "/plan?tab=fire";
+  if (pathPart === "/planning") {
+    if (tab === "goals" || tab === "whatif" || tab === "drawdown") {
+      return `/plan?tab=fire&view=${tab}`;
+    }
+    return "/plan?tab=fire";
+  }
   if (pathPart === "/reports") return "/plan?tab=review";
   if (pathPart === "/tax") {
-    if (tab === "tax_planner" || tab === "schedule_al" || tab === "schedule_fa") {
-      return "/plan?tab=schedules";
+    if (tab === "tax_planner") return "/plan?tab=schedules";
+    if (tab === "schedule_al" || tab === "schedule_fa") {
+      return `/plan?tab=schedules&view=${tab}`;
+    }
+    if (tab === "harvest" || tab === "capital_gains") {
+      return `/plan?tab=tax_lots&view=${tab}`;
     }
     return "/plan?tab=tax_lots";
   }
@@ -76,13 +88,16 @@ export function resolveLayoutHref(href: string, mode: UiLayoutMode): string {
     if (tab === "editor" || tab === "health") {
       return `/data?tab=${tab}`;
     }
+    if (tab === "sheets") {
+      return "/data?tab=import&view=sheets";
+    }
     return "/data?tab=import";
   }
   if (pathPart === "/market-data") return "/data?tab=prices";
   if (pathPart === "/wealth") {
-    if (tab === "assets") return "/wealth?tab=overview";
-    if (tab === "portfolio") return "/wealth?tab=allocation";
-    if (tab === "inv_timeline") return "/spend?tab=cashflow";
+    if (tab === "assets") return "/wealth?tab=overview&view=assets";
+    if (tab === "portfolio") return "/wealth?tab=allocation&view=portfolio";
+    if (tab === "inv_timeline") return "/spend?tab=cashflow&view=inv_timeline";
   }
   return href;
 }

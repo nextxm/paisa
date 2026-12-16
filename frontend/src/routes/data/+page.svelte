@@ -15,6 +15,15 @@
   $effect(() => {
     const requested = readTabParam($page.url, dataTabs, "import");
     activeTab = requested;
+    const viewParam = $page.url.searchParams.get("view");
+    if (viewParam === "sheets" || viewParam === "import") {
+      importSubView = viewParam;
+    } else if (
+      !isFeatureEnabled($featuresStore, "ledger", "import") &&
+      isFeatureEnabled($featuresStore, "ledger", "sheets")
+    ) {
+      importSubView = "sheets";
+    }
   });
 
   function selectTab(tab: DataTab) {

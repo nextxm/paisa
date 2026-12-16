@@ -98,7 +98,7 @@
 
   const planningTabs: readonly PlanningTab[] = ["projection", "goals", "whatif", "drawdown"];
 
-  let { embedded = false }: { embedded?: boolean } = $props();
+  let { embedded = false, forcedTab }: { embedded?: boolean; forcedTab?: PlanningTab } = $props();
 
   function isPlanningTabEnabled(tab: PlanningTab): boolean {
     return isFeatureEnabled($featuresStore, "planning", tab);
@@ -106,7 +106,12 @@
 
   let activeTab = $state<PlanningTab>(readTabParam($page.url, planningTabs, "projection"));
   $effect(() => {
-    if (embedded) return;
+    if (embedded) {
+      if (forcedTab && isPlanningTabEnabled(forcedTab)) {
+        activeTab = forcedTab;
+      }
+      return;
+    }
     if ($page.url.searchParams.get("tab") === "tax") {
       void goto(appPath("/tax"), { replaceState: true });
       return;

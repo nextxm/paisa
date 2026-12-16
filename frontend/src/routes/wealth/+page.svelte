@@ -70,6 +70,14 @@
 
   let overviewSubView = $state<"networth" | "assets">("networth");
   let allocationSubView = $state<"targets" | "portfolio">("targets");
+  $effect(() => {
+    const viewParam = $page.url.searchParams.get("view");
+    if (viewParam === "assets" || viewParam === "networth") {
+      overviewSubView = viewParam;
+    } else if (viewParam === "portfolio" || viewParam === "targets") {
+      allocationSubView = viewParam;
+    }
+  });
 
   type WealthTab =
     | "overview"

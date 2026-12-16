@@ -472,6 +472,10 @@
     if (clean.startsWith("/tax")) return !hasAnyEnabledTab("tax");
     if (clean.startsWith("/ledger")) return !hasAnyEnabledTab("ledger");
     if (clean.startsWith("/market-data")) return !hasAnyEnabledTab("market_data");
+    if (clean.startsWith("/spend")) return !hasAnyEnabledTab("cash_flow");
+    if (clean.startsWith("/plan")) return false;
+    if (clean.startsWith("/data"))
+      return !hasAnyEnabledTab("ledger") && !hasAnyEnabledTab("market_data");
     return false;
   });
 

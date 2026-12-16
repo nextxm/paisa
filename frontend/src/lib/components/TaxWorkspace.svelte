@@ -142,10 +142,14 @@
 
   let {
     embedded = false,
-    mode = "all"
+    mode = "all",
+    forcedSubView,
+    onJurisdictionChange
   }: {
     embedded?: boolean;
     mode?: "all" | "lots" | "schedules";
+    forcedSubView?: TaxTab;
+    onJurisdictionChange?: (jur: TaxJurisdiction) => void;
   } = $props();
 
   const LOTS_MODE_TABS: ReadonlySet<TaxTab> = new Set(["harvest", "lot_explorer", "capital_gains"]);
@@ -166,10 +170,15 @@
   let activeTab = $state<TaxTab>(readTabParam($page.url, taxTabs, "harvest"));
   $effect(() => {
     if (embedded) {
+      if (forcedSubView && isTaxTabEnabled(forcedSubView)) {
+        activeTab = forcedSubView;
+        return;
+      }
+      const defaultEmbeddedTab: TaxTab = mode === "schedules" ? "tax_planner" : "lot_explorer";
       if (!isTaxTabEnabled(activeTab)) {
-        activeTab =
-          taxTabs.find((t) => isTaxTabEnabled(t)) ??
-          (mode === "schedules" ? "tax_planner" : "lot_explorer");
+        activeTab = isTaxTabEnabled(defaultEmbeddedTab)
+          ? defaultEmbeddedTab
+          : (taxTabs.find((t) => isTaxTabEnabled(t)) ?? defaultEmbeddedTab);
       }
       return;
     }
@@ -309,6 +318,7 @@
           .toUpperCase();
         if (cfgJur === "IN" || cfgJur === "US" || cfgJur === "UK" || cfgJur === "AU") {
           jurisdiction = cfgJur;
+          onJurisdictionChange?.(cfgJur);
           if (!targetHarvestEdited) {
             targetHarvestGain = defaultHarvestTargetForJurisdiction(cfgJur);
           }
@@ -322,6 +332,7 @@
 
   function handleJurisdictionChange(nextJur: TaxJurisdiction) {
     jurisdiction = nextJur;
+    onJurisdictionChange?.(nextJur);
     if (!targetHarvestEdited) {
       targetHarvestGain = defaultHarvestTargetForJurisdiction(nextJur);
     }

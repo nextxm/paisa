@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { featuresStore } from "$lib/api";
+  import { onMount } from "svelte";
+  import { featuresStore, getFullConfig, runtime } from "$lib/api";
   import { isFeatureEnabled, isModuleEnabled } from "$lib/features";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import FinancialReviewWorkspace from "$lib/components/FinancialReviewWorkspace.svelte";
@@ -8,13 +9,42 @@
   import TaxWorkspace from "$lib/components/TaxWorkspace.svelte";
 
   type PlanTab = "review" | "fire" | "tax_lots" | "schedules";
+  type TaxJurisdiction = "IN" | "US" | "UK" | "AU";
   const planTabs: readonly PlanTab[] = ["review", "fire", "tax_lots", "schedules"];
 
   let activeTab = $state<PlanTab>(readTabParam($page.url, planTabs, "review"));
+  let viewParam = $derived($page.url.searchParams.get("view") || "");
+  let jurisdiction = $state<TaxJurisdiction>(
+    runtime.defaultCurrency === "USD"
+      ? "US"
+      : runtime.defaultCurrency === "GBP"
+        ? "UK"
+        : runtime.defaultCurrency === "AUD"
+          ? "AU"
+          : "IN"
+  );
+
+  onMount(async () => {
+    try {
+      const cfg = await getFullConfig();
+      const jur = String((cfg?.tax as { jurisdiction?: string } | undefined)?.jurisdiction || "")
+        .trim()
+        .toUpperCase();
+      if (jur === "IN" || jur === "US" || jur === "UK" || jur === "AU") {
+        jurisdiction = jur;
+      }
+    } catch {
+      // keep inferred jurisdiction
+    }
+  });
 
   $effect(() => {
     const requested = readTabParam($page.url, planTabs, "review");
-    activeTab = requested;
+    if (requested === "schedules" && jurisdiction !== "IN") {
+      activeTab = "tax_lots";
+    } else {
+      activeTab = requested;
+    }
   });
 
   function selectTab(tab: PlanTab) {
@@ -62,7 +92,7 @@
       >
         Tax &amp; Lots
       </button>
-      {#if isFeatureEnabled($featuresStore, "tax", "tax_planner") || isFeatureEnabled($featuresStore, "tax", "schedule_al") || isFeatureEnabled($featuresStore, "tax", "schedule_fa")}
+      {#if jurisdiction === "IN" && (isFeatureEnabled($featuresStore, "tax", "tax_planner") || isFeatureEnabled($featuresStore, "tax", "schedule_al") || isFeatureEnabled($featuresStore, "tax", "schedule_fa"))}
         <button
           type="button"
           class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'schedules'
@@ -79,10 +109,36 @@
   {#if activeTab === "review"}
     <FinancialReviewWorkspace />
   {:else if activeTab === "fire"}
-    <PlanningWorkspace embedded />
+    <PlanningWorkspace
+      embedded
+      forcedTab={viewParam === "goals" ||
+      viewParam === "whatif" ||
+      viewParam === "drawdown" ||
+      viewParam === "projection"
+        ? viewParam
+        : undefined}
+    />
   {:else if activeTab === "tax_lots"}
-    <TaxWorkspace embedded mode="lots" />
+    <TaxWorkspace
+      embedded
+      mode="lots"
+      forcedSubView={viewParam === "harvest" ||
+      viewParam === "capital_gains" ||
+      viewParam === "lot_explorer"
+        ? viewParam
+        : "lot_explorer"}
+      onJurisdictionChange={(j) => (jurisdiction = j)}
+    />
   {:else}
-    <TaxWorkspace embedded mode="schedules" />
+    <TaxWorkspace
+      embedded
+      mode="schedules"
+      forcedSubView={viewParam === "schedule_al" ||
+      viewParam === "schedule_fa" ||
+      viewParam === "tax_planner"
+        ? viewParam
+        : "tax_planner"}
+      onJurisdictionChange={(j) => (jurisdiction = j)}
+    />
   {/if}
 </div>

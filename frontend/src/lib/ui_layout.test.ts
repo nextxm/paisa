@@ -28,10 +28,21 @@ describe("ui_layout", () => {
   test("resolveLayoutHref maps classic routes in pillars mode and preserves classic mode", () => {
     expect(resolveLayoutHref("/cash-flow?tab=budget", "classic")).toBe("/cash-flow?tab=budget");
     expect(resolveLayoutHref("/cash-flow?tab=budget", "pillars")).toBe("/spend?tab=budget");
+    expect(resolveLayoutHref("/cash-flow?tab=sankey", "pillars")).toBe(
+      "/spend?tab=cashflow&view=sankey"
+    );
     expect(resolveLayoutHref("/transactions", "pillars")).toBe("/spend?tab=activity");
-    expect(resolveLayoutHref("/tax?tab=schedule_fa", "pillars")).toBe("/plan?tab=schedules");
+    expect(resolveLayoutHref("/tax?tab=schedule_fa", "pillars")).toBe(
+      "/plan?tab=schedules&view=schedule_fa"
+    );
     expect(resolveLayoutHref("/tax?tab=lot_explorer", "pillars")).toBe("/plan?tab=tax_lots");
     expect(resolveLayoutHref("/market-data", "pillars")).toBe("/data?tab=prices");
-    expect(resolveLayoutHref("/wealth?tab=portfolio", "pillars")).toBe("/wealth?tab=allocation");
+    expect(resolveLayoutHref("/ledger?tab=sheets", "pillars")).toBe("/data?tab=import&view=sheets");
+    expect(resolveLayoutHref("/wealth?tab=portfolio", "pillars")).toBe(
+      "/wealth?tab=allocation&view=portfolio"
+    );
+    expect(resolveLayoutHref("/wealth?tab=inv_timeline", "pillars")).toBe(
+      "/spend?tab=cashflow&view=inv_timeline"
+    );
   });
 });
