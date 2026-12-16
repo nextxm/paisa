@@ -323,27 +323,29 @@
 <div class="space-y-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      {#if !embedded}
-        <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        {#if !embedded}
           <h1 class="text-xl font-semibold tracking-tight">Market Data</h1>
-          {#if runtime.lastPriceUpdate}
-            <span
-              class="px-2 py-0.5 rounded-full text-[11px] font-medium border {isPriceSyncStale
-                ? 'border-[var(--warning)]/40 bg-[var(--warning)]/15 text-[var(--warning)]'
-                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'}"
-            >
-              Last sync: {formatShortDate(runtime.lastPriceUpdate)}
-              {isPriceSyncStale ? " · Stale" : ""}
-            </span>
-          {/if}
-          {#if staleCommodityCount > 0}
-            <span
-              class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--warning)]/15 text-[var(--warning)]"
-            >
-              {staleCommodityCount} stale (&gt;2d)
-            </span>
-          {/if}
-        </div>
+        {/if}
+        {#if runtime.lastPriceUpdate}
+          <span
+            class="px-2 py-0.5 rounded-full text-[11px] font-medium border {isPriceSyncStale
+              ? 'border-[var(--warning)]/40 bg-[var(--warning)]/15 text-[var(--warning)]'
+              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'}"
+          >
+            Last sync: {formatShortDate(runtime.lastPriceUpdate)}
+            {isPriceSyncStale ? " · Stale" : ""}
+          </span>
+        {/if}
+        {#if staleCommodityCount > 0}
+          <span
+            class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--warning)]/15 text-[var(--warning)]"
+          >
+            {staleCommodityCount} stale (&gt;2d)
+          </span>
+        {/if}
+      </div>
+      {#if !embedded}
         <p class="text-xs text-[var(--muted)] mt-0.5">
           Commodity market prices, historical returns, price providers, and foreign exchange rates
         </p>
