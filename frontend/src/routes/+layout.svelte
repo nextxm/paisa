@@ -155,7 +155,7 @@
       id: "spend",
       label: "Spend & Budget",
       mobileLabel: "Spend",
-      href: "/cash-flow",
+      href: "/spend",
       icon: TrendingUp
     },
     {

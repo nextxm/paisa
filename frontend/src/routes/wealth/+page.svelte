@@ -66,6 +66,10 @@
     type Posting
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
+  import { uiLayout } from "$lib/ui_layout";
+
+  let overviewSubView = $state<"networth" | "assets">("networth");
+  let allocationSubView = $state<"targets" | "portfolio">("targets");
 
   type WealthTab =
     | "overview"
@@ -1075,7 +1079,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <IncludeClosedToggle />
-      {#if activeTab === "overview"}
+      {#if activeTab === "overview" && ($uiLayout === "classic" || overviewSubView === "networth")}
         <div
           class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
         >
@@ -1091,7 +1095,7 @@
             </button>
           {/each}
         </div>
-      {:else if activeTab === "assets"}
+      {:else if activeTab === "assets" || ($uiLayout === "pillars" && activeTab === "overview" && overviewSubView === "assets")}
         <div class="flex flex-wrap items-center gap-2">
           <input
             type="date"
@@ -1156,7 +1160,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Assets" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation" }, { id: "portfolio", label: "Portfolio" }, { id: "income", label: "Inv. Income" }, { id: "liabilities", label: "Debt & Cards" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
+    {#each ($uiLayout === "pillars" ? [{ id: "overview", label: "Overview & Assets" }, { id: "investments", label: "Investments" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Income & Maturity" }, { id: "liabilities", label: "Debt & Credit" }] : [{ id: "overview", label: "Overview" }, { id: "assets", label: "Assets" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation" }, { id: "portfolio", label: "Portfolio" }, { id: "income", label: "Inv. Income" }, { id: "liabilities", label: "Debt & Cards" }]).filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===
@@ -1178,14 +1182,53 @@
       <p class="text-xs text-[var(--muted)] mt-1">{error}</p>
     </div>
   {:else if activeTab === "overview"}
-    <OverviewTab
-      {latestPoint}
-      {xirr}
-      {windowedTimeline}
-      bind:showFxImpact
-      {reportCurrency}
-      {openExplain}
-    />
+    {#if $uiLayout === "pillars"}
+      <div class="flex items-center gap-2">
+        <div
+          class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
+        >
+          <button
+            type="button"
+            onclick={() => (overviewSubView = "networth")}
+            class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'networth'
+              ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
+              : 'text-[var(--muted)]'}"
+          >
+            Net Worth
+          </button>
+          {#if isFeatureEnabled($featuresStore, "wealth", "assets")}
+            <button
+              type="button"
+              onclick={() => (overviewSubView = "assets")}
+              class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'assets'
+                ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
+                : 'text-[var(--muted)]'}"
+            >
+              Asset Register
+            </button>
+          {/if}
+        </div>
+      </div>
+    {/if}
+    {#if $uiLayout === "pillars" && overviewSubView === "assets"}
+      <AssetsTab
+        {filteredAssets}
+        {flatAssets}
+        {reportCurrency}
+        {assetSortField}
+        {assetSortAsc}
+        {toggleAssetSort}
+      />
+    {:else}
+      <OverviewTab
+        {latestPoint}
+        {xirr}
+        {windowedTimeline}
+        bind:showFxImpact
+        {reportCurrency}
+        {openExplain}
+      />
+    {/if}
   {:else if activeTab === "assets"}
     <AssetsTab
       {filteredAssets}
@@ -1992,493 +2035,546 @@
   {:else if activeTab === "inv_timeline"}
     <InvTimelineTab {monthlyInvestmentColumns} {investmentYearly} />
   {:else if activeTab === "allocation"}
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <div
-        class="lg:col-span-8 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3"
-      >
-        <div class="flex items-center justify-between">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Asset Allocation
-          </h3>
+    {#if $uiLayout === "pillars" && isFeatureEnabled($featuresStore, "wealth", "portfolio")}
+      <div class="flex items-center gap-2">
+        <div
+          class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
+        >
           <button
             type="button"
-            onclick={async () => {
-              if (!targetsEditing) {
-                const next: Record<string, number> = {};
-                const metaMap: Record<
-                  string,
-                  { drift?: number; accounts?: string[]; commodities?: string[] }
-                > = {};
-                try {
-                  const cfg = (await getFullConfig({ background: true })) as {
-                    allocation_targets?: Array<{
-                      name: string;
-                      target?: number;
-                      drift?: number;
-                      accounts?: string[];
-                      commodities?: string[];
-                    }>;
-                  };
-                  for (const t of cfg.allocation_targets || []) {
-                    next[t.name] = Number(t.target ?? 0);
-                    metaMap[t.name] = {
-                      drift: t.drift ?? 5,
-                      accounts: t.accounts || [],
-                      commodities: t.commodities || []
-                    };
-                  }
-                } catch {}
-                if (Object.keys(next).length === 0) {
-                  for (const a of allocationItems) {
-                    const key = a.name || a.account || "Asset";
-                    next[key] =
-                      totalAllocation > 0
-                        ? Math.round((a.market_amount / totalAllocation) * 100)
-                        : 0;
-                  }
-                }
-                existingTargetMeta = metaMap;
-                targetDraft = next;
-              }
-              targetsEditing = !targetsEditing;
-              targetsMessage = null;
-            }}
-            class="text-xs text-[var(--accent)] hover:underline cursor-pointer"
+            onclick={() => (allocationSubView = "targets")}
+            class="px-3 py-1 rounded-md cursor-pointer {allocationSubView === 'targets'
+              ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
+              : 'text-[var(--muted)]'}"
           >
-            {targetsEditing ? "Done" : "Edit Targets"}
+            Targets &amp; Rebalance
+          </button>
+          <button
+            type="button"
+            onclick={() => (allocationSubView = "portfolio")}
+            class="px-3 py-1 rounded-md cursor-pointer {allocationSubView === 'portfolio'
+              ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
+              : 'text-[var(--muted)]'}"
+          >
+            Portfolio Look-Through
           </button>
         </div>
-        {#if targetsEditing}
-          <div
-            class="p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] space-y-2 text-xs"
-          >
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {#each Object.keys(targetDraft) as key}
-                <div class="flex items-center justify-between gap-2">
-                  <span class="truncate">{key}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    bind:value={targetDraft[key]}
-                    class="w-20 px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] text-right tabular-nums"
-                  />
-                </div>
-              {/each}
-            </div>
-            <div class="flex items-center justify-between pt-1">
-              <span class="text-[var(--muted)]">{targetsMessage || ""}</span>
-              <button
-                type="button"
-                disabled={targetsSaving}
-                onclick={async () => {
-                  targetsSaving = true;
-                  const payload = Object.entries(targetDraft).map(([name, target]) => {
-                    const meta = existingTargetMeta[name];
-                    return {
-                      name,
-                      target: Number(target) || 0,
-                      drift: meta?.drift ?? 5,
-                      accounts: meta?.accounts ?? [],
-                      commodities: meta?.commodities ?? []
-                    };
-                  });
-                  try {
-                    await apiPost("/api/allocation/targets", payload, { background: true });
-                    targetsMessage = "Targets saved.";
-                  } catch {
-                    targetsMessage = "Failed to save targets.";
-                  } finally {
-                    targetsSaving = false;
-                  }
-                }}
-                class="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-              >
-                {targetsSaving ? "Saving…" : "Save Targets"}
-              </button>
-            </div>
-          </div>
-        {/if}
-        {#if allocationItems.length === 0}
-          <p class="text-sm text-[var(--muted)]">No allocation data available.</p>
-        {:else}
-          <!-- Allocation by Category by Value (Proportional Stacked Bar) -->
-          <div class="h-5 rounded-lg overflow-hidden flex w-full bg-[var(--surface-elevated)]">
-            {#each allocationItems.slice(0, 8) as item, idx}
-              {@const pct = totalAllocation > 0 ? (item.market_amount / totalAllocation) * 100 : 0}
-              {#if pct > 0.5}
-                <div
-                  style="width: {pct}%; background: {invPalette[idx % invPalette.length]}"
-                  title="{item.name || item.account || 'Asset'}: {formatMoney(
-                    item.market_amount
-                  )} ({pct.toFixed(1)}%)"
-                ></div>
-              {/if}
-            {/each}
-          </div>
-          <div class="space-y-3 pt-1">
-            {#each allocationItems.slice(0, 15) as item, idx}
-              {@const pct = totalAllocation > 0 ? (item.market_amount / totalAllocation) * 100 : 0}
-              <div class="space-y-1 text-xs">
-                <div class="flex justify-between">
-                  <span class="font-medium truncate inline-flex items-center gap-1.5">
-                    <span
-                      class="w-2 h-2 rounded-xs shrink-0"
-                      style="background: {invPalette[idx % invPalette.length]}"
-                    ></span>
-                    {item.name || item.account || "Asset"}
-                  </span>
-                  <span class="tabular-nums">
-                    <strong>{formatMoney(item.market_amount)}</strong>
-                    <span class="text-[var(--muted)] ml-1">({pct.toFixed(1)}%)</span>
-                  </span>
-                </div>
-                <div class="h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-                  <div
-                    class="h-full rounded-full"
-                    style="width: {pct}%; background: {invPalette[idx % invPalette.length]}"
-                  ></div>
-                </div>
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </div>
-
-      <div
-        class="lg:col-span-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3"
-      >
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Currency Exposure
-        </h3>
-        {#if currencyExposure.length === 0}
-          <p class="text-sm text-[var(--muted)]">Single currency portfolio.</p>
-        {:else}
-          {@const fxTotal = currencyExposure.reduce((s, e) => s + (e.amount || 0), 0)}
-          <div class="divide-y divide-[var(--border)] text-sm tabular-nums">
-            {#each currencyExposure as c}
-              {@const fxPct =
-                fxTotal > 0 ? ((c.amount || 0) / fxTotal) * 100 : (c.percent ?? c.percentage ?? 0)}
-              <div class="py-2 flex justify-between gap-2">
-                <span class="font-medium">{c.currency}</span>
-                <span>
-                  <strong class="mr-1.5">{formatMoney(c.amount || 0)}</strong>
-                  <span class="text-[var(--muted)]">({fxPct.toFixed(1)}%)</span>
-                </span>
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </div>
-    </div>
-
-    {#if allocationTargets.length > 0}
-      <div class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Target Allocation vs Current ({allocationTargets.length})
-        </h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {#each allocationTargets as t}
-            {@const currentPct = t.current || 0}
-            {@const targetPct = t.target || 0}
-            {@const isOver = currentPct > targetPct}
-            {@const targetProgressPct =
-              targetPct > 0
-                ? Math.min(100, Math.max(0, (currentPct / targetPct) * 100))
-                : currentPct > 0
-                  ? 100
-                  : 0}
-            {@const baseSharePct =
-              isOver && currentPct > 0 ? (targetPct / currentPct) * 100 : targetProgressPct}
-            {@const overSharePct = isOver && currentPct > 0 ? 100 - baseSharePct : 0}
-            <div
-              class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3 space-y-1.5 text-xs"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-semibold truncate">{t.name}</span>
-                {#if t.status}
-                  <span
-                    class="px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] capitalize text-[10px] {t.status ===
-                    'overweight'
-                      ? 'text-[var(--loss)] border-[var(--loss)]/30'
-                      : t.status === 'underweight'
-                        ? 'text-[var(--warning)] border-[var(--warning)]/30'
-                        : 'text-[var(--gain)] border-[var(--gain)]/30'}"
-                  >
-                    {t.status.replaceAll("_", " ")}
-                  </span>
-                {/if}
-              </div>
-              <div class="flex justify-between tabular-nums text-[var(--muted)]">
-                <span
-                  >Current: <strong class="text-[var(--text)]">{currentPct.toFixed(1)}%</strong
-                  ></span
-                >
-                <span>Target: {targetPct.toFixed(1)}%</span>
-              </div>
-              <div class="flex justify-between tabular-nums text-[11px] text-[var(--muted)]">
-                <span class="font-medium text-[var(--text)]"
-                  >{formatMoney(t.market_amount || 0)}</span
-                >
-                <span>{formatMoney(t.target_amount || 0)}</span>
-              </div>
-              <div
-                class="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden flex"
-                title={isOver
-                  ? `Over target by ${(currentPct - targetPct).toFixed(1)}%`
-                  : `${targetProgressPct.toFixed(0)}% of target`}
-              >
-                {#if isOver}
-                  {#if baseSharePct > 0}
-                    <div class="h-full bg-[var(--accent)]" style="width: {baseSharePct}%"></div>
-                  {/if}
-                  <div
-                    class="h-full {t.status === 'overweight'
-                      ? 'bg-[var(--loss)]'
-                      : 'bg-[var(--warning)]'}"
-                    style="width: {overSharePct}%"
-                  ></div>
-                {:else}
-                  <div
-                    class="h-full rounded-full bg-[var(--accent)]"
-                    style="width: {targetProgressPct}%"
-                  ></div>
-                {/if}
-              </div>
-            </div>
-          {/each}
-        </div>
-        {#if unallocatedAllocation && unallocatedAllocation.accounts.length > 0}
-          <div
-            class="rounded-lg bg-[var(--surface-elevated)]/40 border border-dashed border-[var(--border)] p-3 space-y-2 text-xs"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-semibold text-[var(--muted)] uppercase tracking-wider text-[11px]">
-                Unallocated ({unallocatedAllocation.accounts.length})
-              </span>
-              <span class="tabular-nums">
-                <strong class="text-[var(--text)]"
-                  >{formatMoney(unallocatedAllocation.market_amount || 0)}</strong
-                >
-                <span class="text-[var(--muted)] ml-1"
-                  >({(unallocatedAllocation.current || 0).toFixed(1)}%)</span
-                >
-              </span>
-            </div>
-            <div class="divide-y divide-[var(--border)]/60">
-              {#each unallocatedAllocation.accounts as acc}
-                <div class="py-1.5 flex items-center justify-between gap-3 tabular-nums">
-                  <span class="truncate text-[var(--muted)]" title={acc.account}>{acc.account}</span
-                  >
-                  <span class="shrink-0">
-                    <span class="font-medium text-[var(--text)]"
-                      >{formatMoney(acc.market_amount || 0)}</span
-                    >
-                    <span class="text-[var(--muted)] ml-1">({(acc.current || 0).toFixed(1)}%)</span>
-                  </span>
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/if}
       </div>
     {/if}
+    {#if $uiLayout === "pillars" && allocationSubView === "portfolio"}
+      <PortfolioTab
+        {portfolioSecurityType}
+        {portfolioRating}
+        {portfolioIndustry}
+        {portfolioNameAndType}
+        {portfolioCommodities}
+        concentrationWarnings={portfolioConcentrationWarnings}
+        assetLocation={portfolioAssetLocation}
+        bind:selectedPortfolioCommodities
+        palette={invPalette}
+      />
+    {:else}
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div
+          class="lg:col-span-8 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3"
+        >
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Asset Allocation
+            </h3>
+            <button
+              type="button"
+              onclick={async () => {
+                if (!targetsEditing) {
+                  const next: Record<string, number> = {};
+                  const metaMap: Record<
+                    string,
+                    { drift?: number; accounts?: string[]; commodities?: string[] }
+                  > = {};
+                  try {
+                    const cfg = (await getFullConfig({ background: true })) as {
+                      allocation_targets?: Array<{
+                        name: string;
+                        target?: number;
+                        drift?: number;
+                        accounts?: string[];
+                        commodities?: string[];
+                      }>;
+                    };
+                    for (const t of cfg.allocation_targets || []) {
+                      next[t.name] = Number(t.target ?? 0);
+                      metaMap[t.name] = {
+                        drift: t.drift ?? 5,
+                        accounts: t.accounts || [],
+                        commodities: t.commodities || []
+                      };
+                    }
+                  } catch {}
+                  if (Object.keys(next).length === 0) {
+                    for (const a of allocationItems) {
+                      const key = a.name || a.account || "Asset";
+                      next[key] =
+                        totalAllocation > 0
+                          ? Math.round((a.market_amount / totalAllocation) * 100)
+                          : 0;
+                    }
+                  }
+                  existingTargetMeta = metaMap;
+                  targetDraft = next;
+                }
+                targetsEditing = !targetsEditing;
+                targetsMessage = null;
+              }}
+              class="text-xs text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              {targetsEditing ? "Done" : "Edit Targets"}
+            </button>
+          </div>
+          {#if targetsEditing}
+            <div
+              class="p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] space-y-2 text-xs"
+            >
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {#each Object.keys(targetDraft) as key}
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="truncate">{key}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      bind:value={targetDraft[key]}
+                      class="w-20 px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)] text-right tabular-nums"
+                    />
+                  </div>
+                {/each}
+              </div>
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-[var(--muted)]">{targetsMessage || ""}</span>
+                <button
+                  type="button"
+                  disabled={targetsSaving}
+                  onclick={async () => {
+                    targetsSaving = true;
+                    const payload = Object.entries(targetDraft).map(([name, target]) => {
+                      const meta = existingTargetMeta[name];
+                      return {
+                        name,
+                        target: Number(target) || 0,
+                        drift: meta?.drift ?? 5,
+                        accounts: meta?.accounts ?? [],
+                        commodities: meta?.commodities ?? []
+                      };
+                    });
+                    try {
+                      await apiPost("/api/allocation/targets", payload, { background: true });
+                      targetsMessage = "Targets saved.";
+                    } catch {
+                      targetsMessage = "Failed to save targets.";
+                    } finally {
+                      targetsSaving = false;
+                    }
+                  }}
+                  class="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                >
+                  {targetsSaving ? "Saving…" : "Save Targets"}
+                </button>
+              </div>
+            </div>
+          {/if}
+          {#if allocationItems.length === 0}
+            <p class="text-sm text-[var(--muted)]">No allocation data available.</p>
+          {:else}
+            <!-- Allocation by Category by Value (Proportional Stacked Bar) -->
+            <div class="h-5 rounded-lg overflow-hidden flex w-full bg-[var(--surface-elevated)]">
+              {#each allocationItems.slice(0, 8) as item, idx}
+                {@const pct =
+                  totalAllocation > 0 ? (item.market_amount / totalAllocation) * 100 : 0}
+                {#if pct > 0.5}
+                  <div
+                    style="width: {pct}%; background: {invPalette[idx % invPalette.length]}"
+                    title="{item.name || item.account || 'Asset'}: {formatMoney(
+                      item.market_amount
+                    )} ({pct.toFixed(1)}%)"
+                  ></div>
+                {/if}
+              {/each}
+            </div>
+            <div class="space-y-3 pt-1">
+              {#each allocationItems.slice(0, 15) as item, idx}
+                {@const pct =
+                  totalAllocation > 0 ? (item.market_amount / totalAllocation) * 100 : 0}
+                <div class="space-y-1 text-xs">
+                  <div class="flex justify-between">
+                    <span class="font-medium truncate inline-flex items-center gap-1.5">
+                      <span
+                        class="w-2 h-2 rounded-xs shrink-0"
+                        style="background: {invPalette[idx % invPalette.length]}"
+                      ></span>
+                      {item.name || item.account || "Asset"}
+                    </span>
+                    <span class="tabular-nums">
+                      <strong>{formatMoney(item.market_amount)}</strong>
+                      <span class="text-[var(--muted)] ml-1">({pct.toFixed(1)}%)</span>
+                    </span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
+                    <div
+                      class="h-full rounded-full"
+                      style="width: {pct}%; background: {invPalette[idx % invPalette.length]}"
+                    ></div>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
 
-    <div class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Cash Rebalance Calculator
-        </h3>
-        <div class="flex items-center gap-2 text-xs">
-          <input
-            type="number"
-            bind:value={rebalanceCash}
-            class="w-32 px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
-          />
-          <button
-            type="button"
-            disabled={rebalanceLoading}
-            onclick={runRebalance}
-            class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
-          >
-            {rebalanceLoading ? "Calculating…" : "Calculate Rebalance"}
-          </button>
+        <div
+          class="lg:col-span-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3"
+        >
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Currency Exposure
+          </h3>
+          {#if currencyExposure.length === 0}
+            <p class="text-sm text-[var(--muted)]">Single currency portfolio.</p>
+          {:else}
+            {@const fxTotal = currencyExposure.reduce((s, e) => s + (e.amount || 0), 0)}
+            <div class="divide-y divide-[var(--border)] text-sm tabular-nums">
+              {#each currencyExposure as c}
+                {@const fxPct =
+                  fxTotal > 0
+                    ? ((c.amount || 0) / fxTotal) * 100
+                    : (c.percent ?? c.percentage ?? 0)}
+                <div class="py-2 flex justify-between gap-2">
+                  <span class="font-medium">{c.currency}</span>
+                  <span>
+                    <strong class="mr-1.5">{formatMoney(c.amount || 0)}</strong>
+                    <span class="text-[var(--muted)]">({fxPct.toFixed(1)}%)</span>
+                  </span>
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       </div>
-      {#if rebalancePlan}
+
+      {#if allocationTargets.length > 0}
         <div
-          class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3 py-2 text-xs tabular-nums"
+          class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3"
         >
-          <span
-            class="inline-flex items-center px-2 py-0.5 rounded-md font-medium bg-[var(--accent)]/12 text-[var(--accent)]"
-          >
-            {formatRebalanceMode(rebalancePlan.mode)}
-          </span>
-          <div class="flex flex-wrap items-center gap-4 text-[var(--muted)]">
-            <span
-              >Cash: <strong class="text-[var(--text)]"
-                >{formatMoney(rebalancePlan.cashAmount)}</strong
-              ></span
-            >
-            <span
-              >Before: <strong class="text-[var(--text)]"
-                >{formatMoney(rebalancePlan.totalBefore)}</strong
-              ></span
-            >
-            <span
-              >After: <strong class="text-[var(--text)]"
-                >{formatMoney(rebalancePlan.totalAfter)}</strong
-              ></span
-            >
-            {#if rebalancePlan.totalEstimatedTax > 0}
-              <span
-                >Est. Tax Drag: <strong class="text-[var(--loss)]"
-                  >{formatMoney(rebalancePlan.totalEstimatedTax)}</strong
-                ></span
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Target Allocation vs Current ({allocationTargets.length})
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {#each allocationTargets as t}
+              {@const currentPct = t.current || 0}
+              {@const targetPct = t.target || 0}
+              {@const isOver = currentPct > targetPct}
+              {@const targetProgressPct =
+                targetPct > 0
+                  ? Math.min(100, Math.max(0, (currentPct / targetPct) * 100))
+                  : currentPct > 0
+                    ? 100
+                    : 0}
+              {@const baseSharePct =
+                isOver && currentPct > 0 ? (targetPct / currentPct) * 100 : targetProgressPct}
+              {@const overSharePct = isOver && currentPct > 0 ? 100 - baseSharePct : 0}
+              <div
+                class="rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] p-3 space-y-1.5 text-xs"
               >
-            {/if}
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold truncate">{t.name}</span>
+                  {#if t.status}
+                    <span
+                      class="px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] capitalize text-[10px] {t.status ===
+                      'overweight'
+                        ? 'text-[var(--loss)] border-[var(--loss)]/30'
+                        : t.status === 'underweight'
+                          ? 'text-[var(--warning)] border-[var(--warning)]/30'
+                          : 'text-[var(--gain)] border-[var(--gain)]/30'}"
+                    >
+                      {t.status.replaceAll("_", " ")}
+                    </span>
+                  {/if}
+                </div>
+                <div class="flex justify-between tabular-nums text-[var(--muted)]">
+                  <span
+                    >Current: <strong class="text-[var(--text)]">{currentPct.toFixed(1)}%</strong
+                    ></span
+                  >
+                  <span>Target: {targetPct.toFixed(1)}%</span>
+                </div>
+                <div class="flex justify-between tabular-nums text-[11px] text-[var(--muted)]">
+                  <span class="font-medium text-[var(--text)]"
+                    >{formatMoney(t.market_amount || 0)}</span
+                  >
+                  <span>{formatMoney(t.target_amount || 0)}</span>
+                </div>
+                <div
+                  class="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden flex"
+                  title={isOver
+                    ? `Over target by ${(currentPct - targetPct).toFixed(1)}%`
+                    : `${targetProgressPct.toFixed(0)}% of target`}
+                >
+                  {#if isOver}
+                    {#if baseSharePct > 0}
+                      <div class="h-full bg-[var(--accent)]" style="width: {baseSharePct}%"></div>
+                    {/if}
+                    <div
+                      class="h-full {t.status === 'overweight'
+                        ? 'bg-[var(--loss)]'
+                        : 'bg-[var(--warning)]'}"
+                      style="width: {overSharePct}%"
+                    ></div>
+                  {:else}
+                    <div
+                      class="h-full rounded-full bg-[var(--accent)]"
+                      style="width: {targetProgressPct}%"
+                    ></div>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </div>
+          {#if unallocatedAllocation && unallocatedAllocation.accounts.length > 0}
+            <div
+              class="rounded-lg bg-[var(--surface-elevated)]/40 border border-dashed border-[var(--border)] p-3 space-y-2 text-xs"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="font-semibold text-[var(--muted)] uppercase tracking-wider text-[11px]"
+                >
+                  Unallocated ({unallocatedAllocation.accounts.length})
+                </span>
+                <span class="tabular-nums">
+                  <strong class="text-[var(--text)]"
+                    >{formatMoney(unallocatedAllocation.market_amount || 0)}</strong
+                  >
+                  <span class="text-[var(--muted)] ml-1"
+                    >({(unallocatedAllocation.current || 0).toFixed(1)}%)</span
+                  >
+                </span>
+              </div>
+              <div class="divide-y divide-[var(--border)]/60">
+                {#each unallocatedAllocation.accounts as acc}
+                  <div class="py-1.5 flex items-center justify-between gap-3 tabular-nums">
+                    <span class="truncate text-[var(--muted)]" title={acc.account}
+                      >{acc.account}</span
+                    >
+                    <span class="shrink-0">
+                      <span class="font-medium text-[var(--text)]"
+                        >{formatMoney(acc.market_amount || 0)}</span
+                      >
+                      <span class="text-[var(--muted)] ml-1"
+                        >({(acc.current || 0).toFixed(1)}%)</span
+                      >
+                    </span>
+                  </div>
+                {/each}
+              </div>
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Cash Rebalance Calculator
+          </h3>
+          <div class="flex items-center gap-2 text-xs">
+            <input
+              type="number"
+              bind:value={rebalanceCash}
+              class="w-32 px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] tabular-nums"
+            />
+            <button
+              type="button"
+              disabled={rebalanceLoading}
+              onclick={runRebalance}
+              class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
+            >
+              {rebalanceLoading ? "Calculating…" : "Calculate Rebalance"}
+            </button>
           </div>
         </div>
+        {#if rebalancePlan}
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3 py-2 text-xs tabular-nums"
+          >
+            <span
+              class="inline-flex items-center px-2 py-0.5 rounded-md font-medium bg-[var(--accent)]/12 text-[var(--accent)]"
+            >
+              {formatRebalanceMode(rebalancePlan.mode)}
+            </span>
+            <div class="flex flex-wrap items-center gap-4 text-[var(--muted)]">
+              <span
+                >Cash: <strong class="text-[var(--text)]"
+                  >{formatMoney(rebalancePlan.cashAmount)}</strong
+                ></span
+              >
+              <span
+                >Before: <strong class="text-[var(--text)]"
+                  >{formatMoney(rebalancePlan.totalBefore)}</strong
+                ></span
+              >
+              <span
+                >After: <strong class="text-[var(--text)]"
+                  >{formatMoney(rebalancePlan.totalAfter)}</strong
+                ></span
+              >
+              {#if rebalancePlan.totalEstimatedTax > 0}
+                <span
+                  >Est. Tax Drag: <strong class="text-[var(--loss)]"
+                    >{formatMoney(rebalancePlan.totalEstimatedTax)}</strong
+                  ></span
+                >
+              {/if}
+            </div>
+          </div>
 
-        {#if rebalancePlan.items.length > 0}
-          <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+          {#if rebalancePlan.items.length > 0}
+            <div class="overflow-x-auto rounded-lg border border-[var(--border)]">
+              <table class="w-full text-sm text-left">
+                <thead
+                  class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+                >
+                  <tr>
+                    <th class="py-2.5 px-4 font-medium">Asset Class</th>
+                    <th class="py-2.5 px-4 text-right font-medium">Current</th>
+                    <th class="py-2.5 px-4 text-right font-medium">Target</th>
+                    <th class="py-2.5 px-4 text-center font-medium">Action</th>
+                    <th class="py-2.5 px-4 text-right font-medium">Amount</th>
+                    <th class="py-2.5 px-4 text-right font-medium">Est. Tax</th>
+                    <th class="py-2.5 px-4 text-right font-medium">After</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border)] tabular-nums">
+                  {#each rebalancePlan.items as item}
+                    <tr class="hover:bg-[var(--surface-elevated)]/50">
+                      <td class="py-2 px-4 font-medium">{item.name}</td>
+                      <td class="py-2 px-4 text-right">
+                        <span>{formatMoney(item.marketAmount)}</span>
+                        <span class="text-xs text-[var(--muted)] ml-1"
+                          >({item.current.toFixed(1)}%)</span
+                        >
+                      </td>
+                      <td class="py-2 px-4 text-right">
+                        <span>{item.target.toFixed(1)}%</span>
+                        {#if item.targetAmount > 0}
+                          <span class="text-xs text-[var(--muted)] ml-1"
+                            >({formatMoney(item.targetAmount)})</span
+                          >
+                        {/if}
+                      </td>
+                      <td class="py-2 px-4 text-center">
+                        <span
+                          class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold {item.action ===
+                          'BUY'
+                            ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
+                            : item.action === 'SELL'
+                              ? 'bg-[var(--loss)]/12 text-[var(--loss)]'
+                              : 'bg-[var(--surface-elevated)] text-[var(--muted)]'}"
+                        >
+                          {item.action}
+                        </span>
+                      </td>
+                      <td
+                        class="py-2 px-4 text-right font-semibold {item.action === 'BUY'
+                          ? 'text-[var(--gain)]'
+                          : item.action === 'SELL'
+                            ? 'text-[var(--loss)]'
+                            : 'text-[var(--muted)]'}"
+                      >
+                        {item.action === "HOLD" ? "—" : formatMoney(item.amount)}
+                      </td>
+                      <td class="py-2 px-4 text-right text-xs">
+                        {#if item.action === "SELL" && item.estimatedTax > 0}
+                          <span class="text-[var(--loss)] font-medium" title={item.taxNote}>
+                            {formatMoney(item.estimatedTax)}
+                          </span>
+                          <span class="text-[10px] text-[var(--muted)] ml-1"
+                            >({item.taxDragPct.toFixed(1)}%)</span
+                          >
+                        {:else if item.action === "SELL"}
+                          <span class="text-[var(--muted)]" title={item.taxNote}>₹0</span>
+                        {:else}
+                          <span class="text-[var(--muted)]">—</span>
+                        {/if}
+                      </td>
+                      <td class="py-2 px-4 text-right text-[var(--muted)]">
+                        {item.newPercent.toFixed(1)}%
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {:else}
+            <p class="text-xs text-[var(--muted)] py-2">
+              No allocation targets configured to rebalance.
+            </p>
+          {/if}
+        {/if}
+      </div>
+
+      {#if allocationTimelineColumns.length > 0}
+        <div
+          class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3"
+        >
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Allocation Timeline
+          </div>
+          <StackedBarChart columns={allocationTimelineColumns} />
+        </div>
+      {/if}
+
+      {#if allocationItems.length > 0}
+        <div
+          class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden"
+        >
+          <div
+            class="px-4 py-3 border-b border-[var(--border)] text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
+          >
+            Portfolio Allocation Table
+          </div>
+          <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
               <thead
                 class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
               >
                 <tr>
-                  <th class="py-2.5 px-4 font-medium">Asset Class</th>
-                  <th class="py-2.5 px-4 text-right font-medium">Current</th>
-                  <th class="py-2.5 px-4 text-right font-medium">Target</th>
-                  <th class="py-2.5 px-4 text-center font-medium">Action</th>
-                  <th class="py-2.5 px-4 text-right font-medium">Amount</th>
-                  <th class="py-2.5 px-4 text-right font-medium">Est. Tax</th>
-                  <th class="py-2.5 px-4 text-right font-medium">After</th>
+                  <th class="py-2.5 px-4 font-medium">Account</th>
+                  <th class="py-2.5 px-4 text-right font-medium">Market Value</th>
+                  <th class="py-2.5 px-4 text-right font-medium">% of Portfolio</th>
+                  <th class="py-2.5 px-4 font-medium w-48">Share</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-[var(--border)] tabular-nums">
-                {#each rebalancePlan.items as item}
+                {#each allocationItems as item, idx}
+                  {@const pct =
+                    totalAllocation > 0 ? (item.market_amount / totalAllocation) * 100 : 0}
                   <tr class="hover:bg-[var(--surface-elevated)]/50">
-                    <td class="py-2 px-4 font-medium">{item.name}</td>
-                    <td class="py-2 px-4 text-right">
-                      <span>{formatMoney(item.marketAmount)}</span>
-                      <span class="text-xs text-[var(--muted)] ml-1"
-                        >({item.current.toFixed(1)}%)</span
-                      >
-                    </td>
-                    <td class="py-2 px-4 text-right">
-                      <span>{item.target.toFixed(1)}%</span>
-                      {#if item.targetAmount > 0}
-                        <span class="text-xs text-[var(--muted)] ml-1"
-                          >({formatMoney(item.targetAmount)})</span
-                        >
-                      {/if}
-                    </td>
-                    <td class="py-2 px-4 text-center">
-                      <span
-                        class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold {item.action ===
-                        'BUY'
-                          ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
-                          : item.action === 'SELL'
-                            ? 'bg-[var(--loss)]/12 text-[var(--loss)]'
-                            : 'bg-[var(--surface-elevated)] text-[var(--muted)]'}"
-                      >
-                        {item.action}
-                      </span>
-                    </td>
-                    <td
-                      class="py-2 px-4 text-right font-semibold {item.action === 'BUY'
-                        ? 'text-[var(--gain)]'
-                        : item.action === 'SELL'
-                          ? 'text-[var(--loss)]'
-                          : 'text-[var(--muted)]'}"
+                    <td class="py-2 px-4 font-medium">{item.account || item.name || "Asset"}</td>
+                    <td class="py-2 px-4 text-right font-semibold"
+                      >{formatMoney(item.market_amount)}</td
                     >
-                      {item.action === "HOLD" ? "—" : formatMoney(item.amount)}
-                    </td>
-                    <td class="py-2 px-4 text-right text-xs">
-                      {#if item.action === "SELL" && item.estimatedTax > 0}
-                        <span class="text-[var(--loss)] font-medium" title={item.taxNote}>
-                          {formatMoney(item.estimatedTax)}
-                        </span>
-                        <span class="text-[10px] text-[var(--muted)] ml-1"
-                          >({item.taxDragPct.toFixed(1)}%)</span
-                        >
-                      {:else if item.action === "SELL"}
-                        <span class="text-[var(--muted)]" title={item.taxNote}>₹0</span>
-                      {:else}
-                        <span class="text-[var(--muted)]">—</span>
-                      {/if}
-                    </td>
-                    <td class="py-2 px-4 text-right text-[var(--muted)]">
-                      {item.newPercent.toFixed(1)}%
+                    <td class="py-2 px-4 text-right">{pct.toFixed(2)}%</td>
+                    <td class="py-2 px-4">
+                      <div class="h-2 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
+                        <div
+                          class="h-full rounded-full"
+                          style="width: {pct}%; background: {invPalette[idx % invPalette.length]}"
+                        ></div>
+                      </div>
                     </td>
                   </tr>
                 {/each}
               </tbody>
             </table>
           </div>
-        {:else}
-          <p class="text-xs text-[var(--muted)] py-2">
-            No allocation targets configured to rebalance.
-          </p>
-        {/if}
+        </div>
       {/if}
-    </div>
-
-    {#if allocationTimelineColumns.length > 0}
-      <div class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
-        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Allocation Timeline
-        </div>
-        <StackedBarChart columns={allocationTimelineColumns} />
-      </div>
-    {/if}
-
-    {#if allocationItems.length > 0}
-      <div
-        class="mt-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden"
-      >
-        <div
-          class="px-4 py-3 border-b border-[var(--border)] text-xs font-semibold uppercase tracking-wider text-[var(--muted)]"
-        >
-          Portfolio Allocation Table
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm text-left">
-            <thead
-              class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
-            >
-              <tr>
-                <th class="py-2.5 px-4 font-medium">Account</th>
-                <th class="py-2.5 px-4 text-right font-medium">Market Value</th>
-                <th class="py-2.5 px-4 text-right font-medium">% of Portfolio</th>
-                <th class="py-2.5 px-4 font-medium w-48">Share</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--border)] tabular-nums">
-              {#each allocationItems as item, idx}
-                {@const pct =
-                  totalAllocation > 0 ? (item.market_amount / totalAllocation) * 100 : 0}
-                <tr class="hover:bg-[var(--surface-elevated)]/50">
-                  <td class="py-2 px-4 font-medium">{item.account || item.name || "Asset"}</td>
-                  <td class="py-2 px-4 text-right font-semibold"
-                    >{formatMoney(item.market_amount)}</td
-                  >
-                  <td class="py-2 px-4 text-right">{pct.toFixed(2)}%</td>
-                  <td class="py-2 px-4">
-                    <div class="h-2 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-                      <div
-                        class="h-full rounded-full"
-                        style="width: {pct}%; background: {invPalette[idx % invPalette.length]}"
-                      ></div>
-                    </div>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </div>
     {/if}
   {:else if activeTab === "portfolio"}
     <PortfolioTab
