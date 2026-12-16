@@ -51,6 +51,7 @@
   } from "$lib/features";
   import { buildCommandPaletteTargets, nextCommandIndex } from "$lib/command_palette";
   import { globalAsOfDate, setGlobalAsOfDate, todayISODate } from "$lib/as_of_date";
+  import { isPillarNavActive, setUiLayout, uiLayout, type PillarId } from "$lib/ui_layout";
   import { onMount, tick, type Snippet } from "svelte";
 
   let { children }: { children: Snippet } = $props();
@@ -137,6 +138,40 @@
 
   const visibleNavItems = $derived(
     navItems.filter((item) => !item.featureModule || hasAnyEnabledTab(item.featureModule))
+  );
+
+  interface PillarNavItem {
+    id: PillarId;
+    label: string;
+    mobileLabel: string;
+    href: string;
+    icon: typeof Home;
+    featureModule?: FeatureModuleId;
+  }
+
+  const pillarNavItems: PillarNavItem[] = [
+    { id: "today", label: "Today", mobileLabel: "Today", href: "/", icon: Home },
+    {
+      id: "spend",
+      label: "Spend & Budget",
+      mobileLabel: "Spend",
+      href: "/cash-flow",
+      icon: TrendingUp
+    },
+    {
+      id: "wealth",
+      label: "Wealth",
+      mobileLabel: "Wealth",
+      href: "/wealth",
+      icon: Landmark,
+      featureModule: "wealth"
+    },
+    { id: "plan", label: "Plan & Tax", mobileLabel: "Plan", href: "/planning", icon: Compass },
+    { id: "data", label: "Data & Ledger", mobileLabel: "Data", href: "/ledger", icon: BookOpen }
+  ];
+
+  const visiblePillarItems = $derived(
+    pillarNavItems.filter((item) => !item.featureModule || hasAnyEnabledTab(item.featureModule))
   );
   const mobilePrimaryItems = $derived(
     visibleNavItems.length <= 5 ? visibleNavItems : visibleNavItems.slice(0, 4)
@@ -606,24 +641,78 @@
         </a>
 
         <nav class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto" aria-label="Primary">
-          {#each visibleNavItems as item}
-            {@const Icon = item.icon}
-            {@const active = isActive(item.href, pathname)}
-            <a
-              href={appPath(item.href)}
-              title={item.label}
-              class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
-                ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-                : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-            >
-              <Icon class="w-3.5 h-3.5 shrink-0" />
-              <span class="hidden lg:inline">{item.label}</span>
-            </a>
-          {/each}
+          {#if $uiLayout === "pillars"}
+            {#each visiblePillarItems as item}
+              {@const Icon = item.icon}
+              {@const active = isPillarNavActive(item.id, pathname, base)}
+              <a
+                href={appPath(item.href)}
+                title={item.label}
+                class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
+                  ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+              >
+                <Icon class="w-3.5 h-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </a>
+            {/each}
+          {:else}
+            {#each visibleNavItems as item}
+              {@const Icon = item.icon}
+              {@const active = isActive(item.href, pathname)}
+              <a
+                href={appPath(item.href)}
+                title={item.label}
+                class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
+                  ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+              >
+                <Icon class="w-3.5 h-3.5 shrink-0" />
+                <span class="hidden lg:inline">{item.label}</span>
+              </a>
+            {/each}
+          {/if}
         </nav>
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Layout Mode Switcher (Classic vs 5-Pillar) -->
+        <div
+          class="hidden sm:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
+          title="Switch navigation layout between Classic (10 items) and 5-Pillar preview"
+        >
+          <button
+            type="button"
+            onclick={() => setUiLayout("classic")}
+            class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'classic'
+              ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            Classic
+          </button>
+          <button
+            type="button"
+            onclick={() => setUiLayout("pillars")}
+            class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'pillars'
+              ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            5-Pillar
+          </button>
+        </div>
+
+        {#if $uiLayout === "pillars"}
+          <a
+            href={appPath("/settings")}
+            class="p-2 rounded-lg transition-colors {isActive('/settings', pathname)
+              ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+              : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
+            aria-label="Settings"
+            title="Settings"
+          >
+            <Settings class="w-4 h-4" />
+          </a>
+        {/if}
         {#if isFeatureEnabled($featuresStore, "global_ui", "as_of_date")}
           <div
             class="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
@@ -954,34 +1043,51 @@
   class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 min-h-14 pb-[env(safe-area-inset-bottom)]"
   aria-label="Mobile navigation"
 >
-  {#each mobilePrimaryItems as item}
-    {@const Icon = item.icon}
-    {@const active = isActive(item.href, pathname)}
-    <a
-      href={appPath(item.href)}
-      onclick={() => (mobileMoreOpen = false)}
-      class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
-        ? 'text-[var(--accent)] font-semibold'
-        : 'text-[var(--muted)]'}"
-    >
-      <Icon class="w-4 h-4" />
-      <span>{item.label}</span>
-    </a>
-  {/each}
-  {#if mobileOverflowItems.length > 0}
-    <button
-      type="button"
-      onclick={() => (mobileMoreOpen = !mobileMoreOpen)}
-      class="flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer {mobileMoreOpen ||
-      mobileOverflowActive
-        ? 'text-[var(--accent)] font-semibold'
-        : 'text-[var(--muted)]'}"
-      aria-expanded={mobileMoreOpen}
-      aria-label="More navigation items"
-    >
-      <MoreHorizontal class="w-4 h-4" />
-      <span>More</span>
-    </button>
+  {#if $uiLayout === "pillars"}
+    {#each visiblePillarItems as item}
+      {@const Icon = item.icon}
+      {@const active = isPillarNavActive(item.id, pathname, base)}
+      <a
+        href={appPath(item.href)}
+        onclick={() => (mobileMoreOpen = false)}
+        class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
+          ? 'text-[var(--accent)] font-semibold'
+          : 'text-[var(--muted)]'}"
+      >
+        <Icon class="w-4 h-4" />
+        <span>{item.mobileLabel}</span>
+      </a>
+    {/each}
+  {:else}
+    {#each mobilePrimaryItems as item}
+      {@const Icon = item.icon}
+      {@const active = isActive(item.href, pathname)}
+      <a
+        href={appPath(item.href)}
+        onclick={() => (mobileMoreOpen = false)}
+        class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
+          ? 'text-[var(--accent)] font-semibold'
+          : 'text-[var(--muted)]'}"
+      >
+        <Icon class="w-4 h-4" />
+        <span>{item.label}</span>
+      </a>
+    {/each}
+    {#if mobileOverflowItems.length > 0}
+      <button
+        type="button"
+        onclick={() => (mobileMoreOpen = !mobileMoreOpen)}
+        class="flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer {mobileMoreOpen ||
+        mobileOverflowActive
+          ? 'text-[var(--accent)] font-semibold'
+          : 'text-[var(--muted)]'}"
+        aria-expanded={mobileMoreOpen}
+        aria-label="More navigation items"
+      >
+        <MoreHorizontal class="w-4 h-4" />
+        <span>More</span>
+      </button>
+    {/if}
   {/if}
 </nav>
 

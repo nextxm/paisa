@@ -587,7 +587,7 @@
                 <ArrowUpRight class="w-3.5 h-3.5" />
               </a>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <button
                 type="button"
                 onclick={() => openExplain({ metric: "networth", scope: "networth" })}
@@ -600,19 +600,21 @@
                   <span>Total Net Worth</span>
                   <Info class="w-3.5 h-3.5 opacity-50 group-hover/audit:opacity-100" />
                 </div>
-                <div class="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums mt-0.5">
+                <div
+                  class="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums whitespace-nowrap mt-0.5"
+                >
                   {formatMoney(networth?.balanceAmount || 0)}
                 </div>
               </button>
               <div
-                class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex flex-col justify-between"
+                class="rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex items-center justify-between sm:flex-col sm:items-start"
               >
                 <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
                   Gain
                 </div>
-                <div class="mt-1">
+                <div class="sm:mt-1">
                   <span
-                    class="inline-flex items-center px-2 py-0.5 rounded-md text-sm font-semibold tabular-nums {(networth?.gainAmount ||
+                    class="inline-flex items-center px-2 py-0.5 rounded-md text-sm font-semibold tabular-nums whitespace-nowrap {(networth?.gainAmount ||
                       0) >= 0
                       ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
                       : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
@@ -626,18 +628,18 @@
               <button
                 type="button"
                 onclick={() => openExplain({ metric: "xirr", scope: "networth" })}
-                class="text-left rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex flex-col justify-between hover:border-[var(--accent)] transition-colors cursor-pointer group/audit"
+                class="text-left rounded-lg bg-[var(--surface-elevated)]/40 border border-[var(--border)] px-3 py-2.5 flex items-center justify-between sm:flex-col sm:items-start hover:border-[var(--accent)] transition-colors cursor-pointer group/audit"
                 title="Show XIRR calculation"
               >
                 <div
-                  class="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]"
+                  class="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--muted)] sm:w-full"
                 >
                   <span>XIRR</span>
                   <Info class="w-3.5 h-3.5 opacity-50 group-hover/audit:opacity-100" />
                 </div>
-                <div class="mt-1">
+                <div class="sm:mt-1">
                   <span
-                    class="inline-flex items-center px-2 py-0.5 rounded-md text-sm font-semibold tabular-nums {xirr >=
+                    class="inline-flex items-center px-2 py-0.5 rounded-md text-sm font-semibold tabular-nums whitespace-nowrap {xirr >=
                     0
                       ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
                       : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
@@ -705,24 +707,28 @@
                 <ArrowUpRight class="w-3.5 h-3.5" />
               </a>
             </div>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div
-                class="rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3.5 py-2.5"
+                class="rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3.5 py-2.5 flex items-center justify-between sm:block"
               >
                 <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
                   TTM Dividend
                 </div>
-                <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-0.5">
+                <div
+                  class="text-lg font-semibold tabular-nums whitespace-nowrap text-[var(--gain)] sm:mt-0.5"
+                >
                   {formatMoney(ttmDividend)}
                 </div>
               </div>
               <div
-                class="rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3.5 py-2.5"
+                class="rounded-lg bg-[var(--surface-elevated)]/50 border border-[var(--border)] px-3.5 py-2.5 flex items-center justify-between sm:block"
               >
                 <div class="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
                   TTM Interest
                 </div>
-                <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-0.5">
+                <div
+                  class="text-lg font-semibold tabular-nums whitespace-nowrap text-[var(--gain)] sm:mt-0.5"
+                >
                   {formatMoney(ttmInterest)}
                 </div>
               </div>
