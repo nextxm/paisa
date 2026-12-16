@@ -46,7 +46,7 @@
     type RawGainRow,
     type RiskMetrics
   } from "$lib/gain_helpers";
-  import { readTabParam, setTabParam } from "$lib/tab_url";
+  import { readTabParam, setTabParam, setViewParam } from "$lib/tab_url";
   import {
     appendAsOfParam,
     globalAsOfDate,
@@ -1197,7 +1197,10 @@
         >
           <button
             type="button"
-            onclick={() => (overviewSubView = "networth")}
+            onclick={() => {
+              overviewSubView = "networth";
+              setViewParam($page.url, "networth", "networth");
+            }}
             class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'networth'
               ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
               : 'text-[var(--muted)]'}"
@@ -1207,7 +1210,10 @@
           {#if isFeatureEnabled($featuresStore, "wealth", "assets")}
             <button
               type="button"
-              onclick={() => (overviewSubView = "assets")}
+              onclick={() => {
+                overviewSubView = "assets";
+                setViewParam($page.url, "assets", "networth");
+              }}
               class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'assets'
                 ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
                 : 'text-[var(--muted)]'}"
@@ -2050,7 +2056,10 @@
         >
           <button
             type="button"
-            onclick={() => (allocationSubView = "targets")}
+            onclick={() => {
+              allocationSubView = "targets";
+              setViewParam($page.url, "targets", "targets");
+            }}
             class="px-3 py-1 rounded-md cursor-pointer {allocationSubView === 'targets'
               ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
               : 'text-[var(--muted)]'}"
@@ -2059,7 +2068,10 @@
           </button>
           <button
             type="button"
-            onclick={() => (allocationSubView = "portfolio")}
+            onclick={() => {
+              allocationSubView = "portfolio";
+              setViewParam($page.url, "portfolio", "targets");
+            }}
             class="px-3 py-1 rounded-md cursor-pointer {allocationSubView === 'portfolio'
               ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
               : 'text-[var(--muted)]'}"

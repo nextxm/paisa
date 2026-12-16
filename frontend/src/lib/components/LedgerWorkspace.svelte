@@ -18,7 +18,15 @@
   type LedgerTab = "health" | "editor" | "import" | "sheets";
   type HealthFilter = "fix" | "review" | "dismissed" | "all";
 
-  let { embedded = false, forcedTab }: { embedded?: boolean; forcedTab?: LedgerTab } = $props();
+  let {
+    embedded = false,
+    forcedTab,
+    onOpenEditor
+  }: {
+    embedded?: boolean;
+    forcedTab?: LedgerTab;
+    onOpenEditor?: (fileName: string, lineNumber: number) => void;
+  } = $props();
 
   interface DoctorSummary {
     total: number;
@@ -67,6 +75,10 @@
   }
 
   function openInEditor(fileName: string, lineNumber = 0) {
+    if (embedded && onOpenEditor) {
+      onOpenEditor(fileName, lineNumber);
+      return;
+    }
     editorTargetFile = fileName;
     editorTargetLine = lineNumber;
     editorJumpSeq += 1;

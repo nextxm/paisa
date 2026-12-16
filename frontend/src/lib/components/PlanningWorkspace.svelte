@@ -98,7 +98,15 @@
 
   const planningTabs: readonly PlanningTab[] = ["projection", "goals", "whatif", "drawdown"];
 
-  let { embedded = false, forcedTab }: { embedded?: boolean; forcedTab?: PlanningTab } = $props();
+  let {
+    embedded = false,
+    forcedTab,
+    onTabChange
+  }: {
+    embedded?: boolean;
+    forcedTab?: PlanningTab;
+    onTabChange?: (tab: PlanningTab) => void;
+  } = $props();
 
   function isPlanningTabEnabled(tab: PlanningTab): boolean {
     return isFeatureEnabled($featuresStore, "planning", tab);
@@ -126,7 +134,9 @@
 
   function selectTab(tab: PlanningTab) {
     activeTab = tab;
-    if (!embedded) {
+    if (embedded) {
+      onTabChange?.(tab);
+    } else {
       setTabParam($page.url, tab, "projection");
     }
   }

@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { featuresStore, getFullConfig, runtime } from "$lib/api";
   import { isFeatureEnabled, isModuleEnabled } from "$lib/features";
-  import { readTabParam, setTabParam } from "$lib/tab_url";
+  import { readTabParam, setTabParam, setViewParam } from "$lib/tab_url";
   import FinancialReviewWorkspace from "$lib/components/FinancialReviewWorkspace.svelte";
   import PlanningWorkspace from "$lib/components/PlanningWorkspace.svelte";
   import TaxWorkspace from "$lib/components/TaxWorkspace.svelte";
@@ -117,6 +117,7 @@
       viewParam === "projection"
         ? viewParam
         : undefined}
+      onTabChange={(t) => setViewParam($page.url, t, "projection")}
     />
   {:else if activeTab === "tax_lots"}
     <TaxWorkspace
@@ -128,6 +129,7 @@
         ? viewParam
         : "lot_explorer"}
       onJurisdictionChange={(j) => (jurisdiction = j)}
+      onSubViewChange={(t) => setViewParam($page.url, t, "lot_explorer")}
     />
   {:else}
     <TaxWorkspace
@@ -139,6 +141,7 @@
         ? viewParam
         : "tax_planner"}
       onJurisdictionChange={(j) => (jurisdiction = j)}
+      onSubViewChange={(t) => setViewParam($page.url, t, "tax_planner")}
     />
   {/if}
 </div>

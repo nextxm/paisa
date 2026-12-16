@@ -31,6 +31,7 @@
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
   import { isAccountClosed } from "$lib/closed_accounts";
+  import { resolveLayoutHref, uiLayout } from "$lib/ui_layout";
 
   type WidgetKey =
     | "networth"
@@ -412,7 +413,7 @@
               </div>
               {#if chk.action_href}
                 <a
-                  href={appPath(chk.action_href)}
+                  href={appPath(resolveLayoutHref(chk.action_href, $uiLayout))}
                   class="font-medium text-[var(--accent)] hover:underline shrink-0"
                 >
                   {chk.action_label || "Fix"} →
@@ -458,7 +459,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         {#each visibleAlerts as alert}
           <a
-            href={appPath(alert.href)}
+            href={appPath(resolveLayoutHref(alert.href, $uiLayout))}
             class="flex items-start justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 hover:bg-[var(--surface-elevated)] px-3 py-2.5 transition-colors"
           >
             <div class="space-y-0.5 min-w-0">
@@ -494,7 +495,7 @@
         </span>
       </div>
       <a
-        href={appPath("/ledger?tab=health")}
+        href={appPath(resolveLayoutHref("/ledger?tab=health", $uiLayout))}
         class="text-xs font-medium text-[var(--accent)] hover:underline shrink-0"
       >
         Review →
@@ -664,7 +665,7 @@
                 Checking Balances
               </span>
               <a
-                href={appPath("/wealth?tab=assets")}
+                href={appPath(resolveLayoutHref("/wealth?tab=assets", $uiLayout))}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>All accounts</span>
@@ -705,7 +706,7 @@
                 Investment Income (TTM)
               </span>
               <a
-                href={appPath("/wealth?tab=income")}
+                href={appPath(resolveLayoutHref("/wealth?tab=income", $uiLayout))}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>Details</span>
@@ -748,7 +749,7 @@
                 Cash Flow
               </span>
               <a
-                href={appPath("/cash-flow")}
+                href={appPath(resolveLayoutHref("/cash-flow", $uiLayout))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 Details →
@@ -805,7 +806,7 @@
                 Budget ({dayjs(`${selectedMonth}-01`).format("MMM YYYY")})
               </span>
               <a
-                href={appPath("/cash-flow?tab=budget")}
+                href={appPath(resolveLayoutHref("/cash-flow?tab=budget", $uiLayout))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 Manage →
@@ -846,7 +847,7 @@
                 Goals
               </span>
               <a
-                href={appPath("/planning?tab=goals")}
+                href={appPath(resolveLayoutHref("/planning?tab=goals", $uiLayout))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 View all →
@@ -928,7 +929,7 @@
                 Recurring
               </span>
               <a
-                href={appPath("/cash-flow?tab=recurring")}
+                href={appPath(resolveLayoutHref("/cash-flow?tab=recurring", $uiLayout))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 View all →
@@ -956,7 +957,7 @@
                 Recent Transactions
               </span>
               <a
-                href={appPath("/transactions")}
+                href={appPath(resolveLayoutHref("/transactions", $uiLayout))}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>View all</span>

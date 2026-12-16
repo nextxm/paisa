@@ -1,8 +1,9 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { featuresStore } from "$lib/api";
+  import { goto } from "$app/navigation";
+  import { appPath, featuresStore } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
-  import { readTabParam, setTabParam } from "$lib/tab_url";
+  import { readTabParam, setTabParam, setViewParam } from "$lib/tab_url";
   import LedgerWorkspace from "$lib/components/LedgerWorkspace.svelte";
   import MarketDataWorkspace from "$lib/components/MarketDataWorkspace.svelte";
 
@@ -29,6 +30,19 @@
   function selectTab(tab: DataTab) {
     activeTab = tab;
     setTabParam($page.url, tab, "import");
+  }
+  function selectImportSubView(view: "import" | "sheets") {
+    importSubView = view;
+    setViewParam($page.url, view, "import");
+  }
+
+  function handleOpenEditor(fileName: string, lineNumber: number) {
+    activeTab = "editor";
+    const params = new URLSearchParams();
+    params.set("tab", "editor");
+    if (fileName) params.set("file", fileName);
+    if (lineNumber > 0) params.set("line", String(lineNumber));
+    void goto(appPath(`/data?${params.toString()}`), { noScroll: true, keepFocus: true });
   }
 </script>
 
@@ -96,7 +110,7 @@
         {#if isFeatureEnabled($featuresStore, "ledger", "import")}
           <button
             type="button"
-            onclick={() => (importSubView = "import")}
+            onclick={() => selectImportSubView("import")}
             class="px-3 py-1 rounded-md cursor-pointer {importSubView === 'import'
               ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
               : 'text-[var(--muted)]'}"
@@ -107,7 +121,7 @@
         {#if isFeatureEnabled($featuresStore, "ledger", "sheets")}
           <button
             type="button"
-            onclick={() => (importSubView = "sheets")}
+            onclick={() => selectImportSubView("sheets")}
             class="px-3 py-1 rounded-md cursor-pointer {importSubView === 'sheets'
               ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
               : 'text-[var(--muted)]'}"
@@ -117,11 +131,11 @@
         {/if}
       </div>
     </div>
-    <LedgerWorkspace embedded forcedTab={importSubView} />
+    <LedgerWorkspace embedded forcedTab={importSubView} onOpenEditor={handleOpenEditor} />
   {:else if activeTab === "editor"}
-    <LedgerWorkspace embedded forcedTab="editor" />
+    <LedgerWorkspace embedded forcedTab="editor" onOpenEditor={handleOpenEditor} />
   {:else if activeTab === "health"}
-    <LedgerWorkspace embedded forcedTab="health" />
+    <LedgerWorkspace embedded forcedTab="health" onOpenEditor={handleOpenEditor} />
   {:else}
     <MarketDataWorkspace embedded />
   {/if}

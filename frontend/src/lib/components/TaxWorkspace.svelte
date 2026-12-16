@@ -144,12 +144,14 @@
     embedded = false,
     mode = "all",
     forcedSubView,
-    onJurisdictionChange
+    onJurisdictionChange,
+    onSubViewChange
   }: {
     embedded?: boolean;
     mode?: "all" | "lots" | "schedules";
     forcedSubView?: TaxTab;
     onJurisdictionChange?: (jur: TaxJurisdiction) => void;
+    onSubViewChange?: (tab: TaxTab) => void;
   } = $props();
 
   const LOTS_MODE_TABS: ReadonlySet<TaxTab> = new Set(["harvest", "lot_explorer", "capital_gains"]);
@@ -192,7 +194,9 @@
 
   function selectTab(tab: TaxTab) {
     activeTab = tab;
-    if (!embedded) {
+    if (embedded) {
+      onSubViewChange?.(tab);
+    } else {
       setTabParam($page.url, tab, "harvest");
     }
   }
