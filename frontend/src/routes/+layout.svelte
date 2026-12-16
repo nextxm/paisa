@@ -166,8 +166,8 @@
       icon: Landmark,
       featureModule: "wealth"
     },
-    { id: "plan", label: "Plan & Tax", mobileLabel: "Plan", href: "/planning", icon: Compass },
-    { id: "data", label: "Data & Ledger", mobileLabel: "Data", href: "/ledger", icon: BookOpen }
+    { id: "plan", label: "Plan & Tax", mobileLabel: "Plan", href: "/plan", icon: Compass },
+    { id: "data", label: "Data & Ledger", mobileLabel: "Data", href: "/data", icon: BookOpen }
   ];
 
   const visiblePillarItems = $derived(
