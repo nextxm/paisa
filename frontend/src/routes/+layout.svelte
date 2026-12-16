@@ -74,6 +74,8 @@
   let syncing = $state(false);
   let syncMenuOpen = $state(false);
   let jobsMenuOpen = $state(false);
+  let syncMenuWrap = $state<HTMLDivElement | null>(null);
+  let jobsMenuWrap = $state<HTMLDivElement | null>(null);
   interface BackgroundJob {
     id: string;
     name?: string;
@@ -591,8 +593,20 @@
       if (!isFeatureEnabled($featuresStore, "global_ui", "quick_add")) return;
       e.preventDefault();
       quickAddOpen = true;
-    } else if (e.key === "Escape" && cmdOpen) {
-      cmdOpen = false;
+    } else if (e.key === "Escape") {
+      if (cmdOpen) cmdOpen = false;
+      if (syncMenuOpen) syncMenuOpen = false;
+      if (jobsMenuOpen) jobsMenuOpen = false;
+    }
+  }
+
+  function handleWindowClick(e: MouseEvent) {
+    const target = e.target as Node | null;
+    if (syncMenuOpen && syncMenuWrap && (!target || !syncMenuWrap.contains(target))) {
+      syncMenuOpen = false;
+    }
+    if (jobsMenuOpen && jobsMenuWrap && (!target || !jobsMenuWrap.contains(target))) {
+      jobsMenuOpen = false;
     }
   }
 
@@ -630,7 +644,7 @@
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} onclick={handleWindowClick} />
 
 <div class="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0">
   <!-- Top Navigation & Context Bar -->
@@ -794,12 +808,16 @@
           </button>
         {/if}
 
-        <div class="relative">
+        <div class="relative" bind:this={syncMenuWrap}>
           <button
             type="button"
             class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
-            onclick={() => (syncMenuOpen = !syncMenuOpen)}
+            onclick={() => {
+              syncMenuOpen = !syncMenuOpen;
+              if (syncMenuOpen) jobsMenuOpen = false;
+            }}
             aria-label="Sync options"
+            aria-expanded={syncMenuOpen}
             title="Sync"
           >
             <RefreshCw class="w-4 h-4 {syncing ? 'animate-spin' : ''}" />
@@ -813,7 +831,7 @@
                 class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
                 onclick={() => handleSync({ journal: true })}
               >
-                Update Journal
+                Sync Journal
               </button>
               {#if isFeatureEnabled($featuresStore, "market_data", "prices")}
                 <button
@@ -867,12 +885,16 @@
         </button>
 
         <!-- Jobs Monitor -->
-        <div class="relative">
+        <div class="relative" bind:this={jobsMenuWrap}>
           <button
             type="button"
             class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer relative"
-            onclick={() => (jobsMenuOpen = !jobsMenuOpen)}
+            onclick={() => {
+              jobsMenuOpen = !jobsMenuOpen;
+              if (jobsMenuOpen) syncMenuOpen = false;
+            }}
             aria-label="Background jobs"
+            aria-expanded={jobsMenuOpen}
             title="Background jobs"
           >
             <Activity class="w-4 h-4" />

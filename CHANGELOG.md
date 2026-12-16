@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Setup Check Relative `journal_path` Fix**: Updated `GetSetupCheck` (`internal/server/setup_check.go`, `setup_check_test.go`) to resolve relative `journal_path` values via `config.GetJournalPath()` (relative to `paisa.yaml`'s directory) instead of the process working directory.
+
 - **5-Pillar Polish (`/data` Open-in-Editor, Dashboard Links & `?view=` Persistence)**: Wired `onOpenEditor` from `LedgerWorkspace.svelte` into `/data` (`frontend/src/routes/data/+page.svelte`) so Doctor **Open in Editor** switches `/data` to **Journal Editor** with `?file=&line=`; routed Dashboard widget, setup, and Needs Attention links (`frontend/src/routes/+page.svelte`) through `resolveLayoutHref(..., $uiLayout)`; and added `setViewParam` (`frontend/src/lib/tab_url.ts`) to persist `?view=` across `/wealth`, `/data`, and `/plan` sub-views.
 
 - **5-Pillar Parity Fixes (`Inv. Timeline`, `?view=` Deep-Linking & Jurisdiction Tab Gating)**: Added `selfLoad` mode to `InvTimelineTab.svelte` and wired **Inv. Timeline** into `/spend?tab=cashflow` (`frontend/src/routes/spend/+page.svelte`); fixed `TaxWorkspace.svelte` (`mode="lots"`) to default to `Tax-Lot Explorer` instead of `Tax Harvesting`; added `?view=` sub-view deep-linking across `/spend`, `/wealth`, `/plan`, `/data`, and `resolveLayoutHref` (`frontend/src/lib/ui_layout.ts`, `ui_layout.test.ts`); auto-hid `/plan` **Filing & Schedules** when Tax Jurisdiction is non-`IN`; and added `/spend`, `/plan`, `/data` to `currentRouteDisabled` (`+layout.svelte`) plus `sheets`-only fallback in `/data`.

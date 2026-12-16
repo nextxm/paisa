@@ -40,10 +40,15 @@ func defaultCLIChecker(dialect string) (string, error) {
 }
 
 func GetSetupCheck(db *gorm.DB) SetupCheckResponse {
-	return getSetupCheckWith(db, config.GetConfig(), defaultCLIChecker)
+	conf := config.GetConfig()
+	resolvedJournalPath := strings.TrimSpace(conf.JournalPath)
+	if resolvedJournalPath != "" {
+		resolvedJournalPath = config.GetJournalPath()
+	}
+	return getSetupCheckWith(db, conf, resolvedJournalPath, defaultCLIChecker)
 }
 
-func getSetupCheckWith(db *gorm.DB, conf config.Config, cliChecker func(dialect string) (string, error)) SetupCheckResponse {
+func getSetupCheckWith(db *gorm.DB, conf config.Config, resolvedJournalPath string, cliChecker func(dialect string) (string, error)) SetupCheckResponse {
 	dialect := strings.TrimSpace(conf.LedgerCli)
 	if dialect == "" {
 		dialect = "ledger"
@@ -52,7 +57,7 @@ func getSetupCheckWith(db *gorm.DB, conf config.Config, cliChecker func(dialect 
 	checks := make([]SetupCheckItem, 0, 4)
 
 	// 1. Journal path check
-	journalPath := strings.TrimSpace(conf.JournalPath)
+	journalPath := strings.TrimSpace(resolvedJournalPath)
 	journalOK := false
 	if journalPath == "" {
 		checks = append(checks, SetupCheckItem{
