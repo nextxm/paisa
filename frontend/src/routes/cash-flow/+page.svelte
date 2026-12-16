@@ -8,6 +8,8 @@
   import StackedBarChart, { type StackedBarColumn } from "$lib/components/StackedBarChart.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import BudgetTab from "$lib/components/cash-flow/BudgetTab.svelte";
+  import CashFlowTimelineTab from "$lib/components/cash-flow/CashFlowTimelineTab.svelte";
+  import IncomeTimelineTab from "$lib/components/cash-flow/IncomeTimelineTab.svelte";
   import LiquidityForecastPanel from "$lib/components/cash-flow/LiquidityForecastPanel.svelte";
   import RecurringTab from "$lib/components/cash-flow/RecurringTab.svelte";
   import SankeyTab from "$lib/components/cash-flow/SankeyTab.svelte";
@@ -1085,245 +1087,24 @@
       <p class="text-xs text-[var(--muted)] mt-1">{error}</p>
     </div>
   {:else if activeTab === "cashflow"}
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Avg {cfGranularity === "yearly" ? "Yearly" : "Monthly"} Income
-        </div>
-        <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--gain)] mt-1.5">
-          {formatMoney(avgIncome)}
-        </div>
-      </div>
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Avg {cfGranularity === "yearly" ? "Yearly" : "Monthly"} Expenses
-        </div>
-        <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--loss)] mt-1.5">
-          {formatMoney(avgExpenses)}
-        </div>
-      </div>
-      <div
-        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] border-l-2 border-l-[var(--accent)] p-4"
-      >
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Avg Savings Rate
-        </div>
-        <div class="mt-1.5">
-          <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xl font-bold tracking-tight tabular-nums {avgSavingsRate >=
-            0
-              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
-              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
-          >
-            {avgSavingsRate > 0 ? "+" : ""}{avgSavingsRate.toFixed(1)}%
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Period Cash Flow Summary -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Total Income
-        </div>
-        <div class="text-lg font-semibold tabular-nums text-[var(--gain)] mt-1.5">
-          {formatMoney(totalIncome)}
-        </div>
-      </div>
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Total Expenses
-        </div>
-        <div class="text-lg font-semibold tabular-nums text-[var(--loss)] mt-1.5">
-          {formatMoney(totalExpenses)}
-        </div>
-      </div>
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Total Invested
-        </div>
-        <div class="text-lg font-semibold tabular-nums mt-1.5">
-          {formatMoney(totalInvestments)}
-        </div>
-      </div>
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-          Net Cash Flow
-        </div>
-        <div class="mt-1.5">
-          <span
-            class="inline-flex items-center px-2 py-0.5 rounded-md text-base font-semibold tabular-nums {totalNetSavings >=
-            0
-              ? 'bg-[var(--gain)]/12 text-[var(--gain)]'
-              : 'bg-[var(--loss)]/12 text-[var(--loss)]'}"
-          >
-            {totalNetSavings > 0 ? "+" : ""}{formatMoney(totalNetSavings)}
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
-        <span class="font-semibold uppercase tracking-wider">Cash Flow Trend</span>
-        <div class="flex flex-wrap items-center gap-4">
-          <span class="inline-flex items-center gap-1.5">
-            <span class="w-2.5 h-2.5 rounded-xs bg-[var(--gain)] inline-block"></span>
-            Income
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="w-2.5 h-2.5 rounded-xs bg-[var(--loss)] inline-block"></span>
-            Expenses
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="w-2.5 h-2.5 rounded-xs bg-[var(--accent)] inline-block"></span>
-            Investments
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="w-2.5 h-2.5 rounded-xs bg-[var(--warning)] inline-block"></span>
-            Liabilities
-          </span>
-        </div>
-      </div>
-      <BarTrendChart data={chartPoints} granularity={cfGranularity} />
-    </div>
-
-    <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm text-left">
-          <thead
-            class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
-          >
-            <tr>
-              <th class="py-2.5 px-4 font-medium">Period</th>
-              <th class="py-2.5 px-4 text-right font-medium">Income</th>
-              <th class="py-2.5 px-4 text-right font-medium">Expenses</th>
-              <th class="py-2.5 px-4 text-right font-medium">Investments</th>
-              <th class="py-2.5 px-4 text-right font-medium">Net</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[var(--border)] tabular-nums">
-            {#each [...activeFlowRows].reverse() as row}
-              {@const net = row.income - row.expenses - row.tax}
-              <tr class="hover:bg-[var(--surface-elevated)]/50">
-                <td class="py-2.5 px-4 font-medium">
-                  {cfGranularity === "yearly"
-                    ? dayjs(row.date).format("YYYY")
-                    : dayjs(row.date).format("MMM YYYY")}
-                </td>
-                <td class="py-2.5 px-4 text-right text-[var(--gain)]">{formatMoney(row.income)}</td>
-                <td class="py-2.5 px-4 text-right text-[var(--loss)]">
-                  {formatMoney(row.expenses)}
-                </td>
-                <td class="py-2.5 px-4 text-right">{formatMoney(row.investment)}</td>
-                <td
-                  class="py-2.5 px-4 text-right font-semibold {net >= 0
-                    ? 'text-[var(--gain)]'
-                    : 'text-[var(--loss)]'}"
-                >
-                  {formatMoney(net)}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Monthly Breakdown by Category -->
-    <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 class="text-sm font-semibold">
-            Monthly Breakdown ({selectedMonth
-              ? dayjs(`${selectedMonth}-01`).format("MMMM YYYY")
-              : "—"})
-          </h3>
-          <p class="text-xs text-[var(--muted)]">
-            Income, Expenses, Investments, Taxes, and Liabilities for the selected month
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          {#if availableMonths.length > 0}
-            <select
-              bind:value={selectedMonth}
-              class="px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-            >
-              {#each availableMonths as m}
-                <option value={m}>{dayjs(`${m}-01`).format("MMM YYYY")}</option>
-              {/each}
-            </select>
-          {/if}
-          <div
-            class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5"
-          >
-            {#each [{ v: 1, l: "Level 1" }, { v: 2, l: "Level 2" }, { v: "all", l: "All" }] as opt}
-              <button
-                type="button"
-                onclick={() => (breakdownLevel = opt.v as 1 | 2 | "all")}
-                class="px-2.5 py-1 rounded-md cursor-pointer {breakdownLevel === opt.v
-                  ? 'bg-[var(--surface)] font-semibold'
-                  : 'text-[var(--muted)]'}"
-              >
-                {opt.l}
-              </button>
-            {/each}
-          </div>
-        </div>
-      </div>
-
-      {#if monthlyNetByCurrency.length > 0}
-        <div
-          class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-        >
-          <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Monthly Net Flow (Income − Expenses − Taxes)
-          </span>
-          <div class="flex flex-wrap items-center gap-4 text-sm font-semibold tabular-nums">
-            {#each monthlyNetByCurrency as n}
-              <span class={n.amount >= 0 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
-                {formatMoney(n.amount, n.commodity)}
-              </span>
-            {/each}
-          </div>
-        </div>
-      {/if}
-
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {#each [{ title: "Income", rows: monthlyBreakdown.incomes, color: "text-[var(--gain)]" }, { title: "Expenses", rows: monthlyBreakdown.expenses, color: "text-[var(--loss)]" }, { title: "Investments", rows: monthlyBreakdown.investments, color: "text-[var(--accent)]" }, { title: "Taxes", rows: monthlyBreakdown.taxes, color: "text-[var(--warning)]" }, { title: "Liabilities", rows: monthlyBreakdown.liabilities, color: "text-[var(--muted)]" }] as sec}
-          {#if sec.rows.length > 0}
-            {@const secTotals = sumByCommodity(sec.rows)}
-            <div
-              class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-4 space-y-2.5"
-            >
-              <div
-                class="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2"
-              >
-                <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                  {sec.title}
-                </span>
-                <div class="text-right text-sm font-semibold tabular-nums {sec.color}">
-                  {#each secTotals as st}
-                    <div>{formatMoney(st.amount, st.commodity)}</div>
-                  {/each}
-                </div>
-              </div>
-              <div class="divide-y divide-[var(--border)]/60 text-xs tabular-nums">
-                {#each sec.rows as r}
-                  <div class="py-1.5 flex justify-between gap-2">
-                    <span class="truncate">{r.account}</span>
-                    <span class="font-medium shrink-0">
-                      {formatMoney(r.quantity, r.commodity)}
-                    </span>
-                  </div>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        {/each}
-      </div>
-    </div>
+    <CashFlowTimelineTab
+      {cfGranularity}
+      {avgIncome}
+      {avgExpenses}
+      {avgSavingsRate}
+      {totalIncome}
+      {totalExpenses}
+      {totalInvestments}
+      {totalNetSavings}
+      {chartPoints}
+      {activeFlowRows}
+      {availableMonths}
+      bind:selectedMonth
+      bind:breakdownLevel
+      {monthlyNetByCurrency}
+      {monthlyBreakdown}
+      {sumByCommodity}
+    />
   {:else if activeTab === "statement"}
     {#if !currentStatement}
       <div
@@ -1665,202 +1446,15 @@
       onResetRange={() => setSankeyRangeForPeriod(sankeyPeriod)}
     />
   {:else if activeTab === "income"}
-    <div class="space-y-5">
-      <!-- Income Timeline Summary KPIs -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Gross Income
-          </div>
-          <div class="text-2xl font-semibold tabular-nums text-[var(--gain)] mt-1">
-            {formatMoney(incomeSummary.gross)}
-          </div>
-        </div>
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Net Tax
-          </div>
-          <div class="text-2xl font-semibold tabular-nums text-[var(--loss)] mt-1">
-            {formatMoney(incomeSummary.tax)}
-          </div>
-        </div>
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            TTM Investment Income
-          </div>
-          <div class="text-2xl font-semibold tabular-nums text-[var(--accent)] mt-1">
-            {formatMoney(ttmInvestmentIncome)}
-          </div>
-        </div>
-      </div>
-
-      <!-- Chart 1: Monthly Income Timeline -->
-      {#if monthlyIncomeBarPoints.length > 0}
-        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-3">
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"
-          >
-            <span class="font-semibold uppercase tracking-wider">Monthly Income Timeline</span>
-            <div class="flex flex-wrap items-center gap-4">
-              <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-xs bg-[var(--gain)] inline-block"></span>
-                Gross Income
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-xs bg-[var(--loss)] inline-block"></span>
-                Tax
-              </span>
-              {#if monthlyIncomeBarPoints.length > 12}
-                <div
-                  class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-0.5 text-xs"
-                >
-                  {#each [12, 24, 60, 0] as w}
-                    <button
-                      type="button"
-                      class="px-2 py-0.5 rounded-md cursor-pointer {incomeMonthsWindow === w
-                        ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                        : 'text-[var(--muted)]'}"
-                      onclick={() => (incomeMonthsWindow = w)}
-                    >
-                      {w === 0 ? "All" : `${w / 12}Y`}
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-            </div>
-          </div>
-          <BarTrendChart
-            data={windowedMonthlyIncomeBarPoints}
-            labels={{ income: "Gross Income", expenses: "Tax" }}
-          />
-        </div>
-      {/if}
-
-      <!-- Charts 2, 3, 4: Financial Year Income Timelines -->
-      {#if yearlyIncomeCards.length > 0}
-        {@const maxGross = Math.max(
-          1,
-          ...yearlyIncomeCards.map((c) => Math.max(c.gross_income || 0, c.net_tax || 0))
-        )}
-        {@const maxNet = Math.max(1, ...yearlyIncomeCards.map((c) => c.net_income || 0))}
-        {@const maxTax = Math.max(1, ...yearlyIncomeCards.map((c) => c.net_tax || 0))}
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <!-- Chart 2: Yearly Gross vs Tax -->
-          <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
-            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Yearly Gross Income vs Tax
-            </div>
-            <div class="h-44 flex items-end gap-2 pt-4">
-              {#each yearlyIncomeCards as yc}
-                {@const gH = Math.max(2, ((yc.gross_income || 0) / maxGross) * 130)}
-                {@const tH = Math.max(0, ((yc.net_tax || 0) / maxGross) * 130)}
-                <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
-                  <div class="w-full flex items-end justify-center gap-1 h-[130px]">
-                    <div
-                      class="w-3.5 rounded-t bg-[var(--gain)]/85"
-                      style="height: {gH}px"
-                      title="Gross: {formatMoney(yc.gross_income || 0)}"
-                    ></div>
-                    <div
-                      class="w-3.5 rounded-t bg-[var(--loss)]/85"
-                      style="height: {tH}px"
-                      title="Tax: {formatMoney(yc.net_tax || 0)}"
-                    ></div>
-                  </div>
-                  <span class="text-[10px] text-[var(--muted)] truncate"
-                    >{formatIncomeCardYear(yc)}</span
-                  >
-                </div>
-              {/each}
-            </div>
-          </div>
-
-          <!-- Chart 3: Yearly Net Income -->
-          <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
-            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Yearly Net Income
-            </div>
-            <div class="h-44 flex items-end gap-2 pt-4">
-              {#each yearlyIncomeCards as yc}
-                {@const nH = Math.max(2, ((yc.net_income || 0) / maxNet) * 130)}
-                <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
-                  <div class="w-full flex items-end justify-center h-[130px]">
-                    <div
-                      class="w-6 rounded-t bg-[var(--gain)]/85"
-                      style="height: {nH}px"
-                      title="Net Income: {formatMoney(yc.net_income || 0)}"
-                    ></div>
-                  </div>
-                  <span class="text-[10px] text-[var(--muted)] truncate"
-                    >{formatIncomeCardYear(yc)}</span
-                  >
-                </div>
-              {/each}
-            </div>
-          </div>
-
-          <!-- Chart 4: Yearly Net Tax -->
-          <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
-            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Yearly Net Tax
-            </div>
-            <div class="h-44 flex items-end gap-2 pt-4">
-              {#each yearlyIncomeCards as yc}
-                {@const txH = Math.max(2, ((yc.net_tax || 0) / maxTax) * 130)}
-                <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
-                  <div class="w-full flex items-end justify-center h-[130px]">
-                    <div
-                      class="w-6 rounded-t bg-[var(--loss)]/85"
-                      style="height: {txH}px"
-                      title="Net Tax: {formatMoney(yc.net_tax || 0)}"
-                    ></div>
-                  </div>
-                  <span class="text-[10px] text-[var(--muted)] truncate"
-                    >{formatIncomeCardYear(yc)}</span
-                  >
-                </div>
-              {/each}
-            </div>
-          </div>
-        </div>
-      {/if}
-
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-        {#if yearlyIncomeCards.length === 0}
-          <div class="p-8 text-center text-sm text-[var(--muted)]">
-            No yearly income timeline data available.
-          </div>
-        {:else}
-          <table class="w-full text-sm text-left">
-            <thead
-              class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
-            >
-              <tr>
-                <th class="py-2.5 px-4 font-medium">Year</th>
-                <th class="py-2.5 px-4 text-right font-medium">Gross Income</th>
-                <th class="py-2.5 px-4 text-right font-medium">Tax</th>
-                <th class="py-2.5 px-4 text-right font-medium">Net Income</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--border)] tabular-nums">
-              {#each yearlyIncomeCards as yc}
-                {@const fyLabel = formatIncomeCardYear(yc)}
-                <tr class="hover:bg-[var(--surface-elevated)]/50">
-                  <td class="py-2.5 px-4 font-medium">{fyLabel}</td>
-                  <td class="py-2.5 px-4 text-right">{formatMoney(yc.gross_income || 0)}</td>
-                  <td class="py-2.5 px-4 text-right text-[var(--loss)]">
-                    {formatMoney(yc.net_tax || 0)}
-                  </td>
-                  <td class="py-2.5 px-4 text-right font-semibold text-[var(--gain)]">
-                    {formatMoney(yc.net_income || 0)}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {/if}
-      </div>
-    </div>
+    <IncomeTimelineTab
+      {incomeSummary}
+      {ttmInvestmentIncome}
+      {monthlyIncomeBarPoints}
+      {windowedMonthlyIncomeBarPoints}
+      bind:incomeMonthsWindow
+      {yearlyIncomeCards}
+      {formatIncomeCardYear}
+    />
   {:else if activeTab === "expenses"}
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">

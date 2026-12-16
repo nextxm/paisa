@@ -87,7 +87,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | :--- | :--- | :---: | :---: | :--- |
 | **5.1** | Retire Legacy `/v1` (`src/`) UI | ✅ Done | Now | Removed legacy `src/` UI, root `svelte.config.js`/`vite.config.ts`, `web/static/v1`, `/v1/*` routes in `server.go`/`web.go`, and dual-frontend build stages across `Makefile`, Dockerfiles, and GitHub Actions workflows. |
 | **5.2** | Native Go Incremental Ledger Parser | ⏸️ Deferred | Later | Reproducing `ledger`, `hledger`, and `beancount` booking/directives in Go is a multi-year compiler project; rely on real CLIs + **`1.4` (`fsnotify`)** + SQLite caching and targeted directive parsers instead. |
-| **5.3** | Typed API Consolidation (Connect-RPC) | ⏸️ Deferred | Later | Rewriting 40+ working Gin REST endpoints has high churn for low user value; keep Gin REST as primary API and freeze or retire the partial Connect-RPC prototype. |
+| **5.3** | Typed API Consolidation (Connect-RPC) | ⏸️ Deferred | Later | Rewriting 40+ working Gin REST endpoints has high churn for low user value; standardized new endpoints on Gin REST (`internal/server/`) and froze the partial Connect-RPC prototype. |
 | **5.4** | Scoped API Keys & Webhooks | 📋 Planned | Later | Scoped personal API keys, local webhooks (`sync.completed`, `sync.failed`), and provider plugin contracts. |
 | **5.5** | Playwright E2E Smoke Suite | ✅ Done | Next | Added `frontend/playwright.config.ts`, 6 Chromium smoke tests in `frontend/e2e/smoke.spec.ts` (Dashboard, Transactions running balance, Wealth closed toggle, Quick Capture payload, Journal Editor tree, Mobile nav/FAB), `test:e2e` script, and CI step in `.github/workflows/test.yml`. |
 
