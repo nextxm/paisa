@@ -51,7 +51,13 @@
   } from "$lib/features";
   import { buildCommandPaletteTargets, nextCommandIndex } from "$lib/command_palette";
   import { globalAsOfDate, setGlobalAsOfDate, todayISODate } from "$lib/as_of_date";
-  import { isPillarNavActive, setUiLayout, uiLayout, type PillarId } from "$lib/ui_layout";
+  import {
+    isPillarNavActive,
+    resolveLayoutHref,
+    setUiLayout,
+    uiLayout,
+    type PillarId
+  } from "$lib/ui_layout";
   import { onMount, tick, type Snippet } from "svelte";
 
   let { children }: { children: Snippet } = $props();
@@ -469,15 +475,27 @@
     return false;
   });
 
-  const filteredCommands = $derived(
-    visibleNavItems.filter((item) =>
-      item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase())
-    )
-  );
+  const filteredCommands = $derived.by(() => {
+    const q = cmdQuery.trim().toLowerCase();
+    const baseItems =
+      $uiLayout === "pillars"
+        ? [
+            ...visiblePillarItems.map((p) => ({ label: p.label, href: p.href, icon: p.icon })),
+            { label: "Settings", href: "/settings", icon: Settings }
+          ]
+        : visibleNavItems;
+    return baseItems.filter((item) => item.label.toLowerCase().includes(q));
+  });
   const visibleTabItems = $derived(
-    tabItems.filter(
-      (item) => !item.feature || isFeatureEnabled($featuresStore, item.feature[0], item.feature[1])
-    )
+    tabItems
+      .filter(
+        (item) =>
+          !item.feature || isFeatureEnabled($featuresStore, item.feature[0], item.feature[1])
+      )
+      .map((item) => ({
+        ...item,
+        href: resolveLayoutHref(item.href, $uiLayout)
+      }))
   );
   const filteredTabs = $derived.by(() => {
     const q = cmdQuery.trim().toLowerCase();

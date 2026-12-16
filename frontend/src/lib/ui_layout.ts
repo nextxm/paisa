@@ -50,3 +50,39 @@ export function isPillarNavActive(pillarId: PillarId, pathname: string, basePath
   }
   return PILLAR_ROUTE_PREFIXES[pillarId].some((prefix) => normalized.startsWith(prefix));
 }
+
+export function resolveLayoutHref(href: string, mode: UiLayoutMode): string {
+  if (mode === "classic") return href;
+  const [pathPart, queryPart = ""] = href.split("?");
+  const params = new URLSearchParams(queryPart);
+  const tab = params.get("tab") || "";
+
+  if (pathPart === "/transactions") return "/spend?tab=activity";
+  if (pathPart === "/cash-flow") {
+    if (tab === "expenses" || tab === "budget" || tab === "recurring") {
+      return `/spend?tab=${tab}`;
+    }
+    return "/spend?tab=cashflow";
+  }
+  if (pathPart === "/planning") return "/plan?tab=fire";
+  if (pathPart === "/reports") return "/plan?tab=review";
+  if (pathPart === "/tax") {
+    if (tab === "tax_planner" || tab === "schedule_al" || tab === "schedule_fa") {
+      return "/plan?tab=schedules";
+    }
+    return "/plan?tab=tax_lots";
+  }
+  if (pathPart === "/ledger") {
+    if (tab === "editor" || tab === "health") {
+      return `/data?tab=${tab}`;
+    }
+    return "/data?tab=import";
+  }
+  if (pathPart === "/market-data") return "/data?tab=prices";
+  if (pathPart === "/wealth") {
+    if (tab === "assets") return "/wealth?tab=overview";
+    if (tab === "portfolio") return "/wealth?tab=allocation";
+    if (tab === "inv_timeline") return "/spend?tab=cashflow";
+  }
+  return href;
+}

@@ -330,3 +330,38 @@ test("mobile bottom nav exposes More menu with Settings and Ledger plus Quick Ca
   await expect(page.getByRole("link", { name: "Ledger" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
 });
+
+test("5-Pillar layout switcher navigates /spend, /plan, /data, and 5-tab Wealth", async ({
+  page
+}) => {
+  await mockPaisaApi(page);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "5-Pillar" }).click();
+
+  const primaryNav = page.getByRole("navigation", { name: "Primary" });
+  await expect(primaryNav.getByRole("link", { name: "Today" })).toBeVisible();
+  await expect(primaryNav.getByRole("link", { name: "Spend & Budget" })).toBeVisible();
+  await expect(primaryNav.getByRole("link", { name: "Wealth" })).toBeVisible();
+  await expect(primaryNav.getByRole("link", { name: "Plan & Tax" })).toBeVisible();
+  await expect(primaryNav.getByRole("link", { name: "Data & Ledger" })).toBeVisible();
+
+  await primaryNav.getByRole("link", { name: "Spend & Budget" }).click();
+  await expect(page.getByRole("heading", { name: "Spend & Budget" })).toBeVisible();
+
+  await primaryNav.getByRole("link", { name: "Wealth" }).click();
+  await expect(page.getByRole("button", { name: "Overview & Assets" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Debt & Credit" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Inv. Timeline" })).toHaveCount(0);
+
+  await primaryNav.getByRole("link", { name: "Plan & Tax" }).click();
+  await expect(page.getByRole("heading", { name: "Plan & Tax" })).toBeVisible();
+
+  await primaryNav.getByRole("link", { name: "Data & Ledger" }).click();
+  await expect(page.getByRole("heading", { name: "Data & Ledger" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileNav = page.getByRole("navigation", { name: "Mobile navigation" });
+  await expect(mobileNav.getByRole("link", { name: "Today" })).toBeVisible();
+  await expect(mobileNav.getByRole("button", { name: "More navigation items" })).toHaveCount(0);
+});

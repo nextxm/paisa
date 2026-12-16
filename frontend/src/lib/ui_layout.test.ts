@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isPillarNavActive } from "./ui_layout";
+import { isPillarNavActive, resolveLayoutHref } from "./ui_layout";
 
 describe("ui_layout", () => {
   test("isPillarNavActive maps classic and pillar routes to the 5 pillars", () => {
@@ -23,5 +23,15 @@ describe("ui_layout", () => {
   test("isPillarNavActive strips basePath when configured", () => {
     expect(isPillarNavActive("today", "/paisa/", "/paisa")).toBe(true);
     expect(isPillarNavActive("plan", "/paisa/tax", "/paisa")).toBe(true);
+  });
+
+  test("resolveLayoutHref maps classic routes in pillars mode and preserves classic mode", () => {
+    expect(resolveLayoutHref("/cash-flow?tab=budget", "classic")).toBe("/cash-flow?tab=budget");
+    expect(resolveLayoutHref("/cash-flow?tab=budget", "pillars")).toBe("/spend?tab=budget");
+    expect(resolveLayoutHref("/transactions", "pillars")).toBe("/spend?tab=activity");
+    expect(resolveLayoutHref("/tax?tab=schedule_fa", "pillars")).toBe("/plan?tab=schedules");
+    expect(resolveLayoutHref("/tax?tab=lot_explorer", "pillars")).toBe("/plan?tab=tax_lots");
+    expect(resolveLayoutHref("/market-data", "pillars")).toBe("/data?tab=prices");
+    expect(resolveLayoutHref("/wealth?tab=portfolio", "pillars")).toBe("/wealth?tab=allocation");
   });
 });
