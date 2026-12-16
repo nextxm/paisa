@@ -364,66 +364,68 @@
     </button>
   </div>
 
-  {#if setupCheck && !setupCheck.all_ok && !setupDismissed}
+  {#if setupCheck && !setupCheck.all_ok && !setupDismissed && Array.isArray(setupCheck.checks)}
     {@const failingChecks = setupCheck.checks.filter((c) => !c.ok)}
-    <div
-      class="rounded-xl border {setupCheck.has_errors
-        ? 'border-[var(--loss)]/35 bg-[var(--loss)]/10'
-        : 'border-[var(--warning)]/35 bg-[var(--warning)]/10'} p-4 space-y-2.5 text-sm"
-    >
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2 font-medium">
-          <AlertTriangle
-            class="w-4 h-4 shrink-0 {setupCheck.has_errors
-              ? 'text-[var(--loss)]'
-              : 'text-[var(--warning)]'}"
-          />
-          <span
-            >Setup &amp; Diagnostics ({failingChecks.length} check{failingChecks.length === 1
-              ? ""
-              : "s"} need attention)</span
-          >
-        </div>
-        <button
-          type="button"
-          aria-label="Dismiss setup banner"
-          class="p-1 rounded-md text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
-          onclick={() => {
-            setupDismissed = true;
-            try {
-              localStorage.setItem("paisa-setup-banner-dismissed", "1");
-            } catch {
-              // ignore storage errors
-            }
-          }}
-        >
-          <X class="w-4 h-4" />
-        </button>
-      </div>
-      <div class="space-y-1.5 text-xs">
-        {#each failingChecks as chk}
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--surface)]/80 border border-[var(--border)] px-3 py-2"
-          >
-            <div>
-              <span class="font-medium text-[var(--text)]">{chk.label}:</span>
-              <span class="text-[var(--muted)] ml-1">{chk.detail}</span>
-            </div>
-            {#if chk.action_href}
-              <a
-                href={appPath(chk.action_href)}
-                class="font-medium text-[var(--accent)] hover:underline shrink-0"
-              >
-                {chk.action_label || "Fix"} →
-              </a>
-            {/if}
+    {#if failingChecks.length > 0}
+      <div
+        class="rounded-xl border {setupCheck.has_errors
+          ? 'border-[var(--loss)]/35 bg-[var(--loss)]/10'
+          : 'border-[var(--warning)]/35 bg-[var(--warning)]/10'} p-4 space-y-2.5 text-sm"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 font-medium">
+            <AlertTriangle
+              class="w-4 h-4 shrink-0 {setupCheck.has_errors
+                ? 'text-[var(--loss)]'
+                : 'text-[var(--warning)]'}"
+            />
+            <span
+              >Setup &amp; Diagnostics ({failingChecks.length} check{failingChecks.length === 1
+                ? ""
+                : "s"} need attention)</span
+            >
           </div>
-        {/each}
+          <button
+            type="button"
+            aria-label="Dismiss setup banner"
+            class="p-1 rounded-md text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+            onclick={() => {
+              setupDismissed = true;
+              try {
+                localStorage.setItem("paisa-setup-banner-dismissed", "1");
+              } catch {
+                // ignore storage errors
+              }
+            }}
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+        <div class="space-y-1.5 text-xs">
+          {#each failingChecks as chk}
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--surface)]/80 border border-[var(--border)] px-3 py-2"
+            >
+              <div>
+                <span class="font-medium text-[var(--text)]">{chk.label}:</span>
+                <span class="text-[var(--muted)] ml-1">{chk.detail}</span>
+              </div>
+              {#if chk.action_href}
+                <a
+                  href={appPath(chk.action_href)}
+                  class="font-medium text-[var(--accent)] hover:underline shrink-0"
+                >
+                  {chk.action_label || "Fix"} →
+                </a>
+              {/if}
+            </div>
+          {/each}
+        </div>
       </div>
-    </div>
+    {/if}
   {/if}
 
-  {#if alertsData && alertsData.alerts.length > 0}
+  {#if alertsData && Array.isArray(alertsData.alerts) && alertsData.alerts.length > 0}
     {@const visibleAlerts = alertsExpanded ? alertsData.alerts : alertsData.alerts.slice(0, 2)}
     <div
       class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5 text-xs"
@@ -431,13 +433,16 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <AlertTriangle
-            class="w-4 h-4 shrink-0 {alertsData.counts.critical > 0
+            class="w-4 h-4 shrink-0 {(alertsData.counts?.critical ?? 0) > 0
               ? 'text-[var(--loss)]'
               : 'text-[var(--warning)]'}"
           />
           <span class="text-sm font-semibold">Needs Attention</span>
           <span class="text-[11px] text-[var(--muted)] tabular-nums">
-            ({alertsData.counts.total} item{alertsData.counts.total === 1 ? "" : "s"})
+            ({alertsData.counts?.total ?? alertsData.alerts.length} item{(alertsData.counts
+              ?.total ?? alertsData.alerts.length) === 1
+              ? ""
+              : "s"})
           </span>
         </div>
         {#if alertsData.alerts.length > 2}
