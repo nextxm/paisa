@@ -540,6 +540,20 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return GetUnifiedFindings(requestDB)
 		})
 	})
+	router.GET("/api/system/setup_check", func(c *gin.Context) {
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetSetupCheck(requestDB)
+		})
+	})
+	router.GET("/api/alerts", func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
+			return GetAlertsAsOf(requestDB, asOfDate)
+		})
+	})
 	router.GET("/api/doctor/dismissed", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
 			return GetDismissedFindings(requestDB)

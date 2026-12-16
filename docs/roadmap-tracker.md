@@ -48,7 +48,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
 | **2.1** | Mobile-First PWA & Quick-Capture Mode | ✅ Done | Next | Added `frontend/src/service-worker.ts` (app-shell precache, `/api/*` network-only), `Quick Capture` shortcut in `manifest.webmanifest`, `/capture` route with NLP bar + 1-tap account chips + offline `localStorage` outbox (`8a8447c9`), and mobile **More** overflow menu (`48a0de7c`). |
-| **2.3** | Proactive Alerts & Digests | 📋 Planned | Next | Budget pace overrun, spending anomaly, upcoming recurring bill, credit card due date, Advance Tax deadline, LTCG harvest window, FD/bond maturity, allocation drift, stale price sync, and target price alerts + local webhook/email/ntfy dispatch. |
+| **2.3** | Proactive Alerts & Digests | 🚧 In Progress | Next | Phase A (Dashboard **Needs Attention** Action Center via `GET /api/alerts`) shipped (`internal/server/alerts.go`, `frontend/src/routes/+page.svelte`) aggregating liquidity overdrafts, CC >30% utilization, Advance Tax checkpoints, LTCG headroom, FD maturities, stale/error prices, and Doctor findings; external webhook/email/ntfy digests remain planned. |
 | **2.4** | Price History Export to Ledger Formats | ✅ Done | Next | Backend `GET /api/price/export` (`internal/model/price/export.go`, `internal/server/price.go`) + Market Data UI dialect (`ledger`/`hledger`/`beancount`), date-range, and filter-aware authenticated export (`frontend/src/routes/market-data/+page.svelte`). |
 | **2.5** | Price Sync Health & Fallback Provider | ✅ Done | Next | Added `fallback_provider`/`fallback_code` config (`internal/config/config.go`, `schema.json`), automatic fallback & `price_sync_health` tracking (`internal/model/model.go`), `GET /api/price/health` (`internal/server/price.go`), and the Price Sync Health table in `Market Data` (`frontend/src/routes/market-data/+page.svelte`). |
 
@@ -75,7 +75,7 @@ Live execution tracker for the [Product Roadmap](./roadmap.md) and [Architectura
 
 | ID | Initiative | Status | Horizon | Notes / References |
 | :--- | :--- | :---: | :---: | :--- |
-| **4.1** | Lightweight Setup / Health Check Banner | 📋 Planned | Next | Right-sized from a full wizard: show actionable checks and quick fixes when `journal_path`, dialect CLI, or config is missing/misconfigured. |
+| **4.1** | Lightweight Setup / Health Check Banner | ✅ Done | Next | Added `GET /api/system/setup_check` (`internal/server/setup_check.go`) verifying `journal_path`, dialect CLI availability (`ledger`/`hledger`/`beancount`), `default_currency`, and synced postings, surfaced via a dismissible **Setup & Diagnostics** banner on Dashboard (`frontend/src/routes/+page.svelte`). |
 | **4.2** | Explainable Numbers ("Show Your Work") | ✅ Done | Later | Added `GET /api/explain` (`internal/server/explain.go`, `routes_wealth.go`), `buildBudgetPaceExplain` (`frontend/src/lib/explain.ts`), `ExplainDrawer.svelte`, and clickable audit triggers on Net Worth, XIRR, TWR, Alpha, and Budget Pace across Dashboard, `/wealth`, and `BudgetTab.svelte`. |
 | **4.3** | Optional Encrypted Multi-Device Sync | ⏸️ Deferred | Later | Custom E2EE sync & conflict resolution is high-risk to maintain; rely on **Git (`1.4`)**, **Syncthing**, or **Tailscale + PWA (`2.1`)** plus a short setup guide instead. |
 
