@@ -97,6 +97,11 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.FileFromFS("/static/sw.js", http.FS(web.Static))
 	})
 
+	router.GET("/service-worker.js", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+		c.FileFromFS("/static/service-worker.js", http.FS(web.Static))
+	})
+
 	router.GET("/sw.js.map", func(c *gin.Context) {
 		c.FileFromFS("/static/sw.js.map", http.FS(web.Static))
 	})

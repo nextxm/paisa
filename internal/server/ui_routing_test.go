@@ -27,4 +27,10 @@ func TestUIRoutingPrimary(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code, "path=%s", path)
 		require.Equal(t, web.Index, w.Body.String(), "path=%s", path)
 	}
+
+	// /service-worker.js must not fall through to the SPA HTML fallback.
+	req := httptest.NewRequest(http.MethodGet, "/service-worker.js", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.NotContains(t, w.Header().Get("Content-Type"), "text/html")
 }

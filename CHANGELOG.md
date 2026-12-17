@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Service Worker Route Fix (`/service-worker.js`)**: Added `GET /service-worker.js` in `internal/server/server.go` (serving `/static/service-worker.js` with `no-cache` headers) so SvelteKit's service worker registration does not fall through to the `text/html` SPA fallback.
+
 - **Dashboard Alerts Snapshot & Background Snapshot Warm-Up**: Added snapshot caching (`snapshotKindAlerts`) for `GET /api/alerts` (`internal/server/report_snapshot.go`, `snapshot_policy.go`, `server.go`) with invalidation on Doctor dismiss/undismiss; added background warm-up (`warmRemainingSnapshots`) after sync (`internal/server/sync.go`) so all report snapshots (`dashboard`, `alerts`, `networth`, `gain`, `allocation`, `investment_income`, `projection`) are pre-computed asynchronously; and warmed portfolio-wide XIRR in `WarmXIRRCache` (`internal/service/xirr.go`).
 
 - **Money Flow (Sankey) Numeric Coercion Fix**: Normalized `SankeyLink.value` with `Number(l.value)` in `CashFlowWorkspace.svelte` (`loadSankey`) and `SankeyChart.svelte` so JSON-serialized `decimal.Decimal` strings do not concatenate into `NaN` SVG coordinates.
