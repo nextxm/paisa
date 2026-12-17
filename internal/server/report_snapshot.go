@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/report_snapshot"
 	log "github.com/sirupsen/logrus"
@@ -18,6 +19,9 @@ const (
 
 	allocationSnapshotName          = "allocation"
 	allocationSnapshotSchemaVersion = 1
+
+	alertsSnapshotName          = "alerts"
+	alertsSnapshotSchemaVersion = 1
 )
 
 func RefreshNetworthSnapshot(db *gorm.DB) error {
@@ -48,6 +52,20 @@ func RefreshAllocationSnapshot(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		return report_snapshot.Replace(tx, allocationSnapshotName, allocationSnapshotSchemaVersion, payload)
 	})
+}
+
+func RefreshAlertsSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(GetAlertsAsOf(db, time.Time{}))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, alertsSnapshotName, alertsSnapshotSchemaVersion, payload)
+	})
+}
+
+func getAlertsSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindAlerts, alertsSnapshotName, alertsSnapshotSchemaVersion)
 }
 
 func getNetworthSnapshotPayload(db *gorm.DB) ([]byte, bool) {

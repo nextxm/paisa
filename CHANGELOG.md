@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Dashboard Alerts Snapshot & Background Snapshot Warm-Up**: Added snapshot caching (`snapshotKindAlerts`) for `GET /api/alerts` (`internal/server/report_snapshot.go`, `snapshot_policy.go`, `server.go`) with invalidation on Doctor dismiss/undismiss; added background warm-up (`warmRemainingSnapshots`) after sync (`internal/server/sync.go`) so all report snapshots (`dashboard`, `alerts`, `networth`, `gain`, `allocation`, `investment_income`, `projection`) are pre-computed asynchronously; and warmed portfolio-wide XIRR in `WarmXIRRCache` (`internal/service/xirr.go`).
+
 - **Money Flow (Sankey) Numeric Coercion Fix**: Normalized `SankeyLink.value` with `Number(l.value)` in `CashFlowWorkspace.svelte` (`loadSankey`) and `SankeyChart.svelte` so JSON-serialized `decimal.Decimal` strings do not concatenate into `NaN` SVG coordinates.
 
 - **Asset XIRR Explain & Closed Terminal Cashflow Fix**: Added `metric=asset_xirr` support to `/api/explain` (`internal/server/explain.go`, `explain_test.go`, `service.BuildXIRRCashflowsInCurrencyAt`) and wired clickable Asset XIRR / secondary XIRR explain drawers in Wealth → Investments (`frontend/src/lib/explain.ts`, `frontend/src/routes/wealth/+page.svelte`); also zeroed terminal XIRR cashflows for closed non-default-currency positions without price history in `buildXIRRCashflowsWithValue` (`internal/service/xirr.go`).

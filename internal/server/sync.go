@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/cache"
@@ -177,7 +178,8 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 			}, details
 		}
 
-		if active := parseSnapshotKind(request.ActiveSnapshot); active != "" {
+		active := parseSnapshotKind(request.ActiveSnapshot)
+		if active != "" {
 			if err := refreshSnapshotByKind(db, active); err != nil {
 				return gin.H{
 					"success":      false,
@@ -185,6 +187,9 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 					"message":      err.Error(),
 				}, details
 			}
+		}
+		if !testing.Testing() {
+			go warmRemainingSnapshots(db, active)
 		}
 	}
 

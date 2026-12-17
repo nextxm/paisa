@@ -64,3 +64,26 @@ func TestReportSnapshots_PopulatesOnMissWithoutPriorSync(t *testing.T) {
 	_, err = report_snapshot.Get(db, gainSnapshotName)
 	require.NoError(t, err)
 }
+
+func TestAlertsSnapshot_AndWarmRemaining(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+
+	d := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
+	seedTransactions(t, db, []posting.Posting{
+		{TransactionID: "t1", Date: d, Account: "Assets:Checking", Commodity: "INR", Amount: decimal.NewFromInt(2500), Quantity: decimal.NewFromInt(2500)},
+		{TransactionID: "t1", Date: d, Account: "Income:Salary", Commodity: "INR", Amount: decimal.NewFromInt(-2500), Quantity: decimal.NewFromInt(-2500)},
+	})
+
+	require.NoError(t, markAllSnapshotsDirty(db))
+	warmRemainingSnapshots(db, snapshotKindGain)
+
+	assert.False(t, isSnapshotDirty(db, snapshotKindDashboard))
+	assert.False(t, isSnapshotDirty(db, snapshotKindAlerts))
+	assert.False(t, isSnapshotDirty(db, snapshotKindNetworth))
+	assert.True(t, isSnapshotDirty(db, snapshotKindGain))
+
+	alertsPayload, ok := getAlertsSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, alertsPayload)
+}

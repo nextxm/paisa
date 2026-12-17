@@ -274,5 +274,17 @@ func WarmXIRRCache(db *gorm.DB) []string {
 		}
 	}
 
+	// Also warm portfolio-wide XIRR (used by Dashboard / Net Worth) so it hits cache on first load.
+	var portfolioPostings []posting.Posting
+	for _, account := range accounts {
+		portfolioPostings = append(portfolioPostings, byAccount[account]...)
+	}
+	if len(portfolioPostings) > 0 {
+		portfolioCashflows := buildXIRRCashflows(db, portfolioPostings)
+		_ = cache.Lookup(db, portfolioCashflows, func() decimal.Decimal {
+			return xirr.XIRR(portfolioCashflows)
+		})
+	}
+
 	return warnings
 }

@@ -550,9 +550,17 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetAlertsAsOf(requestDB, asOfDate)
-		})
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if c.Query("as_of_date") == "" {
+			if payload, ok := getAlertsSnapshotPayload(requestDB); ok {
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		result := GetAlertsAsOf(requestDB, asOfDate)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 	router.GET("/api/doctor/dismissed", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
@@ -568,6 +576,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
 			return
 		}
+		_ = setSnapshotDirty(db, snapshotKindAlerts, true)
 		c.JSON(200, gin.H{"success": true})
 	})
 	writeGroup.POST("/api/doctor/undismiss", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
@@ -579,6 +588,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
 			return
 		}
+		_ = setSnapshotDirty(db, snapshotKindAlerts, true)
 		c.JSON(200, gin.H{"success": true})
 	})
 

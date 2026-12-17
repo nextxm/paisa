@@ -19,6 +19,7 @@ var snapshotRefreshLocks = map[snapshotKind]*sync.Mutex{
 	snapshotKindNetworth:         {},
 	snapshotKindGain:             {},
 	snapshotKindAllocation:       {},
+	snapshotKindAlerts:           {},
 }
 
 func snapshotLock(kind snapshotKind) *sync.Mutex {
@@ -35,6 +36,7 @@ const (
 	snapshotKindNetworth         snapshotKind = "networth"
 	snapshotKindGain             snapshotKind = "gain"
 	snapshotKindAllocation       snapshotKind = "allocation"
+	snapshotKindAlerts           snapshotKind = "alerts"
 )
 
 const (
@@ -44,6 +46,7 @@ const (
 	networthSnapshotDirtyKey         = "snapshot_dirty_networth"
 	gainSnapshotDirtyKey             = "snapshot_dirty_gain"
 	allocationSnapshotDirtyKey       = "snapshot_dirty_allocation"
+	alertsSnapshotDirtyKey           = "snapshot_dirty_alerts"
 )
 
 func parseSnapshotKind(raw string) snapshotKind {
@@ -60,6 +63,8 @@ func parseSnapshotKind(raw string) snapshotKind {
 		return snapshotKindGain
 	case string(snapshotKindAllocation):
 		return snapshotKindAllocation
+	case string(snapshotKindAlerts):
+		return snapshotKindAlerts
 	default:
 		return ""
 	}
@@ -79,6 +84,8 @@ func snapshotDirtyKey(kind snapshotKind) string {
 		return gainSnapshotDirtyKey
 	case snapshotKindAllocation:
 		return allocationSnapshotDirtyKey
+	case snapshotKindAlerts:
+		return alertsSnapshotDirtyKey
 	default:
 		return ""
 	}
@@ -131,6 +138,7 @@ func markAllSnapshotsDirty(db *gorm.DB) error {
 		snapshotKindNetworth,
 		snapshotKindGain,
 		snapshotKindAllocation,
+		snapshotKindAlerts,
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, kind := range kinds {
@@ -157,6 +165,8 @@ func refreshSnapshotByKind(db *gorm.DB, kind snapshotKind) error {
 		err = RefreshGainSnapshot(db)
 	case snapshotKindAllocation:
 		err = RefreshAllocationSnapshot(db)
+	case snapshotKindAlerts:
+		err = RefreshAlertsSnapshot(db)
 	default:
 		return nil
 	}
@@ -178,4 +188,27 @@ func ensureSnapshotFresh(db *gorm.DB, kind snapshotKind) error {
 		return nil
 	}
 	return refreshSnapshotByKind(db, kind)
+}
+
+// warmRemainingSnapshots refreshes all dirty snapshots (except `skip`, which
+// was already refreshed synchronously) so subsequent page loads hit warm
+// snapshots instead of computing on the request path.
+func warmRemainingSnapshots(db *gorm.DB, skip snapshotKind) {
+	order := []snapshotKind{
+		snapshotKindDashboard,
+		snapshotKindAlerts,
+		snapshotKindNetworth,
+		snapshotKindGain,
+		snapshotKindAllocation,
+		snapshotKindInvestmentIncome,
+		snapshotKindProjection,
+	}
+	for _, kind := range order {
+		if kind == skip {
+			continue
+		}
+		if err := ensureSnapshotFresh(db, kind); err != nil {
+			log.WithError(err).WithField("snapshot", kind).Warn("Background snapshot warm-up failed")
+		}
+	}
 }
