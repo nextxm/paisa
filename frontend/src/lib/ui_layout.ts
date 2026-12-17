@@ -75,11 +75,7 @@ export function resolveLayoutHref(href: string, mode: UiLayoutMode): string {
   }
   if (pathPart === "/reports") return "/plan?tab=review";
   if (pathPart === "/tax") {
-    if (tab === "tax_planner") return "/plan?tab=schedules";
-    if (tab === "schedule_al" || tab === "schedule_fa") {
-      return `/plan?tab=schedules&view=${tab}`;
-    }
-    if (tab === "harvest" || tab === "capital_gains") {
+    if (tab === "harvest" || tab === "capital_gains" || tab === "schedule_fa") {
       return `/plan?tab=tax_lots&view=${tab}`;
     }
     return "/plan?tab=tax_lots";

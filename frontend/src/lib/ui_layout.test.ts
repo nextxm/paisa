@@ -33,7 +33,7 @@ describe("ui_layout", () => {
     );
     expect(resolveLayoutHref("/transactions", "pillars")).toBe("/spend?tab=activity");
     expect(resolveLayoutHref("/tax?tab=schedule_fa", "pillars")).toBe(
-      "/plan?tab=schedules&view=schedule_fa"
+      "/plan?tab=tax_lots&view=schedule_fa"
     );
     expect(resolveLayoutHref("/tax?tab=lot_explorer", "pillars")).toBe("/plan?tab=tax_lots");
     expect(resolveLayoutHref("/market-data", "pillars")).toBe("/data?tab=prices");

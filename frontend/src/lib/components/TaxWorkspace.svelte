@@ -154,12 +154,13 @@
     onSubViewChange?: (tab: TaxTab) => void;
   } = $props();
 
-  const LOTS_MODE_TABS: ReadonlySet<TaxTab> = new Set(["harvest", "lot_explorer", "capital_gains"]);
-  const SCHEDULES_MODE_TABS: ReadonlySet<TaxTab> = new Set([
-    "tax_planner",
-    "schedule_al",
+  const LOTS_MODE_TABS: ReadonlySet<TaxTab> = new Set([
+    "harvest",
+    "lot_explorer",
+    "capital_gains",
     "schedule_fa"
   ]);
+  const SCHEDULES_MODE_TABS: ReadonlySet<TaxTab> = new Set(["tax_planner", "schedule_al"]);
 
   function isTaxTabEnabled(tab: TaxTab): boolean {
     if (!isFeatureEnabled($featuresStore, "tax", tab)) return false;
