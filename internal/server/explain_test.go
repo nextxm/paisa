@@ -112,6 +112,19 @@ func TestExplainEndpoint_Metrics(t *testing.T) {
 		assert.GreaterOrEqual(t, len(resp.Cashflows), 2)
 	})
 
+	t.Run("asset_xirr", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/explain?metric=asset_xirr&scope=account&account=Assets:Equity:FundA&as_of_date=2025-01-01", nil)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code)
+
+		var resp ExplainResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, "xirr", resp.Metric) // FundA is in default currency so falls back cleanly
+		assert.NotEmpty(t, resp.Formula)
+		assert.GreaterOrEqual(t, len(resp.Cashflows), 2)
+	})
+
 	t.Run("twr", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/explain?metric=twr&account=Assets:Equity:FundA&as_of_date=2025-01-01", nil)
 		w := httptest.NewRecorder()

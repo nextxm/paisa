@@ -23,6 +23,15 @@ func BuildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time)
 	return buildXIRRCashflowsAt(db, ps, asOfDate)
 }
 
+// BuildXIRRCashflowsInCurrencyAt constructs the dated cashflow slice used for XIRR in `currency` as of `asOfDate`.
+func BuildXIRRCashflowsInCurrencyAt(db *gorm.DB, ps []posting.Posting, currency string, asOfDate time.Time) []xirr.Cashflow {
+	dc := config.DefaultCurrency()
+	if currency == "" || currency == dc {
+		return buildXIRRCashflowsAt(db, ps, asOfDate)
+	}
+	return buildXIRRCashflowsInCurrencyAt(db, ps, currency, asOfDate)
+}
+
 func buildXIRRCashflows(db *gorm.DB, ps []posting.Posting) []xirr.Cashflow {
 	return buildXIRRCashflowsAt(db, ps, utils.EndOfToday())
 }
@@ -35,12 +44,25 @@ func buildXIRRCashflowsWithValue(
 	terminalVal func(posting.Posting) decimal.Decimal,
 ) []xirr.Cashflow {
 	terminalDate := utils.ToDate(asOfDate)
-	marketAmount := utils.SumBy(ps, func(p posting.Posting) decimal.Decimal {
+	dc := config.DefaultCurrency()
+	netUnits := make(map[string]decimal.Decimal)
+	byCommodity := make(map[string]decimal.Decimal)
+	for _, p := range ps {
 		if IsCapitalGains(p) || IsInvestmentIncome(p) {
-			return decimal.Zero
+			continue
 		}
-		return terminalVal(p)
-	})
+		netUnits[p.Commodity] = netUnits[p.Commodity].Add(p.Quantity)
+		byCommodity[p.Commodity] = byCommodity[p.Commodity].Add(terminalVal(p))
+	}
+	marketAmount := decimal.Zero
+	for commodity, val := range byCommodity {
+		// Closed non-default-currency positions (0 net units) have 0 terminal value,
+		// even when no price entry exists in the prices table.
+		if commodity != dc && netUnits[commodity].IsZero() {
+			continue
+		}
+		marketAmount = marketAmount.Add(val)
+	}
 	cashflows := lo.Reverse(lo.Map(ps, func(p posting.Posting, _ int) xirr.Cashflow {
 		if IsInterest(db, p) || IsInterestRepayment(db, p) {
 			return xirr.Cashflow{Date: p.Date, Amount: 0}

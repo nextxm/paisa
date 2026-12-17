@@ -402,4 +402,12 @@ default_currency: INR
 	require.NotNil(t, g.AssetValues)
 	assert.True(t, g.AssetValues.MarketAmount.IsZero(), "expected 0 SGD market value, got %s", g.AssetValues.MarketAmount)
 	assert.True(t, g.AssetValues.TotalReturn.Equal(decimal.NewFromInt(5)), "expected 5 SGD total return, got %s", g.AssetValues.TotalReturn)
+
+	cfs := service.BuildXIRRCashflowsAt(db, g.Postings, asOf)
+	require.NotEmpty(t, cfs)
+	assert.Equal(t, 0.0, cfs[len(cfs)-1].Amount, "expected 0 terminal cashflow for closed position")
+
+	assetCfs := service.BuildXIRRCashflowsInCurrencyAt(db, g.Postings, "SGD", asOf)
+	require.NotEmpty(t, assetCfs)
+	assert.Equal(t, 0.0, assetCfs[len(assetCfs)-1].Amount, "expected 0 terminal SGD cashflow for closed position")
 }

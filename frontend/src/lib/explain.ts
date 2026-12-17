@@ -1,7 +1,7 @@
 import dayjs from "dayjs";
 import { evaluateBudgetPace, getMonthProgress, proratedMonthlyAmount } from "./budget_helpers";
 
-export type ExplainMetric = "networth" | "xirr" | "twr" | "alpha" | "budget_pace";
+export type ExplainMetric = "networth" | "xirr" | "asset_xirr" | "twr" | "alpha" | "budget_pace";
 
 export interface ExplainRate {
   base: string;
@@ -39,7 +39,7 @@ export interface ExplainData {
 }
 
 export interface FetchExplainParams {
-  metric: "networth" | "xirr" | "twr" | "alpha";
+  metric: "networth" | "xirr" | "asset_xirr" | "twr" | "alpha";
   scope?: "networth" | "portfolio" | "account";
   account?: string;
   asOfDate?: string;

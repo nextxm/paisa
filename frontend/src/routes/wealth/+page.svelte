@@ -1658,7 +1658,16 @@
                       type="button"
                       onclick={(e) => {
                         e.stopPropagation();
-                        openExplain({ metric: "xirr", scope: "account", account: g.account });
+                        openExplain({
+                          metric:
+                            gainCurrencyMode === "asset" &&
+                            g.assetCurrency &&
+                            g.assetCurrency !== runtime.defaultCurrency
+                              ? "asset_xirr"
+                              : "xirr",
+                          scope: "account",
+                          account: g.account
+                        });
                       }}
                       class="hover:underline decoration-dotted cursor-pointer"
                       title="Show XIRR calculation"
@@ -1668,10 +1677,24 @@
                   </td>
                   <td class="py-2.5 px-4 text-right">
                     {#if g.assetCurrency && g.assetCurrency !== runtime.defaultCurrency}
-                      <span>{d.secondaryXirr.toFixed(1)}%</span>
-                      <span class="ml-1 text-[10px] text-[var(--muted)]">
-                        {gainCurrencyMode === "asset" ? runtime.defaultCurrency : g.assetCurrency}
-                      </span>
+                      <button
+                        type="button"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          openExplain({
+                            metric: gainCurrencyMode === "asset" ? "xirr" : "asset_xirr",
+                            scope: "account",
+                            account: g.account
+                          });
+                        }}
+                        class="hover:underline decoration-dotted cursor-pointer"
+                        title="Show XIRR calculation"
+                      >
+                        <span>{d.secondaryXirr.toFixed(1)}%</span>
+                        <span class="ml-1 text-[10px] text-[var(--muted)]">
+                          {gainCurrencyMode === "asset" ? runtime.defaultCurrency : g.assetCurrency}
+                        </span>
+                      </button>
                     {:else}
                       <span class="text-[var(--muted)]">—</span>
                     {/if}
@@ -1748,7 +1771,16 @@
                 <button
                   type="button"
                   onclick={() =>
-                    openExplain({ metric: "xirr", scope: "account", account: selectedHolding! })}
+                    openExplain({
+                      metric:
+                        gainCurrencyMode === "asset" &&
+                        gd.asset_currency &&
+                        gd.asset_currency !== runtime.defaultCurrency
+                          ? "asset_xirr"
+                          : "xirr",
+                      scope: "account",
+                      account: selectedHolding!
+                    })}
                   class="hover:underline decoration-dotted cursor-pointer"
                   title="Show XIRR calculation"
                 >

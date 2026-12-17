@@ -229,10 +229,30 @@ func explainNetworth(db *gorm.DB, asOfDate time.Time, reportCurrency string) Exp
 	}
 }
 
-func explainXIRR(db *gorm.DB, scope, account string, asOfDate time.Time) ExplainResponse {
+func explainXIRR(db *gorm.DB, scope, account string, asOfDate time.Time, assetCurrencyMode bool) ExplainResponse {
 	postings, scopeLabel := loadExplainPostings(db, scope, account, asOfDate)
-	xirrVal := service.XIRRAsOf(db, postings, asOfDate)
-	cfs := service.BuildXIRRCashflowsAt(db, postings, asOfDate)
+	currency := config.DefaultCurrency()
+	metric := "xirr"
+	title := "XIRR (" + scopeLabel + ")"
+	var xirrVal decimal.Decimal
+	var cfs []xirr.Cashflow
+
+	if assetCurrencyMode {
+		assetCurr := service.AssetCurrency(db, postings, asOfDate)
+		if assetCurr != "" && assetCurr != currency {
+			currency = assetCurr
+			metric = "asset_xirr"
+			title = "Asset XIRR (" + scopeLabel + " · " + currency + ")"
+			xirrVal = service.XIRRInCurrencyAsOf(db, postings, currency, asOfDate)
+			cfs = service.BuildXIRRCashflowsInCurrencyAt(db, postings, currency, asOfDate)
+		} else {
+			xirrVal = service.XIRRAsOf(db, postings, asOfDate)
+			cfs = service.BuildXIRRCashflowsAt(db, postings, asOfDate)
+		}
+	} else {
+		xirrVal = service.XIRRAsOf(db, postings, asOfDate)
+		cfs = service.BuildXIRRCashflowsAt(db, postings, asOfDate)
+	}
 	rows, truncated := buildExplainCashflows(cfs, 60)
 
 	var windowStart *time.Time
@@ -255,15 +275,14 @@ func explainXIRR(db *gorm.DB, scope, account string, asOfDate time.Time) Explain
 		}
 	}
 
-	currency := config.DefaultCurrency()
 	notes := "Solved via Newton-Raphson on dated external cashflows (negative = capital invested, positive = withdrawals & terminal market value as of window end)."
 	if truncated {
 		notes += " Showing earliest 10 and most recent 50 non-zero cashflows."
 	}
 
 	return ExplainResponse{
-		Metric:         "xirr",
-		Title:          "XIRR (" + scopeLabel + ")",
+		Metric:         metric,
+		Title:          title,
 		FormattedValue: formatExplainPct(xirrVal),
 		Formula:        "Σ [ CF_i / (1 + XIRR)^((d_i - d_0) / 365) ] = 0",
 		FormulaNotes:   notes,
@@ -277,7 +296,7 @@ func explainXIRR(db *gorm.DB, scope, account string, asOfDate time.Time) Explain
 			{Label: "Total Withdrawals", Value: formatExplainDecimal(totalInflows) + " " + currency},
 			{Label: "Terminal Market Value", Value: formatExplainDecimal(terminalVal) + " " + currency},
 		},
-		FXRates:   collectExplainFXRates(db, postings, asOfDate, ""),
+		FXRates:   collectExplainFXRates(db, postings, asOfDate, currency),
 		Cashflows: rows,
 	}
 }
@@ -421,7 +440,9 @@ func GetExplainHandler(db *gorm.DB, c *gin.Context) {
 	case "networth":
 		c.JSON(http.StatusOK, explainNetworth(db, asOfDate, reportCurrency))
 	case "xirr":
-		c.JSON(http.StatusOK, explainXIRR(db, scope, account, asOfDate))
+		c.JSON(http.StatusOK, explainXIRR(db, scope, account, asOfDate, false))
+	case "asset_xirr":
+		c.JSON(http.StatusOK, explainXIRR(db, scope, account, asOfDate, true))
 	case "twr":
 		c.JSON(http.StatusOK, explainTWR(db, scope, account, asOfDate))
 	case "alpha":
