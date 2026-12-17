@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Closed Position Market Value & Asset Currency Inference Fix**: Fixed `computeNetworthDirect`, `computeNetworthTimeline` (`internal/server/networth.go`), and `computeAssetCurrencyMetrics` (`internal/server/gain.go`) to return `0` market value for non-currency commodities when `balanceUnits` is zero instead of falling back to accumulated `rs.balance` when price history is missing; updated `service.AssetCurrency` (`internal/service/xirr.go`) to fall back to a single foreign currency on `Income:CapitalGains` / investment-income postings when no native commodity price exists in `prices` (`TestGetGain_ClosedPositionWithoutPriceHistory` in `internal/server/gain_analytics_test.go`).
+
 - **Setup Check Relative `journal_path` Fix**: Updated `GetSetupCheck` (`internal/server/setup_check.go`, `setup_check_test.go`) to resolve relative `journal_path` values via `config.GetJournalPath()` (relative to `paisa.yaml`'s directory) instead of the process working directory.
 
 - **5-Pillar Polish (`/data` Open-in-Editor, Dashboard Links & `?view=` Persistence)**: Wired `onOpenEditor` from `LedgerWorkspace.svelte` into `/data` (`frontend/src/routes/data/+page.svelte`) so Doctor **Open in Editor** switches `/data` to **Journal Editor** with `?file=&line=`; routed Dashboard widget, setup, and Needs Attention links (`frontend/src/routes/+page.svelte`) through `resolveLayoutHref(..., $uiLayout)`; and added `setViewParam` (`frontend/src/lib/tab_url.ts`) to persist `?view=` across `/wealth`, `/data`, and `/plan` sub-views.

@@ -107,8 +107,16 @@ func buildXIRRCashflowsInCurrencyAt(db *gorm.DB, ps []posting.Posting, currency 
 func AssetCurrency(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) string {
 	dc := config.DefaultCurrency()
 	currencies := make(map[string]struct{})
+	incomeCurrencies := make(map[string]struct{})
 	for _, p := range ps {
 		if IsCapitalGains(p) || IsInvestmentIncome(p) {
+			if p.Commodity != "" && p.Commodity != dc {
+				if IsForeignCurrency(p.Commodity) {
+					incomeCurrencies[p.Commodity] = struct{}{}
+				} else if _, ok := GetRate(db, p.Commodity, dc, p.Date); ok {
+					incomeCurrencies[p.Commodity] = struct{}{}
+				}
+			}
 			continue
 		}
 		curr := dc
@@ -125,6 +133,13 @@ func AssetCurrency(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) string
 	}
 	if len(currencies) == 1 {
 		for c := range currencies {
+			if c != dc {
+				return c
+			}
+		}
+	}
+	if len(currencies) <= 1 && len(incomeCurrencies) == 1 {
+		for c := range incomeCurrencies {
 			return c
 		}
 	}

@@ -340,3 +340,66 @@ commodities:
 	assert.True(t, lots[0].AssetCostBasis.Equal(decimal.NewFromInt(1000)))
 	assert.True(t, lots[0].AssetMarketValue.Equal(decimal.NewFromInt(1200)))
 }
+
+func TestGetGain_ClosedPositionWithoutPriceHistory(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+`), ""))
+	db := openTestDB(t)
+
+	d1 := time.Date(2014, 1, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2014, 12, 17, 0, 0, 0, 0, time.UTC)
+	asOf := time.Date(2015, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	// Only FX rates exist; no prices for DBSENHI itself.
+	require.NoError(t, db.Create(&[]price.Price{
+		{CommodityName: "SGD", QuoteCommodity: "INR", Date: d1, Value: decimal.NewFromInt(48)},
+		{CommodityName: "SGD", QuoteCommodity: "INR", Date: d2, Value: decimal.NewFromInt(50)},
+	}).Error)
+
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{
+			TransactionID: "buy-dbs",
+			Date:          d1,
+			Account:       "Assets:MF:DBSENHI",
+			Commodity:     "DBSENHI",
+			Quantity:      decimal.NewFromInt(100),
+			Amount:        decimal.NewFromInt(4800), // 100 SGD @ 48 INR
+		},
+		{
+			TransactionID: "sell-dbs",
+			Date:          d2,
+			Account:       "Assets:MF:DBSENHI",
+			Commodity:     "DBSENHI",
+			Quantity:      decimal.NewFromInt(-100),
+			Amount:        decimal.NewFromInt(-5000), // cost 100 SGD @ 50 INR
+		},
+		{
+			TransactionID: "sell-dbs",
+			Date:          d2,
+			Account:       "Income:CapitalGains:MF:DBSENHI",
+			Commodity:     "SGD",
+			Quantity:      decimal.NewFromInt(-5),
+			Amount:        decimal.NewFromInt(-250), // +5 SGD gain @ 50 INR
+		},
+	}).Error)
+
+	resp := GetGainAsOf(db, asOf)
+	gains := resp["gain_breakdown"].([]Gain)
+	require.Len(t, gains, 1)
+
+	g := gains[0]
+	assert.True(t, g.Networth.BalanceUnits.IsZero(), "expected 0 units, got %s", g.Networth.BalanceUnits)
+	assert.True(t, g.Networth.BalanceAmount.IsZero(), "expected 0 market value for closed position without price history, got %s", g.Networth.BalanceAmount)
+	assert.Equal(t, "SGD", g.AssetCurrency)
+	assert.True(t, g.XIRR.GreaterThan(decimal.Zero), "expected positive INR XIRR, got %s", g.XIRR)
+	assert.True(t, g.AssetXIRR.GreaterThan(decimal.Zero), "expected positive SGD XIRR, got %s", g.AssetXIRR)
+
+	require.NotNil(t, g.AssetValues)
+	assert.True(t, g.AssetValues.MarketAmount.IsZero(), "expected 0 SGD market value, got %s", g.AssetValues.MarketAmount)
+	assert.True(t, g.AssetValues.TotalReturn.Equal(decimal.NewFromInt(5)), "expected 5 SGD total return, got %s", g.AssetValues.TotalReturn)
+}

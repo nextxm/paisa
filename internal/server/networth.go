@@ -157,7 +157,7 @@ func computeNetworthDirect(db *gorm.DB, postings []posting.Posting, asOfDate tim
 
 		if utils.IsCurrency(commodity) {
 			balance = balance.Add(rs.balance)
-		} else {
+		} else if !rs.balanceUnits.IsZero() {
 			balanceUnits = balanceUnits.Add(rs.balanceUnits)
 			price := service.GetUnitPrice(db, commodity, end)
 			if !price.Value.Equal(decimal.Zero) {
@@ -276,7 +276,7 @@ func computeNetworthTimeline(db *gorm.DB, postings []posting.Posting, computeBal
 
 			if utils.IsCurrency(commodity) {
 				balance = balance.Add(rs.balance)
-			} else if !rs.balanceUnits.IsZero() || !rs.balance.IsZero() {
+			} else if !rs.balanceUnits.IsZero() {
 				if computeBalanceUnits {
 					balanceUnits = balanceUnits.Add(rs.balanceUnits)
 				}

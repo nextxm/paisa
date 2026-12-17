@@ -512,7 +512,7 @@ func computeAssetCurrencyMetrics(
 			withdrawal = withdrawal.Add(rs.withdrawal)
 			if commodity == assetCurrency {
 				balance = balance.Add(rs.balance)
-			} else if !rs.balanceUnits.IsZero() || !rs.balance.IsZero() {
+			} else if !rs.balanceUnits.IsZero() {
 				if nativePrice, nativeQuote, ok := service.GetNativeUnitPrice(db, commodity, dayEnd); ok && nativeQuote == assetCurrency && !nativePrice.IsZero() {
 					balance = balance.Add(rs.balanceUnits.Mul(nativePrice))
 				} else if rate, ok := service.GetRate(db, assetCurrency, dc, dayEnd); ok && rate.GreaterThan(decimal.Zero) {
