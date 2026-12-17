@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Money Flow (Sankey) Numeric Coercion Fix**: Normalized `SankeyLink.value` with `Number(l.value)` in `CashFlowWorkspace.svelte` (`loadSankey`) and `SankeyChart.svelte` so JSON-serialized `decimal.Decimal` strings do not concatenate into `NaN` SVG coordinates.
+
 - **Asset XIRR Explain & Closed Terminal Cashflow Fix**: Added `metric=asset_xirr` support to `/api/explain` (`internal/server/explain.go`, `explain_test.go`, `service.BuildXIRRCashflowsInCurrencyAt`) and wired clickable Asset XIRR / secondary XIRR explain drawers in Wealth → Investments (`frontend/src/lib/explain.ts`, `frontend/src/routes/wealth/+page.svelte`); also zeroed terminal XIRR cashflows for closed non-default-currency positions without price history in `buildXIRRCashflowsWithValue` (`internal/service/xirr.go`).
 
 - **Closed Position Market Value & Asset Currency Inference Fix**: Fixed `computeNetworthDirect`, `computeNetworthTimeline` (`internal/server/networth.go`), and `computeAssetCurrencyMetrics` (`internal/server/gain.go`) to return `0` market value for non-currency commodities when `balanceUnits` is zero instead of falling back to accumulated `rs.balance` when price history is missing; updated `service.AssetCurrency` (`internal/service/xirr.go`) to fall back to a single foreign currency on `Income:CapitalGains` / investment-income postings when no native commodity price exists in `prices` (`TestGetGain_ClosedPositionWithoutPriceHistory` in `internal/server/gain_analytics_test.go`).

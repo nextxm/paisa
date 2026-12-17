@@ -429,7 +429,9 @@
           : `/api/sankey?period=${encodeURIComponent(sankeyPeriod)}`;
       const url = sankeyExpenseOnly ? `${baseUrl}&expense_only=true` : baseUrl;
       const res = await apiGet<{ links?: SankeyLink[] }>(url);
-      sankeyLinks = (res.links || []).slice().sort((a, b) => b.value - a.value);
+      sankeyLinks = (res.links || [])
+        .map((l) => ({ ...l, value: Number(l.value) || 0 }))
+        .sort((a, b) => b.value - a.value);
     } catch {
       sankeyLinks = [];
     } finally {

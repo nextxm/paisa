@@ -25,7 +25,12 @@
     return () => observer.disconnect();
   });
 
-  const topLinks = $derived(links.filter((l) => l.value > 0).slice(0, 18));
+  const topLinks = $derived(
+    links
+      .map((l) => ({ ...l, value: Number(l.value) || 0 }))
+      .filter((l) => l.value > 0)
+      .slice(0, 18)
+  );
 
   const layout = $derived.by(() => {
     const sources = new Map<string, number>();
