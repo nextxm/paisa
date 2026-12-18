@@ -4,22 +4,6 @@
   import { appendAsOfParam, globalAsOfDate } from "$lib/as_of_date";
   import TaxPackExportButton from "$lib/components/planning/TaxPackExportButton.svelte";
 
-  let {
-    jurisdictionOverride = "",
-    onJurisdictionChange
-  }: {
-    jurisdictionOverride?: string;
-    onJurisdictionChange?: (code: string) => void;
-  } = $props();
-
-  interface JurisdictionPreset {
-    code: string;
-    name: string;
-    fy_label: string;
-    default_ltcg_days: number;
-    notes: string;
-  }
-
   interface TaxLotEntry {
     id: string;
     status: "unrealized" | "realized";
@@ -88,8 +72,6 @@
   }
 
   interface TaxLotsResponse {
-    jurisdiction: string;
-    jurisdictions: JurisdictionPreset[];
     available_fys: string[];
     selected_fy: string;
     summary: {
@@ -117,7 +99,6 @@
     insights: TaxLotInsight[];
   }
 
-  let jurisdiction = $state("");
   let selectedFY = $state("");
   let statusFilter = $state<"all" | "unrealized" | "realized">("all");
   let termFilter = $state<"all" | "LTCG" | "STCG" | "approaching" | "loss" | "gain_harvest">("all");
@@ -129,15 +110,11 @@
     loading = true;
     try {
       const params = new URLSearchParams();
-      if (jurisdiction) params.set("jurisdiction", jurisdiction);
       if (selectedFY) params.set("fy", selectedFY);
       const q = params.toString();
       const url = appendAsOfParam(`/api/tax_lots${q ? `?${q}` : ""}`, $globalAsOfDate);
       const res = await apiGet<TaxLotsResponse>(url, { background: true });
       data = res;
-      if (!jurisdiction && res.jurisdiction) {
-        jurisdiction = res.jurisdiction;
-      }
     } catch {
       // Handled by apiGet toast
     } finally {
@@ -146,26 +123,10 @@
   }
 
   let lastAsOf = $state<string | null>(null);
-  let lastOverride = $state("");
 
   onMount(() => {
     lastAsOf = $globalAsOfDate;
-    if (jurisdictionOverride) {
-      jurisdiction = jurisdictionOverride;
-      lastOverride = jurisdictionOverride;
-    }
     void loadLots();
-  });
-
-  $effect(() => {
-    if (jurisdictionOverride && jurisdictionOverride !== lastOverride) {
-      lastOverride = jurisdictionOverride;
-      if (jurisdiction !== jurisdictionOverride) {
-        jurisdiction = jurisdictionOverride;
-        selectedFY = "";
-        void loadLots();
-      }
-    }
   });
 
   $effect(() => {
@@ -211,35 +172,15 @@
     });
   });
 
-  let activePreset = $derived(
-    (data?.jurisdictions ?? []).find((j) => j.code === (jurisdiction || data?.jurisdiction))
-  );
   let hasMultiCurrencyLots = $derived((data?.lots ?? []).some((lot) => lot.is_multi_currency));
 </script>
 
 <div class="space-y-4">
-  <!-- Jurisdiction & Filters -->
+  <!-- Filters -->
   <div
     class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
   >
     <div class="flex flex-wrap items-center gap-2.5">
-      <label class="inline-flex items-center gap-1.5">
-        <span class="text-[var(--muted)] font-medium">Jurisdiction:</span>
-        <select
-          bind:value={jurisdiction}
-          onchange={() => {
-            selectedFY = "";
-            onJurisdictionChange?.(jurisdiction);
-            void loadLots();
-          }}
-          class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
-        >
-          {#each data?.jurisdictions ?? [] as j}
-            <option value={j.code}>{j.name}</option>
-          {/each}
-        </select>
-      </label>
-
       <label class="inline-flex items-center gap-1.5">
         <span class="text-[var(--muted)] font-medium">FY:</span>
         <select
@@ -283,19 +224,9 @@
         placeholder="Filter account or ticker…"
         class="px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] min-w-[12rem]"
       />
-      <TaxPackExportButton
-        defaultFY={selectedFY}
-        defaultJurisdiction={jurisdiction || data?.jurisdiction || ""}
-        availableFYs={data?.available_fys ?? []}
-      />
+      <TaxPackExportButton defaultFY={selectedFY} availableFYs={data?.available_fys ?? []} />
     </div>
   </div>
-
-  {#if activePreset}
-    <p class="text-[11px] text-[var(--muted)] px-1">
-      <strong>{activePreset.name}</strong> ({activePreset.fy_label}): {activePreset.notes}
-    </p>
-  {/if}
 
   {#if loading && !data}
     <div

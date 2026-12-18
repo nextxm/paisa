@@ -7,7 +7,6 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/utils"
-	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
@@ -84,59 +83,7 @@ func GetAlertsAsOf(db *gorm.DB, asOfDate time.Time) AlertsResponse {
 		}
 	}
 
-	// 3. India Advance Tax overdue / due soon
-	if config.IsFeatureEnabled("tax", "tax_planner") && resolveJurisdiction("") == JurisdictionIN {
-		ts := GetTaxPlanningSummary(db, "", refDate)
-		for _, inst := range ts.AdvanceTaxSchedule {
-			if inst.Status == "overdue" {
-				alerts = append(alerts, AlertItem{
-					ID:       "advance_tax_overdue_" + inst.DueDate,
-					Severity: "critical",
-					Category: "tax",
-					Title:    fmt.Sprintf("Advance Tax shortfall (%s)", inst.Label),
-					Detail:   fmt.Sprintf("Shortfall of %s as of %s.", inst.Shortfall.StringFixed(0), inst.DueDate),
-					Href:     "/tax?tab=tax_planner",
-				})
-				break
-			}
-			if inst.Status == "due_soon" {
-				alerts = append(alerts, AlertItem{
-					ID:       "advance_tax_due_soon_" + inst.DueDate,
-					Severity: "warning",
-					Category: "tax",
-					Title:    fmt.Sprintf("Advance Tax due soon (%s)", inst.Label),
-					Detail:   fmt.Sprintf("%s due by %s.", inst.Shortfall.StringFixed(0), inst.DueDate),
-					Href:     "/tax?tab=tax_planner",
-				})
-				break
-			}
-		}
-	}
-
-	// 4. LTCG exemption headroom in final quarter of FY
-	if config.IsFeatureEnabled("tax", "lot_explorer") {
-		tl := GetTaxLots(db, "", "", refDate)
-		if tl.Harvest.LTCGExemptionRemaining.GreaterThan(decimal.NewFromInt(1000)) && tl.Summary.GainHarvestCount > 0 {
-			m := refDate.In(config.TimeZone()).Month()
-			jur := tl.Jurisdiction
-			inFinalQuarter := (jur == JurisdictionIN && (m == time.January || m == time.February || m == time.March)) ||
-				(jur == JurisdictionUS && (m == time.October || m == time.November || m == time.December)) ||
-				(jur == JurisdictionUK && (m == time.January || m == time.February || m == time.March || m == time.April)) ||
-				(jur == JurisdictionAU && (m == time.April || m == time.May || m == time.June))
-			if inFinalQuarter {
-				alerts = append(alerts, AlertItem{
-					ID:       "ltcg_exemption_headroom",
-					Severity: "info",
-					Category: "tax",
-					Title:    "Unused LTCG exemption headroom",
-					Detail:   fmt.Sprintf("%s exemption remaining across %d eligible lot(s).", tl.Harvest.LTCGExemptionRemaining.StringFixed(0), tl.Summary.GainHarvestCount),
-					Href:     "/tax?tab=lot_explorer",
-				})
-			}
-		}
-	}
-
-	// 5. Fixed-income maturity / lock-in events
+	// 3. Fixed-income maturity / lock-in events
 	if config.IsFeatureEnabled("wealth", "income") {
 		mf := GetMaturityAndFeesAsOf(db, refDate)
 		maturingCount := 0

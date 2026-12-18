@@ -81,8 +81,7 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         id: "tax",
         label: "Tax & Harvesting",
         schemaKeys: ["tax"],
-        description:
-          "Jurisdiction, LTCG exemption, wash-sale window, loss carry-forward, and tax buckets"
+        description: "LTCG exemption, wash-sale window, loss carry-forward, and tax buckets"
       },
       {
         id: "schedule-al",

@@ -384,11 +384,11 @@
       feature: ["tax", "schedule_al"]
     },
     {
-      label: "Schedule FA",
+      label: "Foreign Assets",
       parent: "Tax",
       href: "/tax?tab=schedule_fa",
       icon: Receipt,
-      keywords: "itr india foreign assets",
+      keywords: "foreign assets non default currency",
       feature: ["tax", "schedule_fa"]
     },
     {

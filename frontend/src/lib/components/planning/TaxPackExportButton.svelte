@@ -4,36 +4,26 @@
 
   let {
     defaultFY = "",
-    defaultJurisdiction = "",
     availableFYs = []
   }: {
     defaultFY?: string;
-    defaultJurisdiction?: string;
     availableFYs?: string[];
   } = $props();
 
-  function inferDefaultJurisdiction(): string {
-    if (defaultJurisdiction) return defaultJurisdiction;
-    const curr = (runtime.defaultCurrency || "INR").toUpperCase();
-    if (curr === "USD") return "US";
-    if (curr === "GBP") return "UK";
-    if (curr === "AUD") return "AU";
-    return "IN";
-  }
-
-  function buildFYOptions(jur: string): string[] {
+  function buildFYOptions(): string[] {
     const now = new Date();
     const y = now.getFullYear();
     const m = now.getMonth() + 1;
+    const curr = (runtime.defaultCurrency || "INR").toUpperCase();
     const list: string[] = [];
 
-    if (jur === "US") {
+    if (curr === "USD") {
       for (let i = 0; i < 6; i++) {
         list.push(`${y - i}`);
       }
     } else {
       let currentStart = y;
-      if (jur === "AU") {
+      if (curr === "AUD") {
         if (m < 7) currentStart = y - 1;
       } else {
         if (m < 4) currentStart = y - 1;
@@ -52,15 +42,10 @@
     return list;
   }
 
-  let jurisdiction = $state(inferDefaultJurisdiction());
-  let fyOptions = $derived(buildFYOptions(jurisdiction));
+  let fyOptions = $derived(buildFYOptions());
   let selectedFY = $state("");
   let downloading = $state(false);
   let errorMsg = $state("");
-
-  $effect(() => {
-    if (defaultJurisdiction) jurisdiction = defaultJurisdiction;
-  });
 
   $effect(() => {
     if (defaultFY) {
@@ -76,7 +61,6 @@
     try {
       const params = new URLSearchParams();
       if (selectedFY) params.set("fy", selectedFY);
-      if (jurisdiction) params.set("jurisdiction", jurisdiction);
       const res = await fetch(appPath(`/api/export/tax_pack?${params.toString()}`), {
         method: "GET",
         credentials: "same-origin",

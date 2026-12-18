@@ -74,7 +74,7 @@
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = blobUrl;
-      a.download = `schedule_fa_${yr}.csv`;
+      a.download = `foreign_assets_${yr}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -106,7 +106,7 @@
   >
     <div class="flex items-center gap-2.5">
       <span class="font-semibold uppercase tracking-wider text-[10px] text-[var(--muted)]">
-        Schedule FA (Calendar Year Jan–Dec)
+        Foreign Assets (Calendar Year Jan–Dec)
       </span>
       <select
         bind:value={selectedYear}
@@ -149,8 +149,8 @@
         No foreign-currency holdings found for CY {data.calendar_year}.
       </p>
       <p>
-        Schedule FA automatically detects assets quoted in or denominated in currencies other than
-        your base currency ({data.base_currency}).
+        Foreign Assets automatically detects assets quoted in or denominated in currencies other
+        than your base currency ({data.base_currency}).
       </p>
     </div>
   {:else if data}

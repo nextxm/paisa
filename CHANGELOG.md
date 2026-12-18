@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Remove Jurisdiction UI & Tax Alerts; Rename Schedule FA to Foreign Assets**: Removed the Jurisdiction selectors and state from `TaxWorkspace.svelte`, `TaxLotExplorer.svelte`, `TaxPackExportButton.svelte`, and `config_sections.ts`; renamed `Schedule FA` to `Foreign Assets` across the UI (`TaxWorkspace.svelte`, `ScheduleFAPanel.svelte`, `features.ts`, `+layout.svelte`) and extended `GetScheduleFA` (`internal/server/schedule_fa.go`) to also detect foreign holdings via non-base-currency `Income:CapitalGains` postings when price history is absent; and removed Advance Tax and LTCG exemption headroom alerts from `GetAlertsAsOf` (`internal/server/alerts.go`).
+
 - **Plan & Tax: Move Schedule FA to Tax & Lots, Remove Filing & Schedules**: Moved `schedule_fa` into `LOTS_MODE_TABS` (`frontend/src/lib/components/TaxWorkspace.svelte`), removed the **Filing & Schedules** tab from `/plan` (`frontend/src/routes/plan/+page.svelte`), and updated `resolveLayoutHref` (`frontend/src/lib/ui_layout.ts`, `ui_layout.test.ts`) to route `/tax?tab=schedule_fa` to `/plan?tab=tax_lots&view=schedule_fa`.
 
 - **Service Worker Route Fix (`/service-worker.js`)**: Added `GET /service-worker.js` in `internal/server/server.go` (serving `/static/service-worker.js` with `no-cache` headers) so SvelteKit's service worker registration does not fall through to the `text/html` SPA fallback.

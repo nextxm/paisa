@@ -223,8 +223,8 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
       },
       {
         id: "schedule_fa",
-        label: "Schedule FA",
-        description: "Indian ITR Schedule FA foreign assets disclosure"
+        label: "Foreign Assets",
+        description: "Foreign-currency assets & holdings disclosure"
       }
     ]
   },

@@ -141,12 +141,28 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 	attributedIncomeIdx := make(map[int]bool)
 
 	for _, key := range keys {
+		ps := grouped[key]
+		cgByTx := loadCapitalGainsByTx(db, ps)
 		srcCurr, isForeign := resolveForeignSourceCurrency(db, key.Commodity, baseCurrency)
+		if !isForeign {
+			for _, cgs := range cgByTx {
+				for _, cg := range cgs {
+					c := strings.ToUpper(strings.TrimSpace(cg.Commodity))
+					if c != "" && c != baseCurrency {
+						srcCurr = c
+						isForeign = true
+						break
+					}
+				}
+				if isForeign {
+					break
+				}
+			}
+		}
 		if !isForeign {
 			continue
 		}
 
-		ps := grouped[key]
 		sort.SliceStable(ps, func(i, j int) bool {
 			if !ps[i].Date.Equal(ps[j].Date) {
 				return ps[i].Date.Before(ps[j].Date)
@@ -155,7 +171,6 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 		})
 
 		// Determine units held before calStart, first acquired date, and activity during year
-		cgByTx := loadCapitalGainsByTx(db, ps)
 		splitRatios := collectSplitTxRatios(db, ps)
 		unitsBeforeYear := decimal.Zero
 		firstAcquired := time.Time{}
