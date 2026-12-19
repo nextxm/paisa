@@ -28,8 +28,13 @@
     },
     "sync_interval": {
       "type": "string",
-      "enum": ["", "1h", "2h", "4h", "6h"],
-      "description": "Automatic background journal sync followed by price refresh (\"\" = disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours)."
+      "enum": ["", "1h", "2h", "4h", "6h", "12h", "24h"],
+      "description": "Automatic background journal sync interval (\"\" = manual/disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h)."
+    },
+    "price_sync_interval": {
+      "type": "string",
+      "enum": ["", "1h", "2h", "4h", "6h", "12h", "24h"],
+      "description": "Automatic background price refresh interval (\"\" = disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h)."
     },
     "ledger_cli": {
       "type": "string",

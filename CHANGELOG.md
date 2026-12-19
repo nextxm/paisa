@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Separate Journal Sync & Price Refresh Schedules**: Added `price_sync_interval` (`internal/config/config.go`, `schema.json`, `frontend/src/lib/config_sections.ts`) alongside `sync_interval` (both supporting `""`, `1h`, `2h`, `4h`, `6h`, `12h`, `24h`) and split `StartScheduledSync` (`internal/server/sync.go`) into independent journal (`Journal: true`) and price (`Prices: true`) tickers with live reload on config save.
+
 - **Scheduled Journal + Price Autosync (`1h`–`6h`) & Expanded Snapshot Precalculation**: Added `""` / `1h` / `2h` / `4h` / `6h` `sync_interval` enum options (`internal/config/schema.json`) with live scheduler reload on config save (`RestartScheduledSync` in `internal/server/sync.go`, `server.go`, `connect_service.go`); added snapshot backing for `/api/assets/balance` (`assets_balance` & `assets_balance_flat`), `/api/doctor/findings`, `/api/tax_lots`, and `/api/capital_gains` (`internal/server/report_snapshot.go`, `snapshot_policy.go`, `routes_wealth.go`, `routes_planning.go`, `server.go`); warmed `AssetXIRR` in `WarmXIRRCache` (`internal/service/xirr.go`), extended deterministic cashflow cache TTL (`internal/model/cache/cache.go`), and added startup background snapshot warm-up (`Listen` in `internal/server/server.go`).
 
 - **Performance Telemetry Aggregator (`/api/system/metrics`)**: Added in-memory per-route latency/SQL/snapshot-hit aggregation (`p50_ms`, `p95_ms`, `max_ms`, `avg_sql_count`, `avg_sql_ms`, `snapshot_hits`/`snapshot_misses`), snapshot refresh timings, and slow-request (`>= 500ms`) logging + ring buffer in `internal/server/perf_telemetry.go`, `snapshot_policy.go`, and `server.go`, exposed at `GET /api/system/metrics` and `POST /api/system/metrics/reset`.

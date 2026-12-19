@@ -215,6 +215,7 @@ type Config struct {
 	SheetsDirectory            string       `json:"sheets_directory" yaml:"sheets_directory"`
 	Readonly                   bool         `json:"readonly" yaml:"readonly"`
 	SyncInterval               string       `json:"sync_interval" yaml:"sync_interval"`
+	PriceSyncInterval          string       `json:"price_sync_interval" yaml:"price_sync_interval"`
 	LedgerCli                  string       `json:"ledger_cli" yaml:"ledger_cli"`
 	DefaultCurrency            string       `json:"default_currency" yaml:"default_currency"`
 	Currencies                 []string     `json:"currencies" yaml:"currencies"`

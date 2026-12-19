@@ -75,13 +75,19 @@ func startScheduledSyncLocked(parentCtx context.Context, registry *worker.Regist
 	if registry == nil || config.GetConfig().Readonly {
 		return
 	}
-	interval, ok := parseSyncInterval(config.GetConfig().SyncInterval)
-	if !ok {
-		if strings.TrimSpace(config.GetConfig().SyncInterval) != "" {
-			log.WithField("sync_interval", config.GetConfig().SyncInterval).Warn("ignoring invalid or too-short sync_interval (minimum 1m)")
-		}
+	cfg := config.GetConfig()
+	journalInterval, journalOK := parseSyncInterval(cfg.SyncInterval)
+	if !journalOK && strings.TrimSpace(cfg.SyncInterval) != "" {
+		log.WithField("sync_interval", cfg.SyncInterval).Warn("ignoring invalid or too-short sync_interval (minimum 1m)")
+	}
+	priceInterval, priceOK := parseSyncInterval(cfg.PriceSyncInterval)
+	if !priceOK && strings.TrimSpace(cfg.PriceSyncInterval) != "" {
+		log.WithField("price_sync_interval", cfg.PriceSyncInterval).Warn("ignoring invalid or too-short price_sync_interval (minimum 1m)")
+	}
+	if !journalOK && !priceOK {
 		return
 	}
+
 	ctx, cancel := context.WithCancel(parentCtx)
 	scheduledSyncMu.Lock()
 	if scheduledSyncMu.cancel != nil {
@@ -90,7 +96,16 @@ func startScheduledSyncLocked(parentCtx context.Context, registry *worker.Regist
 	scheduledSyncMu.cancel = cancel
 	scheduledSyncMu.Unlock()
 
-	log.WithField("interval", interval.String()).Info("Scheduled background sync enabled")
+	if journalOK {
+		startIntervalTicker(ctx, registry, "journal_sync", journalInterval, SyncRequest{Journal: true})
+	}
+	if priceOK {
+		startIntervalTicker(ctx, registry, "price_sync", priceInterval, SyncRequest{Prices: true})
+	}
+}
+
+func startIntervalTicker(ctx context.Context, registry *worker.Registry, name string, interval time.Duration, req SyncRequest) {
+	log.WithFields(log.Fields{"job": name, "interval": interval.String()}).Info("Scheduled background sync enabled")
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -102,13 +117,12 @@ func startScheduledSyncLocked(parentCtx context.Context, registry *worker.Regist
 				if _, active := registry.FindActiveByType("sync"); active {
 					continue
 				}
-				req := SyncRequest{Journal: true, Prices: true}
 				if _, err := registry.SubmitRecoverable(ctx, "sync", req, map[string]any{
-					"journal":   true,
-					"prices":    true,
+					"journal":   req.Journal,
+					"prices":    req.Prices,
 					"scheduled": true,
 				}); err != nil {
-					log.WithError(err).Warn("scheduled sync submission failed")
+					log.WithError(err).WithField("job", name).Warn("scheduled sync submission failed")
 				}
 			}
 		}
