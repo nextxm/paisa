@@ -8,6 +8,7 @@ package sqlcdb
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/shopspring/decimal"
@@ -37,6 +38,16 @@ DELETE FROM postings
 
 func (q *Queries) DeleteAllPostings(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, deleteAllPostings)
+	return err
+}
+
+const deleteAllTerminalJobs = `-- name: DeleteAllTerminalJobs :exec
+DELETE FROM jobs
+WHERE status = 'completed' OR status = 'failed'
+`
+
+func (q *Queries) DeleteAllTerminalJobs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllTerminalJobs)
 	return err
 }
 
@@ -76,6 +87,17 @@ func (q *Queries) DeletePricesByType(ctx context.Context, commodityType config.C
 	return err
 }
 
+const deleteTerminalJobsBefore = `-- name: DeleteTerminalJobsBefore :exec
+DELETE FROM jobs
+WHERE (status = 'completed' OR status = 'failed')
+  AND created_at < ?1
+`
+
+func (q *Queries) DeleteTerminalJobsBefore(ctx context.Context, createdAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, deleteTerminalJobsBefore, createdAt)
+	return err
+}
+
 const findPriceByDateBaseQuote = `-- name: FindPriceByDateBaseQuote :one
 SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
 FROM prices
@@ -106,6 +128,20 @@ func (q *Queries) FindPriceByDateBaseQuote(ctx context.Context, arg FindPriceByD
 		&i.Source,
 	)
 	return i, err
+}
+
+const getMetadata = `-- name: GetMetadata :one
+SELECT value
+FROM metadata
+WHERE key = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetMetadata(ctx context.Context, key string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getMetadata, key)
+	var value string
+	err := row.Scan(&value)
+	return value, err
 }
 
 const groupPostingSums = `-- name: GroupPostingSums :many
@@ -500,6 +536,62 @@ func (q *Queries) ListAccountBalancesByAccount(ctx context.Context, account stri
 			&i.Commodity,
 			&i.Quantity,
 			&i.Amount,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobsAsc = `-- name: ListJobsAsc :many
+SELECT
+    id,
+    type,
+    status,
+    error,
+    details,
+    items_completed,
+    total_items,
+    metadata,
+    payload,
+    created_at,
+    started_at,
+    finished_at,
+    updated_at
+FROM jobs
+ORDER BY created_at ASC
+`
+
+func (q *Queries) ListJobsAsc(ctx context.Context) ([]Job, error) {
+	rows, err := q.db.QueryContext(ctx, listJobsAsc)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Job
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.Type,
+			&i.Status,
+			&i.Error,
+			&i.Details,
+			&i.ItemsCompleted,
+			&i.TotalItems,
+			&i.Metadata,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -1070,6 +1162,102 @@ func (q *Queries) ListPrices(ctx context.Context, arg ListPricesParams) ([]Price
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertJob = `-- name: UpsertJob :exec
+INSERT INTO jobs (
+    id,
+    type,
+    status,
+    error,
+    details,
+    items_completed,
+    total_items,
+    metadata,
+    payload,
+    created_at,
+    started_at,
+    finished_at,
+    updated_at
+) VALUES (
+    ?1,
+    ?2,
+    ?3,
+    ?4,
+    ?5,
+    ?6,
+    ?7,
+    ?8,
+    ?9,
+    ?10,
+    ?11,
+    ?12,
+    ?13
+)
+ON CONFLICT(id) DO UPDATE SET
+    type = excluded.type,
+    status = excluded.status,
+    error = excluded.error,
+    details = excluded.details,
+    items_completed = excluded.items_completed,
+    total_items = excluded.total_items,
+    metadata = excluded.metadata,
+    payload = excluded.payload,
+    created_at = excluded.created_at,
+    started_at = excluded.started_at,
+    finished_at = excluded.finished_at,
+    updated_at = excluded.updated_at
+`
+
+type UpsertJobParams struct {
+	ID             string
+	Type           string
+	Status         string
+	Error          sql.NullString
+	Details        sql.NullString
+	ItemsCompleted sql.NullInt64
+	TotalItems     sql.NullInt64
+	Metadata       sql.NullString
+	Payload        sql.NullString
+	CreatedAt      time.Time
+	StartedAt      sql.NullTime
+	FinishedAt     sql.NullTime
+	UpdatedAt      sql.NullTime
+}
+
+func (q *Queries) UpsertJob(ctx context.Context, arg UpsertJobParams) error {
+	_, err := q.db.ExecContext(ctx, upsertJob,
+		arg.ID,
+		arg.Type,
+		arg.Status,
+		arg.Error,
+		arg.Details,
+		arg.ItemsCompleted,
+		arg.TotalItems,
+		arg.Metadata,
+		arg.Payload,
+		arg.CreatedAt,
+		arg.StartedAt,
+		arg.FinishedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const upsertMetadata = `-- name: UpsertMetadata :exec
+INSERT INTO metadata (key, value)
+VALUES (?1, ?2)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value
+`
+
+type UpsertMetadataParams struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) UpsertMetadata(ctx context.Context, arg UpsertMetadataParams) error {
+	_, err := q.db.ExecContext(ctx, upsertMetadata, arg.Key, arg.Value)
+	return err
 }
 
 const upsertPrice = `-- name: UpsertPrice :exec

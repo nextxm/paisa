@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,8 @@ import (
 	"sync"
 	"time"
 
-	modeljob "github.com/ananthakumaran/paisa/internal/model/job"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/gofrs/uuid"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -153,8 +155,8 @@ func (r *Registry) loadPersistedJobs() {
 	}
 	r.clearOldJobs(24 * time.Hour)
 
-	var rows []modeljob.Job
-	if err := r.db.Order("created_at asc").Find(&rows).Error; err != nil {
+	rows, err := dbutil.Queries(r.db).ListJobsAsc(context.Background())
+	if err != nil {
 		log.WithError(err).Warn("worker: unable to load persisted jobs")
 		return
 	}
@@ -162,7 +164,7 @@ func (r *Registry) loadPersistedJobs() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, row := range rows {
-		job := fromModelJob(row)
+		job := fromSQLCJob(row)
 		r.jobs[job.ID] = &job
 	}
 }
@@ -186,7 +188,7 @@ func (r *Registry) clearOldJobs(maxAge time.Duration) {
 
 	cutoff := time.Now().Add(-maxAge)
 	if isInitializedDB(r.db) {
-		if err := r.db.Where("(status = ? OR status = ?) AND created_at < ?", string(StatusCompleted), string(StatusFailed), cutoff).Delete(&modeljob.Job{}).Error; err != nil {
+		if err := dbutil.Queries(r.db).DeleteTerminalJobsBefore(context.Background(), cutoff); err != nil {
 			log.WithError(err).Warn("worker: failed to clear old terminal jobs from database")
 		}
 	}
@@ -520,7 +522,7 @@ func (r *Registry) ClearTerminal() error {
 	defer r.mu.Unlock()
 
 	if isInitializedDB(r.db) {
-		if err := r.db.Where("status = ? OR status = ?", string(StatusCompleted), string(StatusFailed)).Delete(&modeljob.Job{}).Error; err != nil {
+		if err := dbutil.Queries(r.db).DeleteAllTerminalJobs(context.Background()); err != nil {
 			log.WithError(err).Warn("worker: failed to delete terminal jobs from database")
 			return err
 		}
@@ -561,7 +563,7 @@ func (r *Registry) saveLocked(job *Job) error {
 	if !isInitializedDB(r.db) {
 		return nil
 	}
-	if err := r.db.Save(toModelJob(*job)).Error; err != nil {
+	if err := dbutil.Queries(r.db).UpsertJob(context.Background(), toUpsertJobParams(*job)); err != nil {
 		log.WithError(err).WithField("job_id", job.ID).Warn("worker: failed to persist job")
 		return err
 	}
@@ -577,41 +579,78 @@ func (r *Registry) notifyLocked(job Job) {
 	}
 }
 
-func toModelJob(job Job) *modeljob.Job {
-	return &modeljob.Job{
+func toUpsertJobParams(job Job) sqlcdb.UpsertJobParams {
+	var detailsJSON string
+	if len(job.Details) > 0 {
+		if b, err := json.Marshal(job.Details); err == nil {
+			detailsJSON = string(b)
+		}
+	}
+	var metadataJSON string
+	if len(job.Metadata) > 0 {
+		if b, err := json.Marshal(job.Metadata); err == nil {
+			metadataJSON = string(b)
+		}
+	}
+	var startedAt, finishedAt sql.NullTime
+	if job.StartedAt != nil {
+		startedAt = dbutil.NullTime(*job.StartedAt)
+	}
+	if job.FinishedAt != nil {
+		finishedAt = dbutil.NullTime(*job.FinishedAt)
+	}
+	return sqlcdb.UpsertJobParams{
 		ID:             job.ID,
 		Type:           job.Type,
 		Status:         string(job.Status),
-		Error:          job.Error,
-		Details:        append([]string(nil), job.Details...),
-		ItemsCompleted: job.ItemsCompleted,
-		TotalItems:     job.TotalItems,
-		Metadata:       cloneMetadata(job.Metadata),
-		Payload:        job.Payload,
+		Error:          dbutil.NullString(job.Error),
+		Details:        dbutil.NullString(detailsJSON),
+		ItemsCompleted: dbutil.NullInt64(int64(job.ItemsCompleted)),
+		TotalItems:     dbutil.NullInt64(int64(job.TotalItems)),
+		Metadata:       dbutil.NullString(metadataJSON),
+		Payload:        dbutil.NullString(job.Payload),
 		CreatedAt:      job.CreatedAt,
-		StartedAt:      job.StartedAt,
-		FinishedAt:     job.FinishedAt,
+		StartedAt:      startedAt,
+		FinishedAt:     finishedAt,
+		UpdatedAt:      dbutil.NullTime(time.Now()),
 	}
 }
 
-func fromModelJob(row modeljob.Job) Job {
+func fromSQLCJob(row sqlcdb.Job) Job {
 	status := JobStatus(row.Status)
 	if status == "" {
 		status = StatusPending
 	}
+	var details []string
+	if row.Details.Valid && row.Details.String != "" {
+		_ = json.Unmarshal([]byte(row.Details.String), &details)
+	}
+	var meta map[string]any
+	if row.Metadata.Valid && row.Metadata.String != "" {
+		_ = json.Unmarshal([]byte(row.Metadata.String), &meta)
+	}
+	var startedAt, finishedAt *time.Time
+	if row.StartedAt.Valid {
+		t := row.StartedAt.Time
+		startedAt = &t
+	}
+	if row.FinishedAt.Valid {
+		t := row.FinishedAt.Time
+		finishedAt = &t
+	}
 	return Job{
 		ID:             row.ID,
 		Type:           row.Type,
-		Payload:        row.Payload,
+		Payload:        row.Payload.String,
 		Status:         status,
-		Error:          row.Error,
-		Details:        append([]string(nil), row.Details...),
-		ItemsCompleted: row.ItemsCompleted,
-		TotalItems:     row.TotalItems,
-		Metadata:       cloneMetadata(row.Metadata),
+		Error:          row.Error.String,
+		Details:        details,
+		ItemsCompleted: int(row.ItemsCompleted.Int64),
+		TotalItems:     int(row.TotalItems.Int64),
+		Metadata:       cloneMetadata(meta),
 		CreatedAt:      row.CreatedAt,
-		StartedAt:      row.StartedAt,
-		FinishedAt:     row.FinishedAt,
+		StartedAt:      startedAt,
+		FinishedAt:     finishedAt,
 	}
 }
 

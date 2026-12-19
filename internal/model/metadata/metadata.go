@@ -1,10 +1,13 @@
 package metadata
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // Metadata persists arbitrary key/value pairs in the database.
@@ -17,11 +20,11 @@ type Metadata struct {
 
 // Get returns the value for the given key, or gorm.ErrRecordNotFound if absent.
 func Get(db *gorm.DB, key string) (string, error) {
-	var m Metadata
-	if err := db.Where("key = ?", key).First(&m).Error; err != nil {
-		return "", err
+	val, err := dbutil.Queries(db).GetMetadata(context.Background(), key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", gorm.ErrRecordNotFound
 	}
-	return m.Value, nil
+	return val, err
 }
 
 // GetOrDefault returns the stored value for key, or defaultValue when the key
@@ -34,13 +37,10 @@ func GetOrDefault(db *gorm.DB, key, defaultValue string) (string, error) {
 	return val, err
 }
 
-// Set inserts or updates the value for the given key.  The operation is
-// executed as a single atomic statement using INSERT … ON CONFLICT DO UPDATE,
-// so concurrent callers are safe and the value is always written regardless of
-// whether it is the zero value for its type.
+// Set inserts or updates the value for the given key using INSERT … ON CONFLICT DO UPDATE.
 func Set(db *gorm.DB, key, value string) error {
-	return db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "key"}},
-		DoUpdates: clause.AssignmentColumns([]string{"value"}),
-	}).Create(&Metadata{Key: key, Value: value}).Error
+	return dbutil.Queries(db).UpsertMetadata(context.Background(), sqlcdb.UpsertMetadataParams{
+		Key:   key,
+		Value: value,
+	})
 }

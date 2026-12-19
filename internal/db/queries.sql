@@ -378,3 +378,85 @@ INSERT INTO monthly_account_balances (
     sqlc.arg(amount),
     sqlc.arg(updated_at)
 );
+
+-- name: GetMetadata :one
+SELECT value
+FROM metadata
+WHERE key = ?1
+LIMIT 1;
+
+-- name: UpsertMetadata :exec
+INSERT INTO metadata (key, value)
+VALUES (?1, ?2)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+
+-- name: ListJobsAsc :many
+SELECT
+    id,
+    type,
+    status,
+    error,
+    details,
+    items_completed,
+    total_items,
+    metadata,
+    payload,
+    created_at,
+    started_at,
+    finished_at,
+    updated_at
+FROM jobs
+ORDER BY created_at ASC;
+
+-- name: DeleteTerminalJobsBefore :exec
+DELETE FROM jobs
+WHERE (status = 'completed' OR status = 'failed')
+  AND created_at < ?1;
+
+-- name: DeleteAllTerminalJobs :exec
+DELETE FROM jobs
+WHERE status = 'completed' OR status = 'failed';
+
+-- name: UpsertJob :exec
+INSERT INTO jobs (
+    id,
+    type,
+    status,
+    error,
+    details,
+    items_completed,
+    total_items,
+    metadata,
+    payload,
+    created_at,
+    started_at,
+    finished_at,
+    updated_at
+) VALUES (
+    sqlc.arg(id),
+    sqlc.arg(type),
+    sqlc.arg(status),
+    sqlc.arg(error),
+    sqlc.arg(details),
+    sqlc.arg(items_completed),
+    sqlc.arg(total_items),
+    sqlc.arg(metadata),
+    sqlc.arg(payload),
+    sqlc.arg(created_at),
+    sqlc.arg(started_at),
+    sqlc.arg(finished_at),
+    sqlc.arg(updated_at)
+)
+ON CONFLICT(id) DO UPDATE SET
+    type = excluded.type,
+    status = excluded.status,
+    error = excluded.error,
+    details = excluded.details,
+    items_completed = excluded.items_completed,
+    total_items = excluded.total_items,
+    metadata = excluded.metadata,
+    payload = excluded.payload,
+    created_at = excluded.created_at,
+    started_at = excluded.started_at,
+    finished_at = excluded.finished_at,
+    updated_at = excluded.updated_at;

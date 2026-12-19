@@ -6,6 +6,7 @@ package sqlcdb
 
 import (
 	"database/sql"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/shopspring/decimal"
@@ -18,6 +19,28 @@ type AccountBalance struct {
 	Quantity  decimal.Decimal
 	Amount    decimal.Decimal
 	UpdatedAt sql.NullTime
+}
+
+type Job struct {
+	ID             string
+	Type           string
+	Status         string
+	Error          sql.NullString
+	Details        sql.NullString
+	ItemsCompleted sql.NullInt64
+	TotalItems     sql.NullInt64
+	Metadata       sql.NullString
+	Payload        sql.NullString
+	CreatedAt      time.Time
+	StartedAt      sql.NullTime
+	FinishedAt     sql.NullTime
+	UpdatedAt      sql.NullTime
+}
+
+type Metadata struct {
+	ID    int64
+	Key   string
+	Value string
 }
 
 type MonthlyAccountBalance struct {

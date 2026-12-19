@@ -7,6 +7,7 @@ package sqlcdb
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 )
@@ -15,10 +16,13 @@ type Querier interface {
 	DeleteAllAccountBalances(ctx context.Context) error
 	DeleteAllMonthlyAccountBalances(ctx context.Context) error
 	DeleteAllPostings(ctx context.Context) error
+	DeleteAllTerminalJobs(ctx context.Context) error
 	DeletePortfoliosByTypeAndParent(ctx context.Context, arg DeletePortfoliosByTypeAndParentParams) error
 	DeletePostingsByTransactionID(ctx context.Context, transactionID sql.NullString) error
 	DeletePricesByType(ctx context.Context, commodityType config.CommodityType) error
+	DeleteTerminalJobsBefore(ctx context.Context, createdAt time.Time) error
 	FindPriceByDateBaseQuote(ctx context.Context, arg FindPriceByDateBaseQuoteParams) (Price, error)
+	GetMetadata(ctx context.Context, key string) (string, error)
 	GroupPostingSums(ctx context.Context, arg GroupPostingSumsParams) ([]GroupPostingSumsRow, error)
 	InsertAccountBalance(ctx context.Context, arg InsertAccountBalanceParams) error
 	InsertMonthlyAccountBalance(ctx context.Context, arg InsertMonthlyAccountBalanceParams) error
@@ -26,6 +30,7 @@ type Querier interface {
 	InsertPosting(ctx context.Context, arg InsertPostingParams) error
 	ListAccountBalances(ctx context.Context) ([]AccountBalance, error)
 	ListAccountBalancesByAccount(ctx context.Context, account string) ([]AccountBalance, error)
+	ListJobsAsc(ctx context.Context) ([]Job, error)
 	ListLatestPrices(ctx context.Context, arg ListLatestPricesParams) ([]Price, error)
 	ListMonthlyAccountBalances(ctx context.Context) ([]MonthlyAccountBalance, error)
 	ListPortfolioParentCommodityIDs(ctx context.Context) ([]sql.NullString, error)
@@ -34,6 +39,8 @@ type Querier interface {
 	ListPostingsAsc(ctx context.Context, arg ListPostingsAscParams) ([]Posting, error)
 	ListPostingsDesc(ctx context.Context, arg ListPostingsDescParams) ([]Posting, error)
 	ListPrices(ctx context.Context, arg ListPricesParams) ([]Price, error)
+	UpsertJob(ctx context.Context, arg UpsertJobParams) error
+	UpsertMetadata(ctx context.Context, arg UpsertMetadataParams) error
 	UpsertPrice(ctx context.Context, arg UpsertPriceParams) error
 }
 

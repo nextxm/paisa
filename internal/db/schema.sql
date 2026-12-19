@@ -78,3 +78,31 @@ CREATE TABLE monthly_account_balances (
 
 CREATE INDEX idx_monthly_account_balances_month ON monthly_account_balances(month);
 CREATE UNIQUE INDEX idx_monthly_account_balances_key ON monthly_account_balances(month, account, commodity);
+
+CREATE TABLE metadata (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_metadata_key ON metadata(key);
+
+CREATE TABLE jobs (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    details TEXT,
+    items_completed INTEGER DEFAULT 0,
+    total_items INTEGER DEFAULT 0,
+    metadata TEXT,
+    payload TEXT,
+    created_at DATETIME NOT NULL,
+    started_at DATETIME,
+    finished_at DATETIME,
+    updated_at DATETIME
+);
+
+CREATE INDEX idx_jobs_type ON jobs(type);
+CREATE INDEX idx_jobs_status ON jobs(status);
+CREATE INDEX idx_jobs_created_at ON jobs(created_at);

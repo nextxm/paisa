@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Migrate `metadata` & `jobs` (`worker`) to `sqlc`**: Added `metadata` and `jobs` table definitions and typed queries (`GetMetadata`, `UpsertMetadata`, `ListJobsAsc`, `DeleteTerminalJobsBefore`, `DeleteAllTerminalJobs`, `UpsertJob`) to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/metadata` and `internal/service/worker` from GORM queries to `sqlc`.
+
 - **Migrate `account_balances` & `monthly_account_balances` to `sqlc`**: Added `account_balances` and `monthly_account_balances` tables, decimal overrides, and typed queries (`ListAccountBalances`, `ListAccountBalancesByAccount`, `DeleteAllAccountBalances`, `InsertAccountBalance`, `ListMonthlyAccountBalances`, `DeleteAllMonthlyAccountBalances`, `InsertMonthlyAccountBalance`) to `internal/db/schema.sql`, `sqlc.yaml`, and `internal/db/queries.sql`, and migrated `internal/model/account_balance` and `internal/model/monthly_account_balance` from GORM queries to `sqlc`.
 
 - **Indexed Numeric Columns on `postings` (`sqlc` & Migration v24)**: Added `quantity_num`, `amount_num`, and `original_amount_num` (`REAL`) plus `idx_postings_forecast_date_amount` to `internal/db/schema.sql` and `internal/model/migration/migration.go` (`v24AddPostingNumericColumns`), populated them in `insertPostingParams`, and updated `ListPostingsAsc`, `ListPostingsDesc`, and `GroupPostingSums` in `internal/db/queries.sql` to filter, sum, and sort on native numeric columns instead of `CAST(amount AS REAL)`.
