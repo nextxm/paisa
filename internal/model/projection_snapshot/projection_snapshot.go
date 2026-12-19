@@ -1,11 +1,15 @@
 package projection_snapshot
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const (
@@ -34,11 +38,24 @@ func (ProjectionSnapshot) TableName() string {
 }
 
 func Get(db *gorm.DB) (ProjectionSnapshot, error) {
-	var snapshot ProjectionSnapshot
-	if err := db.Where("name = ?", SnapshotName).First(&snapshot).Error; err != nil {
+	row, err := dbutil.Queries(db).GetProjectionSnapshot(context.Background(), SnapshotName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ProjectionSnapshot{}, gorm.ErrRecordNotFound
+		}
 		return ProjectionSnapshot{}, err
 	}
-	return snapshot, nil
+	return ProjectionSnapshot{
+		Name:                row.Name,
+		SchemaVersion:       int(row.SchemaVersion),
+		CurrentNetworth:     row.CurrentNetworth,
+		MonthlyContribution: row.MonthlyContribution,
+		SavingsRate:         row.SavingsRate,
+		AnnualExpenses:      row.AnnualExpenses,
+		JournalHash:         row.JournalHash,
+		LastPriceSync:       row.LastPriceSync,
+		UpdatedAt:           row.UpdatedAt,
+	}, nil
 }
 
 func Replace(
@@ -50,10 +67,7 @@ func Replace(
 	journalHash string,
 	lastPriceSync string,
 ) error {
-	return tx.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "name"}},
-		DoUpdates: clause.AssignmentColumns([]string{"schema_version", "current_networth", "monthly_contribution", "savings_rate", "annual_expenses", "journal_hash", "last_price_sync", "updated_at"}),
-	}).Create(&ProjectionSnapshot{
+	return dbutil.Queries(tx).UpsertProjectionSnapshot(context.Background(), sqlcdb.UpsertProjectionSnapshotParams{
 		Name:                SnapshotName,
 		SchemaVersion:       SchemaVersion,
 		CurrentNetworth:     currentNetworth,
@@ -63,5 +77,5 @@ func Replace(
 		JournalHash:         journalHash,
 		LastPriceSync:       lastPriceSync,
 		UpdatedAt:           time.Now(),
-	}).Error
+	})
 }

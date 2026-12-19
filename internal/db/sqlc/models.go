@@ -47,6 +47,13 @@ type Cii struct {
 	CostInflationIndex sql.NullInt64
 }
 
+type DashboardSnapshot struct {
+	Name          string
+	SchemaVersion int64
+	Payload       []byte
+	UpdatedAt     time.Time
+}
+
 type DuplicateSuppression struct {
 	ID         int64
 	PostingID1 int64
@@ -77,6 +84,13 @@ type ImportRule struct {
 	TargetAccount  string
 	Tags           sql.NullString
 	FlagForReview  sql.NullBool
+}
+
+type InvestmentIncomeSnapshot struct {
+	Name          string
+	SchemaVersion int64
+	Payload       []byte
+	UpdatedAt     time.Time
 }
 
 type Job struct {
@@ -213,6 +227,25 @@ type Price struct {
 	QuoteCommodity sql.NullString
 	Value          decimal.Decimal
 	Source         sql.NullString
+}
+
+type ProjectionSnapshot struct {
+	Name                string
+	SchemaVersion       int64
+	CurrentNetworth     decimal.Decimal
+	MonthlyContribution decimal.Decimal
+	SavingsRate         decimal.Decimal
+	AnnualExpenses      decimal.Decimal
+	JournalHash         string
+	LastPriceSync       string
+	UpdatedAt           time.Time
+}
+
+type ReportSnapshot struct {
+	Name          string
+	SchemaVersion int64
+	Payload       []byte
+	UpdatedAt     time.Time
 }
 
 type Scheme struct {

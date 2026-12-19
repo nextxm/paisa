@@ -1,10 +1,14 @@
 package report_snapshot
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // ReportSnapshot stores a materialized JSON response payload keyed by report name.
@@ -20,21 +24,26 @@ func (ReportSnapshot) TableName() string {
 }
 
 func Get(db *gorm.DB, name string) (ReportSnapshot, error) {
-	var snapshot ReportSnapshot
-	if err := db.Where("name = ?", name).First(&snapshot).Error; err != nil {
+	row, err := dbutil.Queries(db).GetReportSnapshot(context.Background(), name)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ReportSnapshot{}, gorm.ErrRecordNotFound
+		}
 		return ReportSnapshot{}, err
 	}
-	return snapshot, nil
+	return ReportSnapshot{
+		Name:          row.Name,
+		SchemaVersion: int(row.SchemaVersion),
+		Payload:       row.Payload,
+		UpdatedAt:     row.UpdatedAt,
+	}, nil
 }
 
 func Replace(tx *gorm.DB, name string, schemaVersion int, payload []byte) error {
-	return tx.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "name"}},
-		DoUpdates: clause.AssignmentColumns([]string{"schema_version", "payload", "updated_at"}),
-	}).Create(&ReportSnapshot{
+	return dbutil.Queries(tx).UpsertReportSnapshot(context.Background(), sqlcdb.UpsertReportSnapshotParams{
 		Name:          name,
-		SchemaVersion: schemaVersion,
+		SchemaVersion: int64(schemaVersion),
 		Payload:       append([]byte(nil), payload...),
 		UpdatedAt:     time.Now(),
-	}).Error
+	})
 }

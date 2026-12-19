@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Migrate All 4 Snapshot Models to `sqlc`**: Added `dashboard_snapshots`, `report_snapshots`, `investment_income_snapshots`, and `projection_snapshots` tables and typed `sqlc` queries (with `decimal.Decimal` overrides) to `internal/db/schema.sql`, `sqlc.yaml`, and `internal/db/queries.sql`, and migrated `dashboard_snapshot`, `report_snapshot`, `investment_income_snapshot`, and `projection_snapshot` from GORM to `sqlc`.
+
 - **Migrate `cii`, `mutualfund/scheme`, `nps/scheme`, & `parser_training_log` to `sqlc`**: Added `ciis`, `schemes`, `nps_schemes`, and `parser_training_log` tables and typed `sqlc` queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/cii`, `internal/model/mutualfund/scheme`, `internal/model/nps/scheme`, and `internal/model/parser_training_log.go` from GORM to `sqlc`.
 
 - **Migrate `import_rule` & `account_reconciliation` to `sqlc`**: Added `import_rules` and `account_reconciliation` tables and typed `sqlc` queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/import_rule` and `internal/model/account_reconciliation` from GORM to `sqlc`.

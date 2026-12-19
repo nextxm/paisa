@@ -42,8 +42,12 @@ type Querier interface {
 	GetAccountReconciliation(ctx context.Context, account string) (AccountReconciliation, error)
 	GetCIIByFinancialYear(ctx context.Context, financialYear sql.NullString) (sql.NullInt64, error)
 	GetCacheByHashKey(ctx context.Context, hashKey sql.NullString) (Cach, error)
+	GetDashboardSnapshot(ctx context.Context, name string) (DashboardSnapshot, error)
+	GetInvestmentIncomeSnapshot(ctx context.Context, name string) (InvestmentIncomeSnapshot, error)
 	GetLatestCII(ctx context.Context) (sql.NullInt64, error)
 	GetMetadata(ctx context.Context, key string) (string, error)
+	GetProjectionSnapshot(ctx context.Context, name string) (ProjectionSnapshot, error)
+	GetReportSnapshot(ctx context.Context, name string) (ReportSnapshot, error)
 	GetValidSessionByToken(ctx context.Context, arg GetValidSessionByTokenParams) (Session, error)
 	GroupPostingSums(ctx context.Context, arg GroupPostingSumsParams) ([]GroupPostingSumsRow, error)
 	InsertAccountBalance(ctx context.Context, arg InsertAccountBalanceParams) error
@@ -88,11 +92,15 @@ type Querier interface {
 	UpsertAccountNote(ctx context.Context, arg UpsertAccountNoteParams) (AccountNote, error)
 	UpsertAccountReconciliation(ctx context.Context, arg UpsertAccountReconciliationParams) (AccountReconciliation, error)
 	UpsertCache(ctx context.Context, arg UpsertCacheParams) error
+	UpsertDashboardSnapshot(ctx context.Context, arg UpsertDashboardSnapshotParams) error
 	UpsertFindingDismissal(ctx context.Context, arg UpsertFindingDismissalParams) error
+	UpsertInvestmentIncomeSnapshot(ctx context.Context, arg UpsertInvestmentIncomeSnapshotParams) error
 	UpsertJob(ctx context.Context, arg UpsertJobParams) error
 	UpsertMetadata(ctx context.Context, arg UpsertMetadataParams) error
 	UpsertPreset(ctx context.Context, arg UpsertPresetParams) (Preset, error)
 	UpsertPrice(ctx context.Context, arg UpsertPriceParams) error
+	UpsertProjectionSnapshot(ctx context.Context, arg UpsertProjectionSnapshotParams) error
+	UpsertReportSnapshot(ctx context.Context, arg UpsertReportSnapshotParams) error
 }
 
 var _ Querier = (*Queries)(nil)

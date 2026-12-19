@@ -256,3 +256,36 @@ CREATE TABLE parser_training_log (
     suggestion_used INTEGER,
     time_to_confirm INTEGER
 );
+
+CREATE TABLE dashboard_snapshots (
+    name TEXT PRIMARY KEY NOT NULL,
+    schema_version INTEGER NOT NULL,
+    payload BLOB NOT NULL,
+    updated_at DATETIME NOT NULL
+);
+
+CREATE TABLE report_snapshots (
+    name TEXT PRIMARY KEY NOT NULL,
+    schema_version INTEGER NOT NULL,
+    payload BLOB NOT NULL,
+    updated_at DATETIME NOT NULL
+);
+
+CREATE TABLE investment_income_snapshots (
+    name TEXT PRIMARY KEY NOT NULL,
+    schema_version INTEGER NOT NULL,
+    payload BLOB NOT NULL,
+    updated_at DATETIME NOT NULL
+);
+
+CREATE TABLE projection_snapshots (
+    name TEXT PRIMARY KEY NOT NULL,
+    schema_version INTEGER NOT NULL,
+    current_networth TEXT NOT NULL,
+    monthly_contribution TEXT NOT NULL,
+    savings_rate TEXT NOT NULL,
+    annual_expenses TEXT NOT NULL,
+    journal_hash TEXT NOT NULL DEFAULT '',
+    last_price_sync TEXT NOT NULL DEFAULT '',
+    updated_at DATETIME NOT NULL
+);

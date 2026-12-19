@@ -371,6 +371,44 @@ func (q *Queries) GetCacheByHashKey(ctx context.Context, hashKey sql.NullString)
 	return i, err
 }
 
+const getDashboardSnapshot = `-- name: GetDashboardSnapshot :one
+SELECT name, schema_version, payload, updated_at
+FROM dashboard_snapshots
+WHERE name = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetDashboardSnapshot(ctx context.Context, name string) (DashboardSnapshot, error) {
+	row := q.db.QueryRowContext(ctx, getDashboardSnapshot, name)
+	var i DashboardSnapshot
+	err := row.Scan(
+		&i.Name,
+		&i.SchemaVersion,
+		&i.Payload,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getInvestmentIncomeSnapshot = `-- name: GetInvestmentIncomeSnapshot :one
+SELECT name, schema_version, payload, updated_at
+FROM investment_income_snapshots
+WHERE name = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetInvestmentIncomeSnapshot(ctx context.Context, name string) (InvestmentIncomeSnapshot, error) {
+	row := q.db.QueryRowContext(ctx, getInvestmentIncomeSnapshot, name)
+	var i InvestmentIncomeSnapshot
+	err := row.Scan(
+		&i.Name,
+		&i.SchemaVersion,
+		&i.Payload,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getLatestCII = `-- name: GetLatestCII :one
 SELECT cost_inflation_index
 FROM ciis
@@ -397,6 +435,49 @@ func (q *Queries) GetMetadata(ctx context.Context, key string) (string, error) {
 	var value string
 	err := row.Scan(&value)
 	return value, err
+}
+
+const getProjectionSnapshot = `-- name: GetProjectionSnapshot :one
+SELECT name, schema_version, current_networth, monthly_contribution, savings_rate, annual_expenses, journal_hash, last_price_sync, updated_at
+FROM projection_snapshots
+WHERE name = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetProjectionSnapshot(ctx context.Context, name string) (ProjectionSnapshot, error) {
+	row := q.db.QueryRowContext(ctx, getProjectionSnapshot, name)
+	var i ProjectionSnapshot
+	err := row.Scan(
+		&i.Name,
+		&i.SchemaVersion,
+		&i.CurrentNetworth,
+		&i.MonthlyContribution,
+		&i.SavingsRate,
+		&i.AnnualExpenses,
+		&i.JournalHash,
+		&i.LastPriceSync,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getReportSnapshot = `-- name: GetReportSnapshot :one
+SELECT name, schema_version, payload, updated_at
+FROM report_snapshots
+WHERE name = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetReportSnapshot(ctx context.Context, name string) (ReportSnapshot, error) {
+	row := q.db.QueryRowContext(ctx, getReportSnapshot, name)
+	var i ReportSnapshot
+	err := row.Scan(
+		&i.Name,
+		&i.SchemaVersion,
+		&i.Payload,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getValidSessionByToken = `-- name: GetValidSessionByToken :one
@@ -2447,6 +2528,32 @@ func (q *Queries) UpsertCache(ctx context.Context, arg UpsertCacheParams) error 
 	return err
 }
 
+const upsertDashboardSnapshot = `-- name: UpsertDashboardSnapshot :exec
+INSERT INTO dashboard_snapshots (name, schema_version, payload, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    payload = excluded.payload,
+    updated_at = excluded.updated_at
+`
+
+type UpsertDashboardSnapshotParams struct {
+	Name          string
+	SchemaVersion int64
+	Payload       []byte
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) UpsertDashboardSnapshot(ctx context.Context, arg UpsertDashboardSnapshotParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDashboardSnapshot,
+		arg.Name,
+		arg.SchemaVersion,
+		arg.Payload,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const upsertFindingDismissal = `-- name: UpsertFindingDismissal :exec
 INSERT INTO finding_dismissals (fingerprint, rule_id, note, created_at)
 VALUES (?1, ?2, ?3, ?4)
@@ -2466,6 +2573,32 @@ func (q *Queries) UpsertFindingDismissal(ctx context.Context, arg UpsertFindingD
 		arg.RuleID,
 		arg.Note,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertInvestmentIncomeSnapshot = `-- name: UpsertInvestmentIncomeSnapshot :exec
+INSERT INTO investment_income_snapshots (name, schema_version, payload, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    payload = excluded.payload,
+    updated_at = excluded.updated_at
+`
+
+type UpsertInvestmentIncomeSnapshotParams struct {
+	Name          string
+	SchemaVersion int64
+	Payload       []byte
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) UpsertInvestmentIncomeSnapshot(ctx context.Context, arg UpsertInvestmentIncomeSnapshotParams) error {
+	_, err := q.db.ExecContext(ctx, upsertInvestmentIncomeSnapshot,
+		arg.Name,
+		arg.SchemaVersion,
+		arg.Payload,
+		arg.UpdatedAt,
 	)
 	return err
 }
@@ -2648,6 +2781,73 @@ func (q *Queries) UpsertPrice(ctx context.Context, arg UpsertPriceParams) error 
 		arg.QuoteCommodity,
 		arg.Value,
 		arg.Source,
+	)
+	return err
+}
+
+const upsertProjectionSnapshot = `-- name: UpsertProjectionSnapshot :exec
+INSERT INTO projection_snapshots (name, schema_version, current_networth, monthly_contribution, savings_rate, annual_expenses, journal_hash, last_price_sync, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    current_networth = excluded.current_networth,
+    monthly_contribution = excluded.monthly_contribution,
+    savings_rate = excluded.savings_rate,
+    annual_expenses = excluded.annual_expenses,
+    journal_hash = excluded.journal_hash,
+    last_price_sync = excluded.last_price_sync,
+    updated_at = excluded.updated_at
+`
+
+type UpsertProjectionSnapshotParams struct {
+	Name                string
+	SchemaVersion       int64
+	CurrentNetworth     decimal.Decimal
+	MonthlyContribution decimal.Decimal
+	SavingsRate         decimal.Decimal
+	AnnualExpenses      decimal.Decimal
+	JournalHash         string
+	LastPriceSync       string
+	UpdatedAt           time.Time
+}
+
+func (q *Queries) UpsertProjectionSnapshot(ctx context.Context, arg UpsertProjectionSnapshotParams) error {
+	_, err := q.db.ExecContext(ctx, upsertProjectionSnapshot,
+		arg.Name,
+		arg.SchemaVersion,
+		arg.CurrentNetworth,
+		arg.MonthlyContribution,
+		arg.SavingsRate,
+		arg.AnnualExpenses,
+		arg.JournalHash,
+		arg.LastPriceSync,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const upsertReportSnapshot = `-- name: UpsertReportSnapshot :exec
+INSERT INTO report_snapshots (name, schema_version, payload, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    payload = excluded.payload,
+    updated_at = excluded.updated_at
+`
+
+type UpsertReportSnapshotParams struct {
+	Name          string
+	SchemaVersion int64
+	Payload       []byte
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) UpsertReportSnapshot(ctx context.Context, arg UpsertReportSnapshotParams) error {
+	_, err := q.db.ExecContext(ctx, upsertReportSnapshot,
+		arg.Name,
+		arg.SchemaVersion,
+		arg.Payload,
+		arg.UpdatedAt,
 	)
 	return err
 }

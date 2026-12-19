@@ -1,10 +1,14 @@
 package investment_income_snapshot
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const (
@@ -27,21 +31,26 @@ func (InvestmentIncomeSnapshot) TableName() string {
 }
 
 func Get(db *gorm.DB) (InvestmentIncomeSnapshot, error) {
-	var snapshot InvestmentIncomeSnapshot
-	if err := db.Where("name = ?", SnapshotName).First(&snapshot).Error; err != nil {
+	row, err := dbutil.Queries(db).GetInvestmentIncomeSnapshot(context.Background(), SnapshotName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return InvestmentIncomeSnapshot{}, gorm.ErrRecordNotFound
+		}
 		return InvestmentIncomeSnapshot{}, err
 	}
-	return snapshot, nil
+	return InvestmentIncomeSnapshot{
+		Name:          row.Name,
+		SchemaVersion: int(row.SchemaVersion),
+		Payload:       row.Payload,
+		UpdatedAt:     row.UpdatedAt,
+	}, nil
 }
 
 func Replace(tx *gorm.DB, payload []byte) error {
-	return tx.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "name"}},
-		DoUpdates: clause.AssignmentColumns([]string{"schema_version", "payload", "updated_at"}),
-	}).Create(&InvestmentIncomeSnapshot{
+	return dbutil.Queries(tx).UpsertInvestmentIncomeSnapshot(context.Background(), sqlcdb.UpsertInvestmentIncomeSnapshotParams{
 		Name:          SnapshotName,
 		SchemaVersion: SchemaVersion,
 		Payload:       append([]byte(nil), payload...),
 		UpdatedAt:     time.Now(),
-	}).Error
+	})
 }

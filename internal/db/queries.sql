@@ -776,3 +776,64 @@ ORDER BY created_at DESC;
 -- name: DeleteOldParserTrainingLogs :exec
 DELETE FROM parser_training_log
 WHERE created_at < ?1;
+
+-- name: GetDashboardSnapshot :one
+SELECT name, schema_version, payload, updated_at
+FROM dashboard_snapshots
+WHERE name = ?1
+LIMIT 1;
+
+-- name: UpsertDashboardSnapshot :exec
+INSERT INTO dashboard_snapshots (name, schema_version, payload, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    payload = excluded.payload,
+    updated_at = excluded.updated_at;
+
+-- name: GetReportSnapshot :one
+SELECT name, schema_version, payload, updated_at
+FROM report_snapshots
+WHERE name = ?1
+LIMIT 1;
+
+-- name: UpsertReportSnapshot :exec
+INSERT INTO report_snapshots (name, schema_version, payload, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    payload = excluded.payload,
+    updated_at = excluded.updated_at;
+
+-- name: GetInvestmentIncomeSnapshot :one
+SELECT name, schema_version, payload, updated_at
+FROM investment_income_snapshots
+WHERE name = ?1
+LIMIT 1;
+
+-- name: UpsertInvestmentIncomeSnapshot :exec
+INSERT INTO investment_income_snapshots (name, schema_version, payload, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    payload = excluded.payload,
+    updated_at = excluded.updated_at;
+
+-- name: GetProjectionSnapshot :one
+SELECT name, schema_version, current_networth, monthly_contribution, savings_rate, annual_expenses, journal_hash, last_price_sync, updated_at
+FROM projection_snapshots
+WHERE name = ?1
+LIMIT 1;
+
+-- name: UpsertProjectionSnapshot :exec
+INSERT INTO projection_snapshots (name, schema_version, current_networth, monthly_contribution, savings_rate, annual_expenses, journal_hash, last_price_sync, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+ON CONFLICT(name) DO UPDATE SET
+    schema_version = excluded.schema_version,
+    current_networth = excluded.current_networth,
+    monthly_contribution = excluded.monthly_contribution,
+    savings_rate = excluded.savings_rate,
+    annual_expenses = excluded.annual_expenses,
+    journal_hash = excluded.journal_hash,
+    last_price_sync = excluded.last_price_sync,
+    updated_at = excluded.updated_at;
