@@ -7,6 +7,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/model/report_snapshot"
 	"github.com/ananthakumaran/paisa/internal/server/assets"
+	"github.com/ananthakumaran/paisa/internal/server/liabilities"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -39,6 +40,18 @@ const (
 
 	capitalGainsSnapshotName          = "capital_gains"
 	capitalGainsSnapshotSchemaVersion = 1
+
+	liabilitiesIntSnapshotName          = "liabilities_interest"
+	liabilitiesIntSnapshotSchemaVersion = 1
+
+	liabilitiesBalSnapshotName          = "liabilities_balance"
+	liabilitiesBalSnapshotSchemaVersion = 1
+
+	investmentSnapshotName          = "investment"
+	investmentSnapshotSchemaVersion = 1
+
+	expenseSnapshotName          = "expense"
+	expenseSnapshotSchemaVersion = 1
 )
 
 func RefreshNetworthSnapshot(db *gorm.DB) error {
@@ -150,6 +163,63 @@ func getCapitalGainsSnapshotPayload(db *gorm.DB) ([]byte, bool) {
 	return getReportSnapshotPayload(db, snapshotKindCapitalGains, capitalGainsSnapshotName, capitalGainsSnapshotSchemaVersion)
 }
 
+func RefreshLiabilitiesInterestSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(liabilities.GetInterest(db))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, liabilitiesIntSnapshotName, liabilitiesIntSnapshotSchemaVersion, payload)
+	})
+}
+
+func getLiabilitiesInterestSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindLiabilitiesInt, liabilitiesIntSnapshotName, liabilitiesIntSnapshotSchemaVersion)
+}
+
+func RefreshLiabilitiesBalanceSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(liabilities.GetBalance(db))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, liabilitiesBalSnapshotName, liabilitiesBalSnapshotSchemaVersion, payload)
+	})
+}
+
+func getLiabilitiesBalanceSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindLiabilitiesBal, liabilitiesBalSnapshotName, liabilitiesBalSnapshotSchemaVersion)
+}
+
+func RefreshInvestmentSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(GetInvestment(db, ""))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, investmentSnapshotName, investmentSnapshotSchemaVersion, payload)
+	})
+}
+
+func getInvestmentSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindInvestment, investmentSnapshotName, investmentSnapshotSchemaVersion)
+}
+
+func RefreshExpenseSnapshot(db *gorm.DB) error {
+	asOf := utils.ToDate(utils.Now())
+	payload, err := json.Marshal(GetExpenseAsOfWithTag(db, parseYearsParam(""), parseUntilYearParamWithDefault("", asOf.Year()), "", asOf, ""))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, expenseSnapshotName, expenseSnapshotSchemaVersion, payload)
+	})
+}
+
+func getExpenseSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindExpense, expenseSnapshotName, expenseSnapshotSchemaVersion)
+}
+
 func getNetworthSnapshotPayload(db *gorm.DB) ([]byte, bool) {
 	return getReportSnapshotPayload(db, snapshotKindNetworth, networthSnapshotName, networthSnapshotSchemaVersion)
 }
@@ -167,6 +237,9 @@ func isValidReportSnapshot(snapshot report_snapshot.ReportSnapshot, schemaVersio
 }
 
 func getReportSnapshotPayload(db *gorm.DB, kind snapshotKind, name string, schemaVersion int) ([]byte, bool) {
+	if cached, ok := getSnapshotMemCache(db, kind); ok {
+		return cached, true
+	}
 	if err := ensureSnapshotFresh(db, kind); err != nil {
 		log.WithError(err).WithField("snapshot", name).Warn("Failed to refresh report snapshot; falling back to live query path")
 		return nil, false
@@ -174,6 +247,7 @@ func getReportSnapshotPayload(db *gorm.DB, kind snapshotKind, name string, schem
 
 	snapshot, err := report_snapshot.Get(db, name)
 	if err == nil && isValidReportSnapshot(snapshot, schemaVersion) {
+		setSnapshotMemCache(db, kind, snapshot.Payload)
 		return snapshot.Payload, true
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {

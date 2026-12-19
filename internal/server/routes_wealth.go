@@ -76,9 +76,20 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetInvestmentAsOf(requestDB, c.Query("report_currency"), asOfDate)
-		})
+		reportCurr := c.Query("report_currency")
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if reportCurr == "" && c.Query("as_of_date") == "" {
+			if payload, ok := getInvestmentSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetInvestmentAsOf(requestDB, reportCurr, asOfDate)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 
 	router.GET("/api/gain", FeatureMiddleware("wealth", "investments"), func(c *gin.Context) {
@@ -140,9 +151,19 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return liabilities.GetInterestAsOf(requestDB, asOfDate)
-		})
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if c.Query("as_of_date") == "" {
+			if payload, ok := getLiabilitiesInterestSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := liabilities.GetInterestAsOf(requestDB, asOfDate)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 
 	router.GET("/api/liabilities/balance", func(c *gin.Context) {
@@ -150,9 +171,19 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return liabilities.GetBalanceAsOf(requestDB, asOfDate)
-		})
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if c.Query("as_of_date") == "" {
+			if payload, ok := getLiabilitiesBalanceSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := liabilities.GetBalanceAsOf(requestDB, asOfDate)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 
 	router.GET("/api/liabilities/payoff", func(c *gin.Context) {

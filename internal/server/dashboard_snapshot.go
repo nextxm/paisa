@@ -25,6 +25,9 @@ func RefreshDashboardSnapshot(db *gorm.DB) error {
 }
 
 func getDashboardSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	if cached, ok := getSnapshotMemCache(db, snapshotKindDashboard); ok {
+		return cached, true
+	}
 	if err := ensureSnapshotFresh(db, snapshotKindDashboard); err != nil {
 		log.WithError(err).Warn("Failed to refresh dashboard snapshot; falling back to live query path")
 		return nil, false
@@ -57,5 +60,6 @@ func getDashboardSnapshotPayload(db *gorm.DB) ([]byte, bool) {
 		log.Warn("Dashboard snapshot payload is invalid; falling back to live query path")
 		return nil, false
 	}
+	setSnapshotMemCache(db, snapshotKindDashboard, snapshot.Payload)
 	return snapshot.Payload, true
 }

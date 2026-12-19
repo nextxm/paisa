@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
@@ -54,46 +55,44 @@ func computeOverviewTimelineAsOf(db *gorm.DB, postings []posting.Posting, asOfDa
 	accounting.SortAsc(postings)
 	netliabilities := []Overview{}
 
-	var p posting.Posting
-	var pastPostings []posting.Posting
-
 	if len(postings) == 0 {
 		return netliabilities
 	}
 
+	dc := config.DefaultCurrency()
+	runningDrawn := decimal.Zero
+	runningRepaid := decimal.Zero
+	runningDCBalance := decimal.Zero
+	var foreignPostings []posting.Posting
+
 	end := utils.MaxTime(utils.EndOfDay(asOfDate), postings[len(postings)-1].Date)
 	for start := postings[0].Date; start.Before(end) || start.Equal(end); start = start.AddDate(0, 0, 1) {
 		for len(postings) > 0 && (postings[0].Date.Before(start) || postings[0].Date.Equal(start)) {
-			p, postings = postings[0], postings[1:]
-			pastPostings = append(pastPostings, p)
+			p := postings[0]
+			postings = postings[1:]
+
+			if !p.Amount.GreaterThan(decimal.Zero) && !utils.IsExpenseInterestAccount(p.Account) {
+				runningDrawn = runningDrawn.Add(p.Amount.Neg())
+			}
+			if !p.Amount.LessThan(decimal.Zero) {
+				runningRepaid = runningRepaid.Add(p.Amount)
+			}
+			if !utils.IsExpenseInterestAccount(p.Account) {
+				if p.Commodity == dc {
+					runningDCBalance = runningDCBalance.Add(p.Amount.Neg())
+				} else {
+					foreignPostings = append(foreignPostings, p)
+				}
+			}
 		}
 
-		drawn := lo.Reduce(pastPostings, func(agg decimal.Decimal, p posting.Posting, _ int) decimal.Decimal {
-			if p.Amount.GreaterThan(decimal.Zero) || utils.IsExpenseInterestAccount(p.Account) {
-				return agg
-			} else {
-				return p.Amount.Neg().Add(agg)
-			}
-		}, decimal.Zero)
+		balance := runningDCBalance
+		for _, p := range foreignPostings {
+			balance = balance.Add(service.GetMarketPrice(db, p, start).Neg())
+		}
 
-		repaid := lo.Reduce(pastPostings, func(agg decimal.Decimal, p posting.Posting, _ int) decimal.Decimal {
-			if p.Amount.LessThan(decimal.Zero) {
-				return agg
-			} else {
-				return p.Amount.Add(agg)
-			}
-		}, decimal.Zero)
-
-		balance := lo.Reduce(pastPostings, func(agg decimal.Decimal, p posting.Posting, _ int) decimal.Decimal {
-			if utils.IsExpenseInterestAccount(p.Account) {
-				return agg
-			} else {
-				return service.GetMarketPrice(db, p, start).Neg().Add(agg)
-			}
-		}, decimal.Zero)
-
-		interest := balance.Add(repaid).Sub(drawn)
-		netliabilities = append(netliabilities, Overview{Date: start, DrawnAmount: drawn, RepaidAmount: repaid, InterestAmount: interest})
+		interest := balance.Add(runningRepaid).Sub(runningDrawn)
+		netliabilities = append(netliabilities, Overview{Date: start, DrawnAmount: runningDrawn, RepaidAmount: runningRepaid, InterestAmount: interest})
 
 		if len(postings) == 0 && balance.Abs().LessThan(decimal.NewFromFloat(0.01)) {
 			break

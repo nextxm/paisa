@@ -320,9 +320,23 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetExpenseAsOfWithTag(requestDB, parseYearsParam(c.Query("years")), parseUntilYearParamWithDefault(c.Query("until_year"), asOfDate.Year()), c.Query("report_currency"), asOfDate, c.Query("tag"))
-		})
+		years := c.Query("years")
+		untilYear := c.Query("until_year")
+		reportCurr := c.Query("report_currency")
+		tag := c.Query("tag")
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if years == "" && untilYear == "" && reportCurr == "" && tag == "" && c.Query("as_of_date") == "" {
+			if payload, ok := getExpenseSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetExpenseAsOfWithTag(requestDB, parseYearsParam(years), parseUntilYearParamWithDefault(untilYear, asOfDate.Year()), reportCurr, asOfDate, tag)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 	router.GET("/api/expense/daily", FeatureMiddleware("cash_flow", "expenses"), func(c *gin.Context) {
 		from, to, ok := parseExpenseDailyRange(c)

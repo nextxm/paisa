@@ -1,6 +1,7 @@
 package server
 
 import (
+	"database/sql"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,89 @@ var snapshotRefreshLocks = map[snapshotKind]*sync.Mutex{
 	snapshotKindDoctor:           {},
 	snapshotKindTaxLots:          {},
 	snapshotKindCapitalGains:     {},
+	snapshotKindLiabilitiesInt:   {},
+	snapshotKindLiabilitiesBal:   {},
+	snapshotKindInvestment:       {},
+	snapshotKindExpense:          {},
+}
+
+type snapshotMemKey struct {
+	sqlDB *sql.DB
+	kind  snapshotKind
+}
+
+type snapshotMemEntry struct {
+	date    string
+	payload []byte
+}
+
+var (
+	snapshotMemMu    sync.RWMutex
+	snapshotMemCache = make(map[snapshotMemKey]snapshotMemEntry)
+)
+
+func dbPointerKey(db *gorm.DB) *sql.DB {
+	if db == nil {
+		return nil
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil
+	}
+	return sqlDB
+}
+
+func getSnapshotMemCache(db *gorm.DB, kind snapshotKind) ([]byte, bool) {
+	sqlDB := dbPointerKey(db)
+	if sqlDB == nil {
+		return nil, false
+	}
+	today := utils.Now().Format("2006-01-02")
+	snapshotMemMu.RLock()
+	entry, ok := snapshotMemCache[snapshotMemKey{sqlDB: sqlDB, kind: kind}]
+	snapshotMemMu.RUnlock()
+	if !ok || entry.date != today || len(entry.payload) == 0 {
+		return nil, false
+	}
+	return entry.payload, true
+}
+
+func setSnapshotMemCache(db *gorm.DB, kind snapshotKind, payload []byte) {
+	sqlDB := dbPointerKey(db)
+	if sqlDB == nil || len(payload) == 0 {
+		return
+	}
+	today := utils.Now().Format("2006-01-02")
+	snapshotMemMu.Lock()
+	snapshotMemCache[snapshotMemKey{sqlDB: sqlDB, kind: kind}] = snapshotMemEntry{
+		date:    today,
+		payload: payload,
+	}
+	snapshotMemMu.Unlock()
+}
+
+func invalidateSnapshotMemCache(db *gorm.DB, kind snapshotKind) {
+	sqlDB := dbPointerKey(db)
+	if sqlDB == nil {
+		return
+	}
+	snapshotMemMu.Lock()
+	delete(snapshotMemCache, snapshotMemKey{sqlDB: sqlDB, kind: kind})
+	snapshotMemMu.Unlock()
+}
+
+func invalidateAllSnapshotMemCache(db *gorm.DB) {
+	sqlDB := dbPointerKey(db)
+	if sqlDB == nil {
+		return
+	}
+	snapshotMemMu.Lock()
+	for k := range snapshotMemCache {
+		if k.sqlDB == sqlDB {
+			delete(snapshotMemCache, k)
+		}
+	}
+	snapshotMemMu.Unlock()
 }
 
 func snapshotLock(kind snapshotKind) *sync.Mutex {
@@ -48,6 +132,10 @@ const (
 	snapshotKindDoctor           snapshotKind = "doctor"
 	snapshotKindTaxLots          snapshotKind = "tax_lots"
 	snapshotKindCapitalGains     snapshotKind = "capital_gains"
+	snapshotKindLiabilitiesInt   snapshotKind = "liabilities_interest"
+	snapshotKindLiabilitiesBal   snapshotKind = "liabilities_balance"
+	snapshotKindInvestment       snapshotKind = "investment"
+	snapshotKindExpense          snapshotKind = "expense"
 )
 
 const (
@@ -63,6 +151,10 @@ const (
 	doctorSnapshotDirtyKey           = "snapshot_dirty_doctor"
 	taxLotsSnapshotDirtyKey          = "snapshot_dirty_tax_lots"
 	capitalGainsSnapshotDirtyKey     = "snapshot_dirty_capital_gains"
+	liabilitiesIntSnapshotDirtyKey   = "snapshot_dirty_liabilities_interest"
+	liabilitiesBalSnapshotDirtyKey   = "snapshot_dirty_liabilities_balance"
+	investmentSnapshotDirtyKey       = "snapshot_dirty_investment"
+	expenseSnapshotDirtyKey          = "snapshot_dirty_expense"
 )
 
 func parseSnapshotKind(raw string) snapshotKind {
@@ -71,7 +163,7 @@ func parseSnapshotKind(raw string) snapshotKind {
 		return snapshotKindDashboard
 	case string(snapshotKindProjection), "networth_projection":
 		return snapshotKindProjection
-	case string(snapshotKindInvestmentIncome), "income", "investment":
+	case string(snapshotKindInvestmentIncome), "income":
 		return snapshotKindInvestmentIncome
 	case string(snapshotKindNetworth):
 		return snapshotKindNetworth
@@ -91,6 +183,14 @@ func parseSnapshotKind(raw string) snapshotKind {
 		return snapshotKindTaxLots
 	case string(snapshotKindCapitalGains):
 		return snapshotKindCapitalGains
+	case string(snapshotKindLiabilitiesInt):
+		return snapshotKindLiabilitiesInt
+	case string(snapshotKindLiabilitiesBal):
+		return snapshotKindLiabilitiesBal
+	case string(snapshotKindInvestment):
+		return snapshotKindInvestment
+	case string(snapshotKindExpense):
+		return snapshotKindExpense
 	default:
 		return ""
 	}
@@ -122,6 +222,14 @@ func snapshotDirtyKey(kind snapshotKind) string {
 		return taxLotsSnapshotDirtyKey
 	case snapshotKindCapitalGains:
 		return capitalGainsSnapshotDirtyKey
+	case snapshotKindLiabilitiesInt:
+		return liabilitiesIntSnapshotDirtyKey
+	case snapshotKindLiabilitiesBal:
+		return liabilitiesBalSnapshotDirtyKey
+	case snapshotKindInvestment:
+		return investmentSnapshotDirtyKey
+	case snapshotKindExpense:
+		return expenseSnapshotDirtyKey
 	default:
 		return ""
 	}
@@ -139,6 +247,7 @@ func setSnapshotDirty(db *gorm.DB, kind snapshotKind, dirty bool) error {
 	value := "false"
 	if dirty {
 		value = "true"
+		invalidateSnapshotMemCache(db, kind)
 	} else {
 		_ = metadata.Set(db, snapshotDateKey(kind), utils.Now().Format("2006-01-02"))
 	}
@@ -180,7 +289,12 @@ func markAllSnapshotsDirty(db *gorm.DB) error {
 		snapshotKindDoctor,
 		snapshotKindTaxLots,
 		snapshotKindCapitalGains,
+		snapshotKindLiabilitiesInt,
+		snapshotKindLiabilitiesBal,
+		snapshotKindInvestment,
+		snapshotKindExpense,
 	}
+	invalidateAllSnapshotMemCache(db)
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, kind := range kinds {
 			if err := setSnapshotDirty(tx, kind, true); err != nil {
@@ -219,6 +333,14 @@ func refreshSnapshotByKind(db *gorm.DB, kind snapshotKind) error {
 		err = RefreshTaxLotsSnapshot(db)
 	case snapshotKindCapitalGains:
 		err = RefreshCapitalGainsSnapshot(db)
+	case snapshotKindLiabilitiesInt:
+		err = RefreshLiabilitiesInterestSnapshot(db)
+	case snapshotKindLiabilitiesBal:
+		err = RefreshLiabilitiesBalanceSnapshot(db)
+	case snapshotKindInvestment:
+		err = RefreshInvestmentSnapshot(db)
+	case snapshotKindExpense:
+		err = RefreshExpenseSnapshot(db)
 	default:
 		return nil
 	}
@@ -259,6 +381,10 @@ func warmRemainingSnapshots(db *gorm.DB, skip snapshotKind) {
 		snapshotKindProjection,
 		snapshotKindAllocation,
 		snapshotKindGain,
+		snapshotKindInvestment,
+		snapshotKindExpense,
+		snapshotKindLiabilitiesBal,
+		snapshotKindLiabilitiesInt,
 		snapshotKindAlerts,
 	}
 	for _, kind := range order {

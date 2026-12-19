@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Optimize `liabilities/interest` & Add In-Memory Snapshot Payload Cache**: Eliminated the `O(days × postings)` triple-reduce loop in `computeOverviewTimelineAsOf` (`internal/server/liabilities/interest.go`) in favor of `O(1)` running sums; added a per-DB in-memory snapshot payload cache (`snapshotMemCache` in `internal/server/snapshot_policy.go`, `report_snapshot.go`, `dashboard_snapshot.go`) so warm snapshot reads avoid SQLite disk I/O; and added snapshots for `/api/liabilities/interest`, `/api/liabilities/balance`, `/api/investment`, and `/api/expense` (`routes_wealth.go`, `server.go`).
+
 - **Streamline Alerts, Reorder Snapshot Warm-Up & Filter SSE Telemetry**: Removed `GetLiquidityForecastAsOf` (overdraft) and `GetDebtPayoffAsOf` (credit-card utilization) from `GetAlertsAsOf` (`internal/server/alerts.go`), reused the `doctor` snapshot inside `GetAlertsAsOf`, reordered `warmRemainingSnapshots` (`internal/server/snapshot_policy.go`) fastest/highest-traffic first with `alerts` last, and excluded `/api/jobs/stream` SSE from `perfMetricsMiddleware` (`internal/server/perf_telemetry.go`).
 
 - **Separate Journal Sync & Price Refresh Schedules**: Added `price_sync_interval` (`internal/config/config.go`, `schema.json`, `frontend/src/lib/config_sections.ts`) alongside `sync_interval` (both supporting `""`, `1h`, `2h`, `4h`, `6h`, `12h`, `24h`) and split `StartScheduledSync` (`internal/server/sync.go`) into independent journal (`Journal: true`) and price (`Prices: true`) tickers with live reload on config save.

@@ -106,4 +106,25 @@ func TestAlertsSnapshot_AndWarmRemaining(t *testing.T) {
 	cgPayload, ok := getCapitalGainsSnapshotPayload(db)
 	require.True(t, ok)
 	assert.NotEmpty(t, cgPayload)
+
+	liabIntPayload, ok := getLiabilitiesInterestSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, liabIntPayload)
+
+	liabBalPayload, ok := getLiabilitiesBalanceSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, liabBalPayload)
+
+	invPayload, ok := getInvestmentSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, invPayload)
+
+	expPayload, ok := getExpenseSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, expPayload)
+
+	// Verify in-memory snapshot cache hit returns identical payload.
+	memCached, ok := getSnapshotMemCache(db, snapshotKindExpense)
+	require.True(t, ok)
+	assert.Equal(t, expPayload, memCached)
 }
