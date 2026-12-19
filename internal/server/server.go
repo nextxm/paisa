@@ -19,7 +19,6 @@ import (
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/config"
-	"github.com/ananthakumaran/paisa/internal/gen/paisa/v1/paisav1connect"
 	"github.com/ananthakumaran/paisa/internal/generator"
 	"github.com/ananthakumaran/paisa/internal/model"
 	"github.com/ananthakumaran/paisa/internal/model/metadata"
@@ -638,13 +637,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.JSON(200, GetLogs())
 	})
 
-	// ── Connect-RPC (typed) endpoints ────────────────────────────────────────
-	// Mount the Connect handler under /connect/.  Auth is handled by the shared
-	// TokenAuthMiddleware which already guards both /api/ and /connect/ prefixes.
-	connectPath, connectHandler := paisav1connect.NewPaisaServiceHandler(
-		&paisaServiceServer{db: db, registry: registry},
-	)
-	router.Any("/connect"+connectPath+"*action", gin.WrapH(http.StripPrefix("/connect", connectHandler)))
+	router.GET("/api/account/tree", GetAccountTreeHandler(db))
 
 	router.NoRoute(func(c *gin.Context) {
 		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
@@ -700,7 +693,7 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userAccounts := config.GetConfig().UserAccounts
 		path := c.Request.URL.Path
-		isProtected := strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/connect/")
+		isProtected := strings.HasPrefix(path, "/api/")
 		if len(userAccounts) == 0 || !isProtected {
 			c.Next()
 			return

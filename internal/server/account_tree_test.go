@@ -3,11 +3,8 @@ package server
 import (
 	"testing"
 
-	"connectrpc.com/connect"
-	v1 "github.com/ananthakumaran/paisa/internal/gen/paisa/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestBuildAccountTree_Empty(t *testing.T) {
@@ -45,7 +42,7 @@ func TestBuildAccountTree_NestedAccounts(t *testing.T) {
 	assert.Equal(t, "Assets:Checking", checking.FullName)
 	assert.False(t, checking.IsLeaf, "intermediate node should not be a leaf")
 
-	// Checking -> SBI, HDFC (sorted)
+	// Checking -> HDFC, SBI (sorted)
 	require.Len(t, checking.Children, 2)
 	assert.Equal(t, "HDFC", checking.Children[0].Name)
 	assert.True(t, checking.Children[0].IsLeaf)
@@ -115,37 +112,4 @@ func TestBuildAccountTree_FullNamePreserved(t *testing.T) {
 	aapl := stocks.Children[0]
 	assert.Equal(t, "Assets:Investments:Stocks:AAPL", aapl.FullName)
 	assert.True(t, aapl.IsLeaf)
-}
-
-func TestToProtoStruct(t *testing.T) {
-	s, err := toProtoStruct(map[string]any{
-		"name": "paisa",
-		"meta": map[string]any{"version": float64(1)},
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "paisa", s.Fields["name"].GetStringValue())
-	assert.Equal(t, float64(1), s.Fields["meta"].GetStructValue().Fields["version"].GetNumberValue())
-}
-
-func TestUpdateConfig_RequiresConfigPayload(t *testing.T) {
-	configWithReadonly(t, false)
-	svc := &paisaServiceServer{db: openTestDB(t)}
-	_, err := svc.UpdateConfig(t.Context(), connect.NewRequest(&v1.UpdateConfigRequest{}))
-	require.Error(t, err)
-	var connectErr *connect.Error
-	require.ErrorAs(t, err, &connectErr)
-	assert.Equal(t, connect.CodeInvalidArgument, connectErr.Code())
-}
-
-func TestUpdateConfig_BlockedInReadonlyMode(t *testing.T) {
-	configWithReadonly(t, true)
-	svc := &paisaServiceServer{db: openTestDB(t)}
-	cfgStruct, err := structpb.NewStruct(map[string]any{"journal_path": "other.ledger"})
-	require.NoError(t, err)
-
-	_, err = svc.UpdateConfig(t.Context(), connect.NewRequest(&v1.UpdateConfigRequest{Config: cfgStruct}))
-	require.Error(t, err)
-	var connectErr *connect.Error
-	require.ErrorAs(t, err, &connectErr)
-	assert.Equal(t, connect.CodePermissionDenied, connectErr.Code())
 }

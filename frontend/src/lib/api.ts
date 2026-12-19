@@ -1,8 +1,13 @@
 import dayjs from "dayjs";
 import { base } from "$app/paths";
 import { writable } from "svelte/store";
-import { connectGetConfig, connectUpdateConfig } from "./connect";
+import type { components } from "./api.gen";
 import type { FeaturesConfig } from "./features";
+
+export type ApiConfigResponse = components["schemas"]["ConfigResponse"];
+export type ApiAccountTreeResponse = components["schemas"]["AccountTreeResponse"];
+export type ApiSetupCheckResponse = components["schemas"]["SetupCheckResponse"];
+export type ApiAlertsResponse = components["schemas"]["AlertsResponse"];
 
 let activeLoadingRequests = 0;
 export const isDataLoading = writable(false);
@@ -177,84 +182,28 @@ export function toggleObscure(): boolean {
 export async function loadRuntimeConfig(): Promise<RuntimeState> {
   initObscureFromStorage();
   try {
-    const data = await connectGetConfig();
-    if (data.config?.default_currency) {
-      runtime.defaultCurrency = data.config.default_currency;
-    }
-    if (data.config?.locale) {
-      runtime.locale = data.config.locale;
-    }
-    if (typeof data.config?.ledger_cli === "string" && data.config.ledger_cli) {
-      runtime.ledgerCli = data.config.ledger_cli;
-    }
-    runtime.readonly = Boolean(data.config?.readonly);
-    runtime.features = (data.config?.features as FeaturesConfig) || {};
-    featuresStore.set(runtime.features);
-    runtime.accounts = data.accounts || [];
-    runtime.lastPriceUpdate = data.lastPriceUpdate ?? data.last_price_update ?? "";
-    if (Array.isArray(data.commodities)) {
-      runtime.commodities = data.commodities;
-    } else if (Array.isArray(data.config?.commodities)) {
-      runtime.commodities = (data.config.commodities as Array<{ name?: string }>)
-        .map((c) => c?.name || "")
-        .filter(Boolean);
-    } else {
-      runtime.commodities = [];
-    }
-    runtime.now = data.now ?? null;
-    try {
-      const closedRes = await fetch(appPath("/api/account/closed"), {
-        credentials: "same-origin",
-        headers: { Accept: "application/json", ...authHeaders() }
-      });
-      if (closedRes.ok) {
-        const closedData = (await closedRes.json()) as { closed_accounts?: string[] };
-        runtime.closedAccounts = closedData.closed_accounts || [];
-      }
-    } catch {
-      runtime.closedAccounts = [];
-    }
-    runtime.loaded = true;
-    return runtime;
-  } catch {
-    // Fall back to REST /api/config below.
-  }
-  try {
-    const fallback = await fetch(appPath("/api/config"), {
+    const res = await fetch(appPath("/api/config"), {
       credentials: "same-origin",
       headers: { Accept: "application/json", ...authHeaders() }
     });
-    if (fallback.ok) {
-      const data = (await fallback.json()) as {
-        config?: {
-          default_currency?: string;
-          locale?: string;
-          ledger_cli?: string;
-          readonly?: boolean;
-          features?: FeaturesConfig;
-        };
-        accounts?: string[];
-        closed_accounts?: string[];
-        commodities?: string[];
-        last_price_update?: string;
-        now?: string | null;
-      };
+    if (res.ok) {
+      const data = (await res.json()) as ApiConfigResponse;
       if (data.config?.default_currency) {
         runtime.defaultCurrency = data.config.default_currency;
       }
       if (data.config?.locale) {
         runtime.locale = data.config.locale;
       }
-      if (data.config?.ledger_cli) {
+      if (typeof data.config?.ledger_cli === "string" && data.config.ledger_cli) {
         runtime.ledgerCli = data.config.ledger_cli;
       }
       runtime.readonly = Boolean(data.config?.readonly);
-      runtime.features = data.config?.features || {};
+      runtime.features = (data.config?.features as FeaturesConfig) || {};
       featuresStore.set(runtime.features);
       runtime.accounts = data.accounts || [];
       runtime.closedAccounts = data.closed_accounts || [];
-      runtime.commodities = data.commodities || [];
-      runtime.lastPriceUpdate = data.last_price_update || "";
+      runtime.commodities = Array.isArray(data.commodities) ? data.commodities : [];
+      runtime.lastPriceUpdate = data.last_price_update ?? "";
       runtime.now = data.now ?? null;
       runtime.loaded = true;
     }
@@ -438,25 +387,14 @@ export async function updateConfig(
     featuresStore.set(nextFeatures);
   };
   try {
-    const data = await connectUpdateConfig(config);
+    const data = await apiPost<components["schemas"]["SuccessResponse"]>("/api/config", config, {
+      background: true
+    });
     if (data.success) applyFeatures();
     return { success: Boolean(data.success) };
-  } catch (connectErr) {
-    try {
-      const data = await apiPost<{ success?: boolean }>("/api/config", config, {
-        background: true
-      });
-      if (data.success) applyFeatures();
-      return { success: Boolean(data.success) };
-    } catch (e) {
-      const msg =
-        e instanceof Error
-          ? e.message
-          : connectErr instanceof Error
-            ? connectErr.message
-            : "Save failed";
-      return { success: false, error: msg };
-    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Save failed";
+    return { success: false, error: msg };
   } finally {
     endDataLoad();
   }

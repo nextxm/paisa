@@ -1,0 +1,335 @@
+openapi: 3.1.0
+info:
+  title: Paisa API
+  version: 0.1.0
+  description: REST API contract for the Paisa personal finance backend and SvelteKit frontend.
+paths:
+  /api/config:
+    get:
+      operationId: getConfig
+      summary: Fetch runtime configuration, accounts, commodities, and status flags
+      responses:
+        "200":
+          description: Runtime configuration payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigResponse"
+    post:
+      operationId: updateConfig
+      summary: Persist updated configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Configuration saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+  /api/account/tree:
+    get:
+      operationId: getAccountTree
+      summary: Fetch hierarchical account tree
+      responses:
+        "200":
+          description: Hierarchical account tree
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountTreeResponse"
+  /api/account/closed:
+    get:
+      operationId: getClosedAccounts
+      summary: Fetch list of closed accounts
+      responses:
+        "200":
+          description: Closed accounts list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClosedAccountsResponse"
+  /api/sync:
+    post:
+      operationId: triggerSync
+      summary: Trigger background journal, price, or portfolio sync
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncRequest"
+      responses:
+        "200":
+          description: Sync job queued or deduplicated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResponse"
+  /api/system/setup_check:
+    get:
+      operationId: getSetupCheck
+      summary: Validate journal path, ledger CLI dialect, and synced postings
+      responses:
+        "200":
+          description: Setup diagnostic checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupCheckResponse"
+  /api/alerts:
+    get:
+      operationId: getAlerts
+      summary: Fetch Needs Attention action-center alerts
+      parameters:
+        - name: as_of_date
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Aggregated alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertsResponse"
+components:
+  schemas:
+    SuccessResponse:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+    RuntimeConfigPayload:
+      type: object
+      additionalProperties: true
+      properties:
+        default_currency:
+          type: string
+        locale:
+          type: string
+        ledger_cli:
+          type: string
+        readonly:
+          type: boolean
+        features:
+          type: object
+          additionalProperties: true
+        commodities:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              name:
+                type: string
+    ConfigResponse:
+      type: object
+      required:
+        - config
+        - accounts
+        - commodities
+        - schema
+        - last_price_update
+        - is_journal_dirty
+      properties:
+        config:
+          $ref: "#/components/schemas/RuntimeConfigPayload"
+        accounts:
+          type: array
+          items:
+            type: string
+        commodities:
+          type: array
+          items:
+            type: string
+        now:
+          type:
+            - string
+            - "null"
+        schema:
+          type: object
+          additionalProperties: true
+        last_price_update:
+          type: string
+        is_journal_dirty:
+          type: boolean
+        closed_accounts:
+          type: array
+          items:
+            type: string
+        deprecated_keys:
+          type: array
+          items:
+            type: string
+    AccountNode:
+      type: object
+      required:
+        - name
+        - full_name
+        - is_leaf
+      properties:
+        name:
+          type: string
+        full_name:
+          type: string
+        is_leaf:
+          type: boolean
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountNode"
+    AccountTreeResponse:
+      type: object
+      required:
+        - accounts
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountNode"
+    ClosedAccountsResponse:
+      type: object
+      required:
+        - closed_accounts
+      properties:
+        closed_accounts:
+          type: array
+          items:
+            type: string
+    SyncRequest:
+      type: object
+      properties:
+        journal:
+          type: boolean
+        prices:
+          type: boolean
+        force_prices:
+          type: boolean
+        force_journal:
+          type: boolean
+        portfolios:
+          type: boolean
+    SyncResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        queued:
+          type: boolean
+        deduplicated:
+          type: boolean
+        job_id:
+          type: string
+        message:
+          type: string
+    SetupCheckItem:
+      type: object
+      required:
+        - id
+        - label
+        - ok
+        - severity
+        - detail
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        ok:
+          type: boolean
+        severity:
+          type: string
+          enum:
+            - ok
+            - warning
+            - error
+        detail:
+          type: string
+        action_label:
+          type: string
+        action_href:
+          type: string
+    SetupCheckResponse:
+      type: object
+      required:
+        - all_ok
+        - has_errors
+        - dialect
+        - checks
+      properties:
+        all_ok:
+          type: boolean
+        has_errors:
+          type: boolean
+        dialect:
+          type: string
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetupCheckItem"
+    AlertItem:
+      type: object
+      required:
+        - id
+        - severity
+        - category
+        - title
+        - detail
+        - href
+      properties:
+        id:
+          type: string
+        severity:
+          type: string
+          enum:
+            - critical
+            - warning
+            - info
+        category:
+          type: string
+        title:
+          type: string
+        detail:
+          type: string
+        href:
+          type: string
+    AlertCounts:
+      type: object
+      required:
+        - critical
+        - warning
+        - info
+        - total
+      properties:
+        critical:
+          type: integer
+        warning:
+          type: integer
+        info:
+          type: integer
+        total:
+          type: integer
+    AlertsResponse:
+      type: object
+      required:
+        - as_of_date
+        - counts
+        - alerts
+      properties:
+        as_of_date:
+          type: string
+        counts:
+          $ref: "#/components/schemas/AlertCounts"
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertItem"

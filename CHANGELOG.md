@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Retire Connect-RPC & Add OpenAPI → TypeScript Codegen**: Removed the frozen Connect-RPC/Protobuf stack (`connect_service.go`, `proto/`, `buf.yaml`, `internal/gen/`, `frontend/src/lib/connect.ts`), exposed `GET /api/account/tree` on Gin (`internal/server/account_tree.go`), added `api/openapi.yaml` + `openapi-typescript` generation (`make api-generate` / `npm --prefix frontend run generate:api` → `frontend/src/lib/api.gen.ts`), and updated `loadRuntimeConfig`/`updateConfig` (`frontend/src/lib/api.ts`) to use Gin REST directly with generated types.
+
 - **Clean Up Legacy Root JS Stack & Tooling**: Stripped unused v1 frontend dependencies, scripts, and overrides from root `package.json` (regenerated `package-lock.json`), removed stale root config/lock files (`vite.config.js`, `tsconfig.json`, `tailwind.config.js`, `postcss.config.js`, `.eslintrc.cjs`, `.eslintignore`, `bun.lock`), and removed dead `src/` targets (`watch`, `parser`, `--es_out=src/lib/gen`) from `Makefile`.
 
 - **Optimize `liabilities/interest` & Add In-Memory Snapshot Payload Cache**: Eliminated the `O(days × postings)` triple-reduce loop in `computeOverviewTimelineAsOf` (`internal/server/liabilities/interest.go`) in favor of `O(1)` running sums; added a per-DB in-memory snapshot payload cache (`snapshotMemCache` in `internal/server/snapshot_policy.go`, `report_snapshot.go`, `dashboard_snapshot.go`) so warm snapshot reads avoid SQLite disk I/O; and added snapshots for `/api/liabilities/interest`, `/api/liabilities/balance`, `/api/investment`, and `/api/expense` (`routes_wealth.go`, `server.go`).

@@ -27,14 +27,8 @@ sample:
 publish:
 	nix develop --command bash -c 'mkdocs build'
 
-proto:
-	protoc \
-	  --proto_path=proto \
-	  --go_out=internal/gen \
-	  --go_opt=module=github.com/ananthakumaran/paisa/internal/gen \
-	  --connect-go_out=internal/gen \
-	  --connect-go_opt=module=github.com/ananthakumaran/paisa/internal/gen \
-	  proto/api.proto
+api-generate:
+	npm --prefix frontend run generate:api
 
 sqlc-generate:
 	$(SQLC) generate

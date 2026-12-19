@@ -85,7 +85,7 @@ describe("frontend api helpers", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
-  test("loadRuntimeConfig uses Connect-RPC response when ok", async () => {
+  test("loadRuntimeConfig loads config, accounts, and closed_accounts from /api/config", async () => {
     localStorage.setItem("token", "tok-1");
     const calls: string[] = [];
     globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -95,42 +95,25 @@ describe("frontend api helpers", () => {
       return new Response(
         JSON.stringify({
           config: { default_currency: "EUR", locale: "de-DE", readonly: true },
-          accounts: ["Assets:Bank", "Expenses:Food"]
+          accounts: ["Assets:Bank", "Expenses:Food"],
+          closed_accounts: ["Assets:OldBank"],
+          commodities: ["USD", "EUR"],
+          last_price_update: "2026-01-01",
+          is_journal_dirty: false,
+          schema: {}
         }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     }) as unknown as typeof fetch;
 
     const state = await loadRuntimeConfig();
-    expect(calls).toEqual(["/connect/paisa.v1.PaisaService/GetConfig", "/api/account/closed"]);
+    expect(calls).toEqual(["/api/config"]);
     expect(state.defaultCurrency).toBe("EUR");
     expect(state.locale).toBe("de-DE");
     expect(state.readonly).toBe(true);
     expect(state.accounts).toEqual(["Assets:Bank", "Expenses:Food"]);
-    expect(state.loaded).toBe(true);
-  });
-
-  test("loadRuntimeConfig falls back to /api/config when Connect-RPC fails", async () => {
-    const calls: string[] = [];
-    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      calls.push(url);
-      if (url.startsWith("/connect/")) {
-        return new Response("not found", { status: 404 });
-      }
-      return new Response(
-        JSON.stringify({
-          config: { default_currency: "USD", locale: "en-US", readonly: false },
-          accounts: ["Assets:Checking"]
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }) as unknown as typeof fetch;
-
-    const state = await loadRuntimeConfig();
-    expect(calls).toEqual(["/connect/paisa.v1.PaisaService/GetConfig", "/api/config"]);
-    expect(state.defaultCurrency).toBe("USD");
-    expect(state.accounts).toEqual(["Assets:Checking"]);
+    expect(state.closedAccounts).toEqual(["Assets:OldBank"]);
+    expect(state.commodities).toEqual(["USD", "EUR"]);
     expect(state.loaded).toBe(true);
   });
 

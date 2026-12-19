@@ -354,7 +354,7 @@ func round2(v float64) float64 {
 func perfMetricsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if (!strings.HasPrefix(path, "/api/") && !strings.HasPrefix(path, "/connect/")) || path == "/api/jobs/stream" {
+		if !strings.HasPrefix(path, "/api/") || path == "/api/jobs/stream" {
 			c.Next()
 			return
 		}
