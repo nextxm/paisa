@@ -4,8 +4,11 @@
 package monthly_account_balance
 
 import (
+	"context"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -29,9 +32,21 @@ func (MonthlyAccountBalance) TableName() string {
 
 // All returns every row in monthly_account_balances ordered by month, account, commodity.
 func All(db *gorm.DB) ([]MonthlyAccountBalance, error) {
-	var rows []MonthlyAccountBalance
-	if err := db.Order("month asc, account asc, commodity asc").Find(&rows).Error; err != nil {
+	sqlRows, err := dbutil.Queries(db).ListMonthlyAccountBalances(context.Background())
+	if err != nil {
 		return nil, err
+	}
+	rows := make([]MonthlyAccountBalance, len(sqlRows))
+	for i, r := range sqlRows {
+		rows[i] = MonthlyAccountBalance{
+			ID:        uint(r.ID),
+			Month:     r.Month,
+			Account:   r.Account,
+			Commodity: r.Commodity,
+			Quantity:  r.Quantity,
+			Amount:    r.Amount,
+			UpdatedAt: r.UpdatedAt.Time,
+		}
 	}
 	return rows, nil
 }
@@ -73,12 +88,22 @@ func RefreshFromPostings(tx *gorm.DB, postings []*posting.Posting) error {
 }
 
 func replaceAll(tx *gorm.DB, balances []*MonthlyAccountBalance) error {
-	if err := tx.Exec("DELETE FROM monthly_account_balances").Error; err != nil {
+	ctx := context.Background()
+	q := dbutil.Queries(tx)
+	if err := q.DeleteAllMonthlyAccountBalances(ctx); err != nil {
 		return err
 	}
-	if len(balances) == 0 {
-		return nil
+	for _, b := range balances {
+		if err := q.InsertMonthlyAccountBalance(ctx, sqlcdb.InsertMonthlyAccountBalanceParams{
+			Month:     b.Month,
+			Account:   b.Account,
+			Commodity: b.Commodity,
+			Quantity:  b.Quantity,
+			Amount:    b.Amount,
+			UpdatedAt: dbutil.NullTime(b.UpdatedAt),
+		}); err != nil {
+			return err
+		}
 	}
-	const batchSize = 500
-	return tx.CreateInBatches(balances, batchSize).Error
+	return nil
 }

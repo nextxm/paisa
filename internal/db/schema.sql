@@ -54,3 +54,27 @@ CREATE TABLE portfolios (
     security_industry TEXT,
     percentage TEXT
 );
+
+CREATE TABLE account_balances (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    commodity TEXT NOT NULL,
+    quantity TEXT,
+    amount TEXT,
+    updated_at DATETIME
+);
+
+CREATE UNIQUE INDEX idx_account_balances_account_commodity ON account_balances(account, commodity);
+
+CREATE TABLE monthly_account_balances (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    month TEXT NOT NULL,
+    account TEXT NOT NULL,
+    commodity TEXT NOT NULL,
+    quantity TEXT,
+    amount TEXT,
+    updated_at DATETIME
+);
+
+CREATE INDEX idx_monthly_account_balances_month ON monthly_account_balances(month);
+CREATE UNIQUE INDEX idx_monthly_account_balances_key ON monthly_account_balances(month, account, commodity);

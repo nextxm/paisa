@@ -305,3 +305,76 @@ INSERT INTO portfolios (
     sqlc.arg(security_industry),
     sqlc.arg(percentage)
 );
+
+-- name: ListAccountBalances :many
+SELECT
+    id,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+FROM account_balances
+ORDER BY account ASC, commodity ASC;
+
+-- name: ListAccountBalancesByAccount :many
+SELECT
+    id,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+FROM account_balances
+WHERE account = ?1
+ORDER BY commodity ASC;
+
+-- name: DeleteAllAccountBalances :exec
+DELETE FROM account_balances;
+
+-- name: InsertAccountBalance :exec
+INSERT INTO account_balances (
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+) VALUES (
+    sqlc.arg(account),
+    sqlc.arg(commodity),
+    sqlc.arg(quantity),
+    sqlc.arg(amount),
+    sqlc.arg(updated_at)
+);
+
+-- name: ListMonthlyAccountBalances :many
+SELECT
+    id,
+    month,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+FROM monthly_account_balances
+ORDER BY month ASC, account ASC, commodity ASC;
+
+-- name: DeleteAllMonthlyAccountBalances :exec
+DELETE FROM monthly_account_balances;
+
+-- name: InsertMonthlyAccountBalance :exec
+INSERT INTO monthly_account_balances (
+    month,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+) VALUES (
+    sqlc.arg(month),
+    sqlc.arg(account),
+    sqlc.arg(commodity),
+    sqlc.arg(quantity),
+    sqlc.arg(amount),
+    sqlc.arg(updated_at)
+);

@@ -13,6 +13,24 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+const deleteAllAccountBalances = `-- name: DeleteAllAccountBalances :exec
+DELETE FROM account_balances
+`
+
+func (q *Queries) DeleteAllAccountBalances(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllAccountBalances)
+	return err
+}
+
+const deleteAllMonthlyAccountBalances = `-- name: DeleteAllMonthlyAccountBalances :exec
+DELETE FROM monthly_account_balances
+`
+
+func (q *Queries) DeleteAllMonthlyAccountBalances(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllMonthlyAccountBalances)
+	return err
+}
+
 const deleteAllPostings = `-- name: DeleteAllPostings :exec
 DELETE FROM postings
 `
@@ -192,6 +210,80 @@ func (q *Queries) GroupPostingSums(ctx context.Context, arg GroupPostingSumsPara
 	return items, nil
 }
 
+const insertAccountBalance = `-- name: InsertAccountBalance :exec
+INSERT INTO account_balances (
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+) VALUES (
+    ?1,
+    ?2,
+    ?3,
+    ?4,
+    ?5
+)
+`
+
+type InsertAccountBalanceParams struct {
+	Account   string
+	Commodity string
+	Quantity  decimal.Decimal
+	Amount    decimal.Decimal
+	UpdatedAt sql.NullTime
+}
+
+func (q *Queries) InsertAccountBalance(ctx context.Context, arg InsertAccountBalanceParams) error {
+	_, err := q.db.ExecContext(ctx, insertAccountBalance,
+		arg.Account,
+		arg.Commodity,
+		arg.Quantity,
+		arg.Amount,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const insertMonthlyAccountBalance = `-- name: InsertMonthlyAccountBalance :exec
+INSERT INTO monthly_account_balances (
+    month,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+) VALUES (
+    ?1,
+    ?2,
+    ?3,
+    ?4,
+    ?5,
+    ?6
+)
+`
+
+type InsertMonthlyAccountBalanceParams struct {
+	Month     string
+	Account   string
+	Commodity string
+	Quantity  decimal.Decimal
+	Amount    decimal.Decimal
+	UpdatedAt sql.NullTime
+}
+
+func (q *Queries) InsertMonthlyAccountBalance(ctx context.Context, arg InsertMonthlyAccountBalanceParams) error {
+	_, err := q.db.ExecContext(ctx, insertMonthlyAccountBalance,
+		arg.Month,
+		arg.Account,
+		arg.Commodity,
+		arg.Quantity,
+		arg.Amount,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const insertPortfolio = `-- name: InsertPortfolio :exec
 INSERT INTO portfolios (
     commodity_type,
@@ -338,6 +430,91 @@ func (q *Queries) InsertPosting(ctx context.Context, arg InsertPostingParams) er
 	return err
 }
 
+const listAccountBalances = `-- name: ListAccountBalances :many
+SELECT
+    id,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+FROM account_balances
+ORDER BY account ASC, commodity ASC
+`
+
+func (q *Queries) ListAccountBalances(ctx context.Context) ([]AccountBalance, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountBalances)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountBalance
+	for rows.Next() {
+		var i AccountBalance
+		if err := rows.Scan(
+			&i.ID,
+			&i.Account,
+			&i.Commodity,
+			&i.Quantity,
+			&i.Amount,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAccountBalancesByAccount = `-- name: ListAccountBalancesByAccount :many
+SELECT
+    id,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+FROM account_balances
+WHERE account = ?1
+ORDER BY commodity ASC
+`
+
+func (q *Queries) ListAccountBalancesByAccount(ctx context.Context, account string) ([]AccountBalance, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountBalancesByAccount, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountBalance
+	for rows.Next() {
+		var i AccountBalance
+		if err := rows.Scan(
+			&i.ID,
+			&i.Account,
+			&i.Commodity,
+			&i.Quantity,
+			&i.Amount,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLatestPrices = `-- name: ListLatestPrices :many
 SELECT p1.id, p1.date, p1.commodity_type, p1.commodity_id, p1.commodity_name, p1.quote_commodity, p1.value, p1.source
 FROM prices AS p1
@@ -401,6 +578,50 @@ func (q *Queries) ListLatestPrices(ctx context.Context, arg ListLatestPricesPara
 			&i.QuoteCommodity,
 			&i.Value,
 			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMonthlyAccountBalances = `-- name: ListMonthlyAccountBalances :many
+SELECT
+    id,
+    month,
+    account,
+    commodity,
+    quantity,
+    amount,
+    updated_at
+FROM monthly_account_balances
+ORDER BY month ASC, account ASC, commodity ASC
+`
+
+func (q *Queries) ListMonthlyAccountBalances(ctx context.Context) ([]MonthlyAccountBalance, error) {
+	rows, err := q.db.QueryContext(ctx, listMonthlyAccountBalances)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MonthlyAccountBalance
+	for rows.Next() {
+		var i MonthlyAccountBalance
+		if err := rows.Scan(
+			&i.ID,
+			&i.Month,
+			&i.Account,
+			&i.Commodity,
+			&i.Quantity,
+			&i.Amount,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -5,8 +5,11 @@
 package account_balance
 
 import (
+	"context"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -27,11 +30,26 @@ func (AccountBalance) TableName() string {
 	return "account_balances"
 }
 
+func fromSQLCRow(r sqlcdb.AccountBalance) AccountBalance {
+	return AccountBalance{
+		ID:        uint(r.ID),
+		Account:   r.Account,
+		Commodity: r.Commodity,
+		Quantity:  r.Quantity,
+		Amount:    r.Amount,
+		UpdatedAt: r.UpdatedAt.Time,
+	}
+}
+
 // All returns every row in the account_balances table ordered by account then commodity.
 func All(db *gorm.DB) ([]AccountBalance, error) {
-	var balances []AccountBalance
-	if err := db.Order("account asc, commodity asc").Find(&balances).Error; err != nil {
+	rows, err := dbutil.Queries(db).ListAccountBalances(context.Background())
+	if err != nil {
 		return nil, err
+	}
+	balances := make([]AccountBalance, len(rows))
+	for i, r := range rows {
+		balances[i] = fromSQLCRow(r)
 	}
 	return balances, nil
 }
@@ -39,9 +57,13 @@ func All(db *gorm.DB) ([]AccountBalance, error) {
 // ByAccount returns all balance rows whose account equals the given account name.
 // For an O(1) single-account lookup use this rather than loading all postings.
 func ByAccount(db *gorm.DB, account string) ([]AccountBalance, error) {
-	var balances []AccountBalance
-	if err := db.Where("account = ?", account).Order("commodity asc").Find(&balances).Error; err != nil {
+	rows, err := dbutil.Queries(db).ListAccountBalancesByAccount(context.Background(), account)
+	if err != nil {
 		return nil, err
+	}
+	balances := make([]AccountBalance, len(rows))
+	for i, r := range rows {
+		balances[i] = fromSQLCRow(r)
 	}
 	return balances, nil
 }
@@ -84,14 +106,23 @@ func RefreshFromPostings(tx *gorm.DB, postings []*posting.Posting) error {
 }
 
 // replaceAll atomically replaces all rows in account_balances within the given
-// transaction: it deletes all existing rows then inserts the new set in batches.
+// transaction: it deletes all existing rows then inserts the new set via sqlc.
 func replaceAll(tx *gorm.DB, balances []*AccountBalance) error {
-	if err := tx.Exec("DELETE FROM account_balances").Error; err != nil {
+	ctx := context.Background()
+	q := dbutil.Queries(tx)
+	if err := q.DeleteAllAccountBalances(ctx); err != nil {
 		return err
 	}
-	if len(balances) == 0 {
-		return nil
+	for _, b := range balances {
+		if err := q.InsertAccountBalance(ctx, sqlcdb.InsertAccountBalanceParams{
+			Account:   b.Account,
+			Commodity: b.Commodity,
+			Quantity:  b.Quantity,
+			Amount:    b.Amount,
+			UpdatedAt: dbutil.NullTime(b.UpdatedAt),
+		}); err != nil {
+			return err
+		}
 	}
-	const batchSize = 500
-	return tx.CreateInBatches(balances, batchSize).Error
+	return nil
 }

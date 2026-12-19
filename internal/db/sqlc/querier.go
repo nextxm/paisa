@@ -12,15 +12,22 @@ import (
 )
 
 type Querier interface {
+	DeleteAllAccountBalances(ctx context.Context) error
+	DeleteAllMonthlyAccountBalances(ctx context.Context) error
 	DeleteAllPostings(ctx context.Context) error
 	DeletePortfoliosByTypeAndParent(ctx context.Context, arg DeletePortfoliosByTypeAndParentParams) error
 	DeletePostingsByTransactionID(ctx context.Context, transactionID sql.NullString) error
 	DeletePricesByType(ctx context.Context, commodityType config.CommodityType) error
 	FindPriceByDateBaseQuote(ctx context.Context, arg FindPriceByDateBaseQuoteParams) (Price, error)
 	GroupPostingSums(ctx context.Context, arg GroupPostingSumsParams) ([]GroupPostingSumsRow, error)
+	InsertAccountBalance(ctx context.Context, arg InsertAccountBalanceParams) error
+	InsertMonthlyAccountBalance(ctx context.Context, arg InsertMonthlyAccountBalanceParams) error
 	InsertPortfolio(ctx context.Context, arg InsertPortfolioParams) error
 	InsertPosting(ctx context.Context, arg InsertPostingParams) error
+	ListAccountBalances(ctx context.Context) ([]AccountBalance, error)
+	ListAccountBalancesByAccount(ctx context.Context, account string) ([]AccountBalance, error)
 	ListLatestPrices(ctx context.Context, arg ListLatestPricesParams) ([]Price, error)
+	ListMonthlyAccountBalances(ctx context.Context) ([]MonthlyAccountBalance, error)
 	ListPortfolioParentCommodityIDs(ctx context.Context) ([]sql.NullString, error)
 	ListPortfoliosByParent(ctx context.Context, parentCommodityID sql.NullString) ([]Portfolio, error)
 	ListPostingTransactionHashes(ctx context.Context) ([]ListPostingTransactionHashesRow, error)

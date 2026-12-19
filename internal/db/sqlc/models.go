@@ -11,6 +11,25 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type AccountBalance struct {
+	ID        int64
+	Account   string
+	Commodity string
+	Quantity  decimal.Decimal
+	Amount    decimal.Decimal
+	UpdatedAt sql.NullTime
+}
+
+type MonthlyAccountBalance struct {
+	ID        int64
+	Month     string
+	Account   string
+	Commodity string
+	Quantity  decimal.Decimal
+	Amount    decimal.Decimal
+	UpdatedAt sql.NullTime
+}
+
 type Portfolio struct {
 	ID                int64
 	CommodityType     config.CommodityType
