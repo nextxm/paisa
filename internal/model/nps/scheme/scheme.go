@@ -1,8 +1,11 @@
 package scheme
 
 import (
+	"context"
+
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/ananthakumaran/paisa/internal/model/price"
-	"github.com/samber/lo"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -19,24 +22,29 @@ func (Scheme) TableName() string {
 }
 
 func Count(db *gorm.DB) int64 {
-	var count int64
-	db.Model(&Scheme{}).Count(&count)
+	count, err := dbutil.Queries(db).CountNPSSchemes(context.Background())
+	if err != nil {
+		return 0
+	}
 	return count
 }
 
 func UpsertAll(db *gorm.DB, schemes []*Scheme) {
 	err := db.Transaction(func(tx *gorm.DB) error {
-		err := tx.Exec("DELETE FROM nps_schemes").Error
-		if err != nil {
+		ctx := context.Background()
+		q := dbutil.Queries(tx)
+		if err := q.DeleteAllNPSSchemes(ctx); err != nil {
 			return err
 		}
-		for _, scheme := range schemes {
-			err := tx.Create(scheme).Error
-			if err != nil {
+		for _, s := range schemes {
+			if err := q.InsertNPSScheme(ctx, sqlcdb.InsertNPSSchemeParams{
+				PfmName:    dbutil.NullString(s.PFMName),
+				SchemeID:   dbutil.NullString(s.SchemeID),
+				SchemeName: dbutil.NullString(s.SchemeName),
+			}); err != nil {
 				return err
 			}
 		}
-
 		return nil
 	})
 
@@ -46,17 +54,27 @@ func UpsertAll(db *gorm.DB, schemes []*Scheme) {
 }
 
 func GetPFMCompletions(db *gorm.DB) []price.AutoCompleteItem {
-	var pfms []string
-	db.Model(&Scheme{}).Distinct().Pluck("PFMName", &pfms)
-	return lo.Map(pfms, func(pfm string, _ int) price.AutoCompleteItem {
-		return price.AutoCompleteItem{Label: pfm, ID: pfm}
-	})
+	pfms, err := dbutil.Queries(db).ListNPSSchemePFMs(context.Background())
+	if err != nil {
+		return nil
+	}
+	items := make([]price.AutoCompleteItem, 0, len(pfms))
+	for _, pfm := range pfms {
+		if pfm.Valid {
+			items = append(items, price.AutoCompleteItem{Label: pfm.String, ID: pfm.String})
+		}
+	}
+	return items
 }
 
 func GetSchemeNameCompletions(db *gorm.DB, pfm string) []price.AutoCompleteItem {
-	var schemes []Scheme
-	db.Model(&Scheme{}).Where("pfm_name = ?", pfm).Find(&schemes)
-	return lo.Map(schemes, func(scheme Scheme, _ int) price.AutoCompleteItem {
-		return price.AutoCompleteItem{Label: scheme.SchemeName, ID: scheme.SchemeID}
-	})
+	rows, err := dbutil.Queries(db).ListNPSSchemesByPFM(context.Background(), dbutil.NullString(pfm))
+	if err != nil {
+		return nil
+	}
+	items := make([]price.AutoCompleteItem, len(rows))
+	for i, r := range rows {
+		items[i] = price.AutoCompleteItem{Label: r.SchemeName.String, ID: r.SchemeID.String}
+	}
+	return items
 }

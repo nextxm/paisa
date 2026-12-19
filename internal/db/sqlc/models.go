@@ -41,6 +41,12 @@ type Cach struct {
 	Value     []byte
 }
 
+type Cii struct {
+	ID                 int64
+	FinancialYear      sql.NullString
+	CostInflationIndex sql.NullInt64
+}
+
 type DuplicateSuppression struct {
 	ID         int64
 	PostingID1 int64
@@ -105,6 +111,46 @@ type MonthlyAccountBalance struct {
 	UpdatedAt sql.NullTime
 }
 
+type NpsScheme struct {
+	ID         int64
+	PfmName    sql.NullString
+	SchemeID   sql.NullString
+	SchemeName sql.NullString
+}
+
+type ParserTrainingLog struct {
+	ID                    int64
+	CreatedAt             sql.NullTime
+	InputText             sql.NullString
+	PredictedDate         sql.NullTime
+	PredictedAmount       sql.NullString
+	PredictedCurrency     sql.NullString
+	PredictedPayee        sql.NullString
+	PredictedFromAccount  sql.NullString
+	PredictedToAccount    sql.NullString
+	PredictedDirection    sql.NullString
+	ConfidenceDate        sql.NullFloat64
+	ConfidenceAmount      sql.NullFloat64
+	ConfidenceCurrency    sql.NullFloat64
+	ConfidencePayee       sql.NullFloat64
+	ConfidenceFromAccount sql.NullFloat64
+	ConfidenceToAccount   sql.NullFloat64
+	ConfidenceDirection   sql.NullFloat64
+	ConfidenceOverall     sql.NullFloat64
+	ActualDate            sql.NullTime
+	ActualAmount          sql.NullString
+	ActualCurrency        sql.NullString
+	ActualPayee           sql.NullString
+	ActualFromAccount     sql.NullString
+	ActualToAccount       sql.NullString
+	ActualDirection       sql.NullString
+	UserCorrected         sql.NullBool
+	CorrectionNotes       sql.NullString
+	SuggestionsShown      sql.NullInt64
+	SuggestionUsed        sql.NullInt64
+	TimeToConfirm         sql.NullInt64
+}
+
 type Portfolio struct {
 	ID                int64
 	CommodityType     config.CommodityType
@@ -167,6 +213,16 @@ type Price struct {
 	QuoteCommodity sql.NullString
 	Value          decimal.Decimal
 	Source         sql.NullString
+}
+
+type Scheme struct {
+	ID       int64
+	Amc      sql.NullString
+	Code     sql.NullString
+	Name     sql.NullString
+	Type     sql.NullString
+	Category sql.NullString
+	NavName  sql.NullString
 }
 
 type Session struct {

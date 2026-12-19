@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Migrate `cii`, `mutualfund/scheme`, `nps/scheme`, & `parser_training_log` to `sqlc`**: Added `ciis`, `schemes`, `nps_schemes`, and `parser_training_log` tables and typed `sqlc` queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/cii`, `internal/model/mutualfund/scheme`, `internal/model/nps/scheme`, and `internal/model/parser_training_log.go` from GORM to `sqlc`.
+
 - **Migrate `import_rule` & `account_reconciliation` to `sqlc`**: Added `import_rules` and `account_reconciliation` tables and typed `sqlc` queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/import_rule` and `internal/model/account_reconciliation` from GORM to `sqlc`.
 
 - **Migrate `account_note`, `import_preset`, `finding_dismissal`, & `duplicate_suppression` to `sqlc`**: Added `account_notes`, `presets`, `finding_dismissals`, and `duplicate_suppressions` tables and typed queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/account_note`, `internal/model/import_preset`, and `internal/server/doctor.go` dismissal/suppression queries from GORM to `sqlc`.

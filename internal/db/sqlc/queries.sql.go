@@ -32,6 +32,28 @@ func (q *Queries) CountDuplicateSuppression(ctx context.Context, arg CountDuplic
 	return count, err
 }
 
+const countMFSchemes = `-- name: CountMFSchemes :one
+SELECT COUNT(*) FROM schemes
+`
+
+func (q *Queries) CountMFSchemes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countMFSchemes)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countNPSSchemes = `-- name: CountNPSSchemes :one
+SELECT COUNT(*) FROM nps_schemes
+`
+
+func (q *Queries) CountNPSSchemes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countNPSSchemes)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteAccountNote = `-- name: DeleteAccountNote :exec
 DELETE FROM account_notes
 WHERE account = ?1
@@ -51,12 +73,39 @@ func (q *Queries) DeleteAllAccountBalances(ctx context.Context) error {
 	return err
 }
 
+const deleteAllCIIs = `-- name: DeleteAllCIIs :exec
+DELETE FROM ciis
+`
+
+func (q *Queries) DeleteAllCIIs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllCIIs)
+	return err
+}
+
+const deleteAllMFSchemes = `-- name: DeleteAllMFSchemes :exec
+DELETE FROM schemes
+`
+
+func (q *Queries) DeleteAllMFSchemes(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllMFSchemes)
+	return err
+}
+
 const deleteAllMonthlyAccountBalances = `-- name: DeleteAllMonthlyAccountBalances :exec
 DELETE FROM monthly_account_balances
 `
 
 func (q *Queries) DeleteAllMonthlyAccountBalances(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, deleteAllMonthlyAccountBalances)
+	return err
+}
+
+const deleteAllNPSSchemes = `-- name: DeleteAllNPSSchemes :exec
+DELETE FROM nps_schemes
+`
+
+func (q *Queries) DeleteAllNPSSchemes(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllNPSSchemes)
 	return err
 }
 
@@ -140,6 +189,16 @@ WHERE id = ?1
 
 func (q *Queries) DeleteImportRule(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, deleteImportRule, id)
+	return err
+}
+
+const deleteOldParserTrainingLogs = `-- name: DeleteOldParserTrainingLogs :exec
+DELETE FROM parser_training_log
+WHERE created_at < ?1
+`
+
+func (q *Queries) DeleteOldParserTrainingLogs(ctx context.Context, createdAt sql.NullTime) error {
+	_, err := q.db.ExecContext(ctx, deleteOldParserTrainingLogs, createdAt)
 	return err
 }
 
@@ -275,6 +334,20 @@ func (q *Queries) GetAccountReconciliation(ctx context.Context, account string) 
 	return i, err
 }
 
+const getCIIByFinancialYear = `-- name: GetCIIByFinancialYear :one
+SELECT cost_inflation_index
+FROM ciis
+WHERE financial_year = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetCIIByFinancialYear(ctx context.Context, financialYear sql.NullString) (sql.NullInt64, error) {
+	row := q.db.QueryRowContext(ctx, getCIIByFinancialYear, financialYear)
+	var cost_inflation_index sql.NullInt64
+	err := row.Scan(&cost_inflation_index)
+	return cost_inflation_index, err
+}
+
 const getCacheByHashKey = `-- name: GetCacheByHashKey :one
 SELECT
     id,
@@ -296,6 +369,20 @@ func (q *Queries) GetCacheByHashKey(ctx context.Context, hashKey sql.NullString)
 		&i.Value,
 	)
 	return i, err
+}
+
+const getLatestCII = `-- name: GetLatestCII :one
+SELECT cost_inflation_index
+FROM ciis
+ORDER BY cost_inflation_index DESC
+LIMIT 1
+`
+
+func (q *Queries) GetLatestCII(ctx context.Context) (sql.NullInt64, error) {
+	row := q.db.QueryRowContext(ctx, getLatestCII)
+	var cost_inflation_index sql.NullInt64
+	err := row.Scan(&cost_inflation_index)
+	return cost_inflation_index, err
 }
 
 const getMetadata = `-- name: GetMetadata :one
@@ -480,6 +567,21 @@ func (q *Queries) InsertAccountBalance(ctx context.Context, arg InsertAccountBal
 	return err
 }
 
+const insertCII = `-- name: InsertCII :exec
+INSERT INTO ciis (financial_year, cost_inflation_index)
+VALUES (?1, ?2)
+`
+
+type InsertCIIParams struct {
+	FinancialYear      sql.NullString
+	CostInflationIndex sql.NullInt64
+}
+
+func (q *Queries) InsertCII(ctx context.Context, arg InsertCIIParams) error {
+	_, err := q.db.ExecContext(ctx, insertCII, arg.FinancialYear, arg.CostInflationIndex)
+	return err
+}
+
 const insertDuplicateSuppression = `-- name: InsertDuplicateSuppression :exec
 INSERT INTO duplicate_suppressions (posting_id_1, posting_id_2, created_at)
 VALUES (?1, ?2, ?3)
@@ -542,6 +644,32 @@ func (q *Queries) InsertImportRule(ctx context.Context, arg InsertImportRulePara
 	return id, err
 }
 
+const insertMFScheme = `-- name: InsertMFScheme :exec
+INSERT INTO schemes (amc, code, name, type, category, nav_name)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+`
+
+type InsertMFSchemeParams struct {
+	Amc      sql.NullString
+	Code     sql.NullString
+	Name     sql.NullString
+	Type     sql.NullString
+	Category sql.NullString
+	NavName  sql.NullString
+}
+
+func (q *Queries) InsertMFScheme(ctx context.Context, arg InsertMFSchemeParams) error {
+	_, err := q.db.ExecContext(ctx, insertMFScheme,
+		arg.Amc,
+		arg.Code,
+		arg.Name,
+		arg.Type,
+		arg.Category,
+		arg.NavName,
+	)
+	return err
+}
+
 const insertMonthlyAccountBalance = `-- name: InsertMonthlyAccountBalance :exec
 INSERT INTO monthly_account_balances (
     month,
@@ -577,6 +705,106 @@ func (q *Queries) InsertMonthlyAccountBalance(ctx context.Context, arg InsertMon
 		arg.Quantity,
 		arg.Amount,
 		arg.UpdatedAt,
+	)
+	return err
+}
+
+const insertNPSScheme = `-- name: InsertNPSScheme :exec
+INSERT INTO nps_schemes (pfm_name, scheme_id, scheme_name)
+VALUES (?1, ?2, ?3)
+`
+
+type InsertNPSSchemeParams struct {
+	PfmName    sql.NullString
+	SchemeID   sql.NullString
+	SchemeName sql.NullString
+}
+
+func (q *Queries) InsertNPSScheme(ctx context.Context, arg InsertNPSSchemeParams) error {
+	_, err := q.db.ExecContext(ctx, insertNPSScheme, arg.PfmName, arg.SchemeID, arg.SchemeName)
+	return err
+}
+
+const insertParserTrainingLog = `-- name: InsertParserTrainingLog :exec
+INSERT INTO parser_training_log (
+    created_at, input_text, predicted_date, predicted_amount, predicted_currency,
+    predicted_payee, predicted_from_account, predicted_to_account, predicted_direction,
+    confidence_date, confidence_amount, confidence_currency, confidence_payee,
+    confidence_from_account, confidence_to_account, confidence_direction, confidence_overall,
+    actual_date, actual_amount, actual_currency, actual_payee,
+    actual_from_account, actual_to_account, actual_direction,
+    user_corrected, correction_notes, suggestions_shown, suggestion_used, time_to_confirm
+) VALUES (
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+    ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+    ?18, ?19, ?20, ?21, ?22, ?23, ?24,
+    ?25, ?26, ?27, ?28, ?29
+)
+`
+
+type InsertParserTrainingLogParams struct {
+	CreatedAt             sql.NullTime
+	InputText             sql.NullString
+	PredictedDate         sql.NullTime
+	PredictedAmount       sql.NullString
+	PredictedCurrency     sql.NullString
+	PredictedPayee        sql.NullString
+	PredictedFromAccount  sql.NullString
+	PredictedToAccount    sql.NullString
+	PredictedDirection    sql.NullString
+	ConfidenceDate        sql.NullFloat64
+	ConfidenceAmount      sql.NullFloat64
+	ConfidenceCurrency    sql.NullFloat64
+	ConfidencePayee       sql.NullFloat64
+	ConfidenceFromAccount sql.NullFloat64
+	ConfidenceToAccount   sql.NullFloat64
+	ConfidenceDirection   sql.NullFloat64
+	ConfidenceOverall     sql.NullFloat64
+	ActualDate            sql.NullTime
+	ActualAmount          sql.NullString
+	ActualCurrency        sql.NullString
+	ActualPayee           sql.NullString
+	ActualFromAccount     sql.NullString
+	ActualToAccount       sql.NullString
+	ActualDirection       sql.NullString
+	UserCorrected         sql.NullBool
+	CorrectionNotes       sql.NullString
+	SuggestionsShown      sql.NullInt64
+	SuggestionUsed        sql.NullInt64
+	TimeToConfirm         sql.NullInt64
+}
+
+func (q *Queries) InsertParserTrainingLog(ctx context.Context, arg InsertParserTrainingLogParams) error {
+	_, err := q.db.ExecContext(ctx, insertParserTrainingLog,
+		arg.CreatedAt,
+		arg.InputText,
+		arg.PredictedDate,
+		arg.PredictedAmount,
+		arg.PredictedCurrency,
+		arg.PredictedPayee,
+		arg.PredictedFromAccount,
+		arg.PredictedToAccount,
+		arg.PredictedDirection,
+		arg.ConfidenceDate,
+		arg.ConfidenceAmount,
+		arg.ConfidenceCurrency,
+		arg.ConfidencePayee,
+		arg.ConfidenceFromAccount,
+		arg.ConfidenceToAccount,
+		arg.ConfidenceDirection,
+		arg.ConfidenceOverall,
+		arg.ActualDate,
+		arg.ActualAmount,
+		arg.ActualCurrency,
+		arg.ActualPayee,
+		arg.ActualFromAccount,
+		arg.ActualToAccount,
+		arg.ActualDirection,
+		arg.UserCorrected,
+		arg.CorrectionNotes,
+		arg.SuggestionsShown,
+		arg.SuggestionUsed,
+		arg.TimeToConfirm,
 	)
 	return err
 }
@@ -1021,6 +1249,79 @@ func (q *Queries) ListAllPostingAttributes(ctx context.Context) ([]PostingAttrib
 	return items, nil
 }
 
+const listCorrectedParserTrainingLogs = `-- name: ListCorrectedParserTrainingLogs :many
+SELECT
+    id, created_at, input_text, predicted_date, predicted_amount, predicted_currency,
+    predicted_payee, predicted_from_account, predicted_to_account, predicted_direction,
+    confidence_date, confidence_amount, confidence_currency, confidence_payee,
+    confidence_from_account, confidence_to_account, confidence_direction, confidence_overall,
+    actual_date, actual_amount, actual_currency, actual_payee,
+    actual_from_account, actual_to_account, actual_direction,
+    user_corrected, correction_notes, suggestions_shown, suggestion_used, time_to_confirm
+FROM parser_training_log
+WHERE user_corrected = 1 AND created_at >= ?1 AND created_at <= ?2
+ORDER BY created_at DESC
+`
+
+type ListCorrectedParserTrainingLogsParams struct {
+	CreatedAt   sql.NullTime
+	CreatedAt_2 sql.NullTime
+}
+
+func (q *Queries) ListCorrectedParserTrainingLogs(ctx context.Context, arg ListCorrectedParserTrainingLogsParams) ([]ParserTrainingLog, error) {
+	rows, err := q.db.QueryContext(ctx, listCorrectedParserTrainingLogs, arg.CreatedAt, arg.CreatedAt_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParserTrainingLog
+	for rows.Next() {
+		var i ParserTrainingLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.InputText,
+			&i.PredictedDate,
+			&i.PredictedAmount,
+			&i.PredictedCurrency,
+			&i.PredictedPayee,
+			&i.PredictedFromAccount,
+			&i.PredictedToAccount,
+			&i.PredictedDirection,
+			&i.ConfidenceDate,
+			&i.ConfidenceAmount,
+			&i.ConfidenceCurrency,
+			&i.ConfidencePayee,
+			&i.ConfidenceFromAccount,
+			&i.ConfidenceToAccount,
+			&i.ConfidenceDirection,
+			&i.ConfidenceOverall,
+			&i.ActualDate,
+			&i.ActualAmount,
+			&i.ActualCurrency,
+			&i.ActualPayee,
+			&i.ActualFromAccount,
+			&i.ActualToAccount,
+			&i.ActualDirection,
+			&i.UserCorrected,
+			&i.CorrectionNotes,
+			&i.SuggestionsShown,
+			&i.SuggestionUsed,
+			&i.TimeToConfirm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDuplicateSuppressions = `-- name: ListDuplicateSuppressions :many
 SELECT id, posting_id_1, posting_id_2, created_at
 FROM duplicate_suppressions
@@ -1268,6 +1569,33 @@ func (q *Queries) ListLatestPrices(ctx context.Context, arg ListLatestPricesPara
 	return items, nil
 }
 
+const listMFSchemeAMCs = `-- name: ListMFSchemeAMCs :many
+SELECT DISTINCT amc FROM schemes WHERE amc IS NOT NULL AND amc != ''
+`
+
+func (q *Queries) ListMFSchemeAMCs(ctx context.Context) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listMFSchemeAMCs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var amc sql.NullString
+		if err := rows.Scan(&amc); err != nil {
+			return nil, err
+		}
+		items = append(items, amc)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMonthlyAccountBalances = `-- name: ListMonthlyAccountBalances :many
 SELECT
     id,
@@ -1298,6 +1626,182 @@ func (q *Queries) ListMonthlyAccountBalances(ctx context.Context) ([]MonthlyAcco
 			&i.Quantity,
 			&i.Amount,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNPSSchemePFMs = `-- name: ListNPSSchemePFMs :many
+SELECT DISTINCT pfm_name FROM nps_schemes WHERE pfm_name IS NOT NULL AND pfm_name != ''
+`
+
+func (q *Queries) ListNPSSchemePFMs(ctx context.Context) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listNPSSchemePFMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var pfm_name sql.NullString
+		if err := rows.Scan(&pfm_name); err != nil {
+			return nil, err
+		}
+		items = append(items, pfm_name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNPSSchemesByPFM = `-- name: ListNPSSchemesByPFM :many
+SELECT scheme_id, scheme_name
+FROM nps_schemes
+WHERE pfm_name = ?1
+`
+
+type ListNPSSchemesByPFMRow struct {
+	SchemeID   sql.NullString
+	SchemeName sql.NullString
+}
+
+func (q *Queries) ListNPSSchemesByPFM(ctx context.Context, pfmName sql.NullString) ([]ListNPSSchemesByPFMRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNPSSchemesByPFM, pfmName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNPSSchemesByPFMRow
+	for rows.Next() {
+		var i ListNPSSchemesByPFMRow
+		if err := rows.Scan(&i.SchemeID, &i.SchemeName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenEndedMFSchemesByAMC = `-- name: ListOpenEndedMFSchemesByAMC :many
+SELECT code, nav_name
+FROM schemes
+WHERE amc = ?1 AND type = 'Open Ended'
+`
+
+type ListOpenEndedMFSchemesByAMCRow struct {
+	Code    sql.NullString
+	NavName sql.NullString
+}
+
+func (q *Queries) ListOpenEndedMFSchemesByAMC(ctx context.Context, amc sql.NullString) ([]ListOpenEndedMFSchemesByAMCRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenEndedMFSchemesByAMC, amc)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenEndedMFSchemesByAMCRow
+	for rows.Next() {
+		var i ListOpenEndedMFSchemesByAMCRow
+		if err := rows.Scan(&i.Code, &i.NavName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listParserTrainingLogs = `-- name: ListParserTrainingLogs :many
+SELECT
+    id, created_at, input_text, predicted_date, predicted_amount, predicted_currency,
+    predicted_payee, predicted_from_account, predicted_to_account, predicted_direction,
+    confidence_date, confidence_amount, confidence_currency, confidence_payee,
+    confidence_from_account, confidence_to_account, confidence_direction, confidence_overall,
+    actual_date, actual_amount, actual_currency, actual_payee,
+    actual_from_account, actual_to_account, actual_direction,
+    user_corrected, correction_notes, suggestions_shown, suggestion_used, time_to_confirm
+FROM parser_training_log
+WHERE created_at >= ?1 AND created_at <= ?2
+ORDER BY created_at DESC
+LIMIT ?3 OFFSET ?4
+`
+
+type ListParserTrainingLogsParams struct {
+	CreatedAt   sql.NullTime
+	CreatedAt_2 sql.NullTime
+	Limit       int64
+	Offset      int64
+}
+
+func (q *Queries) ListParserTrainingLogs(ctx context.Context, arg ListParserTrainingLogsParams) ([]ParserTrainingLog, error) {
+	rows, err := q.db.QueryContext(ctx, listParserTrainingLogs,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+		arg.Limit,
+		arg.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParserTrainingLog
+	for rows.Next() {
+		var i ParserTrainingLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.InputText,
+			&i.PredictedDate,
+			&i.PredictedAmount,
+			&i.PredictedCurrency,
+			&i.PredictedPayee,
+			&i.PredictedFromAccount,
+			&i.PredictedToAccount,
+			&i.PredictedDirection,
+			&i.ConfidenceDate,
+			&i.ConfidenceAmount,
+			&i.ConfidenceCurrency,
+			&i.ConfidencePayee,
+			&i.ConfidenceFromAccount,
+			&i.ConfidenceToAccount,
+			&i.ConfidenceDirection,
+			&i.ConfidenceOverall,
+			&i.ActualDate,
+			&i.ActualAmount,
+			&i.ActualCurrency,
+			&i.ActualPayee,
+			&i.ActualFromAccount,
+			&i.ActualToAccount,
+			&i.ActualDirection,
+			&i.UserCorrected,
+			&i.CorrectionNotes,
+			&i.SuggestionsShown,
+			&i.SuggestionUsed,
+			&i.TimeToConfirm,
 		); err != nil {
 			return nil, err
 		}

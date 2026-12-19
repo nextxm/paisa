@@ -200,3 +200,59 @@ CREATE TABLE account_reconciliation (
 );
 
 CREATE UNIQUE INDEX idx_account_reconciliation_account ON account_reconciliation(account);
+
+CREATE TABLE ciis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    financial_year TEXT,
+    cost_inflation_index INTEGER
+);
+
+CREATE TABLE schemes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    amc TEXT,
+    code TEXT,
+    name TEXT,
+    type TEXT,
+    category TEXT,
+    nav_name TEXT
+);
+
+CREATE TABLE nps_schemes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pfm_name TEXT,
+    scheme_id TEXT,
+    scheme_name TEXT
+);
+
+CREATE TABLE parser_training_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at DATETIME,
+    input_text TEXT,
+    predicted_date DATETIME,
+    predicted_amount TEXT,
+    predicted_currency TEXT,
+    predicted_payee TEXT,
+    predicted_from_account TEXT,
+    predicted_to_account TEXT,
+    predicted_direction TEXT,
+    confidence_date REAL,
+    confidence_amount REAL,
+    confidence_currency REAL,
+    confidence_payee REAL,
+    confidence_from_account REAL,
+    confidence_to_account REAL,
+    confidence_direction REAL,
+    confidence_overall REAL,
+    actual_date DATETIME,
+    actual_amount TEXT,
+    actual_currency TEXT,
+    actual_payee TEXT,
+    actual_from_account TEXT,
+    actual_to_account TEXT,
+    actual_direction TEXT,
+    user_corrected BOOLEAN,
+    correction_notes TEXT,
+    suggestions_shown INTEGER,
+    suggestion_used INTEGER,
+    time_to_confirm INTEGER
+);

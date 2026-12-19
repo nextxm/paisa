@@ -1,8 +1,12 @@
 package model
 
 import (
+	"context"
+	"database/sql"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
@@ -72,29 +76,162 @@ func (ParserTrainingLog) TableName() string {
 
 // CreateParserTrainingLog inserts a new training log record.
 func CreateParserTrainingLog(db *gorm.DB, log *ParserTrainingLog) error {
-	return db.Create(log).Error
+	createdAt := log.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now()
+	}
+	var predDate, actDate sql.NullTime
+	if log.PredictedDate != nil {
+		predDate = dbutil.NullTime(*log.PredictedDate)
+	}
+	if log.ActualDate != nil {
+		actDate = dbutil.NullTime(*log.ActualDate)
+	}
+	var actAmt, actCurr, actPayee, actFrom, actTo, actDir sql.NullString
+	if log.ActualAmount != nil {
+		actAmt = dbutil.NullString(log.ActualAmount.String())
+	}
+	if log.ActualCurrency != nil {
+		actCurr = dbutil.NullString(*log.ActualCurrency)
+	}
+	if log.ActualPayee != nil {
+		actPayee = dbutil.NullString(*log.ActualPayee)
+	}
+	if log.ActualFromAccount != nil {
+		actFrom = dbutil.NullString(*log.ActualFromAccount)
+	}
+	if log.ActualToAccount != nil {
+		actTo = dbutil.NullString(*log.ActualToAccount)
+	}
+	if log.ActualDirection != nil {
+		actDir = dbutil.NullString(*log.ActualDirection)
+	}
+
+	return dbutil.Queries(db).InsertParserTrainingLog(context.Background(), sqlcdb.InsertParserTrainingLogParams{
+		CreatedAt:             dbutil.NullTime(createdAt),
+		InputText:             dbutil.NullString(log.InputText),
+		PredictedDate:         predDate,
+		PredictedAmount:       dbutil.NullString(log.PredictedAmount.String()),
+		PredictedCurrency:     dbutil.NullString(log.PredictedCurrency),
+		PredictedPayee:        dbutil.NullString(log.PredictedPayee),
+		PredictedFromAccount:  dbutil.NullString(log.PredictedFromAccount),
+		PredictedToAccount:    dbutil.NullString(log.PredictedToAccount),
+		PredictedDirection:    dbutil.NullString(log.PredictedDirection),
+		ConfidenceDate:        sql.NullFloat64{Float64: log.ConfidenceDate, Valid: true},
+		ConfidenceAmount:      sql.NullFloat64{Float64: log.ConfidenceAmount, Valid: true},
+		ConfidenceCurrency:    sql.NullFloat64{Float64: log.ConfidenceCurrency, Valid: true},
+		ConfidencePayee:       sql.NullFloat64{Float64: log.ConfidencePayee, Valid: true},
+		ConfidenceFromAccount: sql.NullFloat64{Float64: log.ConfidenceFromAccount, Valid: true},
+		ConfidenceToAccount:   sql.NullFloat64{Float64: log.ConfidenceToAccount, Valid: true},
+		ConfidenceDirection:   sql.NullFloat64{Float64: log.ConfidenceDirection, Valid: true},
+		ConfidenceOverall:     sql.NullFloat64{Float64: log.ConfidenceOverall, Valid: true},
+		ActualDate:            actDate,
+		ActualAmount:          actAmt,
+		ActualCurrency:        actCurr,
+		ActualPayee:           actPayee,
+		ActualFromAccount:     actFrom,
+		ActualToAccount:       actTo,
+		ActualDirection:       actDir,
+		UserCorrected:         dbutil.NullBool(log.UserCorrected),
+		CorrectionNotes:       dbutil.NullString(log.CorrectionNotes),
+		SuggestionsShown:      dbutil.NullInt64(int64(log.SuggestionsShown)),
+		SuggestionUsed:        dbutil.NullInt64(int64(log.SuggestionUsed)),
+		TimeToConfirm:         dbutil.NullInt64(int64(log.TimeToConfirm)),
+	})
+}
+
+func trainingLogFromSQLCRow(r sqlcdb.ParserTrainingLog) ParserTrainingLog {
+	predAmt, _ := decimal.NewFromString(r.PredictedAmount.String)
+	var predDate, actDate *time.Time
+	if r.PredictedDate.Valid {
+		t := r.PredictedDate.Time
+		predDate = &t
+	}
+	if r.ActualDate.Valid {
+		t := r.ActualDate.Time
+		actDate = &t
+	}
+	var actAmt *decimal.Decimal
+	if r.ActualAmount.Valid {
+		if d, err := decimal.NewFromString(r.ActualAmount.String); err == nil {
+			actAmt = &d
+		}
+	}
+	strPtr := func(s sql.NullString) *string {
+		if !s.Valid {
+			return nil
+		}
+		v := s.String
+		return &v
+	}
+	return ParserTrainingLog{
+		ID:                    uint(r.ID),
+		CreatedAt:             r.CreatedAt.Time,
+		InputText:             r.InputText.String,
+		PredictedDate:         predDate,
+		PredictedAmount:       predAmt,
+		PredictedCurrency:     r.PredictedCurrency.String,
+		PredictedPayee:        r.PredictedPayee.String,
+		PredictedFromAccount:  r.PredictedFromAccount.String,
+		PredictedToAccount:    r.PredictedToAccount.String,
+		PredictedDirection:    r.PredictedDirection.String,
+		ConfidenceDate:        r.ConfidenceDate.Float64,
+		ConfidenceAmount:      r.ConfidenceAmount.Float64,
+		ConfidenceCurrency:    r.ConfidenceCurrency.Float64,
+		ConfidencePayee:       r.ConfidencePayee.Float64,
+		ConfidenceFromAccount: r.ConfidenceFromAccount.Float64,
+		ConfidenceToAccount:   r.ConfidenceToAccount.Float64,
+		ConfidenceDirection:   r.ConfidenceDirection.Float64,
+		ConfidenceOverall:     r.ConfidenceOverall.Float64,
+		ActualDate:            actDate,
+		ActualAmount:          actAmt,
+		ActualCurrency:        strPtr(r.ActualCurrency),
+		ActualPayee:           strPtr(r.ActualPayee),
+		ActualFromAccount:     strPtr(r.ActualFromAccount),
+		ActualToAccount:       strPtr(r.ActualToAccount),
+		ActualDirection:       strPtr(r.ActualDirection),
+		UserCorrected:         r.UserCorrected.Bool,
+		CorrectionNotes:       r.CorrectionNotes.String,
+		SuggestionsShown:      int(r.SuggestionsShown.Int64),
+		SuggestionUsed:        int(r.SuggestionUsed.Int64),
+		TimeToConfirm:         int(r.TimeToConfirm.Int64),
+	}
 }
 
 // GetParserTrainingLogs retrieves training logs for analysis.
 // Filters by date range and returns paginated results.
 func GetParserTrainingLogs(db *gorm.DB, startDate, endDate time.Time, limit, offset int) ([]ParserTrainingLog, error) {
-	var logs []ParserTrainingLog
-	err := db.Where("created_at BETWEEN ? AND ?", startDate, endDate).
-		Order("created_at DESC").
-		Limit(limit).
-		Offset(offset).
-		Find(&logs).Error
-	return logs, err
+	rows, err := dbutil.Queries(db).ListParserTrainingLogs(context.Background(), sqlcdb.ListParserTrainingLogsParams{
+		CreatedAt:   dbutil.NullTime(startDate),
+		CreatedAt_2: dbutil.NullTime(endDate),
+		Limit:       int64(limit),
+		Offset:      int64(offset),
+	})
+	if err != nil {
+		return nil, err
+	}
+	logs := make([]ParserTrainingLog, len(rows))
+	for i, r := range rows {
+		logs[i] = trainingLogFromSQLCRow(r)
+	}
+	return logs, nil
 }
 
 // GetCorrectedLogs retrieves only logs where user made corrections.
 // Used for analyzing which predictions were wrong.
 func GetCorrectedLogs(db *gorm.DB, startDate, endDate time.Time) ([]ParserTrainingLog, error) {
-	var logs []ParserTrainingLog
-	err := db.Where("user_corrected = true AND created_at BETWEEN ? AND ?", startDate, endDate).
-		Order("created_at DESC").
-		Find(&logs).Error
-	return logs, err
+	rows, err := dbutil.Queries(db).ListCorrectedParserTrainingLogs(context.Background(), sqlcdb.ListCorrectedParserTrainingLogsParams{
+		CreatedAt:   dbutil.NullTime(startDate),
+		CreatedAt_2: dbutil.NullTime(endDate),
+	})
+	if err != nil {
+		return nil, err
+	}
+	logs := make([]ParserTrainingLog, len(rows))
+	for i, r := range rows {
+		logs[i] = trainingLogFromSQLCRow(r)
+	}
+	return logs, nil
 }
 
 // AnalyzeConfidenceAccuracy computes how well confidence scores correlate with actual accuracy.
@@ -134,7 +271,7 @@ func AnalyzeConfidence(db *gorm.DB, startDate, endDate time.Time) (*ConfidenceAn
 // Phase 3+: Implement archival strategy (e.g., export before deleting).
 func PruneOldLogs(db *gorm.DB, retentionDays int) error {
 	cutoff := time.Now().AddDate(0, 0, -retentionDays)
-	return db.Where("created_at < ?", cutoff).Delete(&ParserTrainingLog{}).Error
+	return dbutil.Queries(db).DeleteOldParserTrainingLogs(context.Background(), dbutil.NullTime(cutoff))
 }
 
 // ExportTrainingData exports logs in a format suitable for ML training.

@@ -674,3 +674,105 @@ ON CONFLICT(account) DO UPDATE SET
     last_reconciled_date = excluded.last_reconciled_date,
     frequency_days = excluded.frequency_days
 RETURNING id, account, last_reconciled_date, frequency_days;
+
+-- name: DeleteAllCIIs :exec
+DELETE FROM ciis;
+
+-- name: InsertCII :exec
+INSERT INTO ciis (financial_year, cost_inflation_index)
+VALUES (?1, ?2);
+
+-- name: GetCIIByFinancialYear :one
+SELECT cost_inflation_index
+FROM ciis
+WHERE financial_year = ?1
+LIMIT 1;
+
+-- name: GetLatestCII :one
+SELECT cost_inflation_index
+FROM ciis
+ORDER BY cost_inflation_index DESC
+LIMIT 1;
+
+-- name: CountMFSchemes :one
+SELECT COUNT(*) FROM schemes;
+
+-- name: DeleteAllMFSchemes :exec
+DELETE FROM schemes;
+
+-- name: InsertMFScheme :exec
+INSERT INTO schemes (amc, code, name, type, category, nav_name)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6);
+
+-- name: ListMFSchemeAMCs :many
+SELECT DISTINCT amc FROM schemes WHERE amc IS NOT NULL AND amc != '';
+
+-- name: ListOpenEndedMFSchemesByAMC :many
+SELECT code, nav_name
+FROM schemes
+WHERE amc = ?1 AND type = 'Open Ended';
+
+-- name: CountNPSSchemes :one
+SELECT COUNT(*) FROM nps_schemes;
+
+-- name: DeleteAllNPSSchemes :exec
+DELETE FROM nps_schemes;
+
+-- name: InsertNPSScheme :exec
+INSERT INTO nps_schemes (pfm_name, scheme_id, scheme_name)
+VALUES (?1, ?2, ?3);
+
+-- name: ListNPSSchemePFMs :many
+SELECT DISTINCT pfm_name FROM nps_schemes WHERE pfm_name IS NOT NULL AND pfm_name != '';
+
+-- name: ListNPSSchemesByPFM :many
+SELECT scheme_id, scheme_name
+FROM nps_schemes
+WHERE pfm_name = ?1;
+
+-- name: InsertParserTrainingLog :exec
+INSERT INTO parser_training_log (
+    created_at, input_text, predicted_date, predicted_amount, predicted_currency,
+    predicted_payee, predicted_from_account, predicted_to_account, predicted_direction,
+    confidence_date, confidence_amount, confidence_currency, confidence_payee,
+    confidence_from_account, confidence_to_account, confidence_direction, confidence_overall,
+    actual_date, actual_amount, actual_currency, actual_payee,
+    actual_from_account, actual_to_account, actual_direction,
+    user_corrected, correction_notes, suggestions_shown, suggestion_used, time_to_confirm
+) VALUES (
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+    ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+    ?18, ?19, ?20, ?21, ?22, ?23, ?24,
+    ?25, ?26, ?27, ?28, ?29
+);
+
+-- name: ListParserTrainingLogs :many
+SELECT
+    id, created_at, input_text, predicted_date, predicted_amount, predicted_currency,
+    predicted_payee, predicted_from_account, predicted_to_account, predicted_direction,
+    confidence_date, confidence_amount, confidence_currency, confidence_payee,
+    confidence_from_account, confidence_to_account, confidence_direction, confidence_overall,
+    actual_date, actual_amount, actual_currency, actual_payee,
+    actual_from_account, actual_to_account, actual_direction,
+    user_corrected, correction_notes, suggestions_shown, suggestion_used, time_to_confirm
+FROM parser_training_log
+WHERE created_at >= ?1 AND created_at <= ?2
+ORDER BY created_at DESC
+LIMIT ?3 OFFSET ?4;
+
+-- name: ListCorrectedParserTrainingLogs :many
+SELECT
+    id, created_at, input_text, predicted_date, predicted_amount, predicted_currency,
+    predicted_payee, predicted_from_account, predicted_to_account, predicted_direction,
+    confidence_date, confidence_amount, confidence_currency, confidence_payee,
+    confidence_from_account, confidence_to_account, confidence_direction, confidence_overall,
+    actual_date, actual_amount, actual_currency, actual_payee,
+    actual_from_account, actual_to_account, actual_direction,
+    user_corrected, correction_notes, suggestions_shown, suggestion_used, time_to_confirm
+FROM parser_training_log
+WHERE user_corrected = 1 AND created_at >= ?1 AND created_at <= ?2
+ORDER BY created_at DESC;
+
+-- name: DeleteOldParserTrainingLogs :exec
+DELETE FROM parser_training_log
+WHERE created_at < ?1;
