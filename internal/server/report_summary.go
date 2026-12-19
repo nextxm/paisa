@@ -161,7 +161,7 @@ func ComputeReportSummary(db *gorm.DB, period string, from time.Time, to time.Ti
 
 	conf := config.GetConfig()
 	checkingAccounts := conf.CheckingAccounts
-	periodPostings := query.Init(db).NotInactive().Where("date >= ? AND date <= ?", from, to).All()
+	periodPostings := query.Init(db).NotInactive().DateRange(from, to).All()
 
 	var sums cashFlowMonthlySums
 	expenseByCat := make(map[string]decimal.Decimal)

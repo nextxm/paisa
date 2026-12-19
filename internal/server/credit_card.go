@@ -51,7 +51,7 @@ func GetCreditCards(db *gorm.DB) gin.H {
 	creditCards := []CreditCardSummary{}
 
 	for _, creditCardConfig := range config.GetConfig().CreditCards {
-		ps := query.Init(db).Where("account = ?", creditCardConfig.Account).All()
+		ps := query.Init(db).Account(creditCardConfig.Account).All()
 		creditCards = append(creditCards, buildCreditCard(db, creditCardConfig, ps, false))
 	}
 
@@ -61,7 +61,7 @@ func GetCreditCards(db *gorm.DB) gin.H {
 func GetCreditCard(db *gorm.DB, account string) gin.H {
 	for _, creditCardConfig := range config.GetConfig().CreditCards {
 		if creditCardConfig.Account == account {
-			ps := query.Init(db).Where("account = ?", creditCardConfig.Account).All()
+			ps := query.Init(db).Account(creditCardConfig.Account).All()
 			creditCard := buildCreditCard(db, creditCardConfig, ps, true)
 			return gin.H{"creditCard": creditCard, "found": true}
 		}

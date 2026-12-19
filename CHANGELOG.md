@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Route Server `query.Init` Filters Through `sqlc`**: Added `FromDate`, `ToDate`, `BeforeDate`, `DateRange`, `Account`, `RecurringOnly`, and `SearchText` to `internal/query/posting.go` (backed by `recurring_only` and `search_like` in `internal/db/queries.sql`) and updated `cash_flow.go`, `corporate_action.go`, `credit_card.go`, `dashboard.go`, `expense.go`, `health_scorecard.go`, `liquidity_forecast.go`, `recurring.go`, `report_summary.go`, `tax_summary.go`, and `transaction.go` to use typed `sqlc` filters instead of falling back to legacy GORM `.Where(...)`.
+
 - **Migrate All 4 Snapshot Models to `sqlc`**: Added `dashboard_snapshots`, `report_snapshots`, `investment_income_snapshots`, and `projection_snapshots` tables and typed `sqlc` queries (with `decimal.Decimal` overrides) to `internal/db/schema.sql`, `sqlc.yaml`, and `internal/db/queries.sql`, and migrated `dashboard_snapshot`, `report_snapshot`, `investment_income_snapshot`, and `projection_snapshot` from GORM to `sqlc`.
 
 - **Migrate `cii`, `mutualfund/scheme`, `nps/scheme`, & `parser_training_log` to `sqlc`**: Added `ciis`, `schemes`, `nps_schemes`, and `parser_training_log` tables and typed `sqlc` queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/cii`, `internal/model/mutualfund/scheme`, `internal/model/nps/scheme`, and `internal/model/parser_training_log.go` from GORM to `sqlc`.

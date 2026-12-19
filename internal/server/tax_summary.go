@@ -339,7 +339,7 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 	}
 
 	// Pull all FY postings up to effectiveEnd
-	fyPostings := query.Init(db).Where("date >= ? AND date <= ?", fyStart, effectiveEnd).All()
+	fyPostings := query.Init(db).DateRange(fyStart, effectiveEnd).All()
 	posting_tag.EnrichPostings(db, fyPostings)
 
 	availableFYs := make([]string, 0, len(fySet))

@@ -75,7 +75,7 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 	rawEvents := make([]rawEvent, 0)
 
 	// 2. Project recurring transactions forward
-	recPostings := query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilDate(asOfDate).All()
+	recPostings := query.Init(db).RecurringOnly().UntilDate(asOfDate).All()
 	sequences := ComputeRecurringTransactionsAsOf(recPostings, asOfDate)
 	for _, seq := range sequences {
 		if len(seq.Transactions) == 0 || seq.Interval <= 0 {
@@ -125,7 +125,7 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 	// 3. Project upcoming unpaid Credit Card bills within projection horizon
 	defaultCurrency := config.DefaultCurrency()
 	for _, ccCfg := range config.GetConfig().CreditCards {
-		ps := query.Init(db).Where("account = ?", ccCfg.Account).UntilDate(asOfDate).All()
+		ps := query.Init(db).Account(ccCfg.Account).UntilDate(asOfDate).All()
 		if len(ps) == 0 {
 			continue
 		}

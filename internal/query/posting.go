@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
@@ -45,6 +46,8 @@ type Query struct {
 	commodities             []string
 	excludedAccounts        []string
 	accountFilter           string
+	recurringOnly           bool
+	searchLike              string
 	useLegacy               bool
 }
 
@@ -94,6 +97,8 @@ func (q *Query) Clone() *Query {
 		commodities:             append([]string(nil), q.commodities...),
 		excludedAccounts:        append([]string(nil), q.excludedAccounts...),
 		accountFilter:           q.accountFilter,
+		recurringOnly:           q.recurringOnly,
+		searchLike:              q.searchLike,
 		useLegacy:               q.useLegacy,
 	}
 }
@@ -138,6 +143,58 @@ func (q *Query) UntilThisMonthEnd() *Query {
 	end := utils.EndOfMonth(utils.Now())
 	q.context = q.context.Where("date <= ?", end)
 	q.setToDate(end)
+	return q
+}
+
+func (q *Query) FromDate(date time.Time) *Query {
+	q.context = q.context.Where("date >= ?", date)
+	q.setFromDate(date)
+	return q
+}
+
+func (q *Query) ToDate(date time.Time) *Query {
+	q.context = q.context.Where("date <= ?", date)
+	q.setToDate(date)
+	return q
+}
+
+func (q *Query) BeforeDate(date time.Time) *Query {
+	q.context = q.context.Where("date < ?", date)
+	q.setToDate(date.Add(-time.Nanosecond))
+	return q
+}
+
+func (q *Query) DateRange(from, to time.Time) *Query {
+	q.context = q.context.Where("date >= ? AND date <= ?", from, to)
+	q.setFromDate(from)
+	q.setToDate(to)
+	return q
+}
+
+func (q *Query) Account(account string) *Query {
+	q.context = q.context.Where("account = ?", account)
+	if q.accountFilter != "" && q.accountFilter != account {
+		q.useLegacy = true
+	} else {
+		q.accountFilter = account
+	}
+	return q
+}
+
+func (q *Query) RecurringOnly() *Query {
+	q.context = q.context.Where("tag_recurring != '' AND tag_recurring IS NOT NULL")
+	q.recurringOnly = true
+	return q
+}
+
+func (q *Query) SearchText(text string) *Query {
+	like := "%" + strings.ToLower(text) + "%"
+	q.context = q.context.Where("LOWER(payee) LIKE ? OR LOWER(transaction_note) LIKE ? OR LOWER(account) LIKE ?", like, like, like)
+	if q.searchLike != "" && q.searchLike != like {
+		q.useLegacy = true
+	} else {
+		q.searchLike = like
+	}
 	return q
 }
 
@@ -302,6 +359,8 @@ func (q *Query) postingParams() (sqlcdb.ListPostingsAscParams, sqlcdb.ListPostin
 		JsonArrayLength_6: dbutil.JSONStringArray(q.excludedAccounts),
 		Offset:            int64(q.offset),
 		Column16:          int64(q.limit),
+		RecurringOnly:     dbutil.BoolFlag(q.recurringOnly),
+		SearchLike:        q.searchLike,
 	}
 	baseDesc := sqlcdb.ListPostingsDescParams{
 		Forecast:          baseAsc.Forecast,
@@ -320,6 +379,8 @@ func (q *Query) postingParams() (sqlcdb.ListPostingsAscParams, sqlcdb.ListPostin
 		JsonArrayLength_6: baseAsc.JsonArrayLength_6,
 		Offset:            baseAsc.Offset,
 		Column16:          baseAsc.Column16,
+		RecurringOnly:     baseAsc.RecurringOnly,
+		SearchLike:        baseAsc.SearchLike,
 	}
 	return baseAsc, baseDesc
 }
@@ -340,6 +401,8 @@ func (q *Query) groupParams() sqlcdb.GroupPostingSumsParams {
 		JsonArrayLength_4: dbutil.JSONStringArray(q.likePatterns),
 		JsonArrayLength_5: dbutil.JSONStringArray(q.notLikePatterns),
 		JsonArrayLength_6: dbutil.JSONStringArray(q.excludedAccounts),
+		RecurringOnly:     dbutil.BoolFlag(q.recurringOnly),
+		SearchLike:        q.searchLike,
 	}
 }
 

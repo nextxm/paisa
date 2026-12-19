@@ -47,6 +47,8 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
+  AND (sqlc.arg(recurring_only) = 0 OR (tag_recurring != '' AND tag_recurring IS NOT NULL))
+  AND (sqlc.arg(search_like) = '' OR LOWER(payee) LIKE sqlc.arg(search_like) OR LOWER(transaction_note) LIKE sqlc.arg(search_like) OR LOWER(account) LIKE sqlc.arg(search_like))
 ORDER BY date ASC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15;
@@ -100,6 +102,8 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
+  AND (sqlc.arg(recurring_only) = 0 OR (tag_recurring != '' AND tag_recurring IS NOT NULL))
+  AND (sqlc.arg(search_like) = '' OR LOWER(payee) LIKE sqlc.arg(search_like) OR LOWER(transaction_note) LIKE sqlc.arg(search_like) OR LOWER(account) LIKE sqlc.arg(search_like))
 ORDER BY date DESC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15;
@@ -135,6 +139,8 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
+  AND (sqlc.arg(recurring_only) = 0 OR (tag_recurring != '' AND tag_recurring IS NOT NULL))
+  AND (sqlc.arg(search_like) = '' OR LOWER(payee) LIKE sqlc.arg(search_like) OR LOWER(transaction_note) LIKE sqlc.arg(search_like) OR LOWER(account) LIKE sqlc.arg(search_like))
 GROUP BY account, commodity
 ORDER BY account ASC, commodity ASC;
 

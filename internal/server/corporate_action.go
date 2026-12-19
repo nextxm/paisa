@@ -81,7 +81,7 @@ func parseNonNegativeDecimal(raw string) (decimal.Decimal, error) {
 }
 
 func computeOpenPositionAsOf(db *gorm.DB, account, commodity string, asOf time.Time) (decimal.Decimal, decimal.Decimal) {
-	ps := query.Init(db).Where("account = ?", account).Commodities([]config.Commodity{{Name: commodity}}).UntilDate(asOf).All()
+	ps := query.Init(db).Account(account).Commodities([]config.Commodity{{Name: commodity}}).UntilDate(asOf).All()
 	if len(ps) == 0 {
 		return decimal.Zero, decimal.Zero
 	}

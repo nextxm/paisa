@@ -199,11 +199,11 @@ func GetCurrentCashFlowAsOf(db *gorm.DB, asOfDate time.Time) []CashFlow {
 	endOfAsOf := utils.EndOfDay(asOfDate)
 	var balance decimal.Decimal
 	if len(checkingAccounts) > 0 {
-		for _, s := range query.Init(db).NotInactive().Where("date < ?", threeMonthsAgo).AccountPrefix(checkingAccounts...).GroupSum() {
+		for _, s := range query.Init(db).NotInactive().BeforeDate(threeMonthsAgo).AccountPrefix(checkingAccounts...).GroupSum() {
 			balance = balance.Add(s.Amount)
 		}
 	}
-	return computeCashFlowAsOf(query.Init(db).NotInactive().Where("date >= ? AND date <= ?", threeMonthsAgo, endOfAsOf), balance, endOfAsOf)
+	return computeCashFlowAsOf(query.Init(db).NotInactive().DateRange(threeMonthsAgo, endOfAsOf), balance, endOfAsOf)
 }
 
 func isAccountPrefix(account, prefix string) bool {

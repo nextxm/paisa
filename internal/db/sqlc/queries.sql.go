@@ -542,6 +542,8 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
+  AND (?15 = 0 OR (tag_recurring != '' AND tag_recurring IS NOT NULL))
+  AND (?16 = '' OR LOWER(payee) LIKE ?16 OR LOWER(transaction_note) LIKE ?16 OR LOWER(account) LIKE ?16)
 GROUP BY account, commodity
 ORDER BY account ASC, commodity ASC
 `
@@ -561,6 +563,8 @@ type GroupPostingSumsParams struct {
 	JsonArrayLength_4 interface{}
 	JsonArrayLength_5 interface{}
 	JsonArrayLength_6 interface{}
+	RecurringOnly     interface{}
+	SearchLike        interface{}
 }
 
 type GroupPostingSumsRow struct {
@@ -586,6 +590,8 @@ func (q *Queries) GroupPostingSums(ctx context.Context, arg GroupPostingSumsPara
 		arg.JsonArrayLength_4,
 		arg.JsonArrayLength_5,
 		arg.JsonArrayLength_6,
+		arg.RecurringOnly,
+		arg.SearchLike,
 	)
 	if err != nil {
 		return nil, err
@@ -2088,6 +2094,8 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
+  AND (?17 = 0 OR (tag_recurring != '' AND tag_recurring IS NOT NULL))
+  AND (?18 = '' OR LOWER(payee) LIKE ?18 OR LOWER(transaction_note) LIKE ?18 OR LOWER(account) LIKE ?18)
 ORDER BY date ASC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15
@@ -2110,6 +2118,8 @@ type ListPostingsAscParams struct {
 	JsonArrayLength_6 interface{}
 	Offset            int64
 	Column16          interface{}
+	RecurringOnly     interface{}
+	SearchLike        interface{}
 }
 
 func (q *Queries) ListPostingsAsc(ctx context.Context, arg ListPostingsAscParams) ([]Posting, error) {
@@ -2130,6 +2140,8 @@ func (q *Queries) ListPostingsAsc(ctx context.Context, arg ListPostingsAscParams
 		arg.JsonArrayLength_6,
 		arg.Offset,
 		arg.Column16,
+		arg.RecurringOnly,
+		arg.SearchLike,
 	)
 	if err != nil {
 		return nil, err
@@ -2224,6 +2236,8 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
+  AND (?17 = 0 OR (tag_recurring != '' AND tag_recurring IS NOT NULL))
+  AND (?18 = '' OR LOWER(payee) LIKE ?18 OR LOWER(transaction_note) LIKE ?18 OR LOWER(account) LIKE ?18)
 ORDER BY date DESC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15
@@ -2246,6 +2260,8 @@ type ListPostingsDescParams struct {
 	JsonArrayLength_6 interface{}
 	Offset            int64
 	Column16          interface{}
+	RecurringOnly     interface{}
+	SearchLike        interface{}
 }
 
 func (q *Queries) ListPostingsDesc(ctx context.Context, arg ListPostingsDescParams) ([]Posting, error) {
@@ -2266,6 +2282,8 @@ func (q *Queries) ListPostingsDesc(ctx context.Context, arg ListPostingsDescPara
 		arg.JsonArrayLength_6,
 		arg.Offset,
 		arg.Column16,
+		arg.RecurringOnly,
+		arg.SearchLike,
 	)
 	if err != nil {
 		return nil, err

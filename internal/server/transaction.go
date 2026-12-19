@@ -60,14 +60,13 @@ func GetTransactionsHandler(db *gorm.DB, c *gin.Context) {
 		q = q.AccountPrefix(filters.Account)
 	}
 	if filters.DateFrom != nil {
-		q = q.Where("date >= ?", *filters.DateFrom)
+		q = q.FromDate(*filters.DateFrom)
 	}
 	if filters.DateTo != nil {
-		q = q.Where("date <= ?", *filters.DateTo)
+		q = q.ToDate(*filters.DateTo)
 	}
 	if filters.Query != "" {
-		like := "%" + strings.ToLower(filters.Query) + "%"
-		q = q.Where("LOWER(payee) LIKE ? OR LOWER(transaction_note) LIKE ? OR LOWER(account) LIKE ?", like, like, like)
+		q = q.SearchText(filters.Query)
 	}
 	postings := q.All()
 	posting_tag.EnrichPostings(db, postings)

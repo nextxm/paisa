@@ -94,7 +94,7 @@ func GetFinancialHealthScorecardAsOf(db *gorm.DB, asOfDate time.Time) FinancialH
 
 	// 2. Trailing 12-month Income, Essential vs Discretionary Expenses, Passive Income
 	ttmStart := trailing12MonthsStart(asOfDate)
-	ttmPostings := query.Init(db).Where("date >= ? AND date <= ?", ttmStart, utils.EndOfDay(asOfDate)).All()
+	ttmPostings := query.Init(db).DateRange(ttmStart, utils.EndOfDay(asOfDate)).All()
 
 	annualIncome := decimal.Zero
 	annualTax := decimal.Zero

@@ -18,7 +18,7 @@ func GetRecurringTransactions(db *gorm.DB) gin.H {
 }
 
 func GetRecurringTransactionsAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
-	return gin.H{"transaction_sequences": ComputeRecurringTransactionsAsOf(query.Init(db).Where("tag_recurring != '' AND tag_recurring IS NOT NULL").UntilDate(asOfDate).All(), asOfDate)}
+	return gin.H{"transaction_sequences": ComputeRecurringTransactionsAsOf(query.Init(db).RecurringOnly().UntilDate(asOfDate).All(), asOfDate)}
 }
 
 type TransactionSequence struct {
