@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Replace GORM `AutoMigrate` with Explicit SQL DDL Migrations**: Replaced all `db.AutoMigrate`, `db.Migrator()`, and GORM model queries in `internal/model/migration/migration.go` with pure SQLite DDL (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `PRAGMA table_info` + `ALTER TABLE ... ADD COLUMN`) and `database/sql` tracking in `schema_versions`.
+
 - **Remove Legacy GORM Query Fallback in `internal/query/posting.go`**: Removed `q.context` GORM query-builder allocations, `Where`, and `legacyAllE`/`legacyGroupSumE`/`legacyFirstE` from `internal/query/posting.go` so all `query.Init(db)` calls execute exclusively via `sqlc`.
 
 - **Migrate Remaining Direct `postings` & `prices` Queries to `sqlc`**: Added `ListDistinctPostingAccounts`, `ListDistinctPostingCommodities`, `CountPostings`, `ListAllPostingsOrdered`, `ListPendingPostings`, `ListCapitalGainsPostingsByTxIDs`, `ListDistinctPostingDatesUntil`, `ListAllPrices`, `ListPricesByCommodityDesc`, `ListPriceDatesInRange`, and `ListDistinctPrice*` to `internal/db/queries.sql` (plus `posting.FromSQLCRow` and `price.FromSQLCRow`), and migrated all remaining direct GORM queries in `accounting/account.go`, `service/market.go`, `doctor.go`, `editor.go`, `import_api.go`, `lot_matching.go`, `price.go`, `schedule_fa.go`, `setup_check.go`, and `tax_summary.go` to `sqlc`.
