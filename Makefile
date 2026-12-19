@@ -18,8 +18,6 @@ serve-now:
 	./node_modules/.bin/nodemon --signal SIGTERM --delay 2000ms --watch '.' --ext go,json --exec 'TZ=UTC go run . serve --now 2022-02-07 || exit 1'
 
 
-watch:
-	npm run "build:watch"
 docs:
 	mkdocs serve -a 0.0.0.0:8000
 
@@ -29,18 +27,13 @@ sample:
 publish:
 	nix develop --command bash -c 'mkdocs build'
 
-parser:
-	npm run parser-build-debug
-
 proto:
-	PATH="$(PWD)/node_modules/.bin:$(PATH)" protoc \
+	protoc \
 	  --proto_path=proto \
 	  --go_out=internal/gen \
 	  --go_opt=module=github.com/ananthakumaran/paisa/internal/gen \
 	  --connect-go_out=internal/gen \
 	  --connect-go_opt=module=github.com/ananthakumaran/paisa/internal/gen \
-	  --es_out=src/lib/gen \
-	  --es_opt=target=ts \
 	  proto/api.proto
 
 sqlc-generate:
