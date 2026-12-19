@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -51,39 +52,7 @@ func GetAlertsAsOf(db *gorm.DB, asOfDate time.Time) AlertsResponse {
 
 	alerts := make([]AlertItem, 0)
 
-	// 1. 90-day checking liquidity overdraft risk
-	if config.IsFeatureEnabled("cash_flow", "cashflow") {
-		lf := GetLiquidityForecastAsOf(db, 90, refDate)
-		if lf.OverdraftRisk {
-			alerts = append(alerts, AlertItem{
-				ID:       "liquidity_overdraft",
-				Severity: "critical",
-				Category: "liquidity",
-				Title:    "Projected checking balance shortfall",
-				Detail:   fmt.Sprintf("Lowest projected balance %s on %s.", lf.LowestBalance.StringFixed(0), lf.LowestBalanceDate),
-				Href:     "/cash-flow?tab=cashflow",
-			})
-		}
-	}
-
-	// 2. Credit card utilization > 30%
-	if config.IsFeatureEnabled("wealth", "liabilities") {
-		dp := GetDebtPayoffAsOf(db, 0, 12, refDate)
-		for _, cc := range dp.CreditCardUtilization {
-			if cc.HighUtilization {
-				alerts = append(alerts, AlertItem{
-					ID:       "cc_high_utilization_" + cc.Account,
-					Severity: "warning",
-					Category: "credit",
-					Title:    fmt.Sprintf("High credit utilization (%s%%)", cc.UtilizationPct.StringFixed(0)),
-					Detail:   fmt.Sprintf("%s is above the 30%% utilization threshold.", cc.Account),
-					Href:     "/wealth?tab=liabilities",
-				})
-			}
-		}
-	}
-
-	// 3. Fixed-income maturity / lock-in events
+	// 1. Fixed-income maturity / lock-in events
 	if config.IsFeatureEnabled("wealth", "income") {
 		mf := GetMaturityAndFeesAsOf(db, refDate)
 		maturingCount := 0
@@ -126,9 +95,12 @@ func GetAlertsAsOf(db *gorm.DB, asOfDate time.Time) AlertsResponse {
 		}
 	}
 
-	// 7. Ledger Doctor findings
+	// 3. Ledger Doctor findings (reuse doctor snapshot when fresh)
 	if config.IsFeatureEnabled("ledger", "health") {
-		findings := GetUnifiedFindings(db)
+		var findings UnifiedFindingsResponse
+		if payload, ok := getDoctorSnapshotPayload(db); !ok || json.Unmarshal(payload, &findings) != nil {
+			findings = GetUnifiedFindings(db)
+		}
 		if findings.Summary.FixCount > 0 || findings.Summary.ReviewCount > 0 {
 			severity := "warning"
 			if findings.Summary.FixCount > 0 {

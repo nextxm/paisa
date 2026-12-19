@@ -249,17 +249,17 @@ func ensureSnapshotFresh(db *gorm.DB, kind snapshotKind) error {
 func warmRemainingSnapshots(db *gorm.DB, skip snapshotKind) {
 	order := []snapshotKind{
 		snapshotKindDashboard,
-		snapshotKindAlerts,
 		snapshotKindDoctor,
-		snapshotKindNetworth,
-		snapshotKindGain,
+		snapshotKindCapitalGains,
+		snapshotKindInvestmentIncome,
+		snapshotKindTaxLots,
 		snapshotKindAssetsBalance,
 		snapshotKindAssetsFlat,
-		snapshotKindAllocation,
-		snapshotKindInvestmentIncome,
+		snapshotKindNetworth,
 		snapshotKindProjection,
-		snapshotKindTaxLots,
-		snapshotKindCapitalGains,
+		snapshotKindAllocation,
+		snapshotKindGain,
+		snapshotKindAlerts,
 	}
 	for _, kind := range order {
 		if kind == skip {
