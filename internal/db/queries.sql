@@ -539,3 +539,73 @@ WHERE token = ?1;
 -- name: DeleteExpiredSessions :exec
 DELETE FROM sessions
 WHERE expires_at < ?1;
+
+-- name: ListAccountNotes :many
+SELECT id, account, note
+FROM account_notes
+ORDER BY account ASC;
+
+-- name: GetAccountNote :one
+SELECT id, account, note
+FROM account_notes
+WHERE account = ?1
+LIMIT 1;
+
+-- name: UpsertAccountNote :one
+INSERT INTO account_notes (account, note)
+VALUES (?1, ?2)
+ON CONFLICT(account) DO UPDATE SET note = excluded.note
+RETURNING id, account, note;
+
+-- name: DeleteAccountNote :exec
+DELETE FROM account_notes
+WHERE account = ?1;
+
+-- name: ListPresets :many
+SELECT id, name, column_mappings, date_format, default_accounts, delimiter
+FROM presets
+ORDER BY name ASC;
+
+-- name: UpsertPreset :one
+INSERT INTO presets (name, column_mappings, date_format, default_accounts, delimiter)
+VALUES (?1, ?2, ?3, ?4, ?5)
+ON CONFLICT(name) DO UPDATE SET
+    column_mappings = excluded.column_mappings,
+    date_format = excluded.date_format,
+    default_accounts = excluded.default_accounts,
+    delimiter = excluded.delimiter
+RETURNING id, name, column_mappings, date_format, default_accounts, delimiter;
+
+-- name: DeletePreset :exec
+DELETE FROM presets
+WHERE name = ?1;
+
+-- name: ListFindingDismissals :many
+SELECT id, fingerprint, rule_id, note, created_at
+FROM finding_dismissals;
+
+-- name: UpsertFindingDismissal :exec
+INSERT INTO finding_dismissals (fingerprint, rule_id, note, created_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(fingerprint) DO UPDATE SET note = excluded.note;
+
+-- name: DeleteFindingDismissal :exec
+DELETE FROM finding_dismissals
+WHERE fingerprint = ?1;
+
+-- name: ListDuplicateSuppressions :many
+SELECT id, posting_id_1, posting_id_2, created_at
+FROM duplicate_suppressions;
+
+-- name: CountDuplicateSuppression :one
+SELECT COUNT(*)
+FROM duplicate_suppressions
+WHERE posting_id_1 = ?1 AND posting_id_2 = ?2;
+
+-- name: InsertDuplicateSuppression :exec
+INSERT INTO duplicate_suppressions (posting_id_1, posting_id_2, created_at)
+VALUES (?1, ?2, ?3);
+
+-- name: DeleteDuplicateSuppression :exec
+DELETE FROM duplicate_suppressions
+WHERE posting_id_1 = ?1 AND posting_id_2 = ?2;

@@ -1,12 +1,15 @@
 package import_preset
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type PresetType string
@@ -37,15 +40,30 @@ type ImportPreset struct {
 	PresetType      PresetType        `json:"preset_type"`
 }
 
+func presetFromSQLCRow(r sqlcdb.Preset) Preset {
+	var colMappings map[string]string
+	_ = json.Unmarshal([]byte(r.ColumnMappings), &colMappings)
+	var defAccounts map[string]string
+	_ = json.Unmarshal([]byte(r.DefaultAccounts), &defAccounts)
+	return Preset{
+		ID:              uint(r.ID),
+		Name:            r.Name,
+		ColumnMappings:  colMappings,
+		DateFormat:      r.DateFormat,
+		DefaultAccounts: defAccounts,
+		Delimiter:       r.Delimiter,
+	}
+}
+
 func All(db *gorm.DB) ([]ImportPreset, error) {
-	var custom []Preset
-	if err := db.Order("name asc").Find(&custom).Error; err != nil {
+	rows, err := dbutil.Queries(db).ListPresets(context.Background())
+	if err != nil {
 		return nil, err
 	}
 
-	presets := make([]ImportPreset, 0, len(custom)+len(BuiltinPresets()))
-	for _, p := range custom {
-		presets = append(presets, toCustomAPI(p))
+	presets := make([]ImportPreset, 0, len(rows)+len(BuiltinPresets()))
+	for _, r := range rows {
+		presets = append(presets, toCustomAPI(presetFromSQLCRow(r)))
 	}
 	presets = append(presets, BuiltinPresets()...)
 	sort.SliceStable(presets, func(i, j int) bool {
@@ -62,46 +80,46 @@ func Upsert(db *gorm.DB, preset ImportPreset) (ImportPreset, error) {
 		return ImportPreset{}, fmt.Errorf("cannot overwrite builtin preset %q", preset.Name)
 	}
 
-	entity := Preset{
-		Name:            preset.Name,
-		ColumnMappings:  preset.ColumnMappings,
-		DateFormat:      preset.DateFormat,
-		DefaultAccounts: preset.DefaultAccounts,
-		Delimiter:       preset.Delimiter,
+	colMappings := preset.ColumnMappings
+	if colMappings == nil {
+		colMappings = map[string]string{}
+	}
+	defAccounts := preset.DefaultAccounts
+	if defAccounts == nil {
+		defAccounts = map[string]string{}
+	}
+	delimiter := preset.Delimiter
+	if delimiter == "" {
+		delimiter = ","
 	}
 
-	if entity.ColumnMappings == nil {
-		entity.ColumnMappings = map[string]string{}
+	colJSON, err := json.Marshal(colMappings)
+	if err != nil {
+		return ImportPreset{}, err
 	}
-	if entity.DefaultAccounts == nil {
-		entity.DefaultAccounts = map[string]string{}
-	}
-	if entity.Delimiter == "" {
-		entity.Delimiter = ","
-	}
-
-	err := db.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "name"}},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"column_mappings", "date_format", "default_accounts", "delimiter",
-		}),
-	}).Create(&entity).Error
+	defJSON, err := json.Marshal(defAccounts)
 	if err != nil {
 		return ImportPreset{}, err
 	}
 
-	var saved Preset
-	if err := db.Where("name = ?", entity.Name).First(&saved).Error; err != nil {
+	saved, err := dbutil.Queries(db).UpsertPreset(context.Background(), sqlcdb.UpsertPresetParams{
+		Name:            preset.Name,
+		ColumnMappings:  string(colJSON),
+		DateFormat:      preset.DateFormat,
+		DefaultAccounts: string(defJSON),
+		Delimiter:       delimiter,
+	})
+	if err != nil {
 		return ImportPreset{}, err
 	}
-	return toCustomAPI(saved), nil
+	return toCustomAPI(presetFromSQLCRow(saved)), nil
 }
 
 func Delete(db *gorm.DB, name string) error {
 	if isBuiltin(name) {
 		return fmt.Errorf("cannot delete builtin preset %q", name)
 	}
-	return db.Where("name = ?", name).Delete(&Preset{}).Error
+	return dbutil.Queries(db).DeletePreset(context.Background(), name)
 }
 
 func BuiltinPresets() []ImportPreset {

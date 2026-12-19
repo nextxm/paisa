@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Migrate `account_note`, `import_preset`, `finding_dismissal`, & `duplicate_suppression` to `sqlc`**: Added `account_notes`, `presets`, `finding_dismissals`, and `duplicate_suppressions` tables and typed queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/account_note`, `internal/model/import_preset`, and `internal/server/doctor.go` dismissal/suppression queries from GORM to `sqlc`.
+
 - **Migrate `cache`, `posting_tag`, & `session` to `sqlc`**: Added `caches`, `posting_attributes`, and `sessions` tables and typed queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/cache`, `internal/model/posting_tag`, and `internal/model/session` from GORM queries to `sqlc`.
 
 - **Migrate `metadata` & `jobs` (`worker`) to `sqlc`**: Added `metadata` and `jobs` table definitions and typed queries (`GetMetadata`, `UpsertMetadata`, `ListJobsAsc`, `DeleteTerminalJobsBefore`, `DeleteAllTerminalJobs`, `UpsertJob`) to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/metadata` and `internal/service/worker` from GORM queries to `sqlc`.

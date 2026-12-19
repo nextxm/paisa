@@ -21,11 +21,32 @@ type AccountBalance struct {
 	UpdatedAt sql.NullTime
 }
 
+type AccountNote struct {
+	ID      int64
+	Account string
+	Note    string
+}
+
 type Cach struct {
 	ID        int64
 	ExpiresAt sql.NullTime
 	HashKey   sql.NullString
 	Value     []byte
+}
+
+type DuplicateSuppression struct {
+	ID         int64
+	PostingID1 int64
+	PostingID2 int64
+	CreatedAt  time.Time
+}
+
+type FindingDismissal struct {
+	ID          int64
+	Fingerprint string
+	RuleID      sql.NullString
+	Note        sql.NullString
+	CreatedAt   time.Time
 }
 
 type Job struct {
@@ -102,6 +123,15 @@ type PostingAttribute struct {
 	TagsJson      sql.NullString
 	LinksJson     sql.NullString
 	MetadataJson  sql.NullString
+}
+
+type Preset struct {
+	ID              int64
+	Name            string
+	ColumnMappings  string
+	DateFormat      string
+	DefaultAccounts string
+	Delimiter       string
 }
 
 type Price struct {

@@ -14,6 +14,34 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+const countDuplicateSuppression = `-- name: CountDuplicateSuppression :one
+SELECT COUNT(*)
+FROM duplicate_suppressions
+WHERE posting_id_1 = ?1 AND posting_id_2 = ?2
+`
+
+type CountDuplicateSuppressionParams struct {
+	PostingID1 int64
+	PostingID2 int64
+}
+
+func (q *Queries) CountDuplicateSuppression(ctx context.Context, arg CountDuplicateSuppressionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDuplicateSuppression, arg.PostingID1, arg.PostingID2)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteAccountNote = `-- name: DeleteAccountNote :exec
+DELETE FROM account_notes
+WHERE account = ?1
+`
+
+func (q *Queries) DeleteAccountNote(ctx context.Context, account string) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountNote, account)
+	return err
+}
+
 const deleteAllAccountBalances = `-- name: DeleteAllAccountBalances :exec
 DELETE FROM account_balances
 `
@@ -60,6 +88,21 @@ func (q *Queries) DeleteAllTerminalJobs(ctx context.Context) error {
 	return err
 }
 
+const deleteDuplicateSuppression = `-- name: DeleteDuplicateSuppression :exec
+DELETE FROM duplicate_suppressions
+WHERE posting_id_1 = ?1 AND posting_id_2 = ?2
+`
+
+type DeleteDuplicateSuppressionParams struct {
+	PostingID1 int64
+	PostingID2 int64
+}
+
+func (q *Queries) DeleteDuplicateSuppression(ctx context.Context, arg DeleteDuplicateSuppressionParams) error {
+	_, err := q.db.ExecContext(ctx, deleteDuplicateSuppression, arg.PostingID1, arg.PostingID2)
+	return err
+}
+
 const deleteExpiredCaches = `-- name: DeleteExpiredCaches :exec
 DELETE FROM caches
 WHERE expires_at < ?1
@@ -77,6 +120,16 @@ WHERE expires_at < ?1
 
 func (q *Queries) DeleteExpiredSessions(ctx context.Context, expiresAt sql.NullTime) error {
 	_, err := q.db.ExecContext(ctx, deleteExpiredSessions, expiresAt)
+	return err
+}
+
+const deleteFindingDismissal = `-- name: DeleteFindingDismissal :exec
+DELETE FROM finding_dismissals
+WHERE fingerprint = ?1
+`
+
+func (q *Queries) DeleteFindingDismissal(ctx context.Context, fingerprint string) error {
+	_, err := q.db.ExecContext(ctx, deleteFindingDismissal, fingerprint)
 	return err
 }
 
@@ -103,6 +156,16 @@ WHERE transaction_id = ?1
 
 func (q *Queries) DeletePostingsByTransactionID(ctx context.Context, transactionID sql.NullString) error {
 	_, err := q.db.ExecContext(ctx, deletePostingsByTransactionID, transactionID)
+	return err
+}
+
+const deletePreset = `-- name: DeletePreset :exec
+DELETE FROM presets
+WHERE name = ?1
+`
+
+func (q *Queries) DeletePreset(ctx context.Context, name string) error {
+	_, err := q.db.ExecContext(ctx, deletePreset, name)
 	return err
 }
 
@@ -166,6 +229,20 @@ func (q *Queries) FindPriceByDateBaseQuote(ctx context.Context, arg FindPriceByD
 		&i.Value,
 		&i.Source,
 	)
+	return i, err
+}
+
+const getAccountNote = `-- name: GetAccountNote :one
+SELECT id, account, note
+FROM account_notes
+WHERE account = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetAccountNote(ctx context.Context, account string) (AccountNote, error) {
+	row := q.db.QueryRowContext(ctx, getAccountNote, account)
+	var i AccountNote
+	err := row.Scan(&i.ID, &i.Account, &i.Note)
 	return i, err
 }
 
@@ -371,6 +448,22 @@ func (q *Queries) InsertAccountBalance(ctx context.Context, arg InsertAccountBal
 		arg.Amount,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const insertDuplicateSuppression = `-- name: InsertDuplicateSuppression :exec
+INSERT INTO duplicate_suppressions (posting_id_1, posting_id_2, created_at)
+VALUES (?1, ?2, ?3)
+`
+
+type InsertDuplicateSuppressionParams struct {
+	PostingID1 int64
+	PostingID2 int64
+	CreatedAt  time.Time
+}
+
+func (q *Queries) InsertDuplicateSuppression(ctx context.Context, arg InsertDuplicateSuppressionParams) error {
+	_, err := q.db.ExecContext(ctx, insertDuplicateSuppression, arg.PostingID1, arg.PostingID2, arg.CreatedAt)
 	return err
 }
 
@@ -705,6 +798,35 @@ func (q *Queries) ListAccountBalancesByAccount(ctx context.Context, account stri
 	return items, nil
 }
 
+const listAccountNotes = `-- name: ListAccountNotes :many
+SELECT id, account, note
+FROM account_notes
+ORDER BY account ASC
+`
+
+func (q *Queries) ListAccountNotes(ctx context.Context) ([]AccountNote, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountNotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountNote
+	for rows.Next() {
+		var i AccountNote
+		if err := rows.Scan(&i.ID, &i.Account, &i.Note); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllPostingAttributes = `-- name: ListAllPostingAttributes :many
 SELECT
     transaction_id,
@@ -728,6 +850,73 @@ func (q *Queries) ListAllPostingAttributes(ctx context.Context) ([]PostingAttrib
 			&i.TagsJson,
 			&i.LinksJson,
 			&i.MetadataJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDuplicateSuppressions = `-- name: ListDuplicateSuppressions :many
+SELECT id, posting_id_1, posting_id_2, created_at
+FROM duplicate_suppressions
+`
+
+func (q *Queries) ListDuplicateSuppressions(ctx context.Context) ([]DuplicateSuppression, error) {
+	rows, err := q.db.QueryContext(ctx, listDuplicateSuppressions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DuplicateSuppression
+	for rows.Next() {
+		var i DuplicateSuppression
+		if err := rows.Scan(
+			&i.ID,
+			&i.PostingID1,
+			&i.PostingID2,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFindingDismissals = `-- name: ListFindingDismissals :many
+SELECT id, fingerprint, rule_id, note, created_at
+FROM finding_dismissals
+`
+
+func (q *Queries) ListFindingDismissals(ctx context.Context) ([]FindingDismissal, error) {
+	rows, err := q.db.QueryContext(ctx, listFindingDismissals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindingDismissal
+	for rows.Next() {
+		var i FindingDismissal
+		if err := rows.Scan(
+			&i.ID,
+			&i.Fingerprint,
+			&i.RuleID,
+			&i.Note,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1333,6 +1522,42 @@ func (q *Queries) ListPostingsDesc(ctx context.Context, arg ListPostingsDescPara
 	return items, nil
 }
 
+const listPresets = `-- name: ListPresets :many
+SELECT id, name, column_mappings, date_format, default_accounts, delimiter
+FROM presets
+ORDER BY name ASC
+`
+
+func (q *Queries) ListPresets(ctx context.Context) ([]Preset, error) {
+	rows, err := q.db.QueryContext(ctx, listPresets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Preset
+	for rows.Next() {
+		var i Preset
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ColumnMappings,
+			&i.DateFormat,
+			&i.DefaultAccounts,
+			&i.Delimiter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPrices = `-- name: ListPrices :many
 SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
 FROM prices
@@ -1394,6 +1619,25 @@ func (q *Queries) ListPrices(ctx context.Context, arg ListPricesParams) ([]Price
 	return items, nil
 }
 
+const upsertAccountNote = `-- name: UpsertAccountNote :one
+INSERT INTO account_notes (account, note)
+VALUES (?1, ?2)
+ON CONFLICT(account) DO UPDATE SET note = excluded.note
+RETURNING id, account, note
+`
+
+type UpsertAccountNoteParams struct {
+	Account string
+	Note    string
+}
+
+func (q *Queries) UpsertAccountNote(ctx context.Context, arg UpsertAccountNoteParams) (AccountNote, error) {
+	row := q.db.QueryRowContext(ctx, upsertAccountNote, arg.Account, arg.Note)
+	var i AccountNote
+	err := row.Scan(&i.ID, &i.Account, &i.Note)
+	return i, err
+}
+
 const upsertCache = `-- name: UpsertCache :exec
 INSERT INTO caches (expires_at, hash_key, value)
 VALUES (?1, ?2, ?3)
@@ -1410,6 +1654,29 @@ type UpsertCacheParams struct {
 
 func (q *Queries) UpsertCache(ctx context.Context, arg UpsertCacheParams) error {
 	_, err := q.db.ExecContext(ctx, upsertCache, arg.ExpiresAt, arg.HashKey, arg.Value)
+	return err
+}
+
+const upsertFindingDismissal = `-- name: UpsertFindingDismissal :exec
+INSERT INTO finding_dismissals (fingerprint, rule_id, note, created_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(fingerprint) DO UPDATE SET note = excluded.note
+`
+
+type UpsertFindingDismissalParams struct {
+	Fingerprint string
+	RuleID      sql.NullString
+	Note        sql.NullString
+	CreatedAt   time.Time
+}
+
+func (q *Queries) UpsertFindingDismissal(ctx context.Context, arg UpsertFindingDismissalParams) error {
+	_, err := q.db.ExecContext(ctx, upsertFindingDismissal,
+		arg.Fingerprint,
+		arg.RuleID,
+		arg.Note,
+		arg.CreatedAt,
+	)
 	return err
 }
 
@@ -1507,6 +1774,45 @@ type UpsertMetadataParams struct {
 func (q *Queries) UpsertMetadata(ctx context.Context, arg UpsertMetadataParams) error {
 	_, err := q.db.ExecContext(ctx, upsertMetadata, arg.Key, arg.Value)
 	return err
+}
+
+const upsertPreset = `-- name: UpsertPreset :one
+INSERT INTO presets (name, column_mappings, date_format, default_accounts, delimiter)
+VALUES (?1, ?2, ?3, ?4, ?5)
+ON CONFLICT(name) DO UPDATE SET
+    column_mappings = excluded.column_mappings,
+    date_format = excluded.date_format,
+    default_accounts = excluded.default_accounts,
+    delimiter = excluded.delimiter
+RETURNING id, name, column_mappings, date_format, default_accounts, delimiter
+`
+
+type UpsertPresetParams struct {
+	Name            string
+	ColumnMappings  string
+	DateFormat      string
+	DefaultAccounts string
+	Delimiter       string
+}
+
+func (q *Queries) UpsertPreset(ctx context.Context, arg UpsertPresetParams) (Preset, error) {
+	row := q.db.QueryRowContext(ctx, upsertPreset,
+		arg.Name,
+		arg.ColumnMappings,
+		arg.DateFormat,
+		arg.DefaultAccounts,
+		arg.Delimiter,
+	)
+	var i Preset
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ColumnMappings,
+		&i.DateFormat,
+		&i.DefaultAccounts,
+		&i.Delimiter,
+	)
+	return i, err
 }
 
 const upsertPrice = `-- name: UpsertPrice :exec

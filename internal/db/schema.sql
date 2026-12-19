@@ -132,3 +132,42 @@ CREATE TABLE sessions (
 );
 
 CREATE UNIQUE INDEX idx_sessions_token ON sessions(token);
+
+CREATE TABLE account_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    note TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_account_notes_account ON account_notes(account);
+
+CREATE TABLE presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    column_mappings TEXT NOT NULL,
+    date_format TEXT NOT NULL,
+    default_accounts TEXT NOT NULL,
+    delimiter TEXT NOT NULL DEFAULT ','
+);
+
+CREATE UNIQUE INDEX idx_presets_name ON presets(name);
+
+CREATE TABLE finding_dismissals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT NOT NULL,
+    rule_id TEXT,
+    note TEXT,
+    created_at DATETIME NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_finding_dismissals_fingerprint ON finding_dismissals(fingerprint);
+CREATE INDEX idx_finding_dismissals_rule_id ON finding_dismissals(rule_id);
+
+CREATE TABLE duplicate_suppressions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    posting_id_1 INTEGER NOT NULL,
+    posting_id_2 INTEGER NOT NULL,
+    created_at DATETIME NOT NULL
+);
+
+CREATE INDEX idx_suppression_pair ON duplicate_suppressions(posting_id_1, posting_id_2);

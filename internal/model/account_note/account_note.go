@@ -1,8 +1,13 @@
 package account_note
 
 import (
+	"context"
+	"database/sql"
+	"errors"
+
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // AccountNote stores a user-supplied note for a named account.
@@ -15,40 +20,56 @@ type AccountNote struct {
 
 // GetAll returns all account notes ordered by account name.
 func GetAll(db *gorm.DB) ([]AccountNote, error) {
-	var notes []AccountNote
-	if err := db.Order("account asc").Find(&notes).Error; err != nil {
+	rows, err := dbutil.Queries(db).ListAccountNotes(context.Background())
+	if err != nil {
 		return nil, err
+	}
+	notes := make([]AccountNote, len(rows))
+	for i, r := range rows {
+		notes[i] = AccountNote{
+			ID:      uint(r.ID),
+			Account: r.Account,
+			Note:    r.Note,
+		}
 	}
 	return notes, nil
 }
 
 // Get returns the note for the given account, or gorm.ErrRecordNotFound if absent.
 func Get(db *gorm.DB, account string) (*AccountNote, error) {
-	var note AccountNote
-	if err := db.Where("account = ?", account).First(&note).Error; err != nil {
+	row, err := dbutil.Queries(db).GetAccountNote(context.Background(), account)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, gorm.ErrRecordNotFound
+		}
 		return nil, err
 	}
-	return &note, nil
+	return &AccountNote{
+		ID:      uint(row.ID),
+		Account: row.Account,
+		Note:    row.Note,
+	}, nil
 }
 
 // Upsert inserts or updates the note for the given account name.
 // An empty note string is stored as-is; callers should use Delete to remove notes.
 func Upsert(db *gorm.DB, account, note string) (*AccountNote, error) {
-	an := &AccountNote{Account: account, Note: note}
-	err := db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "account"}},
-		DoUpdates: clause.AssignmentColumns([]string{"note"}),
-	}).Create(an).Error
+	row, err := dbutil.Queries(db).UpsertAccountNote(context.Background(), sqlcdb.UpsertAccountNoteParams{
+		Account: account,
+		Note:    note,
+	})
 	if err != nil {
 		return nil, err
 	}
-	// Re-fetch to get the ID assigned by the database (INSERT … ON CONFLICT returns
-	// the existing row's ID only when we re-query).
-	return Get(db, account)
+	return &AccountNote{
+		ID:      uint(row.ID),
+		Account: row.Account,
+		Note:    row.Note,
+	}, nil
 }
 
 // Delete removes the note for the given account name.
 // It is not an error if the account has no note.
 func Delete(db *gorm.DB, account string) error {
-	return db.Where("account = ?", account).Delete(&AccountNote{}).Error
+	return dbutil.Queries(db).DeleteAccountNote(context.Background(), account)
 }

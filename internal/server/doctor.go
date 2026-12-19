@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"net/url"
@@ -11,9 +12,9 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	c "github.com/ananthakumaran/paisa/internal/model/commodity"
-	"github.com/ananthakumaran/paisa/internal/model/duplicate_suppression"
-	"github.com/ananthakumaran/paisa/internal/model/finding_dismissal"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
@@ -351,12 +352,11 @@ func DetectDuplicates(db *gorm.DB) []DuplicatePair {
 
 func detectDuplicatesWithOptions(db *gorm.DB, includeIfInMap map[string]string) []DuplicatePair {
 	// Load all suppressed pair IDs for fast lookups.
-	var suppressions []duplicate_suppression.DuplicateSuppression
-	db.Find(&suppressions)
+	suppressions, _ := dbutil.Queries(db).ListDuplicateSuppressions(context.Background())
 	suppressed := make(map[[2]uint]bool, len(suppressions))
 	for _, s := range suppressions {
 		// Store both orderings so the lookup is symmetric.
-		a, b := s.PostingID1, s.PostingID2
+		a, b := uint(s.PostingID1), uint(s.PostingID2)
 		if a > b {
 			a, b = b, a
 		}
@@ -571,20 +571,21 @@ func SuppressDuplicate(db *gorm.DB, req SuppressRequest) error {
 		id1, id2 = id2, id1
 	}
 
-	// Upsert: skip if a record already exists for this pair.
-	var count int64
-	db.Model(&duplicate_suppression.DuplicateSuppression{}).
-		Where("posting_id_1 = ? AND posting_id_2 = ?", id1, id2).
-		Count(&count)
+	ctx := context.Background()
+	q := dbutil.Queries(db)
+	count, _ := q.CountDuplicateSuppression(ctx, sqlcdb.CountDuplicateSuppressionParams{
+		PostingID1: int64(id1),
+		PostingID2: int64(id2),
+	})
 	if count > 0 {
 		return nil
 	}
 
-	return db.Create(&duplicate_suppression.DuplicateSuppression{
-		PostingID1: id1,
-		PostingID2: id2,
+	return q.InsertDuplicateSuppression(ctx, sqlcdb.InsertDuplicateSuppressionParams{
+		PostingID1: int64(id1),
+		PostingID2: int64(id2),
 		CreatedAt:  time.Now(),
-	}).Error
+	})
 }
 
 // ---------------------------------------------------------------------------
@@ -1286,11 +1287,10 @@ func evaluateLotIntegrity(db *gorm.DB) []DoctorFinding {
 }
 
 func GetUnifiedFindings(db *gorm.DB) UnifiedFindingsResponse {
-	var dismissals []finding_dismissal.FindingDismissal
-	db.Find(&dismissals)
+	dismissals, _ := dbutil.Queries(db).ListFindingDismissals(context.Background())
 	dismissedMap := make(map[string]string, len(dismissals))
 	for _, d := range dismissals {
-		dismissedMap[d.Fingerprint] = d.Note
+		dismissedMap[d.Fingerprint] = d.Note.String
 	}
 
 	var rawFindings []DoctorFinding
@@ -1352,24 +1352,13 @@ func DismissFinding(db *gorm.DB, req DismissRequest) error {
 		return fmt.Errorf("fingerprint is required")
 	}
 
-	var count int64
-	db.Model(&finding_dismissal.FindingDismissal{}).
-		Where("fingerprint = ?", req.Fingerprint).
-		Count(&count)
-	if count == 0 {
-		err := db.Create(&finding_dismissal.FindingDismissal{
-			Fingerprint: req.Fingerprint,
-			RuleID:      req.RuleID,
-			Note:        req.Note,
-			CreatedAt:   time.Now(),
-		}).Error
-		if err != nil {
-			return err
-		}
-	} else if req.Note != "" {
-		db.Model(&finding_dismissal.FindingDismissal{}).
-			Where("fingerprint = ?", req.Fingerprint).
-			Update("note", req.Note)
+	if err := dbutil.Queries(db).UpsertFindingDismissal(context.Background(), sqlcdb.UpsertFindingDismissalParams{
+		Fingerprint: req.Fingerprint,
+		RuleID:      dbutil.NullString(req.RuleID),
+		Note:        dbutil.NullString(req.Note),
+		CreatedAt:   time.Now(),
+	}); err != nil {
+		return err
 	}
 
 	if strings.HasPrefix(req.Fingerprint, "duplicate:") {
@@ -1392,7 +1381,7 @@ func UndismissFinding(db *gorm.DB, req UndismissRequest) error {
 		return fmt.Errorf("fingerprint is required")
 	}
 
-	if err := db.Where("fingerprint = ?", req.Fingerprint).Delete(&finding_dismissal.FindingDismissal{}).Error; err != nil {
+	if err := dbutil.Queries(db).DeleteFindingDismissal(context.Background(), req.Fingerprint); err != nil {
 		return err
 	}
 
@@ -1407,7 +1396,10 @@ func UndismissFinding(db *gorm.DB, req UndismissRequest) error {
 				if a > b {
 					a, b = b, a
 				}
-				db.Where("posting_id_1 = ? AND posting_id_2 = ?", a, b).Delete(&duplicate_suppression.DuplicateSuppression{})
+				_ = dbutil.Queries(db).DeleteDuplicateSuppression(context.Background(), sqlcdb.DeleteDuplicateSuppressionParams{
+					PostingID1: int64(a),
+					PostingID2: int64(b),
+				})
 			}
 		}
 	}
