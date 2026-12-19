@@ -70,6 +70,7 @@ var steps = []step{
 	{Version: 21, Apply: v21AddMonthlyAccountBalances},
 	{Version: 22, Apply: v22AddReportSnapshots},
 	{Version: 23, Apply: v23AddPostingAttributes},
+	{Version: 24, Apply: v24AddPostingNumericColumns},
 }
 
 // v1Baseline is the initial migration that creates all tables for existing models.
@@ -379,6 +380,23 @@ func v22AddReportSnapshots(db *gorm.DB) error {
 func v23AddPostingAttributes(db *gorm.DB) error {
 	if err := db.AutoMigrate(&posting_tag.PostingAttribute{}); err != nil {
 		return fmt.Errorf("v23: AutoMigrate posting_attributes failed: %w", err)
+	}
+	return nil
+}
+
+// v24AddPostingNumericColumns adds indexed REAL columns (quantity_num,
+// amount_num, original_amount_num) to postings and backfills existing rows so
+// SQLite filters, sums, and sorts operate on native numeric values instead of
+// CAST(TEXT AS REAL).
+func v24AddPostingNumericColumns(db *gorm.DB) error {
+	if err := db.AutoMigrate(&posting.Posting{}); err != nil {
+		return fmt.Errorf("v24: AutoMigrate postings failed: %w", err)
+	}
+	if err := db.Exec(`UPDATE postings SET quantity_num = COALESCE(CAST(quantity AS REAL), 0), amount_num = COALESCE(CAST(amount AS REAL), 0), original_amount_num = COALESCE(CAST(original_amount AS REAL), 0)`).Error; err != nil {
+		return fmt.Errorf("v24: backfill postings numeric columns failed: %w", err)
+	}
+	if err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_postings_forecast_date_amount ON postings(forecast, date, amount_num)`).Error; err != nil {
+		return fmt.Errorf("v24: create idx_postings_forecast_date_amount failed: %w", err)
 	}
 	return nil
 }

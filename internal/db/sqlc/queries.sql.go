@@ -94,14 +94,14 @@ const groupPostingSums = `-- name: GroupPostingSums :many
 SELECT
     account,
     commodity,
-    CAST(SUM(amount) AS TEXT) AS amount,
-    CAST(SUM(quantity) AS TEXT) AS quantity
+    CAST(SUM(amount_num) AS TEXT) AS amount,
+    CAST(SUM(quantity_num) AS TEXT) AS quantity
 FROM postings
 WHERE forecast = ?1
   AND (?2 = 0 OR date >= ?3)
   AND (?4 = 0 OR date <= ?5)
   AND (?6 = '' OR status = ?6)
-  AND (?7 = 0 OR CAST(amount AS REAL) > 0)
+  AND (?7 = 0 OR amount_num > 0)
   AND (?8 = '' OR account = ?8)
   AND (json_array_length(?9) = 0 OR commodity IN (SELECT value FROM json_each(?9)))
   AND (json_array_length(?10) = 0 OR EXISTS (
@@ -249,6 +249,9 @@ INSERT INTO postings (
     quantity,
     amount,
     original_amount,
+    quantity_num,
+    amount_num,
+    original_amount_num,
     status,
     tag_recurring,
     tag_period,
@@ -277,7 +280,10 @@ INSERT INTO postings (
     ?15,
     ?16,
     ?17,
-    ?18
+    ?18,
+    ?19,
+    ?20,
+    ?21
 )
 `
 
@@ -290,6 +296,9 @@ type InsertPostingParams struct {
 	Quantity             decimal.Decimal
 	Amount               decimal.Decimal
 	OriginalAmount       decimal.Decimal
+	QuantityNum          float64
+	AmountNum            float64
+	OriginalAmountNum    float64
 	Status               sql.NullString
 	TagRecurring         sql.NullString
 	TagPeriod            sql.NullString
@@ -312,6 +321,9 @@ func (q *Queries) InsertPosting(ctx context.Context, arg InsertPostingParams) er
 		arg.Quantity,
 		arg.Amount,
 		arg.OriginalAmount,
+		arg.QuantityNum,
+		arg.AmountNum,
+		arg.OriginalAmountNum,
 		arg.Status,
 		arg.TagRecurring,
 		arg.TagPeriod,
@@ -517,6 +529,9 @@ SELECT
     quantity,
     amount,
     original_amount,
+    quantity_num,
+    amount_num,
+    original_amount_num,
     status,
     tag_recurring,
     tag_period,
@@ -532,7 +547,7 @@ WHERE forecast = ?1
   AND (?2 = 0 OR date >= ?3)
   AND (?4 = 0 OR date <= ?5)
   AND (?6 = '' OR status = ?6)
-  AND (?7 = 0 OR CAST(amount AS REAL) > 0)
+  AND (?7 = 0 OR amount_num > 0)
   AND (?8 = '' OR account = ?8)
   AND (json_array_length(?9) = 0 OR commodity IN (SELECT value FROM json_each(?9)))
   AND (json_array_length(?10) = 0 OR EXISTS (
@@ -552,7 +567,7 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
-ORDER BY date ASC, CAST(amount AS REAL) DESC, account ASC
+ORDER BY date ASC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15
 `
@@ -612,6 +627,9 @@ func (q *Queries) ListPostingsAsc(ctx context.Context, arg ListPostingsAscParams
 			&i.Quantity,
 			&i.Amount,
 			&i.OriginalAmount,
+			&i.QuantityNum,
+			&i.AmountNum,
+			&i.OriginalAmountNum,
 			&i.Status,
 			&i.TagRecurring,
 			&i.TagPeriod,
@@ -647,6 +665,9 @@ SELECT
     quantity,
     amount,
     original_amount,
+    quantity_num,
+    amount_num,
+    original_amount_num,
     status,
     tag_recurring,
     tag_period,
@@ -662,7 +683,7 @@ WHERE forecast = ?1
   AND (?2 = 0 OR date >= ?3)
   AND (?4 = 0 OR date <= ?5)
   AND (?6 = '' OR status = ?6)
-  AND (?7 = 0 OR CAST(amount AS REAL) > 0)
+  AND (?7 = 0 OR amount_num > 0)
   AND (?8 = '' OR account = ?8)
   AND (json_array_length(?9) = 0 OR commodity IN (SELECT value FROM json_each(?9)))
   AND (json_array_length(?10) = 0 OR EXISTS (
@@ -682,7 +703,7 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
-ORDER BY date DESC, CAST(amount AS REAL) DESC, account ASC
+ORDER BY date DESC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15
 `
@@ -742,6 +763,9 @@ func (q *Queries) ListPostingsDesc(ctx context.Context, arg ListPostingsDescPara
 			&i.Quantity,
 			&i.Amount,
 			&i.OriginalAmount,
+			&i.QuantityNum,
+			&i.AmountNum,
+			&i.OriginalAmountNum,
 			&i.Status,
 			&i.TagRecurring,
 			&i.TagPeriod,

@@ -33,6 +33,9 @@ type Posting struct {
 	Quantity             decimal.Decimal
 	Amount               decimal.Decimal
 	OriginalAmount       decimal.Decimal
+	QuantityNum          float64
+	AmountNum            float64
+	OriginalAmountNum    float64
 	Status               sql.NullString
 	TagRecurring         sql.NullString
 	TagPeriod            sql.NullString

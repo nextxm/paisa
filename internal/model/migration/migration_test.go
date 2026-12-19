@@ -38,7 +38,7 @@ func TestRunMigrations_FreshInstall(t *testing.T) {
 	require.NoError(t, err)
 
 	version := migration.CurrentVersion(db)
-	assert.Equal(t, 23, version)
+	assert.Equal(t, 24, version)
 }
 
 func TestRunMigrations_Idempotent(t *testing.T) {
@@ -48,7 +48,7 @@ func TestRunMigrations_Idempotent(t *testing.T) {
 	require.NoError(t, migration.RunMigrations(db))
 
 	version := migration.CurrentVersion(db)
-	assert.Equal(t, 23, version)
+	assert.Equal(t, 24, version)
 }
 
 func TestCurrentVersion_NoMigrations(t *testing.T) {
@@ -70,7 +70,7 @@ func TestRunMigrations_ExistingInstall(t *testing.T) {
 	err := migration.RunMigrations(db)
 	require.NoError(t, err)
 
-	assert.Equal(t, 23, migration.CurrentVersion(db))
+	assert.Equal(t, 24, migration.CurrentVersion(db))
 }
 
 // TestV2Migration_BackfillsQuoteCommodity verifies that the v2 migration
@@ -108,7 +108,7 @@ func TestV2Migration_BackfillsQuoteCommodity(t *testing.T) {
 
 	// Run migrations – v2 through v22 should execute.
 	require.NoError(t, migration.RunMigrations(db))
-	assert.Equal(t, 23, migration.CurrentVersion(db))
+	assert.Equal(t, 24, migration.CurrentVersion(db))
 
 	// All existing rows must have been backfilled with the default currency.
 	dc := config.DefaultCurrency()
@@ -522,4 +522,47 @@ func TestV20Migration_CacheHashKeyUniqueIndex(t *testing.T) {
 	require.NoError(t, db.Exec("INSERT INTO caches (expires_at, hash_key, value) VALUES (datetime('now'), 'dup', X'01')").Error)
 	err := db.Exec("INSERT INTO caches (expires_at, hash_key, value) VALUES (datetime('now'), 'dup', X'02')").Error
 	assert.Error(t, err)
+}
+
+func TestV24Migration_BackfillsPostingNumericColumns(t *testing.T) {
+	db := openMemoryDB(t)
+	require.NoError(t, db.Exec(`CREATE TABLE postings (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		transaction_id TEXT,
+		date DATETIME,
+		payee TEXT,
+		account TEXT,
+		commodity TEXT,
+		quantity TEXT,
+		amount TEXT,
+		original_amount TEXT,
+		status TEXT,
+		tag_recurring TEXT,
+		tag_period TEXT,
+		transaction_begin_line INTEGER,
+		transaction_end_line INTEGER,
+		file_name TEXT,
+		forecast BOOLEAN,
+		note TEXT,
+		transaction_note TEXT,
+		transaction_hash TEXT
+	)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO postings (transaction_id, account, commodity, quantity, amount, original_amount, forecast) VALUES ('tx1', 'Expenses:Food', 'INR', '2.5', '125.75', '125.75', 0)`).Error)
+	require.NoError(t, db.AutoMigrate(&migration.SchemaVersion{}))
+	for v := 1; v <= 23; v++ {
+		require.NoError(t, db.Create(&migration.SchemaVersion{Version: v, AppliedAt: time.Now()}).Error)
+	}
+
+	require.NoError(t, migration.RunMigrations(db))
+	assert.Equal(t, 24, migration.CurrentVersion(db))
+
+	var row struct {
+		QuantityNum       float64
+		AmountNum         float64
+		OriginalAmountNum float64
+	}
+	require.NoError(t, db.Raw(`SELECT quantity_num, amount_num, original_amount_num FROM postings WHERE transaction_id = 'tx1'`).Scan(&row).Error)
+	assert.InDelta(t, 2.5, row.QuantityNum, 1e-9)
+	assert.InDelta(t, 125.75, row.AmountNum, 1e-9)
+	assert.InDelta(t, 125.75, row.OriginalAmountNum, 1e-9)
 }

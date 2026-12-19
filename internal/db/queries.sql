@@ -9,6 +9,9 @@ SELECT
     quantity,
     amount,
     original_amount,
+    quantity_num,
+    amount_num,
+    original_amount_num,
     status,
     tag_recurring,
     tag_period,
@@ -24,7 +27,7 @@ WHERE forecast = ?1
   AND (?2 = 0 OR date >= ?3)
   AND (?4 = 0 OR date <= ?5)
   AND (?6 = '' OR status = ?6)
-  AND (?7 = 0 OR CAST(amount AS REAL) > 0)
+  AND (?7 = 0 OR amount_num > 0)
   AND (?8 = '' OR account = ?8)
   AND (json_array_length(?9) = 0 OR commodity IN (SELECT value FROM json_each(?9)))
   AND (json_array_length(?10) = 0 OR EXISTS (
@@ -44,7 +47,7 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
-ORDER BY date ASC, CAST(amount AS REAL) DESC, account ASC
+ORDER BY date ASC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15;
 
@@ -59,6 +62,9 @@ SELECT
     quantity,
     amount,
     original_amount,
+    quantity_num,
+    amount_num,
+    original_amount_num,
     status,
     tag_recurring,
     tag_period,
@@ -74,7 +80,7 @@ WHERE forecast = ?1
   AND (?2 = 0 OR date >= ?3)
   AND (?4 = 0 OR date <= ?5)
   AND (?6 = '' OR status = ?6)
-  AND (?7 = 0 OR CAST(amount AS REAL) > 0)
+  AND (?7 = 0 OR amount_num > 0)
   AND (?8 = '' OR account = ?8)
   AND (json_array_length(?9) = 0 OR commodity IN (SELECT value FROM json_each(?9)))
   AND (json_array_length(?10) = 0 OR EXISTS (
@@ -94,7 +100,7 @@ WHERE forecast = ?1
         WHERE postings.account LIKE value
     ))
   AND (json_array_length(?14) = 0 OR account NOT IN (SELECT value FROM json_each(?14)))
-ORDER BY date DESC, CAST(amount AS REAL) DESC, account ASC
+ORDER BY date DESC, amount_num DESC, account ASC
 LIMIT CASE WHEN ?16 > 0 THEN ?16 ELSE -1 END
 OFFSET ?15;
 
@@ -102,14 +108,14 @@ OFFSET ?15;
 SELECT
     account,
     commodity,
-    CAST(SUM(amount) AS TEXT) AS amount,
-    CAST(SUM(quantity) AS TEXT) AS quantity
+    CAST(SUM(amount_num) AS TEXT) AS amount,
+    CAST(SUM(quantity_num) AS TEXT) AS quantity
 FROM postings
 WHERE forecast = ?1
   AND (?2 = 0 OR date >= ?3)
   AND (?4 = 0 OR date <= ?5)
   AND (?6 = '' OR status = ?6)
-  AND (?7 = 0 OR CAST(amount AS REAL) > 0)
+  AND (?7 = 0 OR amount_num > 0)
   AND (?8 = '' OR account = ?8)
   AND (json_array_length(?9) = 0 OR commodity IN (SELECT value FROM json_each(?9)))
   AND (json_array_length(?10) = 0 OR EXISTS (
@@ -154,6 +160,9 @@ INSERT INTO postings (
     quantity,
     amount,
     original_amount,
+    quantity_num,
+    amount_num,
+    original_amount_num,
     status,
     tag_recurring,
     tag_period,
@@ -173,6 +182,9 @@ INSERT INTO postings (
     sqlc.arg(quantity),
     sqlc.arg(amount),
     sqlc.arg(original_amount),
+    sqlc.arg(quantity_num),
+    sqlc.arg(amount_num),
+    sqlc.arg(original_amount_num),
     sqlc.arg(status),
     sqlc.arg(tag_recurring),
     sqlc.arg(tag_period),

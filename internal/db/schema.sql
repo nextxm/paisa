@@ -8,6 +8,9 @@ CREATE TABLE postings (
     quantity TEXT,
     amount TEXT,
     original_amount TEXT,
+    quantity_num REAL NOT NULL DEFAULT 0,
+    amount_num REAL NOT NULL DEFAULT 0,
+    original_amount_num REAL NOT NULL DEFAULT 0,
     status TEXT,
     tag_recurring TEXT,
     tag_period TEXT,
@@ -23,6 +26,7 @@ CREATE TABLE postings (
 CREATE INDEX idx_postings_txn_hash ON postings(transaction_id, transaction_hash);
 CREATE INDEX idx_postings_forecast_date ON postings(forecast, date);
 CREATE INDEX idx_postings_forecast_account_date ON postings(forecast, account, date);
+CREATE INDEX idx_postings_forecast_date_amount ON postings(forecast, date, amount_num);
 
 CREATE TABLE prices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

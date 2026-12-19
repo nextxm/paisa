@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Indexed Numeric Columns on `postings` (`sqlc` & Migration v24)**: Added `quantity_num`, `amount_num`, and `original_amount_num` (`REAL`) plus `idx_postings_forecast_date_amount` to `internal/db/schema.sql` and `internal/model/migration/migration.go` (`v24AddPostingNumericColumns`), populated them in `insertPostingParams`, and updated `ListPostingsAsc`, `ListPostingsDesc`, and `GroupPostingSums` in `internal/db/queries.sql` to filter, sum, and sort on native numeric columns instead of `CAST(amount AS REAL)`.
+
 - **Expand OpenAPI Schema & Replace Hand-Written `api.ts` Types**: Added `/api/jobs/{id}`, `/api/dashboard`, and `/api/transaction` (plus `Posting`, `Transaction`, `AssetBreakdown`, `DashboardResponse`, `Job`, `TransactionsResponse`) to `api/openapi.yaml`, regenerated `frontend/src/lib/api.gen.ts`, and replaced the hand-written interfaces in `frontend/src/lib/api.ts` with generated schema aliases.
 
 - **Retire Connect-RPC & Add OpenAPI → TypeScript Codegen**: Removed the frozen Connect-RPC/Protobuf stack (`connect_service.go`, `proto/`, `buf.yaml`, `internal/gen/`, `frontend/src/lib/connect.ts`), exposed `GET /api/account/tree` on Gin (`internal/server/account_tree.go`), added `api/openapi.yaml` + `openapi-typescript` generation (`make api-generate` / `npm --prefix frontend run generate:api` → `frontend/src/lib/api.gen.ts`), and updated `loadRuntimeConfig`/`updateConfig` (`frontend/src/lib/api.ts`) to use Gin REST directly with generated types.

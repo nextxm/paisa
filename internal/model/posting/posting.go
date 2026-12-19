@@ -39,6 +39,9 @@ type Posting struct {
 	Quantity             decimal.Decimal `json:"quantity"`
 	Amount               decimal.Decimal `json:"amount"`
 	OriginalAmount       decimal.Decimal `json:"original_amount"`
+	QuantityNum          float64         `gorm:"not null;default:0" json:"-"`
+	AmountNum            float64         `gorm:"not null;default:0" json:"-"`
+	OriginalAmountNum    float64         `gorm:"not null;default:0" json:"-"`
 	Status               string          `json:"status"`
 	TagRecurring         string          `json:"tag_recurring"`
 	TagPeriod            string          `json:"tag_period"`
@@ -224,6 +227,9 @@ func insertPostingParams(p *Posting) sqlcdb.InsertPostingParams {
 		Quantity:             p.Quantity,
 		Amount:               p.Amount,
 		OriginalAmount:       p.OriginalAmount,
+		QuantityNum:          p.Quantity.InexactFloat64(),
+		AmountNum:            p.Amount.InexactFloat64(),
+		OriginalAmountNum:    p.OriginalAmount.InexactFloat64(),
 		Status:               dbutil.NullString(p.Status),
 		TagRecurring:         dbutil.NullString(p.TagRecurring),
 		TagPeriod:            dbutil.NullString(p.TagPeriod),
