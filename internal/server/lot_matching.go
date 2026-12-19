@@ -1,10 +1,12 @@
 package server
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/shopspring/decimal"
@@ -170,11 +172,12 @@ func loadCapitalGainsByTx(db *gorm.DB, ps []posting.Posting) map[string][]postin
 	if len(txIDs) == 0 {
 		return res
 	}
-	var cgPostings []posting.Posting
-	if err := db.Where("transaction_id IN ? AND account LIKE ? AND forecast = ?", txIDs, "Income:CapitalGains:%", false).Find(&cgPostings).Error; err != nil {
+	cgRows, err := dbutil.Queries(db).ListCapitalGainsPostingsByTxIDs(context.Background(), dbutil.JSONStringArray(txIDs))
+	if err != nil {
 		return res
 	}
-	for _, cg := range cgPostings {
+	for _, r := range cgRows {
+		cg := posting.FromSQLCRow(r)
 		res[cg.TransactionID] = append(res[cg.TransactionID], cg)
 	}
 	return res

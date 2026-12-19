@@ -1,9 +1,10 @@
 package accounting
 
 import (
+	"context"
 	"sync"
 
-	"github.com/ananthakumaran/paisa/internal/model/posting"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"golang.org/x/exp/slices"
 	"gorm.io/gorm"
 )
@@ -43,8 +44,13 @@ func ensureAccountCacheLoaded(db *gorm.DB) {
 		return
 	}
 
-	var accounts []string
-	db.Model(&posting.Posting{}).Distinct().Pluck("Account", &accounts)
+	rows, _ := dbutil.Queries(db).ListDistinctPostingAccounts(context.Background())
+	accounts := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.Valid && r.String != "" {
+			accounts = append(accounts, r.String)
+		}
+	}
 	slices.Sort(accounts)
 
 	acache.mu.Lock()
@@ -71,8 +77,13 @@ func ensureCommodityCacheLoaded(db *gorm.DB) {
 		return
 	}
 
-	var commodities []string
-	db.Model(&posting.Posting{}).Distinct().Pluck("Commodity", &commodities)
+	rows, _ := dbutil.Queries(db).ListDistinctPostingCommodities(context.Background())
+	commodities := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.Valid && r.String != "" {
+			commodities = append(commodities, r.String)
+		}
+	}
 	slices.Sort(commodities)
 
 	ccache.mu.Lock()

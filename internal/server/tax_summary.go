@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/posting_tag"
 	"github.com/ananthakumaran/paisa/internal/query"
@@ -330,11 +332,10 @@ func GetTaxPlanningSummary(db *gorm.DB, fyRaw string, asOfDate time.Time) TaxPla
 	}
 
 	// Collect all FYs that have any postings up to asOfDate so historical FYs appear in selector
-	var allDates []time.Time
-	db.Model(&posting.Posting{}).Where("date <= ?", asOfDate).Distinct("date").Pluck("date", &allDates)
+	allDates, _ := dbutil.Queries(db).ListDistinctPostingDatesUntil(context.Background(), dbutil.NullTime(asOfDate))
 	for _, dt := range allDates {
-		if !dt.IsZero() {
-			fySet[formatJurisdictionFY(JurisdictionIN, dt)] = true
+		if dt.Valid && !dt.Time.IsZero() {
+			fySet[formatJurisdictionFY(JurisdictionIN, dt.Time)] = true
 		}
 	}
 

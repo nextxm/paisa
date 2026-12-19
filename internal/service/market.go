@@ -1,10 +1,12 @@
 package service
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -97,13 +99,14 @@ func loadPriceCache(db *gorm.DB) {
 	postingPricesTree := make(map[string]*btree.BTree)
 
 	dc := config.DefaultCurrency()
-	var prices []price.Price
-	if err := db.Find(&prices).Error; err != nil {
+	sqlRows, err := dbutil.Queries(db).ListAllPrices(context.Background())
+	if err != nil {
 		log.WithError(err).Error("failed to load price cache")
 		return
 	}
 
-	for _, p := range prices {
+	for _, r := range sqlRows {
+		p := price.FromSQLCRow(r)
 		if p.QuoteCommodity == "" {
 			p.QuoteCommodity = dc
 		}
@@ -279,12 +282,14 @@ func GetUnitPrice(db *gorm.DB, commodity string, date time.Time) price.Price {
 }
 
 func GetAllPrices(db *gorm.DB, commodity string) []price.Price {
-	var prices []price.Price
-	if err := db.Where("commodity_name = ?", commodity).
-		Order("date DESC, quote_commodity ASC").
-		Find(&prices).Error; err != nil {
+	sqlRows, err := dbutil.Queries(db).ListPricesByCommodityDesc(context.Background(), dbutil.NullString(commodity))
+	if err != nil {
 		log.WithError(err).Error("GetAllPrices: query failed")
 		return []price.Price{}
+	}
+	prices := make([]price.Price, len(sqlRows))
+	for i, r := range sqlRows {
+		prices[i] = price.FromSQLCRow(r)
 	}
 	return prices
 }
@@ -355,21 +360,20 @@ func loadRateCache(db *gorm.DB) {
 		pairTrees[k].ReplaceOrInsert(p)
 	}
 
-	// Load provider prices first (lower precedence).
-	var providerPrices []price.Price
-	if err := db.Where("commodity_type != ?", config.Unknown).Find(&providerPrices).Error; err != nil {
-		log.WithError(err).Error("failed to load provider prices for rate cache")
+	allRows, err := dbutil.Queries(db).ListAllPrices(context.Background())
+	if err != nil {
+		log.WithError(err).Error("failed to load prices for rate cache")
 		return
 	}
-	for _, p := range providerPrices {
-		insert(p)
-	}
-
-	// Load journal prices second so they overwrite provider prices on the same date.
+	// Load provider prices first (lower precedence), then journal prices so they overwrite provider prices on the same date.
 	var journalPrices []price.Price
-	if err := db.Where("commodity_type = ?", config.Unknown).Find(&journalPrices).Error; err != nil {
-		log.WithError(err).Error("failed to load journal prices for rate cache")
-		return
+	for _, r := range allRows {
+		p := price.FromSQLCRow(r)
+		if p.CommodityType == config.Unknown {
+			journalPrices = append(journalPrices, p)
+		} else {
+			insert(p)
+		}
 	}
 	for _, p := range journalPrices {
 		insert(p)

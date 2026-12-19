@@ -1,13 +1,14 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/ananthakumaran/paisa/internal/binary"
 	"github.com/ananthakumaran/paisa/internal/config"
-	"github.com/ananthakumaran/paisa/internal/model/posting"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -149,7 +150,7 @@ func getSetupCheckWith(db *gorm.DB, conf config.Config, resolvedJournalPath stri
 	// 4. Postings synced check
 	var postingCount int64
 	if db != nil {
-		db.Model(&posting.Posting{}).Count(&postingCount)
+		postingCount, _ = dbutil.Queries(db).CountPostings(context.Background())
 	}
 	if journalOK && postingCount == 0 {
 		checks = append(checks, SetupCheckItem{

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"os"
 
 	"github.com/ananthakumaran/paisa/internal/config"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"github.com/ananthakumaran/paisa/internal/ledger"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -28,8 +30,11 @@ type LedgerFile struct {
 }
 
 func GetFiles(db *gorm.DB) gin.H {
-	var orderedPostings []posting.Posting
-	db.Order("date asc").Order("transaction_begin_line asc").Order("id asc").Find(&orderedPostings)
+	sqlRows, _ := dbutil.Queries(db).ListAllPostingsOrdered(context.Background())
+	orderedPostings := make([]posting.Posting, len(sqlRows))
+	for i, r := range sqlRows {
+		orderedPostings[i] = posting.FromSQLCRow(r)
+	}
 	accounts, payees, commodities := collectEditorMetadata(orderedPostings)
 
 	path := config.GetJournalPath()

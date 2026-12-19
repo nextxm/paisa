@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -280,14 +281,7 @@ func ruleAllocationTargetMissingAssetAccounts(db *gorm.DB) []error {
 		return errs
 	}
 
-	var accounts []string
-	conditions := make([]string, len(ruleConfig.Pattern))
-	args := make([]interface{}, len(ruleConfig.Pattern))
-	for i, p := range ruleConfig.Pattern {
-		conditions[i] = "account like ?"
-		args[i] = p
-	}
-	db.Model(&posting.Posting{}).Where(strings.Join(conditions, " or "), args...).Distinct().Pluck("Account", &accounts)
+	accounts := filterAccountsByLikePatterns(accounting.AllAccounts(db), ruleConfig.Pattern)
 
 	ignoredAccounts := make([]string, 0)
 	for _, account := range accounts {
@@ -954,14 +948,7 @@ func evaluateAllocationTargetMissingAssetAccounts(db *gorm.DB) []DoctorFinding {
 	if len(config.GetConfig().AllocationTargets) == 0 {
 		return findings
 	}
-	var accounts []string
-	conditions := make([]string, len(ruleConfig.Pattern))
-	args := make([]interface{}, len(ruleConfig.Pattern))
-	for i, p := range ruleConfig.Pattern {
-		conditions[i] = "account like ?"
-		args[i] = p
-	}
-	db.Model(&posting.Posting{}).Where(strings.Join(conditions, " or "), args...).Distinct().Pluck("Account", &accounts)
+	accounts := filterAccountsByLikePatterns(accounting.AllAccounts(db), ruleConfig.Pattern)
 
 	ignoredAccounts := make([]string, 0)
 	for _, account := range accounts {
@@ -1405,4 +1392,46 @@ func UndismissFinding(db *gorm.DB, req UndismissRequest) error {
 	}
 
 	return nil
+}
+
+func filterAccountsByLikePatterns(accounts []string, patterns []string) []string {
+	if len(patterns) == 0 || len(accounts) == 0 {
+		return nil
+	}
+	var matched []string
+	for _, acc := range accounts {
+		for _, pat := range patterns {
+			if matchSQLLike(acc, pat) {
+				matched = append(matched, acc)
+				break
+			}
+		}
+	}
+	return matched
+}
+
+func matchSQLLike(value, pattern string) bool {
+	if pattern == "%" {
+		return true
+	}
+	if strings.HasSuffix(pattern, "%") && !strings.ContainsAny(pattern[:len(pattern)-1], "%_") {
+		return strings.HasPrefix(strings.ToLower(value), strings.ToLower(pattern[:len(pattern)-1]))
+	}
+	if !strings.ContainsAny(pattern, "%_") {
+		return strings.EqualFold(value, pattern)
+	}
+	rePattern := "^"
+	for _, r := range pattern {
+		switch r {
+		case '%':
+			rePattern += ".*"
+		case '_':
+			rePattern += "."
+		default:
+			rePattern += regexp.QuoteMeta(string(r))
+		}
+	}
+	rePattern += "$"
+	ok, _ := regexp.MatchString("(?i)"+rePattern, value)
+	return ok
 }

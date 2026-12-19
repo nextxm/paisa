@@ -26,6 +26,20 @@ type Price struct {
 	Source         string               `json:"source"`
 }
 
+// FromSQLCRow converts a generated sqlc Price row into a domain Price.
+func FromSQLCRow(row sqlcdb.Price) Price {
+	return Price{
+		ID:             uint(row.ID),
+		Date:           row.Date.Time,
+		CommodityType:  row.CommodityType,
+		CommodityID:    row.CommodityID.String,
+		CommodityName:  row.CommodityName.String,
+		QuoteCommodity: row.QuoteCommodity.String,
+		Value:          row.Value,
+		Source:         row.Source.String,
+	}
+}
+
 func (p Price) Less(o btree.Item) bool {
 	b := o.(Price)
 	if !p.Date.Equal(b.Date) {

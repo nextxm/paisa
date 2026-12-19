@@ -843,3 +843,87 @@ ON CONFLICT(name) DO UPDATE SET
     journal_hash = excluded.journal_hash,
     last_price_sync = excluded.last_price_sync,
     updated_at = excluded.updated_at;
+
+-- name: ListDistinctPostingAccounts :many
+SELECT DISTINCT account
+FROM postings
+WHERE account IS NOT NULL AND account != ''
+ORDER BY account ASC;
+
+-- name: ListDistinctPostingCommodities :many
+SELECT DISTINCT commodity
+FROM postings
+WHERE commodity IS NOT NULL AND commodity != ''
+ORDER BY commodity ASC;
+
+-- name: CountPostings :one
+SELECT COUNT(*) FROM postings;
+
+-- name: ListAllPostingsOrdered :many
+SELECT
+    id, transaction_id, date, payee, account, commodity,
+    quantity, amount, original_amount, quantity_num, amount_num, original_amount_num,
+    status, tag_recurring, tag_period, transaction_begin_line, transaction_end_line,
+    file_name, forecast, note, transaction_note, transaction_hash
+FROM postings
+ORDER BY date ASC, transaction_begin_line ASC, id ASC;
+
+-- name: ListPendingPostings :many
+SELECT
+    id, transaction_id, date, payee, account, commodity,
+    quantity, amount, original_amount, quantity_num, amount_num, original_amount_num,
+    status, tag_recurring, tag_period, transaction_begin_line, transaction_end_line,
+    file_name, forecast, note, transaction_note, transaction_hash
+FROM postings
+WHERE status = 'pending'
+ORDER BY date DESC, transaction_begin_line ASC, id ASC;
+
+-- name: ListCapitalGainsPostingsByTxIDs :many
+SELECT
+    id, transaction_id, date, payee, account, commodity,
+    quantity, amount, original_amount, quantity_num, amount_num, original_amount_num,
+    status, tag_recurring, tag_period, transaction_begin_line, transaction_end_line,
+    file_name, forecast, note, transaction_note, transaction_hash
+FROM postings
+WHERE json_array_length(?1) > 0
+  AND transaction_id IN (SELECT value FROM json_each(?1))
+  AND account LIKE 'Income:CapitalGains:%'
+  AND forecast = 0;
+
+-- name: ListDistinctPostingDatesUntil :many
+SELECT DISTINCT date
+FROM postings
+WHERE date <= ?1;
+
+-- name: ListAllPrices :many
+SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
+FROM prices;
+
+-- name: ListPricesByCommodityDesc :many
+SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
+FROM prices
+WHERE commodity_name = ?1
+ORDER BY date DESC, quote_commodity ASC;
+
+-- name: ListPriceDatesInRange :many
+SELECT date
+FROM prices
+WHERE json_array_length(?1) > 0
+  AND commodity_name IN (SELECT value FROM json_each(?1))
+  AND date >= ?2
+  AND date <= ?3;
+
+-- name: ListDistinctPriceCommodities :many
+SELECT DISTINCT commodity_name
+FROM prices
+WHERE commodity_name IS NOT NULL AND commodity_name != '';
+
+-- name: ListDistinctPriceQuotes :many
+SELECT DISTINCT quote_commodity
+FROM prices
+WHERE quote_commodity IS NOT NULL AND quote_commodity != '';
+
+-- name: ListDistinctPriceSources :many
+SELECT DISTINCT source
+FROM prices
+WHERE source IS NOT NULL AND source != '';

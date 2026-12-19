@@ -16,6 +16,7 @@ type Querier interface {
 	CountDuplicateSuppression(ctx context.Context, arg CountDuplicateSuppressionParams) (int64, error)
 	CountMFSchemes(ctx context.Context) (int64, error)
 	CountNPSSchemes(ctx context.Context) (int64, error)
+	CountPostings(ctx context.Context) (int64, error)
 	DeleteAccountNote(ctx context.Context, account string) error
 	DeleteAllAccountBalances(ctx context.Context) error
 	DeleteAllCIIs(ctx context.Context) error
@@ -68,7 +69,16 @@ type Querier interface {
 	ListAccountReconciliations(ctx context.Context) ([]AccountReconciliation, error)
 	ListActiveImportRules(ctx context.Context) ([]ImportRule, error)
 	ListAllPostingAttributes(ctx context.Context) ([]PostingAttribute, error)
+	ListAllPostingsOrdered(ctx context.Context) ([]Posting, error)
+	ListAllPrices(ctx context.Context) ([]Price, error)
+	ListCapitalGainsPostingsByTxIDs(ctx context.Context, jsonArrayLength interface{}) ([]Posting, error)
 	ListCorrectedParserTrainingLogs(ctx context.Context, arg ListCorrectedParserTrainingLogsParams) ([]ParserTrainingLog, error)
+	ListDistinctPostingAccounts(ctx context.Context) ([]sql.NullString, error)
+	ListDistinctPostingCommodities(ctx context.Context) ([]sql.NullString, error)
+	ListDistinctPostingDatesUntil(ctx context.Context, date sql.NullTime) ([]sql.NullTime, error)
+	ListDistinctPriceCommodities(ctx context.Context) ([]sql.NullString, error)
+	ListDistinctPriceQuotes(ctx context.Context) ([]sql.NullString, error)
+	ListDistinctPriceSources(ctx context.Context) ([]sql.NullString, error)
 	ListDuplicateSuppressions(ctx context.Context) ([]DuplicateSuppression, error)
 	ListFindingDismissals(ctx context.Context) ([]FindingDismissal, error)
 	ListImportRules(ctx context.Context) ([]ImportRule, error)
@@ -80,6 +90,7 @@ type Querier interface {
 	ListNPSSchemesByPFM(ctx context.Context, pfmName sql.NullString) ([]ListNPSSchemesByPFMRow, error)
 	ListOpenEndedMFSchemesByAMC(ctx context.Context, amc sql.NullString) ([]ListOpenEndedMFSchemesByAMCRow, error)
 	ListParserTrainingLogs(ctx context.Context, arg ListParserTrainingLogsParams) ([]ParserTrainingLog, error)
+	ListPendingPostings(ctx context.Context) ([]Posting, error)
 	ListPortfolioParentCommodityIDs(ctx context.Context) ([]sql.NullString, error)
 	ListPortfoliosByParent(ctx context.Context, parentCommodityID sql.NullString) ([]Portfolio, error)
 	ListPostingAttributesByTransactionIDs(ctx context.Context, jsonArrayLength interface{}) ([]PostingAttribute, error)
@@ -87,7 +98,9 @@ type Querier interface {
 	ListPostingsAsc(ctx context.Context, arg ListPostingsAscParams) ([]Posting, error)
 	ListPostingsDesc(ctx context.Context, arg ListPostingsDescParams) ([]Posting, error)
 	ListPresets(ctx context.Context) ([]Preset, error)
+	ListPriceDatesInRange(ctx context.Context, arg ListPriceDatesInRangeParams) ([]sql.NullTime, error)
 	ListPrices(ctx context.Context, arg ListPricesParams) ([]Price, error)
+	ListPricesByCommodityDesc(ctx context.Context, commodityName sql.NullString) ([]Price, error)
 	UpdateImportRule(ctx context.Context, arg UpdateImportRuleParams) error
 	UpsertAccountNote(ctx context.Context, arg UpsertAccountNoteParams) (AccountNote, error)
 	UpsertAccountReconciliation(ctx context.Context, arg UpsertAccountReconciliationParams) (AccountReconciliation, error)

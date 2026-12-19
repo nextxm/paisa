@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"fmt"
 	"net/http"
@@ -11,8 +12,9 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
-	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -64,9 +66,8 @@ func resolveForeignSourceCurrency(db *gorm.DB, commodityName, baseCurrency strin
 		return commUpper, true
 	}
 	// Check latest price quote currency for security
-	var p price.Price
-	if err := db.Where("commodity_name = ?", commodityName).Order("date DESC").First(&p).Error; err == nil {
-		q := strings.ToUpper(strings.TrimSpace(p.QuoteCommodity))
+	if priceRows, err := dbutil.Queries(db).ListPricesByCommodityDesc(context.Background(), dbutil.NullString(commodityName)); err == nil && len(priceRows) > 0 {
+		q := strings.ToUpper(strings.TrimSpace(priceRows[0].QuoteCommodity.String))
 		if q != "" && q != baseUpper {
 			return q, true
 		}
@@ -254,13 +255,16 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 				dateMap[d.Format("2006-01-02")] = d
 			}
 		}
-		var priceDates []time.Time
-		db.Model(&price.Price{}).
-			Where("commodity_name IN ? AND date >= ? AND date <= ?", []string{key.Commodity, srcCurr}, calStart, effectiveEnd).
-			Pluck("date", &priceDates)
+		priceDates, _ := dbutil.Queries(db).ListPriceDatesInRange(context.Background(), sqlcdb.ListPriceDatesInRangeParams{
+			JsonArrayLength: dbutil.JSONStringArray([]string{key.Commodity, srcCurr}),
+			Date:            dbutil.NullTime(calStart),
+			Date_2:          dbutil.NullTime(effectiveEnd),
+		})
 		for _, d := range priceDates {
-			nd := utils.ToDate(d)
-			dateMap[nd.Format("2006-01-02")] = nd
+			if d.Valid {
+				nd := utils.ToDate(d.Time)
+				dateMap[nd.Format("2006-01-02")] = nd
+			}
 		}
 
 		evalDates := make([]time.Time, 0, len(dateMap))

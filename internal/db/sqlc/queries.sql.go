@@ -54,6 +54,17 @@ func (q *Queries) CountNPSSchemes(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countPostings = `-- name: CountPostings :one
+SELECT COUNT(*) FROM postings
+`
+
+func (q *Queries) CountPostings(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPostings)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteAccountNote = `-- name: DeleteAccountNote :exec
 DELETE FROM account_notes
 WHERE account = ?1
@@ -1336,6 +1347,158 @@ func (q *Queries) ListAllPostingAttributes(ctx context.Context) ([]PostingAttrib
 	return items, nil
 }
 
+const listAllPostingsOrdered = `-- name: ListAllPostingsOrdered :many
+SELECT
+    id, transaction_id, date, payee, account, commodity,
+    quantity, amount, original_amount, quantity_num, amount_num, original_amount_num,
+    status, tag_recurring, tag_period, transaction_begin_line, transaction_end_line,
+    file_name, forecast, note, transaction_note, transaction_hash
+FROM postings
+ORDER BY date ASC, transaction_begin_line ASC, id ASC
+`
+
+func (q *Queries) ListAllPostingsOrdered(ctx context.Context) ([]Posting, error) {
+	rows, err := q.db.QueryContext(ctx, listAllPostingsOrdered)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Posting
+	for rows.Next() {
+		var i Posting
+		if err := rows.Scan(
+			&i.ID,
+			&i.TransactionID,
+			&i.Date,
+			&i.Payee,
+			&i.Account,
+			&i.Commodity,
+			&i.Quantity,
+			&i.Amount,
+			&i.OriginalAmount,
+			&i.QuantityNum,
+			&i.AmountNum,
+			&i.OriginalAmountNum,
+			&i.Status,
+			&i.TagRecurring,
+			&i.TagPeriod,
+			&i.TransactionBeginLine,
+			&i.TransactionEndLine,
+			&i.FileName,
+			&i.Forecast,
+			&i.Note,
+			&i.TransactionNote,
+			&i.TransactionHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAllPrices = `-- name: ListAllPrices :many
+SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
+FROM prices
+`
+
+func (q *Queries) ListAllPrices(ctx context.Context) ([]Price, error) {
+	rows, err := q.db.QueryContext(ctx, listAllPrices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Price
+	for rows.Next() {
+		var i Price
+		if err := rows.Scan(
+			&i.ID,
+			&i.Date,
+			&i.CommodityType,
+			&i.CommodityID,
+			&i.CommodityName,
+			&i.QuoteCommodity,
+			&i.Value,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCapitalGainsPostingsByTxIDs = `-- name: ListCapitalGainsPostingsByTxIDs :many
+SELECT
+    id, transaction_id, date, payee, account, commodity,
+    quantity, amount, original_amount, quantity_num, amount_num, original_amount_num,
+    status, tag_recurring, tag_period, transaction_begin_line, transaction_end_line,
+    file_name, forecast, note, transaction_note, transaction_hash
+FROM postings
+WHERE json_array_length(?1) > 0
+  AND transaction_id IN (SELECT value FROM json_each(?1))
+  AND account LIKE 'Income:CapitalGains:%'
+  AND forecast = 0
+`
+
+func (q *Queries) ListCapitalGainsPostingsByTxIDs(ctx context.Context, jsonArrayLength interface{}) ([]Posting, error) {
+	rows, err := q.db.QueryContext(ctx, listCapitalGainsPostingsByTxIDs, jsonArrayLength)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Posting
+	for rows.Next() {
+		var i Posting
+		if err := rows.Scan(
+			&i.ID,
+			&i.TransactionID,
+			&i.Date,
+			&i.Payee,
+			&i.Account,
+			&i.Commodity,
+			&i.Quantity,
+			&i.Amount,
+			&i.OriginalAmount,
+			&i.QuantityNum,
+			&i.AmountNum,
+			&i.OriginalAmountNum,
+			&i.Status,
+			&i.TagRecurring,
+			&i.TagPeriod,
+			&i.TransactionBeginLine,
+			&i.TransactionEndLine,
+			&i.FileName,
+			&i.Forecast,
+			&i.Note,
+			&i.TransactionNote,
+			&i.TransactionHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCorrectedParserTrainingLogs = `-- name: ListCorrectedParserTrainingLogs :many
 SELECT
     id, created_at, input_text, predicted_date, predicted_amount, predicted_currency,
@@ -1399,6 +1562,182 @@ func (q *Queries) ListCorrectedParserTrainingLogs(ctx context.Context, arg ListC
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDistinctPostingAccounts = `-- name: ListDistinctPostingAccounts :many
+SELECT DISTINCT account
+FROM postings
+WHERE account IS NOT NULL AND account != ''
+ORDER BY account ASC
+`
+
+func (q *Queries) ListDistinctPostingAccounts(ctx context.Context) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listDistinctPostingAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var account sql.NullString
+		if err := rows.Scan(&account); err != nil {
+			return nil, err
+		}
+		items = append(items, account)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDistinctPostingCommodities = `-- name: ListDistinctPostingCommodities :many
+SELECT DISTINCT commodity
+FROM postings
+WHERE commodity IS NOT NULL AND commodity != ''
+ORDER BY commodity ASC
+`
+
+func (q *Queries) ListDistinctPostingCommodities(ctx context.Context) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listDistinctPostingCommodities)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var commodity sql.NullString
+		if err := rows.Scan(&commodity); err != nil {
+			return nil, err
+		}
+		items = append(items, commodity)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDistinctPostingDatesUntil = `-- name: ListDistinctPostingDatesUntil :many
+SELECT DISTINCT date
+FROM postings
+WHERE date <= ?1
+`
+
+func (q *Queries) ListDistinctPostingDatesUntil(ctx context.Context, date sql.NullTime) ([]sql.NullTime, error) {
+	rows, err := q.db.QueryContext(ctx, listDistinctPostingDatesUntil, date)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullTime
+	for rows.Next() {
+		var date sql.NullTime
+		if err := rows.Scan(&date); err != nil {
+			return nil, err
+		}
+		items = append(items, date)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDistinctPriceCommodities = `-- name: ListDistinctPriceCommodities :many
+SELECT DISTINCT commodity_name
+FROM prices
+WHERE commodity_name IS NOT NULL AND commodity_name != ''
+`
+
+func (q *Queries) ListDistinctPriceCommodities(ctx context.Context) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listDistinctPriceCommodities)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var commodity_name sql.NullString
+		if err := rows.Scan(&commodity_name); err != nil {
+			return nil, err
+		}
+		items = append(items, commodity_name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDistinctPriceQuotes = `-- name: ListDistinctPriceQuotes :many
+SELECT DISTINCT quote_commodity
+FROM prices
+WHERE quote_commodity IS NOT NULL AND quote_commodity != ''
+`
+
+func (q *Queries) ListDistinctPriceQuotes(ctx context.Context) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listDistinctPriceQuotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var quote_commodity sql.NullString
+		if err := rows.Scan(&quote_commodity); err != nil {
+			return nil, err
+		}
+		items = append(items, quote_commodity)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDistinctPriceSources = `-- name: ListDistinctPriceSources :many
+SELECT DISTINCT source
+FROM prices
+WHERE source IS NOT NULL AND source != ''
+`
+
+func (q *Queries) ListDistinctPriceSources(ctx context.Context) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, listDistinctPriceSources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var source sql.NullString
+		if err := rows.Scan(&source); err != nil {
+			return nil, err
+		}
+		items = append(items, source)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1903,6 +2242,63 @@ func (q *Queries) ListParserTrainingLogs(ctx context.Context, arg ListParserTrai
 	return items, nil
 }
 
+const listPendingPostings = `-- name: ListPendingPostings :many
+SELECT
+    id, transaction_id, date, payee, account, commodity,
+    quantity, amount, original_amount, quantity_num, amount_num, original_amount_num,
+    status, tag_recurring, tag_period, transaction_begin_line, transaction_end_line,
+    file_name, forecast, note, transaction_note, transaction_hash
+FROM postings
+WHERE status = 'pending'
+ORDER BY date DESC, transaction_begin_line ASC, id ASC
+`
+
+func (q *Queries) ListPendingPostings(ctx context.Context) ([]Posting, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingPostings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Posting
+	for rows.Next() {
+		var i Posting
+		if err := rows.Scan(
+			&i.ID,
+			&i.TransactionID,
+			&i.Date,
+			&i.Payee,
+			&i.Account,
+			&i.Commodity,
+			&i.Quantity,
+			&i.Amount,
+			&i.OriginalAmount,
+			&i.QuantityNum,
+			&i.AmountNum,
+			&i.OriginalAmountNum,
+			&i.Status,
+			&i.TagRecurring,
+			&i.TagPeriod,
+			&i.TransactionBeginLine,
+			&i.TransactionEndLine,
+			&i.FileName,
+			&i.Forecast,
+			&i.Note,
+			&i.TransactionNote,
+			&i.TransactionHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPortfolioParentCommodityIDs = `-- name: ListPortfolioParentCommodityIDs :many
 SELECT DISTINCT parent_commodity_id
 FROM portfolios
@@ -2365,6 +2761,44 @@ func (q *Queries) ListPresets(ctx context.Context) ([]Preset, error) {
 	return items, nil
 }
 
+const listPriceDatesInRange = `-- name: ListPriceDatesInRange :many
+SELECT date
+FROM prices
+WHERE json_array_length(?1) > 0
+  AND commodity_name IN (SELECT value FROM json_each(?1))
+  AND date >= ?2
+  AND date <= ?3
+`
+
+type ListPriceDatesInRangeParams struct {
+	JsonArrayLength interface{}
+	Date            sql.NullTime
+	Date_2          sql.NullTime
+}
+
+func (q *Queries) ListPriceDatesInRange(ctx context.Context, arg ListPriceDatesInRangeParams) ([]sql.NullTime, error) {
+	rows, err := q.db.QueryContext(ctx, listPriceDatesInRange, arg.JsonArrayLength, arg.Date, arg.Date_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullTime
+	for rows.Next() {
+		var date sql.NullTime
+		if err := rows.Scan(&date); err != nil {
+			return nil, err
+		}
+		items = append(items, date)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPrices = `-- name: ListPrices :many
 SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
 FROM prices
@@ -2396,6 +2830,45 @@ func (q *Queries) ListPrices(ctx context.Context, arg ListPricesParams) ([]Price
 		arg.Column6,
 		arg.Date_2,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Price
+	for rows.Next() {
+		var i Price
+		if err := rows.Scan(
+			&i.ID,
+			&i.Date,
+			&i.CommodityType,
+			&i.CommodityID,
+			&i.CommodityName,
+			&i.QuoteCommodity,
+			&i.Value,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPricesByCommodityDesc = `-- name: ListPricesByCommodityDesc :many
+SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
+FROM prices
+WHERE commodity_name = ?1
+ORDER BY date DESC, quote_commodity ASC
+`
+
+func (q *Queries) ListPricesByCommodityDesc(ctx context.Context, commodityName sql.NullString) ([]Price, error) {
+	rows, err := q.db.QueryContext(ctx, listPricesByCommodityDesc, commodityName)
 	if err != nil {
 		return nil, err
 	}

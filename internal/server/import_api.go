@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
 	"github.com/ananthakumaran/paisa/internal/config"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"github.com/ananthakumaran/paisa/internal/importer"
 	"github.com/ananthakumaran/paisa/internal/ledger"
 	"github.com/ananthakumaran/paisa/internal/model/import_rule"
@@ -729,12 +731,14 @@ type PendingImportTransaction struct {
 // HandleGetPendingImports returns all transactions marked with ! (status = "pending") for review.
 func HandleGetPendingImports(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var rows []posting.Posting
-		if err := db.Where("status = ?", "pending").
-			Order("date desc, transaction_begin_line asc, id asc").
-			Find(&rows).Error; err != nil {
+		sqlRows, err := dbutil.Queries(db).ListPendingPostings(context.Background())
+		if err != nil {
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
 			return
+		}
+		rows := make([]posting.Posting, len(sqlRows))
+		for i, r := range sqlRows {
+			rows[i] = posting.FromSQLCRow(r)
 		}
 
 		order := make([]string, 0)

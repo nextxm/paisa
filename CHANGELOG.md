@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Migrate Remaining Direct `postings` & `prices` Queries to `sqlc`**: Added `ListDistinctPostingAccounts`, `ListDistinctPostingCommodities`, `CountPostings`, `ListAllPostingsOrdered`, `ListPendingPostings`, `ListCapitalGainsPostingsByTxIDs`, `ListDistinctPostingDatesUntil`, `ListAllPrices`, `ListPricesByCommodityDesc`, `ListPriceDatesInRange`, and `ListDistinctPrice*` to `internal/db/queries.sql` (plus `posting.FromSQLCRow` and `price.FromSQLCRow`), and migrated all remaining direct GORM queries in `accounting/account.go`, `service/market.go`, `doctor.go`, `editor.go`, `import_api.go`, `lot_matching.go`, `price.go`, `schedule_fa.go`, `setup_check.go`, and `tax_summary.go` to `sqlc`.
+
 - **Route Server `query.Init` Filters Through `sqlc`**: Added `FromDate`, `ToDate`, `BeforeDate`, `DateRange`, `Account`, `RecurringOnly`, and `SearchText` to `internal/query/posting.go` (backed by `recurring_only` and `search_like` in `internal/db/queries.sql`) and updated `cash_flow.go`, `corporate_action.go`, `credit_card.go`, `dashboard.go`, `expense.go`, `health_scorecard.go`, `liquidity_forecast.go`, `recurring.go`, `report_summary.go`, `tax_summary.go`, and `transaction.go` to use typed `sqlc` filters instead of falling back to legacy GORM `.Where(...)`.
 
 - **Migrate All 4 Snapshot Models to `sqlc`**: Added `dashboard_snapshots`, `report_snapshots`, `investment_income_snapshots`, and `projection_snapshots` tables and typed `sqlc` queries (with `decimal.Decimal` overrides) to `internal/db/schema.sql`, `sqlc.yaml`, and `internal/db/queries.sql`, and migrated `dashboard_snapshot`, `report_snapshot`, `investment_income_snapshot`, and `projection_snapshot` from GORM to `sqlc`.

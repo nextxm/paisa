@@ -217,6 +217,33 @@ func StampTransactionHash(postings []*Posting) {
 	}
 }
 
+// FromSQLCRow converts a generated sqlc Posting row into a domain Posting.
+func FromSQLCRow(row sqlcdb.Posting) Posting {
+	p := Posting{
+		ID:                   uint(row.ID),
+		TransactionID:        row.TransactionID.String,
+		Date:                 utils.ToDate(row.Date.Time),
+		Payee:                row.Payee.String,
+		Account:              row.Account.String,
+		Commodity:            row.Commodity.String,
+		Quantity:             row.Quantity,
+		Amount:               row.Amount,
+		OriginalAmount:       row.OriginalAmount,
+		Status:               row.Status.String,
+		TagRecurring:         row.TagRecurring.String,
+		TagPeriod:            row.TagPeriod.String,
+		TransactionBeginLine: uint64(row.TransactionBeginLine.Int64),
+		TransactionEndLine:   uint64(row.TransactionEndLine.Int64),
+		FileName:             row.FileName.String,
+		Forecast:             row.Forecast.Bool,
+		Note:                 row.Note.String,
+		TransactionNote:      row.TransactionNote.String,
+		TransactionHash:      row.TransactionHash.String,
+	}
+	p.PreserveOriginalAmount()
+	return p
+}
+
 func insertPostingParams(p *Posting) sqlcdb.InsertPostingParams {
 	return sqlcdb.InsertPostingParams{
 		TransactionID:        dbutil.NullString(p.TransactionID),

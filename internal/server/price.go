@@ -2,6 +2,8 @@ package server
 
 import (
 	"archive/zip"
+	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"sort"
@@ -14,9 +16,9 @@ import (
 
 	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/config"
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	"github.com/ananthakumaran/paisa/internal/model"
 	"github.com/ananthakumaran/paisa/internal/model/metadata"
-	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/scraper"
 	"github.com/ananthakumaran/paisa/internal/service"
@@ -133,17 +135,17 @@ func GetPricesHandler(db *gorm.DB, c *gin.Context) {
 	// - remove the default currency itself, since hledger records reverse
 	//   price entries (e.g. INR→NIFTY) that we don't want to surface here.
 	if !q.hasFilters() {
-		delete(grouped, config.DefaultCurrency())
-		var commodities []string
-		if err := db.Model(&posting.Posting{}).
-			Where("commodity != ?", config.DefaultCurrency()).
-			Distinct().
-			Pluck("commodity", &commodities).Error; err != nil {
+		dc := config.DefaultCurrency()
+		delete(grouped, dc)
+		rows, err := dbutil.Queries(db).ListDistinctPostingCommodities(context.Background())
+		if err != nil {
 			log.WithError(err).Warn("GetPricesHandler: failed to load commodities from postings; some commodities without prices may be missing from the response")
 		} else {
-			for _, commodity := range commodities {
-				if _, ok := grouped[commodity]; !ok {
-					grouped[commodity] = []price.Price{}
+			for _, r := range rows {
+				if r.Valid && r.String != "" && r.String != dc {
+					if _, ok := grouped[r.String]; !ok {
+						grouped[r.String] = []price.Price{}
+					}
 				}
 			}
 		}
@@ -214,18 +216,17 @@ func groupPricesByCommodity(prices []price.Price) map[string][]price.Price {
 // in the prices table.  This is used by the UI to populate report-currency
 // selectors on valuation pages.
 func GetPriceCurrencies(db *gorm.DB, c *gin.Context) {
-	var currencies []string
-	if err := db.Model(&price.Price{}).Distinct().Pluck("quote_commodity", &currencies).Error; err != nil {
+	rows, err := dbutil.Queries(db).ListDistinctPriceQuotes(context.Background())
+	if err != nil {
 		log.WithError(err).Error("GetPriceCurrencies: query failed")
 		RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to query currencies")
 		return
 	}
 
-	// Filter out empty strings; sort for a deterministic response.
-	filtered := make([]string, 0, len(currencies))
-	for _, cur := range currencies {
-		if cur != "" {
-			filtered = append(filtered, cur)
+	filtered := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.Valid && r.String != "" {
+			filtered = append(filtered, r.String)
 		}
 	}
 	sort.Strings(filtered)
@@ -236,31 +237,44 @@ func GetPriceCurrencies(db *gorm.DB, c *gin.Context) {
 // GetPriceFilters returns the distinct base commodities, quote currencies, and
 // sources present in the prices table for populating the price page filters.
 func GetPriceFilters(db *gorm.DB, c *gin.Context) {
-	var bases []string
-	if err := db.Model(&price.Price{}).Distinct().Pluck("commodity_name", &bases).Error; err != nil {
+	ctx := context.Background()
+	q := dbutil.Queries(db)
+	baseRows, err := q.ListDistinctPriceCommodities(ctx)
+	if err != nil {
 		log.WithError(err).Error("GetPriceFilters: base query failed")
 		RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to query price filters")
 		return
 	}
 
-	var quotes []string
-	if err := db.Model(&price.Price{}).Distinct().Pluck("quote_commodity", &quotes).Error; err != nil {
+	quoteRows, err := q.ListDistinctPriceQuotes(ctx)
+	if err != nil {
 		log.WithError(err).Error("GetPriceFilters: quote query failed")
 		RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to query price filters")
 		return
 	}
 
-	var sources []string
-	if err := db.Model(&price.Price{}).Distinct().Pluck("source", &sources).Error; err != nil {
+	sourceRows, err := q.ListDistinctPriceSources(ctx)
+	if err != nil {
 		log.WithError(err).Error("GetPriceFilters: source query failed")
 		RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to query price filters")
 		return
 	}
 
+	toStrings := func(rows []sql.NullString) []string {
+		out := make([]string, 0, len(rows))
+		for _, r := range rows {
+			if r.Valid && r.String != "" {
+				out = append(out, r.String)
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"bases":   nonEmptySortedStrings(bases),
-		"quotes":  nonEmptySortedStrings(quotes),
-		"sources": nonEmptySortedStrings(sources),
+		"bases":   toStrings(baseRows),
+		"quotes":  toStrings(quoteRows),
+		"sources": toStrings(sourceRows),
 	})
 }
 
