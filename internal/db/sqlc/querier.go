@@ -15,30 +15,41 @@ import (
 type Querier interface {
 	DeleteAllAccountBalances(ctx context.Context) error
 	DeleteAllMonthlyAccountBalances(ctx context.Context) error
+	DeleteAllPostingAttributes(ctx context.Context) error
 	DeleteAllPostings(ctx context.Context) error
 	DeleteAllTerminalJobs(ctx context.Context) error
+	DeleteExpiredCaches(ctx context.Context, expiresAt sql.NullTime) error
+	DeleteExpiredSessions(ctx context.Context, expiresAt sql.NullTime) error
 	DeletePortfoliosByTypeAndParent(ctx context.Context, arg DeletePortfoliosByTypeAndParentParams) error
 	DeletePostingsByTransactionID(ctx context.Context, transactionID sql.NullString) error
 	DeletePricesByType(ctx context.Context, commodityType config.CommodityType) error
+	DeleteSessionByToken(ctx context.Context, token string) error
 	DeleteTerminalJobsBefore(ctx context.Context, createdAt time.Time) error
 	FindPriceByDateBaseQuote(ctx context.Context, arg FindPriceByDateBaseQuoteParams) (Price, error)
+	GetCacheByHashKey(ctx context.Context, hashKey sql.NullString) (Cach, error)
 	GetMetadata(ctx context.Context, key string) (string, error)
+	GetValidSessionByToken(ctx context.Context, arg GetValidSessionByTokenParams) (Session, error)
 	GroupPostingSums(ctx context.Context, arg GroupPostingSumsParams) ([]GroupPostingSumsRow, error)
 	InsertAccountBalance(ctx context.Context, arg InsertAccountBalanceParams) error
 	InsertMonthlyAccountBalance(ctx context.Context, arg InsertMonthlyAccountBalanceParams) error
 	InsertPortfolio(ctx context.Context, arg InsertPortfolioParams) error
 	InsertPosting(ctx context.Context, arg InsertPostingParams) error
+	InsertPostingAttribute(ctx context.Context, arg InsertPostingAttributeParams) error
+	InsertSession(ctx context.Context, arg InsertSessionParams) (Session, error)
 	ListAccountBalances(ctx context.Context) ([]AccountBalance, error)
 	ListAccountBalancesByAccount(ctx context.Context, account string) ([]AccountBalance, error)
+	ListAllPostingAttributes(ctx context.Context) ([]PostingAttribute, error)
 	ListJobsAsc(ctx context.Context) ([]Job, error)
 	ListLatestPrices(ctx context.Context, arg ListLatestPricesParams) ([]Price, error)
 	ListMonthlyAccountBalances(ctx context.Context) ([]MonthlyAccountBalance, error)
 	ListPortfolioParentCommodityIDs(ctx context.Context) ([]sql.NullString, error)
 	ListPortfoliosByParent(ctx context.Context, parentCommodityID sql.NullString) ([]Portfolio, error)
+	ListPostingAttributesByTransactionIDs(ctx context.Context, jsonArrayLength interface{}) ([]PostingAttribute, error)
 	ListPostingTransactionHashes(ctx context.Context) ([]ListPostingTransactionHashesRow, error)
 	ListPostingsAsc(ctx context.Context, arg ListPostingsAscParams) ([]Posting, error)
 	ListPostingsDesc(ctx context.Context, arg ListPostingsDescParams) ([]Posting, error)
 	ListPrices(ctx context.Context, arg ListPricesParams) ([]Price, error)
+	UpsertCache(ctx context.Context, arg UpsertCacheParams) error
 	UpsertJob(ctx context.Context, arg UpsertJobParams) error
 	UpsertMetadata(ctx context.Context, arg UpsertMetadataParams) error
 	UpsertPrice(ctx context.Context, arg UpsertPriceParams) error

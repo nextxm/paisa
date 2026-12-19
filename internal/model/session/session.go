@@ -1,8 +1,13 @@
 package session
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/gofrs/uuid"
 	"gorm.io/gorm"
 )
@@ -26,34 +31,53 @@ func Create(db *gorm.DB, username string) (*Session, error) {
 		return nil, err
 	}
 
-	s := &Session{
+	now := time.Now()
+	row, err := dbutil.Queries(db).InsertSession(context.Background(), sqlcdb.InsertSessionParams{
 		Token:     id.String(),
 		Username:  username,
-		ExpiresAt: time.Now().Add(sessionDuration),
-	}
-	if err := db.Create(s).Error; err != nil {
+		ExpiresAt: dbutil.NullTime(now.Add(sessionDuration)),
+		CreatedAt: dbutil.NullTime(now),
+	})
+	if err != nil {
 		return nil, err
 	}
-	return s, nil
+	return &Session{
+		ID:        uint(row.ID),
+		Token:     row.Token,
+		Username:  row.Username,
+		ExpiresAt: row.ExpiresAt.Time,
+		CreatedAt: row.CreatedAt.Time,
+	}, nil
 }
 
 // FindByToken returns the unexpired session matching token, or an error
 // (including gorm.ErrRecordNotFound) if it does not exist or has expired.
 func FindByToken(db *gorm.DB, token string) (*Session, error) {
-	var s Session
-	err := db.Where("token = ? AND expires_at > ?", token, time.Now()).First(&s).Error
+	row, err := dbutil.Queries(db).GetValidSessionByToken(context.Background(), sqlcdb.GetValidSessionByTokenParams{
+		Token:     token,
+		ExpiresAt: dbutil.NullTime(time.Now()),
+	})
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, gorm.ErrRecordNotFound
+		}
 		return nil, err
 	}
-	return &s, nil
+	return &Session{
+		ID:        uint(row.ID),
+		Token:     row.Token,
+		Username:  row.Username,
+		ExpiresAt: row.ExpiresAt.Time,
+		CreatedAt: row.CreatedAt.Time,
+	}, nil
 }
 
 // DeleteByToken removes the session that matches the given token.
 func DeleteByToken(db *gorm.DB, token string) error {
-	return db.Where("token = ?", token).Delete(&Session{}).Error
+	return dbutil.Queries(db).DeleteSessionByToken(context.Background(), token)
 }
 
 // DeleteExpired removes all sessions whose expiry time is in the past.
 func DeleteExpired(db *gorm.DB) error {
-	return db.Exec("DELETE FROM sessions WHERE expires_at < ?", time.Now()).Error
+	return dbutil.Queries(db).DeleteExpiredSessions(context.Background(), dbutil.NullTime(time.Now()))
 }

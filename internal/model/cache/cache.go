@@ -1,14 +1,16 @@
 package cache
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/kelindar/binary"
 	"github.com/mitchellh/hashstructure/v2"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type Cache struct {
@@ -19,11 +21,7 @@ type Cache struct {
 }
 
 func DeleteExpired(db *gorm.DB) error {
-	err := db.Exec("DELETE FROM caches WHERE expires_at < ?", time.Now()).Error
-	if err != nil {
-		return err
-	}
-	return nil
+	return dbutil.Queries(db).DeleteExpiredCaches(context.Background(), dbutil.NullTime(time.Now()))
 }
 
 var (
@@ -47,16 +45,17 @@ func maybeCollectExpired(db *gorm.DB) {
 
 func Lookup[I any, K any](db *gorm.DB, key K, fallback func() I) I {
 	var item I
-	var cache Cache
 
 	maybeCollectExpired(db)
 
+	ctx := context.Background()
+	q := dbutil.Queries(db)
 	hash, err := hashstructure.Hash(key, hashstructure.FormatV2, nil)
 	hashKey := fmt.Sprintf("%d", hash)
 	if err == nil {
-		err := db.Where("hash_key = ?", hashKey).First(&cache).Error
-		if err == nil && time.Now().Before(cache.ExpiresAt) {
-			if err := binary.Unmarshal(cache.Value, &item); err == nil {
+		row, err := q.GetCacheByHashKey(ctx, dbutil.NullString(hashKey))
+		if err == nil && row.ExpiresAt.Valid && time.Now().Before(row.ExpiresAt.Time) {
+			if err := binary.Unmarshal(row.Value, &item); err == nil {
 				return item
 			}
 		}
@@ -65,15 +64,11 @@ func Lookup[I any, K any](db *gorm.DB, key K, fallback func() I) I {
 	item = fallback()
 	bytes, err := binary.Marshal(item)
 	if err == nil {
-		cache = Cache{
-			ExpiresAt: time.Now().Add(365 * 24 * time.Hour),
-			HashKey:   hashKey,
+		_ = q.UpsertCache(ctx, sqlcdb.UpsertCacheParams{
+			ExpiresAt: dbutil.NullTime(time.Now().Add(365 * 24 * time.Hour)),
+			HashKey:   dbutil.NullString(hashKey),
 			Value:     bytes,
-		}
-		db.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "hash_key"}},
-			DoUpdates: clause.AssignmentColumns([]string{"expires_at", "value"}),
-		}).Create(&cache)
+		})
 	}
 	return item
 }

@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Migrate `cache`, `posting_tag`, & `session` to `sqlc`**: Added `caches`, `posting_attributes`, and `sessions` tables and typed queries to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/cache`, `internal/model/posting_tag`, and `internal/model/session` from GORM queries to `sqlc`.
+
 - **Migrate `metadata` & `jobs` (`worker`) to `sqlc`**: Added `metadata` and `jobs` table definitions and typed queries (`GetMetadata`, `UpsertMetadata`, `ListJobsAsc`, `DeleteTerminalJobsBefore`, `DeleteAllTerminalJobs`, `UpsertJob`) to `internal/db/schema.sql` and `internal/db/queries.sql`, and migrated `internal/model/metadata` and `internal/service/worker` from GORM queries to `sqlc`.
 
 - **Migrate `account_balances` & `monthly_account_balances` to `sqlc`**: Added `account_balances` and `monthly_account_balances` tables, decimal overrides, and typed queries (`ListAccountBalances`, `ListAccountBalancesByAccount`, `DeleteAllAccountBalances`, `InsertAccountBalance`, `ListMonthlyAccountBalances`, `DeleteAllMonthlyAccountBalances`, `InsertMonthlyAccountBalance`) to `internal/db/schema.sql`, `sqlc.yaml`, and `internal/db/queries.sql`, and migrated `internal/model/account_balance` and `internal/model/monthly_account_balance` from GORM queries to `sqlc`.

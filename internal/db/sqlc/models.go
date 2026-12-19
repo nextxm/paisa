@@ -21,6 +21,13 @@ type AccountBalance struct {
 	UpdatedAt sql.NullTime
 }
 
+type Cach struct {
+	ID        int64
+	ExpiresAt sql.NullTime
+	HashKey   sql.NullString
+	Value     []byte
+}
+
 type Job struct {
 	ID             string
 	Type           string
@@ -90,6 +97,13 @@ type Posting struct {
 	TransactionHash      sql.NullString
 }
 
+type PostingAttribute struct {
+	TransactionID string
+	TagsJson      sql.NullString
+	LinksJson     sql.NullString
+	MetadataJson  sql.NullString
+}
+
 type Price struct {
 	ID             int64
 	Date           sql.NullTime
@@ -99,4 +113,12 @@ type Price struct {
 	QuoteCommodity sql.NullString
 	Value          decimal.Decimal
 	Source         sql.NullString
+}
+
+type Session struct {
+	ID        int64
+	Token     string
+	Username  string
+	ExpiresAt sql.NullTime
+	CreatedAt sql.NullTime
 }

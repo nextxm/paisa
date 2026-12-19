@@ -1,9 +1,12 @@
 package posting_tag
 
 import (
+	"context"
 	"encoding/json"
 	"sort"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"gorm.io/gorm"
 )
@@ -33,7 +36,9 @@ type AnnotationsSummary struct {
 
 // SyncForPostings replaces stored transaction attributes from the parsed postings slice.
 func SyncForPostings(db *gorm.DB, postings []*posting.Posting) error {
-	if err := db.Where("1 = 1").Delete(&PostingAttribute{}).Error; err != nil {
+	ctx := context.Background()
+	q := dbutil.Queries(db)
+	if err := q.DeleteAllPostingAttributes(ctx); err != nil {
 		return err
 	}
 
@@ -81,7 +86,6 @@ func SyncForPostings(db *gorm.DB, postings []*posting.Posting) error {
 		return nil
 	}
 
-	rows := make([]PostingAttribute, 0, len(byTx))
 	for txID, m := range byTx {
 		tags := make([]string, 0, len(m.tags))
 		for t := range m.tags {
@@ -99,15 +103,17 @@ func SyncForPostings(db *gorm.DB, postings []*posting.Posting) error {
 		lb, _ := json.Marshal(links)
 		mb, _ := json.Marshal(m.meta)
 
-		rows = append(rows, PostingAttribute{
+		if err := q.InsertPostingAttribute(ctx, sqlcdb.InsertPostingAttributeParams{
 			TransactionID: txID,
-			TagsJSON:      string(tb),
-			LinksJSON:     string(lb),
-			MetadataJSON:  string(mb),
-		})
+			TagsJson:      dbutil.NullString(string(tb)),
+			LinksJson:     dbutil.NullString(string(lb)),
+			MetadataJson:  dbutil.NullString(string(mb)),
+		}); err != nil {
+			return err
+		}
 	}
 
-	return db.CreateInBatches(rows, 200).Error
+	return nil
 }
 
 // EnrichPostings populates Tags, Links, and Metadata on each posting in-place.
@@ -127,21 +133,8 @@ func EnrichPostings(db *gorm.DB, postings []posting.Posting) {
 		return
 	}
 
-	var attrs []PostingAttribute
-	// Query in chunks to stay well below SQLite's bind parameter limit
-	const chunkSize = 500
-	for i := 0; i < len(txIDs); i += chunkSize {
-		end := i + chunkSize
-		if end > len(txIDs) {
-			end = len(txIDs)
-		}
-		var batch []PostingAttribute
-		if err := db.Where("transaction_id IN ?", txIDs[i:end]).Find(&batch).Error; err != nil {
-			continue
-		}
-		attrs = append(attrs, batch...)
-	}
-	if len(attrs) == 0 {
+	attrs, err := dbutil.Queries(db).ListPostingAttributesByTransactionIDs(context.Background(), dbutil.JSONStringArray(txIDs))
+	if err != nil || len(attrs) == 0 {
 		return
 	}
 
@@ -153,14 +146,14 @@ func EnrichPostings(db *gorm.DB, postings []posting.Posting) {
 	attrMap := make(map[string]decoded, len(attrs))
 	for _, a := range attrs {
 		var d decoded
-		if a.TagsJSON != "" && a.TagsJSON != "[]" {
-			_ = json.Unmarshal([]byte(a.TagsJSON), &d.tags)
+		if a.TagsJson.Valid && a.TagsJson.String != "" && a.TagsJson.String != "[]" {
+			_ = json.Unmarshal([]byte(a.TagsJson.String), &d.tags)
 		}
-		if a.LinksJSON != "" && a.LinksJSON != "[]" {
-			_ = json.Unmarshal([]byte(a.LinksJSON), &d.links)
+		if a.LinksJson.Valid && a.LinksJson.String != "" && a.LinksJson.String != "[]" {
+			_ = json.Unmarshal([]byte(a.LinksJson.String), &d.links)
 		}
-		if a.MetadataJSON != "" && a.MetadataJSON != "{}" {
-			_ = json.Unmarshal([]byte(a.MetadataJSON), &d.meta)
+		if a.MetadataJson.Valid && a.MetadataJson.String != "" && a.MetadataJson.String != "{}" {
+			_ = json.Unmarshal([]byte(a.MetadataJson.String), &d.meta)
 		}
 		attrMap[a.TransactionID] = d
 	}
@@ -188,9 +181,18 @@ func EnrichPostings(db *gorm.DB, postings []posting.Posting) {
 
 // GetSummary returns all distinct tags (with transaction counts), links, and metadata keys.
 func GetSummary(db *gorm.DB) AnnotationsSummary {
-	var attrs []PostingAttribute
-	if err := db.Find(&attrs).Error; err != nil {
+	sqlRows, err := dbutil.Queries(db).ListAllPostingAttributes(context.Background())
+	if err != nil {
 		return AnnotationsSummary{Tags: []TagSummary{}, Links: []string{}, MetadataKeys: []string{}}
+	}
+	attrs := make([]PostingAttribute, len(sqlRows))
+	for i, r := range sqlRows {
+		attrs[i] = PostingAttribute{
+			TransactionID: r.TransactionID,
+			TagsJSON:      r.TagsJson.String,
+			LinksJSON:     r.LinksJson.String,
+			MetadataJSON:  r.MetadataJson.String,
+		}
 	}
 
 	tagCounts := make(map[string]int)

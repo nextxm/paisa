@@ -32,6 +32,15 @@ func (q *Queries) DeleteAllMonthlyAccountBalances(ctx context.Context) error {
 	return err
 }
 
+const deleteAllPostingAttributes = `-- name: DeleteAllPostingAttributes :exec
+DELETE FROM posting_attributes
+`
+
+func (q *Queries) DeleteAllPostingAttributes(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllPostingAttributes)
+	return err
+}
+
 const deleteAllPostings = `-- name: DeleteAllPostings :exec
 DELETE FROM postings
 `
@@ -48,6 +57,26 @@ WHERE status = 'completed' OR status = 'failed'
 
 func (q *Queries) DeleteAllTerminalJobs(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, deleteAllTerminalJobs)
+	return err
+}
+
+const deleteExpiredCaches = `-- name: DeleteExpiredCaches :exec
+DELETE FROM caches
+WHERE expires_at < ?1
+`
+
+func (q *Queries) DeleteExpiredCaches(ctx context.Context, expiresAt sql.NullTime) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredCaches, expiresAt)
+	return err
+}
+
+const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
+DELETE FROM sessions
+WHERE expires_at < ?1
+`
+
+func (q *Queries) DeleteExpiredSessions(ctx context.Context, expiresAt sql.NullTime) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredSessions, expiresAt)
 	return err
 }
 
@@ -84,6 +113,16 @@ WHERE commodity_type = ?1
 
 func (q *Queries) DeletePricesByType(ctx context.Context, commodityType config.CommodityType) error {
 	_, err := q.db.ExecContext(ctx, deletePricesByType, commodityType)
+	return err
+}
+
+const deleteSessionByToken = `-- name: DeleteSessionByToken :exec
+DELETE FROM sessions
+WHERE token = ?1
+`
+
+func (q *Queries) DeleteSessionByToken(ctx context.Context, token string) error {
+	_, err := q.db.ExecContext(ctx, deleteSessionByToken, token)
 	return err
 }
 
@@ -130,6 +169,29 @@ func (q *Queries) FindPriceByDateBaseQuote(ctx context.Context, arg FindPriceByD
 	return i, err
 }
 
+const getCacheByHashKey = `-- name: GetCacheByHashKey :one
+SELECT
+    id,
+    expires_at,
+    hash_key,
+    value
+FROM caches
+WHERE hash_key = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetCacheByHashKey(ctx context.Context, hashKey sql.NullString) (Cach, error) {
+	row := q.db.QueryRowContext(ctx, getCacheByHashKey, hashKey)
+	var i Cach
+	err := row.Scan(
+		&i.ID,
+		&i.ExpiresAt,
+		&i.HashKey,
+		&i.Value,
+	)
+	return i, err
+}
+
 const getMetadata = `-- name: GetMetadata :one
 SELECT value
 FROM metadata
@@ -142,6 +204,37 @@ func (q *Queries) GetMetadata(ctx context.Context, key string) (string, error) {
 	var value string
 	err := row.Scan(&value)
 	return value, err
+}
+
+const getValidSessionByToken = `-- name: GetValidSessionByToken :one
+SELECT
+    id,
+    token,
+    username,
+    expires_at,
+    created_at
+FROM sessions
+WHERE token = ?1
+  AND expires_at > ?2
+LIMIT 1
+`
+
+type GetValidSessionByTokenParams struct {
+	Token     string
+	ExpiresAt sql.NullTime
+}
+
+func (q *Queries) GetValidSessionByToken(ctx context.Context, arg GetValidSessionByTokenParams) (Session, error) {
+	row := q.db.QueryRowContext(ctx, getValidSessionByToken, arg.Token, arg.ExpiresAt)
+	var i Session
+	err := row.Scan(
+		&i.ID,
+		&i.Token,
+		&i.Username,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const groupPostingSums = `-- name: GroupPostingSums :many
@@ -466,6 +559,67 @@ func (q *Queries) InsertPosting(ctx context.Context, arg InsertPostingParams) er
 	return err
 }
 
+const insertPostingAttribute = `-- name: InsertPostingAttribute :exec
+INSERT INTO posting_attributes (
+    transaction_id,
+    tags_json,
+    links_json,
+    metadata_json
+) VALUES (?1, ?2, ?3, ?4)
+`
+
+type InsertPostingAttributeParams struct {
+	TransactionID string
+	TagsJson      sql.NullString
+	LinksJson     sql.NullString
+	MetadataJson  sql.NullString
+}
+
+func (q *Queries) InsertPostingAttribute(ctx context.Context, arg InsertPostingAttributeParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostingAttribute,
+		arg.TransactionID,
+		arg.TagsJson,
+		arg.LinksJson,
+		arg.MetadataJson,
+	)
+	return err
+}
+
+const insertSession = `-- name: InsertSession :one
+INSERT INTO sessions (
+    token,
+    username,
+    expires_at,
+    created_at
+) VALUES (?1, ?2, ?3, ?4)
+RETURNING id, token, username, expires_at, created_at
+`
+
+type InsertSessionParams struct {
+	Token     string
+	Username  string
+	ExpiresAt sql.NullTime
+	CreatedAt sql.NullTime
+}
+
+func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (Session, error) {
+	row := q.db.QueryRowContext(ctx, insertSession,
+		arg.Token,
+		arg.Username,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	var i Session
+	err := row.Scan(
+		&i.ID,
+		&i.Token,
+		&i.Username,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listAccountBalances = `-- name: ListAccountBalances :many
 SELECT
     id,
@@ -537,6 +691,43 @@ func (q *Queries) ListAccountBalancesByAccount(ctx context.Context, account stri
 			&i.Quantity,
 			&i.Amount,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAllPostingAttributes = `-- name: ListAllPostingAttributes :many
+SELECT
+    transaction_id,
+    tags_json,
+    links_json,
+    metadata_json
+FROM posting_attributes
+`
+
+func (q *Queries) ListAllPostingAttributes(ctx context.Context) ([]PostingAttribute, error) {
+	rows, err := q.db.QueryContext(ctx, listAllPostingAttributes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PostingAttribute
+	for rows.Next() {
+		var i PostingAttribute
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.TagsJson,
+			&i.LinksJson,
+			&i.MetadataJson,
 		); err != nil {
 			return nil, err
 		}
@@ -783,6 +974,45 @@ func (q *Queries) ListPortfoliosByParent(ctx context.Context, parentCommodityID 
 			&i.SecurityRating,
 			&i.SecurityIndustry,
 			&i.Percentage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostingAttributesByTransactionIDs = `-- name: ListPostingAttributesByTransactionIDs :many
+SELECT
+    transaction_id,
+    tags_json,
+    links_json,
+    metadata_json
+FROM posting_attributes
+WHERE json_array_length(?1) > 0
+  AND transaction_id IN (SELECT value FROM json_each(?1))
+`
+
+func (q *Queries) ListPostingAttributesByTransactionIDs(ctx context.Context, jsonArrayLength interface{}) ([]PostingAttribute, error) {
+	rows, err := q.db.QueryContext(ctx, listPostingAttributesByTransactionIDs, jsonArrayLength)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PostingAttribute
+	for rows.Next() {
+		var i PostingAttribute
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.TagsJson,
+			&i.LinksJson,
+			&i.MetadataJson,
 		); err != nil {
 			return nil, err
 		}
@@ -1162,6 +1392,25 @@ func (q *Queries) ListPrices(ctx context.Context, arg ListPricesParams) ([]Price
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertCache = `-- name: UpsertCache :exec
+INSERT INTO caches (expires_at, hash_key, value)
+VALUES (?1, ?2, ?3)
+ON CONFLICT(hash_key) DO UPDATE SET
+    expires_at = excluded.expires_at,
+    value = excluded.value
+`
+
+type UpsertCacheParams struct {
+	ExpiresAt sql.NullTime
+	HashKey   sql.NullString
+	Value     []byte
+}
+
+func (q *Queries) UpsertCache(ctx context.Context, arg UpsertCacheParams) error {
+	_, err := q.db.ExecContext(ctx, upsertCache, arg.ExpiresAt, arg.HashKey, arg.Value)
+	return err
 }
 
 const upsertJob = `-- name: UpsertJob :exec

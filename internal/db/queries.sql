@@ -460,3 +460,82 @@ ON CONFLICT(id) DO UPDATE SET
     started_at = excluded.started_at,
     finished_at = excluded.finished_at,
     updated_at = excluded.updated_at;
+
+-- name: GetCacheByHashKey :one
+SELECT
+    id,
+    expires_at,
+    hash_key,
+    value
+FROM caches
+WHERE hash_key = ?1
+LIMIT 1;
+
+-- name: UpsertCache :exec
+INSERT INTO caches (expires_at, hash_key, value)
+VALUES (?1, ?2, ?3)
+ON CONFLICT(hash_key) DO UPDATE SET
+    expires_at = excluded.expires_at,
+    value = excluded.value;
+
+-- name: DeleteExpiredCaches :exec
+DELETE FROM caches
+WHERE expires_at < ?1;
+
+-- name: DeleteAllPostingAttributes :exec
+DELETE FROM posting_attributes;
+
+-- name: InsertPostingAttribute :exec
+INSERT INTO posting_attributes (
+    transaction_id,
+    tags_json,
+    links_json,
+    metadata_json
+) VALUES (?1, ?2, ?3, ?4);
+
+-- name: ListPostingAttributesByTransactionIDs :many
+SELECT
+    transaction_id,
+    tags_json,
+    links_json,
+    metadata_json
+FROM posting_attributes
+WHERE json_array_length(?1) > 0
+  AND transaction_id IN (SELECT value FROM json_each(?1));
+
+-- name: ListAllPostingAttributes :many
+SELECT
+    transaction_id,
+    tags_json,
+    links_json,
+    metadata_json
+FROM posting_attributes;
+
+-- name: InsertSession :one
+INSERT INTO sessions (
+    token,
+    username,
+    expires_at,
+    created_at
+) VALUES (?1, ?2, ?3, ?4)
+RETURNING id, token, username, expires_at, created_at;
+
+-- name: GetValidSessionByToken :one
+SELECT
+    id,
+    token,
+    username,
+    expires_at,
+    created_at
+FROM sessions
+WHERE token = ?1
+  AND expires_at > ?2
+LIMIT 1;
+
+-- name: DeleteSessionByToken :exec
+DELETE FROM sessions
+WHERE token = ?1;
+
+-- name: DeleteExpiredSessions :exec
+DELETE FROM sessions
+WHERE expires_at < ?1;

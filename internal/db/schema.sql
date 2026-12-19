@@ -106,3 +106,29 @@ CREATE TABLE jobs (
 CREATE INDEX idx_jobs_type ON jobs(type);
 CREATE INDEX idx_jobs_status ON jobs(status);
 CREATE INDEX idx_jobs_created_at ON jobs(created_at);
+
+CREATE TABLE caches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    expires_at DATETIME,
+    hash_key TEXT,
+    value BLOB
+);
+
+CREATE UNIQUE INDEX idx_caches_hash_key ON caches(hash_key);
+
+CREATE TABLE posting_attributes (
+    transaction_id TEXT PRIMARY KEY,
+    tags_json TEXT,
+    links_json TEXT,
+    metadata_json TEXT
+);
+
+CREATE TABLE sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token TEXT NOT NULL,
+    username TEXT NOT NULL,
+    expires_at DATETIME,
+    created_at DATETIME
+);
+
+CREATE UNIQUE INDEX idx_sessions_token ON sessions(token);
