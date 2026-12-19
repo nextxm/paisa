@@ -66,7 +66,7 @@ func Lookup[I any, K any](db *gorm.DB, key K, fallback func() I) I {
 	bytes, err := binary.Marshal(item)
 	if err == nil {
 		cache = Cache{
-			ExpiresAt: time.Now().Add(24 * time.Hour),
+			ExpiresAt: time.Now().Add(365 * 24 * time.Hour),
 			HashKey:   hashKey,
 			Value:     bytes,
 		}

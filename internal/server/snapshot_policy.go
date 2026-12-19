@@ -21,6 +21,11 @@ var snapshotRefreshLocks = map[snapshotKind]*sync.Mutex{
 	snapshotKindGain:             {},
 	snapshotKindAllocation:       {},
 	snapshotKindAlerts:           {},
+	snapshotKindAssetsBalance:    {},
+	snapshotKindAssetsFlat:       {},
+	snapshotKindDoctor:           {},
+	snapshotKindTaxLots:          {},
+	snapshotKindCapitalGains:     {},
 }
 
 func snapshotLock(kind snapshotKind) *sync.Mutex {
@@ -38,6 +43,11 @@ const (
 	snapshotKindGain             snapshotKind = "gain"
 	snapshotKindAllocation       snapshotKind = "allocation"
 	snapshotKindAlerts           snapshotKind = "alerts"
+	snapshotKindAssetsBalance    snapshotKind = "assets_balance"
+	snapshotKindAssetsFlat       snapshotKind = "assets_balance_flat"
+	snapshotKindDoctor           snapshotKind = "doctor"
+	snapshotKindTaxLots          snapshotKind = "tax_lots"
+	snapshotKindCapitalGains     snapshotKind = "capital_gains"
 )
 
 const (
@@ -48,6 +58,11 @@ const (
 	gainSnapshotDirtyKey             = "snapshot_dirty_gain"
 	allocationSnapshotDirtyKey       = "snapshot_dirty_allocation"
 	alertsSnapshotDirtyKey           = "snapshot_dirty_alerts"
+	assetsBalanceSnapshotDirtyKey    = "snapshot_dirty_assets_balance"
+	assetsFlatSnapshotDirtyKey       = "snapshot_dirty_assets_balance_flat"
+	doctorSnapshotDirtyKey           = "snapshot_dirty_doctor"
+	taxLotsSnapshotDirtyKey          = "snapshot_dirty_tax_lots"
+	capitalGainsSnapshotDirtyKey     = "snapshot_dirty_capital_gains"
 )
 
 func parseSnapshotKind(raw string) snapshotKind {
@@ -66,6 +81,16 @@ func parseSnapshotKind(raw string) snapshotKind {
 		return snapshotKindAllocation
 	case string(snapshotKindAlerts):
 		return snapshotKindAlerts
+	case string(snapshotKindAssetsBalance), "assets":
+		return snapshotKindAssetsBalance
+	case string(snapshotKindAssetsFlat):
+		return snapshotKindAssetsFlat
+	case string(snapshotKindDoctor):
+		return snapshotKindDoctor
+	case string(snapshotKindTaxLots):
+		return snapshotKindTaxLots
+	case string(snapshotKindCapitalGains):
+		return snapshotKindCapitalGains
 	default:
 		return ""
 	}
@@ -87,6 +112,16 @@ func snapshotDirtyKey(kind snapshotKind) string {
 		return allocationSnapshotDirtyKey
 	case snapshotKindAlerts:
 		return alertsSnapshotDirtyKey
+	case snapshotKindAssetsBalance:
+		return assetsBalanceSnapshotDirtyKey
+	case snapshotKindAssetsFlat:
+		return assetsFlatSnapshotDirtyKey
+	case snapshotKindDoctor:
+		return doctorSnapshotDirtyKey
+	case snapshotKindTaxLots:
+		return taxLotsSnapshotDirtyKey
+	case snapshotKindCapitalGains:
+		return capitalGainsSnapshotDirtyKey
 	default:
 		return ""
 	}
@@ -140,6 +175,11 @@ func markAllSnapshotsDirty(db *gorm.DB) error {
 		snapshotKindGain,
 		snapshotKindAllocation,
 		snapshotKindAlerts,
+		snapshotKindAssetsBalance,
+		snapshotKindAssetsFlat,
+		snapshotKindDoctor,
+		snapshotKindTaxLots,
+		snapshotKindCapitalGains,
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, kind := range kinds {
@@ -169,6 +209,16 @@ func refreshSnapshotByKind(db *gorm.DB, kind snapshotKind) error {
 		err = RefreshAllocationSnapshot(db)
 	case snapshotKindAlerts:
 		err = RefreshAlertsSnapshot(db)
+	case snapshotKindAssetsBalance:
+		err = RefreshAssetsBalanceSnapshot(db, false)
+	case snapshotKindAssetsFlat:
+		err = RefreshAssetsBalanceSnapshot(db, true)
+	case snapshotKindDoctor:
+		err = RefreshDoctorSnapshot(db)
+	case snapshotKindTaxLots:
+		err = RefreshTaxLotsSnapshot(db)
+	case snapshotKindCapitalGains:
+		err = RefreshCapitalGainsSnapshot(db)
 	default:
 		return nil
 	}
@@ -200,11 +250,16 @@ func warmRemainingSnapshots(db *gorm.DB, skip snapshotKind) {
 	order := []snapshotKind{
 		snapshotKindDashboard,
 		snapshotKindAlerts,
+		snapshotKindDoctor,
 		snapshotKindNetworth,
 		snapshotKindGain,
+		snapshotKindAssetsBalance,
+		snapshotKindAssetsFlat,
 		snapshotKindAllocation,
 		snapshotKindInvestmentIncome,
 		snapshotKindProjection,
+		snapshotKindTaxLots,
+		snapshotKindCapitalGains,
 	}
 	for _, kind := range order {
 		if kind == skip {

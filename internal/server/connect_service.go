@@ -106,6 +106,7 @@ func (s *paisaServiceServer) UpdateConfig(
 	invalidateJournalDirtyCache()
 	markAllSnapshotsDirty(s.db)
 	applyNewlyEnabledFeatures(s.db, s.registry, prevFeatures, config.GetConfig().Features)
+	RestartScheduledSync()
 
 	return connect.NewResponse(&v1.UpdateConfigResponse{Success: true}), nil
 }

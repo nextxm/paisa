@@ -1,6 +1,8 @@
 package server
 
 import (
+	"net/http"
+
 	"github.com/ananthakumaran/paisa/internal/server/goal"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -84,9 +86,20 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetCapitalGainsAsOf(requestDB, c.Query("jurisdiction"), asOfDate)
-		})
+		jur := c.Query("jurisdiction")
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if jur == "" && c.Query("as_of_date") == "" {
+			if payload, ok := getCapitalGainsSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetCapitalGainsAsOf(requestDB, jur, asOfDate)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 
 	router.GET("/api/tax_lots", FeatureAnyMiddleware([2]string{"tax", "lot_explorer"}, [2]string{"tax", "capital_gains"}, [2]string{"tax", "harvest"}), func(c *gin.Context) {
@@ -94,9 +107,21 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetTaxLots(requestDB, c.Query("jurisdiction"), c.Query("fy"), asOfDate)
-		})
+		jur := c.Query("jurisdiction")
+		fy := c.Query("fy")
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if jur == "" && fy == "" && c.Query("as_of_date") == "" {
+			if payload, ok := getTaxLotsSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetTaxLots(requestDB, jur, fy, asOfDate)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 
 	router.GET("/api/tax/summary", FeatureAnyMiddleware([2]string{"tax", "tax_planner"}, [2]string{"tax", "capital_gains"}, [2]string{"tax", "harvest"}), func(c *gin.Context) {

@@ -170,6 +170,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		invalidateJournalDirtyCache()
 		markAllSnapshotsDirty(db)
 		applyNewlyEnabledFeatures(db, registry, prevFeatures, config.GetConfig().Features)
+		RestartScheduledSync()
 
 		c.JSON(200, gin.H{"success": true})
 	})
@@ -541,9 +542,17 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.JSON(200, gin.H{"success": true})
 	})
 	router.GET("/api/doctor/findings", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetUnifiedFindings(requestDB)
-		})
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if payload, ok := getDoctorSnapshotPayload(requestDB); ok {
+			c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+			telemetry.writeHeaders(c)
+			c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+			return
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := GetUnifiedFindings(requestDB)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 	router.GET("/api/system/setup_check", func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
@@ -591,6 +600,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return
 		}
 		_ = setSnapshotDirty(db, snapshotKindAlerts, true)
+		_ = setSnapshotDirty(db, snapshotKindDoctor, true)
 		c.JSON(200, gin.H{"success": true})
 	})
 	writeGroup.POST("/api/doctor/undismiss", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
@@ -603,6 +613,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			return
 		}
 		_ = setSnapshotDirty(db, snapshotKindAlerts, true)
+		_ = setSnapshotDirty(db, snapshotKindDoctor, true)
 		c.JSON(200, gin.H{"success": true})
 	})
 
@@ -651,6 +662,9 @@ func Listen(db *gorm.DB, host string, port int) {
 	defer stop()
 
 	StartScheduledSync(ctx, registry)
+	if !config.GetConfig().Readonly {
+		go warmRemainingSnapshots(db, "")
+	}
 
 	go func() {
 		<-ctx.Done()

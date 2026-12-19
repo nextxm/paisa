@@ -86,4 +86,24 @@ func TestAlertsSnapshot_AndWarmRemaining(t *testing.T) {
 	alertsPayload, ok := getAlertsSnapshotPayload(db)
 	require.True(t, ok)
 	assert.NotEmpty(t, alertsPayload)
+
+	assetsPayload, ok := getAssetsBalanceSnapshotPayload(db, false)
+	require.True(t, ok)
+	assert.NotEmpty(t, assetsPayload)
+
+	assetsFlatPayload, ok := getAssetsBalanceSnapshotPayload(db, true)
+	require.True(t, ok)
+	assert.NotEmpty(t, assetsFlatPayload)
+
+	doctorPayload, ok := getDoctorSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, doctorPayload)
+
+	taxLotsPayload, ok := getTaxLotsSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, taxLotsPayload)
+
+	cgPayload, ok := getCapitalGainsSnapshotPayload(db)
+	require.True(t, ok)
+	assert.NotEmpty(t, cgPayload)
 }

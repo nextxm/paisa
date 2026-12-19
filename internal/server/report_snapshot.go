@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/report_snapshot"
+	"github.com/ananthakumaran/paisa/internal/server/assets"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -22,6 +24,21 @@ const (
 
 	alertsSnapshotName          = "alerts"
 	alertsSnapshotSchemaVersion = 1
+
+	assetsBalanceSnapshotName          = "assets_balance"
+	assetsBalanceSnapshotSchemaVersion = 1
+
+	assetsFlatSnapshotName          = "assets_balance_flat"
+	assetsFlatSnapshotSchemaVersion = 1
+
+	doctorSnapshotName          = "doctor"
+	doctorSnapshotSchemaVersion = 1
+
+	taxLotsSnapshotName          = "tax_lots"
+	taxLotsSnapshotSchemaVersion = 1
+
+	capitalGainsSnapshotName          = "capital_gains"
+	capitalGainsSnapshotSchemaVersion = 1
 )
 
 func RefreshNetworthSnapshot(db *gorm.DB) error {
@@ -66,6 +83,71 @@ func RefreshAlertsSnapshot(db *gorm.DB) error {
 
 func getAlertsSnapshotPayload(db *gorm.DB) ([]byte, bool) {
 	return getReportSnapshotPayload(db, snapshotKindAlerts, alertsSnapshotName, alertsSnapshotSchemaVersion)
+}
+
+func RefreshAssetsBalanceSnapshot(db *gorm.DB, flat bool) error {
+	payload, err := json.Marshal(assets.GetBalanceByMode(db, "", flat))
+	if err != nil {
+		return err
+	}
+	name := assetsBalanceSnapshotName
+	ver := assetsBalanceSnapshotSchemaVersion
+	if flat {
+		name = assetsFlatSnapshotName
+		ver = assetsFlatSnapshotSchemaVersion
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, name, ver, payload)
+	})
+}
+
+func getAssetsBalanceSnapshotPayload(db *gorm.DB, flat bool) ([]byte, bool) {
+	if flat {
+		return getReportSnapshotPayload(db, snapshotKindAssetsFlat, assetsFlatSnapshotName, assetsFlatSnapshotSchemaVersion)
+	}
+	return getReportSnapshotPayload(db, snapshotKindAssetsBalance, assetsBalanceSnapshotName, assetsBalanceSnapshotSchemaVersion)
+}
+
+func RefreshDoctorSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(GetUnifiedFindings(db))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, doctorSnapshotName, doctorSnapshotSchemaVersion, payload)
+	})
+}
+
+func getDoctorSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindDoctor, doctorSnapshotName, doctorSnapshotSchemaVersion)
+}
+
+func RefreshTaxLotsSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(GetTaxLots(db, "", "", utils.ToDate(utils.Now())))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, taxLotsSnapshotName, taxLotsSnapshotSchemaVersion, payload)
+	})
+}
+
+func getTaxLotsSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindTaxLots, taxLotsSnapshotName, taxLotsSnapshotSchemaVersion)
+}
+
+func RefreshCapitalGainsSnapshot(db *gorm.DB) error {
+	payload, err := json.Marshal(GetCapitalGainsAsOf(db, "", utils.ToDate(utils.Now())))
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		return report_snapshot.Replace(tx, capitalGainsSnapshotName, capitalGainsSnapshotSchemaVersion, payload)
+	})
+}
+
+func getCapitalGainsSnapshotPayload(db *gorm.DB) ([]byte, bool) {
+	return getReportSnapshotPayload(db, snapshotKindCapitalGains, capitalGainsSnapshotName, capitalGainsSnapshotSchemaVersion)
 }
 
 func getNetworthSnapshotPayload(db *gorm.DB) ([]byte, bool) {

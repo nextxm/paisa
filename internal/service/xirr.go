@@ -272,6 +272,12 @@ func WarmXIRRCache(db *gorm.DB) []string {
 		if didNotConverge {
 			warnings = append(warnings, fmt.Sprintf("XIRR did not converge for account: %s", account))
 		}
+
+		// Also warm native asset-currency XIRR when applicable.
+		asOf := utils.EndOfToday()
+		if assetCurr := AssetCurrency(db, ps, asOf); assetCurr != "" && assetCurr != config.DefaultCurrency() {
+			_ = XIRRInCurrencyAsOf(db, ps, assetCurr, asOf)
+		}
 	}
 
 	// Also warm portfolio-wide XIRR (used by Dashboard / Net Worth) so it hits cache on first load.

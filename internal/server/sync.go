@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,10 +31,47 @@ func parseSyncInterval(raw string) (time.Duration, bool) {
 	return d, true
 }
 
+var scheduledSyncMu struct {
+	sync.Mutex
+	parentCtx context.Context
+	registry  *worker.Registry
+	cancel    context.CancelFunc
+}
+
 // StartScheduledSync runs a background ticker when sync_interval is configured
 // in paisa.yaml, submitting deduplicated journal + price sync jobs until ctx
-// is cancelled.
+// is cancelled. It can be reloaded live via RestartScheduledSync.
 func StartScheduledSync(ctx context.Context, registry *worker.Registry) {
+	scheduledSyncMu.Lock()
+	if scheduledSyncMu.cancel != nil {
+		scheduledSyncMu.cancel()
+		scheduledSyncMu.cancel = nil
+	}
+	scheduledSyncMu.parentCtx = ctx
+	scheduledSyncMu.registry = registry
+	scheduledSyncMu.Unlock()
+
+	startScheduledSyncLocked(ctx, registry)
+}
+
+// RestartScheduledSync cancels any existing scheduled sync ticker and starts
+// a new one using the latest config.GetConfig().SyncInterval.
+func RestartScheduledSync() {
+	scheduledSyncMu.Lock()
+	ctx := scheduledSyncMu.parentCtx
+	registry := scheduledSyncMu.registry
+	if scheduledSyncMu.cancel != nil {
+		scheduledSyncMu.cancel()
+		scheduledSyncMu.cancel = nil
+	}
+	scheduledSyncMu.Unlock()
+
+	if ctx != nil && registry != nil {
+		startScheduledSyncLocked(ctx, registry)
+	}
+}
+
+func startScheduledSyncLocked(parentCtx context.Context, registry *worker.Registry) {
 	if registry == nil || config.GetConfig().Readonly {
 		return
 	}
@@ -44,6 +82,14 @@ func StartScheduledSync(ctx context.Context, registry *worker.Registry) {
 		}
 		return
 	}
+	ctx, cancel := context.WithCancel(parentCtx)
+	scheduledSyncMu.Lock()
+	if scheduledSyncMu.cancel != nil {
+		scheduledSyncMu.cancel()
+	}
+	scheduledSyncMu.cancel = cancel
+	scheduledSyncMu.Unlock()
+
 	log.WithField("interval", interval.String()).Info("Scheduled background sync enabled")
 	go func() {
 		ticker := time.NewTicker(interval)

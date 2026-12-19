@@ -28,7 +28,8 @@
     },
     "sync_interval": {
       "type": "string",
-      "description": "Optional background sync interval (e.g. 6h, 12h, 24h; minimum 1m). Leave empty to disable automatic background sync."
+      "enum": ["", "1h", "2h", "4h", "6h"],
+      "description": "Automatic background journal sync followed by price refresh (\"\" = disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours)."
     },
     "ledger_cli": {
       "type": "string",

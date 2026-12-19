@@ -54,9 +54,21 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
-		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return assets.GetBalanceByModeAsOf(requestDB, c.Query("report_currency"), c.Query("flat") == "true", asOfDate)
-		})
+		flat := c.Query("flat") == "true"
+		reportCurr := c.Query("report_currency")
+		requestDB, telemetry := beginRequestTelemetry(db)
+		if reportCurr == "" && c.Query("as_of_date") == "" {
+			if payload, ok := getAssetsBalanceSnapshotPayload(requestDB, flat); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
+				telemetry.writeHeaders(c)
+				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+				return
+			}
+		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
+		result := assets.GetBalanceByModeAsOf(requestDB, reportCurr, flat, asOfDate)
+		telemetry.writeHeaders(c)
+		c.JSON(http.StatusOK, result)
 	})
 
 	router.GET("/api/investment", FeatureAnyMiddleware([2]string{"wealth", "investments"}, [2]string{"wealth", "inv_timeline"}), func(c *gin.Context) {
