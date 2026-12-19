@@ -66,7 +66,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		router.Use(gzip.Gzip(gzip.DefaultCompression))
 	}
 
-	router.Use(Logger(log.StandardLogger()), gin.Recovery())
+	router.Use(Logger(log.StandardLogger()), gin.Recovery(), perfMetricsMiddleware())
 
 	router.Use(TokenAuthMiddleware(db))
 
@@ -558,14 +558,23 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		requestDB, telemetry := beginRequestTelemetry(db)
 		if c.Query("as_of_date") == "" {
 			if payload, ok := getAlertsSnapshotPayload(requestDB); ok {
+				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
 				telemetry.writeHeaders(c)
 				c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
 				return
 			}
 		}
+		c.Header("X-Paisa-Perf-Report-Source", "live")
 		result := GetAlertsAsOf(requestDB, asOfDate)
 		telemetry.writeHeaders(c)
 		c.JSON(http.StatusOK, result)
+	})
+	router.GET("/api/system/metrics", func(c *gin.Context) {
+		c.JSON(http.StatusOK, globalPerfMetrics.snapshot())
+	})
+	writeGroup.POST("/api/system/metrics/reset", func(c *gin.Context) {
+		globalPerfMetrics.reset()
+		c.JSON(http.StatusOK, gin.H{"success": true})
 	})
 	router.GET("/api/doctor/dismissed", FeatureMiddleware("ledger", "health"), func(c *gin.Context) {
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {

@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/metadata"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -151,6 +152,7 @@ func markAllSnapshotsDirty(db *gorm.DB) error {
 }
 
 func refreshSnapshotByKind(db *gorm.DB, kind snapshotKind) error {
+	start := time.Now()
 	var err error
 	switch kind {
 	case snapshotKindDashboard:
@@ -170,6 +172,7 @@ func refreshSnapshotByKind(db *gorm.DB, kind snapshotKind) error {
 	default:
 		return nil
 	}
+	recordSnapshotRefreshMetric(kind, time.Since(start), err)
 	if err != nil {
 		return err
 	}

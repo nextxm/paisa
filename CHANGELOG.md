@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Performance Telemetry Aggregator (`/api/system/metrics`)**: Added in-memory per-route latency/SQL/snapshot-hit aggregation (`p50_ms`, `p95_ms`, `max_ms`, `avg_sql_count`, `avg_sql_ms`, `snapshot_hits`/`snapshot_misses`), snapshot refresh timings, and slow-request (`>= 500ms`) logging + ring buffer in `internal/server/perf_telemetry.go`, `snapshot_policy.go`, and `server.go`, exposed at `GET /api/system/metrics` and `POST /api/system/metrics/reset`.
+
 - **Remove Jurisdiction UI & Tax Alerts; Rename Schedule FA to Foreign Assets**: Removed the Jurisdiction selectors and state from `TaxWorkspace.svelte`, `TaxLotExplorer.svelte`, `TaxPackExportButton.svelte`, and `config_sections.ts`; renamed `Schedule FA` to `Foreign Assets` across the UI (`TaxWorkspace.svelte`, `ScheduleFAPanel.svelte`, `features.ts`, `+layout.svelte`) and extended `GetScheduleFA` (`internal/server/schedule_fa.go`) to also detect foreign holdings via non-base-currency `Income:CapitalGains` postings when price history is absent; and removed Advance Tax and LTCG exemption headroom alerts from `GetAlertsAsOf` (`internal/server/alerts.go`).
 
 - **Plan & Tax: Move Schedule FA to Tax & Lots, Remove Filing & Schedules**: Moved `schedule_fa` into `LOTS_MODE_TABS` (`frontend/src/lib/components/TaxWorkspace.svelte`), removed the **Filing & Schedules** tab from `/plan` (`frontend/src/routes/plan/+page.svelte`), and updated `resolveLayoutHref` (`frontend/src/lib/ui_layout.ts`, `ui_layout.test.ts`) to route `/tax?tab=schedule_fa` to `/plan?tab=tax_lots&view=schedule_fa`.
