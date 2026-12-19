@@ -83,13 +83,14 @@ func ComputeExpenseTrends(db *gorm.DB) []ExpenseTrend {
 	previousStart := utils.ToDate(now.AddDate(0, 0, -60))
 
 	currentPostings := query.Init(db).
-		Where("date >= ? and date <= ?", currentStart, currentEnd).
+		DateRange(currentStart, currentEnd).
 		Like("Expenses:%").
 		NotAccountPrefix("Expenses:Tax").
 		All()
 
 	previousPostings := query.Init(db).
-		Where("date >= ? and date < ?", previousStart, currentStart).
+		FromDate(previousStart).
+		BeforeDate(currentStart).
 		Like("Expenses:%").
 		NotAccountPrefix("Expenses:Tax").
 		All()
@@ -197,7 +198,7 @@ func GetDailyExpense(db *gorm.DB, from, to time.Time, groupByCategory bool) Dail
 	toEnd := utils.EndOfDay(to)
 
 	postings := query.Init(db).
-		Where("date >= ? and date <= ?", from, toEnd).
+		DateRange(from, toEnd).
 		Like("Expenses:%").
 		NotAccountPrefix("Expenses:Tax").
 		All()

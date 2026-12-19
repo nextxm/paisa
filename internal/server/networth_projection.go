@@ -169,12 +169,24 @@ func GetNetworthProjection(db *gorm.DB, req NetworthProjectionRequest) gin.H {
 
 func deriveProjectionInputs(db *gorm.DB) historicalProjectionInputs {
 	incomePostings := query.Init(db).Like("Income:%").LastNMonths(12).All()
-	assetPostings := query.Init(db).
+	rawAssets := query.Init(db).
 		Like("Assets:%").
 		NotAccountPrefix("Assets:Checking").
-		Where("transaction_id not in (select transaction_id from postings p where p.account like ? and p.transaction_id = transaction_id)", "Liabilities:%").
 		LastNMonths(12).
 		All()
+	liabilityPostings := query.Init(db).Like("Liabilities:%").LastNMonths(12).All()
+	liabilityTxIDs := make(map[string]bool, len(liabilityPostings))
+	for _, lp := range liabilityPostings {
+		if lp.TransactionID != "" {
+			liabilityTxIDs[lp.TransactionID] = true
+		}
+	}
+	assetPostings := make([]posting.Posting, 0, len(rawAssets))
+	for _, ap := range rawAssets {
+		if !liabilityTxIDs[ap.TransactionID] {
+			assetPostings = append(assetPostings, ap)
+		}
+	}
 	expensePostings := query.Init(db).Like("Expenses:%").NotAccountPrefix("Expenses:Tax").LastNMonths(12).All()
 
 	assetPostings = filterStockSplitPostings(db, assetPostings)

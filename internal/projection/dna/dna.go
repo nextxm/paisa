@@ -90,7 +90,7 @@ func computeIncomeMetrics(db *gorm.DB, now time.Time) (annualIncome, growthRate 
 	// Get the last 3 years of income postings
 	threeYearsAgo := utils.BeginningOfMonth(now).AddDate(-3, 0, 0)
 	incomePostings := query.Init(db).Like("Income:%").
-		Where("date between ? AND ?", threeYearsAgo, now).All()
+		DateRange(threeYearsAgo, now).All()
 
 	if len(incomePostings) == 0 {
 		return decimal.Zero, decimal.Zero, 0
@@ -127,7 +127,7 @@ func computeExpenseMetrics(db *gorm.DB, now time.Time) (annualExpenses, growthRa
 	threeYearsAgo := utils.BeginningOfMonth(now).AddDate(-3, 0, 0)
 	expensePostings := query.Init(db).Like("Expenses:%").
 		NotAccountPrefix("Expenses:Tax").
-		Where("date between ? AND ?", threeYearsAgo, now).All()
+		DateRange(threeYearsAgo, now).All()
 
 	if len(expensePostings) == 0 {
 		return decimal.Zero, decimal.Zero, 0
@@ -161,13 +161,25 @@ func computeExpenseMetrics(db *gorm.DB, now time.Time) (annualExpenses, growthRa
 func computeSavingsMetrics(db *gorm.DB, now time.Time) (monthlyContribution, savingsRate decimal.Decimal) {
 	twelveMonthsAgo := utils.BeginningOfMonth(now).AddDate(0, -11, 0)
 	endOfNow := utils.EndOfDay(now)
-	incomePostings := query.Init(db).Like("Income:%").Where("date between ? AND ?", twelveMonthsAgo, endOfNow).All()
-	assetPostings := query.Init(db).
+	incomePostings := query.Init(db).Like("Income:%").DateRange(twelveMonthsAgo, endOfNow).All()
+	liabilityPostings := query.Init(db).Like("Liabilities:%").DateRange(twelveMonthsAgo, endOfNow).All()
+	liabilityTxIDs := make(map[string]bool, len(liabilityPostings))
+	for _, lp := range liabilityPostings {
+		if lp.TransactionID != "" {
+			liabilityTxIDs[lp.TransactionID] = true
+		}
+	}
+	rawAssetPostings := query.Init(db).
 		Like("Assets:%").
 		NotAccountPrefix("Assets:Checking").
-		Where("transaction_id not in (select transaction_id from postings p where p.account like ? and p.transaction_id = transaction_id)", "Liabilities:%").
-		Where("date between ? AND ?", twelveMonthsAgo, endOfNow).
+		DateRange(twelveMonthsAgo, endOfNow).
 		All()
+	assetPostings := make([]posting.Posting, 0, len(rawAssetPostings))
+	for _, ap := range rawAssetPostings {
+		if !liabilityTxIDs[ap.TransactionID] {
+			assetPostings = append(assetPostings, ap)
+		}
+	}
 
 	assetPostings = filterStockSplits(db, assetPostings)
 	netIncome := accounting.CostSum(incomePostings).Neg()

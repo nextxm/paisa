@@ -34,9 +34,20 @@ func GetInvestment(db *gorm.DB, reportCurrency string) gin.H {
 }
 
 func GetInvestmentAsOf(db *gorm.DB, reportCurrency string, asOfDate time.Time) gin.H {
-	assets := query.Init(db).UntilDate(asOfDate).Like("Assets:%").NotAccountPrefix("Assets:Checking").
-		Where("transaction_id not in (select transaction_id from postings p where p.account like ? and p.transaction_id = transaction_id)", "Liabilities:%").
-		All()
+	rawAssets := query.Init(db).UntilDate(asOfDate).Like("Assets:%").NotAccountPrefix("Assets:Checking").All()
+	liabilityPostings := query.Init(db).UntilDate(asOfDate).Like("Liabilities:%").All()
+	liabilityTxIDs := make(map[string]bool, len(liabilityPostings))
+	for _, lp := range liabilityPostings {
+		if lp.TransactionID != "" {
+			liabilityTxIDs[lp.TransactionID] = true
+		}
+	}
+	assets := make([]posting.Posting, 0, len(rawAssets))
+	for _, ap := range rawAssets {
+		if !liabilityTxIDs[ap.TransactionID] {
+			assets = append(assets, ap)
+		}
+	}
 	incomes := query.Init(db).UntilDate(asOfDate).Like("Income:%").All()
 	expenses := query.Init(db).UntilDate(asOfDate).Like("Expenses:%").All()
 	p := query.Init(db).UntilDate(asOfDate).First()

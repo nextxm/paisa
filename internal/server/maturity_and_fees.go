@@ -177,7 +177,7 @@ func GetMaturityAndFeesAsOf(db *gorm.DB, asOfDate time.Time) MaturityAndFeesResp
 	passivePatterns := append(investmentIncomeLikePatterns(), "Income:Rental%")
 	passivePostings := query.Init(db).
 		Like(passivePatterns...).
-		Where("date >= ? AND date <= ?", ttmStart, asOfDate).
+		DateRange(ttmStart, asOfDate).
 		All()
 	ttmPassive := decimal.Zero
 	for _, p := range passivePostings {

@@ -108,7 +108,7 @@ func GetScheduleFA(db *gorm.DB, year int, asOfDate time.Time) ScheduleFAResponse
 	// Load dividend / interest postings in the calendar year
 	incomePostings := query.Init(db).
 		Like(investmentIncomeLikePatterns()...).
-		Where("date >= ? AND date <= ?", calStart, effectiveEnd).
+		DateRange(calStart, effectiveEnd).
 		All()
 
 	grouped := lo.GroupBy(allAssets, func(p posting.Posting) accountCommodityKey {

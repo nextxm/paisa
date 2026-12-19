@@ -339,8 +339,7 @@ func GetSankeyHandler(db *gorm.DB, c *gin.Context) {
 
 	// Fetch postings within the date range.
 	postings := query.Init(db).
-		Where("date >= ?", from).
-		Where("date <= ?", to).
+		DateRange(from, to).
 		All()
 
 	currency := q.Currency

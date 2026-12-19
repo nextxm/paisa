@@ -113,7 +113,7 @@ func legacyComputeReturnMetrics(db *gorm.DB, now time.Time) (annualReturn, volat
 
 		newContribs := query.Init(db).Like("Assets:%").
 			NotAccountPrefix("Assets:Checking").
-			Where("date > ? AND date <= ?", monthStart, monthEnd).All()
+			DateRange(monthStart.Add(time.Nanosecond), monthEnd).All()
 		contribAmount := accounting.CostSum(newContribs)
 
 		startValue := accounting.CurrentBalance(startPostings)

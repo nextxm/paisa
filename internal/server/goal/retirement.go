@@ -42,7 +42,7 @@ func calculateAverageExpense(db *gorm.DB, conf config.RetirementGoal) decimal.De
 	now := utils.Now()
 	end := utils.BeginningOfMonth(now)
 	start := end.AddDate(-2, 0, 0)
-	expenses := accounting.FilterByGlob(query.Init(db).Like("Expenses:%").Where("date between ? AND ?", start, end).All(), conf.Expenses)
+	expenses := accounting.FilterByGlob(query.Init(db).Like("Expenses:%").DateRange(start, end).All(), conf.Expenses)
 	return utils.SumBy(expenses, func(p posting.Posting) decimal.Decimal { return p.Amount }).Div(decimal.NewFromInt(2))
 }
 
