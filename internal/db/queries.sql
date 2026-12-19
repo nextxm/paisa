@@ -609,3 +609,68 @@ VALUES (?1, ?2, ?3);
 -- name: DeleteDuplicateSuppression :exec
 DELETE FROM duplicate_suppressions
 WHERE posting_id_1 = ?1 AND posting_id_2 = ?2;
+
+-- name: ListImportRules :many
+SELECT
+    id, name, priority, enabled, payee_pattern, payee_match_type,
+    memo_pattern, memo_match_type, tx_type, min_amount, max_amount,
+    target_account, tags, flag_for_review
+FROM import_rules
+ORDER BY priority ASC, id ASC;
+
+-- name: ListActiveImportRules :many
+SELECT
+    id, name, priority, enabled, payee_pattern, payee_match_type,
+    memo_pattern, memo_match_type, tx_type, min_amount, max_amount,
+    target_account, tags, flag_for_review
+FROM import_rules
+WHERE enabled = 1
+ORDER BY priority ASC, id ASC;
+
+-- name: InsertImportRule :one
+INSERT INTO import_rules (
+    name, priority, enabled, payee_pattern, payee_match_type,
+    memo_pattern, memo_match_type, tx_type, min_amount, max_amount,
+    target_account, tags, flag_for_review
+) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+RETURNING id;
+
+-- name: UpdateImportRule :exec
+UPDATE import_rules SET
+    name = ?2,
+    priority = ?3,
+    enabled = ?4,
+    payee_pattern = ?5,
+    payee_match_type = ?6,
+    memo_pattern = ?7,
+    memo_match_type = ?8,
+    tx_type = ?9,
+    min_amount = ?10,
+    max_amount = ?11,
+    target_account = ?12,
+    tags = ?13,
+    flag_for_review = ?14
+WHERE id = ?1;
+
+-- name: DeleteImportRule :exec
+DELETE FROM import_rules
+WHERE id = ?1;
+
+-- name: GetAccountReconciliation :one
+SELECT id, account, last_reconciled_date, frequency_days
+FROM account_reconciliation
+WHERE account = ?1
+LIMIT 1;
+
+-- name: ListAccountReconciliations :many
+SELECT id, account, last_reconciled_date, frequency_days
+FROM account_reconciliation
+ORDER BY account ASC;
+
+-- name: UpsertAccountReconciliation :one
+INSERT INTO account_reconciliation (account, last_reconciled_date, frequency_days)
+VALUES (?1, ?2, ?3)
+ON CONFLICT(account) DO UPDATE SET
+    last_reconciled_date = excluded.last_reconciled_date,
+    frequency_days = excluded.frequency_days
+RETURNING id, account, last_reconciled_date, frequency_days;

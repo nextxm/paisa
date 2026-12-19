@@ -1,10 +1,15 @@
 package import_rule
 
 import (
+	"context"
+	"database/sql"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"gorm.io/gorm"
 )
 
@@ -77,18 +82,65 @@ type RuleMatchResult struct {
 	FlagForReview bool     `json:"flag_for_review"`
 }
 
+func ruleFromSQLCRow(r sqlcdb.ImportRule) Rule {
+	var minAmt, maxAmt *float64
+	if r.MinAmount.Valid {
+		v := r.MinAmount.Float64
+		minAmt = &v
+	}
+	if r.MaxAmount.Valid {
+		v := r.MaxAmount.Float64
+		maxAmt = &v
+	}
+	var tags []string
+	if r.Tags.Valid && r.Tags.String != "" {
+		_ = json.Unmarshal([]byte(r.Tags.String), &tags)
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	return Rule{
+		ID:             uint(r.ID),
+		Name:           r.Name,
+		Priority:       int(r.Priority.Int64),
+		Enabled:        r.Enabled.Bool,
+		PayeePattern:   r.PayeePattern.String,
+		PayeeMatchType: MatchType(r.PayeeMatchType.String),
+		MemoPattern:    r.MemoPattern.String,
+		MemoMatchType:  MatchType(r.MemoMatchType.String),
+		TxType:         TransactionType(r.TxType.String),
+		MinAmount:      minAmt,
+		MaxAmount:      maxAmt,
+		TargetAccount:  r.TargetAccount,
+		Tags:           tags,
+		FlagForReview:  r.FlagForReview.Bool,
+	}
+}
+
 // All retrieves all rules ordered by priority ascending (lower number = higher priority).
 func All(db *gorm.DB) ([]Rule, error) {
-	var rules []Rule
-	err := db.Order("priority asc, id asc").Find(&rules).Error
-	return rules, err
+	rows, err := dbutil.Queries(db).ListImportRules(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	rules := make([]Rule, len(rows))
+	for i, r := range rows {
+		rules[i] = ruleFromSQLCRow(r)
+	}
+	return rules, nil
 }
 
 // ActiveRules retrieves all enabled rules.
 func ActiveRules(db *gorm.DB) ([]Rule, error) {
-	var rules []Rule
-	err := db.Where("enabled = ?", true).Order("priority asc, id asc").Find(&rules).Error
-	return rules, err
+	rows, err := dbutil.Queries(db).ListActiveImportRules(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	rules := make([]Rule, len(rows))
+	for i, r := range rows {
+		rules[i] = ruleFromSQLCRow(r)
+	}
+	return rules, nil
 }
 
 // Save creates or updates a rule.
@@ -115,12 +167,65 @@ func Save(db *gorm.DB, rule *Rule) error {
 		rule.Tags = []string{}
 	}
 
-	return db.Save(rule).Error
+	tagsJSON, err := json.Marshal(rule.Tags)
+	if err != nil {
+		return err
+	}
+	var minAmt, maxAmt sql.NullFloat64
+	if rule.MinAmount != nil {
+		minAmt = sql.NullFloat64{Float64: *rule.MinAmount, Valid: true}
+	}
+	if rule.MaxAmount != nil {
+		maxAmt = sql.NullFloat64{Float64: *rule.MaxAmount, Valid: true}
+	}
+
+	ctx := context.Background()
+	q := dbutil.Queries(db)
+	if rule.ID == 0 {
+		rule.Enabled = true
+		id, err := q.InsertImportRule(ctx, sqlcdb.InsertImportRuleParams{
+			Name:           rule.Name,
+			Priority:       dbutil.NullInt64(int64(rule.Priority)),
+			Enabled:        dbutil.NullBool(rule.Enabled),
+			PayeePattern:   dbutil.NullString(rule.PayeePattern),
+			PayeeMatchType: dbutil.NullString(string(rule.PayeeMatchType)),
+			MemoPattern:    dbutil.NullString(rule.MemoPattern),
+			MemoMatchType:  dbutil.NullString(string(rule.MemoMatchType)),
+			TxType:         dbutil.NullString(string(rule.TxType)),
+			MinAmount:      minAmt,
+			MaxAmount:      maxAmt,
+			TargetAccount:  rule.TargetAccount,
+			Tags:           dbutil.NullString(string(tagsJSON)),
+			FlagForReview:  dbutil.NullBool(rule.FlagForReview),
+		})
+		if err != nil {
+			return err
+		}
+		rule.ID = uint(id)
+		return nil
+	}
+
+	return q.UpdateImportRule(ctx, sqlcdb.UpdateImportRuleParams{
+		ID:             int64(rule.ID),
+		Name:           rule.Name,
+		Priority:       dbutil.NullInt64(int64(rule.Priority)),
+		Enabled:        dbutil.NullBool(rule.Enabled),
+		PayeePattern:   dbutil.NullString(rule.PayeePattern),
+		PayeeMatchType: dbutil.NullString(string(rule.PayeeMatchType)),
+		MemoPattern:    dbutil.NullString(rule.MemoPattern),
+		MemoMatchType:  dbutil.NullString(string(rule.MemoMatchType)),
+		TxType:         dbutil.NullString(string(rule.TxType)),
+		MinAmount:      minAmt,
+		MaxAmount:      maxAmt,
+		TargetAccount:  rule.TargetAccount,
+		Tags:           dbutil.NullString(string(tagsJSON)),
+		FlagForReview:  dbutil.NullBool(rule.FlagForReview),
+	})
 }
 
 // Delete removes a rule by ID.
 func Delete(db *gorm.DB, id uint) error {
-	return db.Delete(&Rule{}, id).Error
+	return dbutil.Queries(db).DeleteImportRule(context.Background(), int64(id))
 }
 
 // Evaluate matches a transaction against a single rule.

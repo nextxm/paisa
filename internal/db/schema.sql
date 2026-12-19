@@ -171,3 +171,32 @@ CREATE TABLE duplicate_suppressions (
 );
 
 CREATE INDEX idx_suppression_pair ON duplicate_suppressions(posting_id_1, posting_id_2);
+
+CREATE TABLE import_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    priority INTEGER DEFAULT 100,
+    enabled BOOLEAN DEFAULT 1,
+    payee_pattern TEXT,
+    payee_match_type TEXT DEFAULT 'contains',
+    memo_pattern TEXT,
+    memo_match_type TEXT DEFAULT 'contains',
+    tx_type TEXT DEFAULT 'any',
+    min_amount REAL,
+    max_amount REAL,
+    target_account TEXT NOT NULL,
+    tags TEXT,
+    flag_for_review BOOLEAN DEFAULT 0
+);
+
+CREATE INDEX idx_import_rules_priority ON import_rules(priority);
+CREATE INDEX idx_import_rules_enabled ON import_rules(enabled);
+
+CREATE TABLE account_reconciliation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    last_reconciled_date DATETIME,
+    frequency_days INTEGER NOT NULL DEFAULT 30
+);
+
+CREATE UNIQUE INDEX idx_account_reconciliation_account ON account_reconciliation(account);

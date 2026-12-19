@@ -1,10 +1,14 @@
 package account_reconciliation
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"time"
 
+	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const DefaultFrequencyDays = 30
@@ -20,18 +24,40 @@ func (AccountReconciliation) TableName() string {
 	return "account_reconciliation"
 }
 
+func fromSQLCRow(r sqlcdb.AccountReconciliation) AccountReconciliation {
+	var lastDate *time.Time
+	if r.LastReconciledDate.Valid {
+		t := r.LastReconciledDate.Time
+		lastDate = &t
+	}
+	return AccountReconciliation{
+		ID:                 uint(r.ID),
+		Account:            r.Account,
+		LastReconciledDate: lastDate,
+		FrequencyDays:      int(r.FrequencyDays),
+	}
+}
+
 func Get(db *gorm.DB, account string) (*AccountReconciliation, error) {
-	var reconciliation AccountReconciliation
-	if err := db.Where("account = ?", account).First(&reconciliation).Error; err != nil {
+	row, err := dbutil.Queries(db).GetAccountReconciliation(context.Background(), account)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, gorm.ErrRecordNotFound
+		}
 		return nil, err
 	}
-	return &reconciliation, nil
+	rec := fromSQLCRow(row)
+	return &rec, nil
 }
 
 func GetAll(db *gorm.DB) ([]AccountReconciliation, error) {
-	var reconciliations []AccountReconciliation
-	if err := db.Order("account asc").Find(&reconciliations).Error; err != nil {
+	rows, err := dbutil.Queries(db).ListAccountReconciliations(context.Background())
+	if err != nil {
 		return nil, err
+	}
+	reconciliations := make([]AccountReconciliation, len(rows))
+	for i, r := range rows {
+		reconciliations[i] = fromSQLCRow(r)
 	}
 	return reconciliations, nil
 }
@@ -41,18 +67,19 @@ func Upsert(db *gorm.DB, account string, lastReconciledDate *time.Time, frequenc
 		frequencyDays = DefaultFrequencyDays
 	}
 
-	reconciliation := &AccountReconciliation{
-		Account:            account,
-		LastReconciledDate: lastReconciledDate,
-		FrequencyDays:      frequencyDays,
+	var lastDate sql.NullTime
+	if lastReconciledDate != nil {
+		lastDate = dbutil.NullTime(*lastReconciledDate)
 	}
 
-	if err := db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "account"}},
-		DoUpdates: clause.AssignmentColumns([]string{"last_reconciled_date", "frequency_days"}),
-	}).Create(reconciliation).Error; err != nil {
+	row, err := dbutil.Queries(db).UpsertAccountReconciliation(context.Background(), sqlcdb.UpsertAccountReconciliationParams{
+		Account:            account,
+		LastReconciledDate: lastDate,
+		FrequencyDays:      int64(frequencyDays),
+	})
+	if err != nil {
 		return nil, err
 	}
-
-	return Get(db, account)
+	rec := fromSQLCRow(row)
+	return &rec, nil
 }

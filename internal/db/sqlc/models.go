@@ -27,6 +27,13 @@ type AccountNote struct {
 	Note    string
 }
 
+type AccountReconciliation struct {
+	ID                 int64
+	Account            string
+	LastReconciledDate sql.NullTime
+	FrequencyDays      int64
+}
+
 type Cach struct {
 	ID        int64
 	ExpiresAt sql.NullTime
@@ -47,6 +54,23 @@ type FindingDismissal struct {
 	RuleID      sql.NullString
 	Note        sql.NullString
 	CreatedAt   time.Time
+}
+
+type ImportRule struct {
+	ID             int64
+	Name           string
+	Priority       sql.NullInt64
+	Enabled        sql.NullBool
+	PayeePattern   sql.NullString
+	PayeeMatchType sql.NullString
+	MemoPattern    sql.NullString
+	MemoMatchType  sql.NullString
+	TxType         sql.NullString
+	MinAmount      sql.NullFloat64
+	MaxAmount      sql.NullFloat64
+	TargetAccount  string
+	Tags           sql.NullString
+	FlagForReview  sql.NullBool
 }
 
 type Job struct {

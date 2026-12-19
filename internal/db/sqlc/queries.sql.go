@@ -133,6 +133,16 @@ func (q *Queries) DeleteFindingDismissal(ctx context.Context, fingerprint string
 	return err
 }
 
+const deleteImportRule = `-- name: DeleteImportRule :exec
+DELETE FROM import_rules
+WHERE id = ?1
+`
+
+func (q *Queries) DeleteImportRule(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteImportRule, id)
+	return err
+}
+
 const deletePortfoliosByTypeAndParent = `-- name: DeletePortfoliosByTypeAndParent :exec
 DELETE FROM portfolios
 WHERE commodity_type = ?1
@@ -243,6 +253,25 @@ func (q *Queries) GetAccountNote(ctx context.Context, account string) (AccountNo
 	row := q.db.QueryRowContext(ctx, getAccountNote, account)
 	var i AccountNote
 	err := row.Scan(&i.ID, &i.Account, &i.Note)
+	return i, err
+}
+
+const getAccountReconciliation = `-- name: GetAccountReconciliation :one
+SELECT id, account, last_reconciled_date, frequency_days
+FROM account_reconciliation
+WHERE account = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetAccountReconciliation(ctx context.Context, account string) (AccountReconciliation, error) {
+	row := q.db.QueryRowContext(ctx, getAccountReconciliation, account)
+	var i AccountReconciliation
+	err := row.Scan(
+		&i.ID,
+		&i.Account,
+		&i.LastReconciledDate,
+		&i.FrequencyDays,
+	)
 	return i, err
 }
 
@@ -465,6 +494,52 @@ type InsertDuplicateSuppressionParams struct {
 func (q *Queries) InsertDuplicateSuppression(ctx context.Context, arg InsertDuplicateSuppressionParams) error {
 	_, err := q.db.ExecContext(ctx, insertDuplicateSuppression, arg.PostingID1, arg.PostingID2, arg.CreatedAt)
 	return err
+}
+
+const insertImportRule = `-- name: InsertImportRule :one
+INSERT INTO import_rules (
+    name, priority, enabled, payee_pattern, payee_match_type,
+    memo_pattern, memo_match_type, tx_type, min_amount, max_amount,
+    target_account, tags, flag_for_review
+) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+RETURNING id
+`
+
+type InsertImportRuleParams struct {
+	Name           string
+	Priority       sql.NullInt64
+	Enabled        sql.NullBool
+	PayeePattern   sql.NullString
+	PayeeMatchType sql.NullString
+	MemoPattern    sql.NullString
+	MemoMatchType  sql.NullString
+	TxType         sql.NullString
+	MinAmount      sql.NullFloat64
+	MaxAmount      sql.NullFloat64
+	TargetAccount  string
+	Tags           sql.NullString
+	FlagForReview  sql.NullBool
+}
+
+func (q *Queries) InsertImportRule(ctx context.Context, arg InsertImportRuleParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertImportRule,
+		arg.Name,
+		arg.Priority,
+		arg.Enabled,
+		arg.PayeePattern,
+		arg.PayeeMatchType,
+		arg.MemoPattern,
+		arg.MemoMatchType,
+		arg.TxType,
+		arg.MinAmount,
+		arg.MaxAmount,
+		arg.TargetAccount,
+		arg.Tags,
+		arg.FlagForReview,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertMonthlyAccountBalance = `-- name: InsertMonthlyAccountBalance :exec
@@ -827,6 +902,88 @@ func (q *Queries) ListAccountNotes(ctx context.Context) ([]AccountNote, error) {
 	return items, nil
 }
 
+const listAccountReconciliations = `-- name: ListAccountReconciliations :many
+SELECT id, account, last_reconciled_date, frequency_days
+FROM account_reconciliation
+ORDER BY account ASC
+`
+
+func (q *Queries) ListAccountReconciliations(ctx context.Context) ([]AccountReconciliation, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountReconciliations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountReconciliation
+	for rows.Next() {
+		var i AccountReconciliation
+		if err := rows.Scan(
+			&i.ID,
+			&i.Account,
+			&i.LastReconciledDate,
+			&i.FrequencyDays,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveImportRules = `-- name: ListActiveImportRules :many
+SELECT
+    id, name, priority, enabled, payee_pattern, payee_match_type,
+    memo_pattern, memo_match_type, tx_type, min_amount, max_amount,
+    target_account, tags, flag_for_review
+FROM import_rules
+WHERE enabled = 1
+ORDER BY priority ASC, id ASC
+`
+
+func (q *Queries) ListActiveImportRules(ctx context.Context) ([]ImportRule, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveImportRules)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImportRule
+	for rows.Next() {
+		var i ImportRule
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Priority,
+			&i.Enabled,
+			&i.PayeePattern,
+			&i.PayeeMatchType,
+			&i.MemoPattern,
+			&i.MemoMatchType,
+			&i.TxType,
+			&i.MinAmount,
+			&i.MaxAmount,
+			&i.TargetAccount,
+			&i.Tags,
+			&i.FlagForReview,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllPostingAttributes = `-- name: ListAllPostingAttributes :many
 SELECT
     transaction_id,
@@ -917,6 +1074,53 @@ func (q *Queries) ListFindingDismissals(ctx context.Context) ([]FindingDismissal
 			&i.RuleID,
 			&i.Note,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportRules = `-- name: ListImportRules :many
+SELECT
+    id, name, priority, enabled, payee_pattern, payee_match_type,
+    memo_pattern, memo_match_type, tx_type, min_amount, max_amount,
+    target_account, tags, flag_for_review
+FROM import_rules
+ORDER BY priority ASC, id ASC
+`
+
+func (q *Queries) ListImportRules(ctx context.Context) ([]ImportRule, error) {
+	rows, err := q.db.QueryContext(ctx, listImportRules)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImportRule
+	for rows.Next() {
+		var i ImportRule
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Priority,
+			&i.Enabled,
+			&i.PayeePattern,
+			&i.PayeeMatchType,
+			&i.MemoPattern,
+			&i.MemoMatchType,
+			&i.TxType,
+			&i.MinAmount,
+			&i.MaxAmount,
+			&i.TargetAccount,
+			&i.Tags,
+			&i.FlagForReview,
 		); err != nil {
 			return nil, err
 		}
@@ -1619,6 +1823,61 @@ func (q *Queries) ListPrices(ctx context.Context, arg ListPricesParams) ([]Price
 	return items, nil
 }
 
+const updateImportRule = `-- name: UpdateImportRule :exec
+UPDATE import_rules SET
+    name = ?2,
+    priority = ?3,
+    enabled = ?4,
+    payee_pattern = ?5,
+    payee_match_type = ?6,
+    memo_pattern = ?7,
+    memo_match_type = ?8,
+    tx_type = ?9,
+    min_amount = ?10,
+    max_amount = ?11,
+    target_account = ?12,
+    tags = ?13,
+    flag_for_review = ?14
+WHERE id = ?1
+`
+
+type UpdateImportRuleParams struct {
+	ID             int64
+	Name           string
+	Priority       sql.NullInt64
+	Enabled        sql.NullBool
+	PayeePattern   sql.NullString
+	PayeeMatchType sql.NullString
+	MemoPattern    sql.NullString
+	MemoMatchType  sql.NullString
+	TxType         sql.NullString
+	MinAmount      sql.NullFloat64
+	MaxAmount      sql.NullFloat64
+	TargetAccount  string
+	Tags           sql.NullString
+	FlagForReview  sql.NullBool
+}
+
+func (q *Queries) UpdateImportRule(ctx context.Context, arg UpdateImportRuleParams) error {
+	_, err := q.db.ExecContext(ctx, updateImportRule,
+		arg.ID,
+		arg.Name,
+		arg.Priority,
+		arg.Enabled,
+		arg.PayeePattern,
+		arg.PayeeMatchType,
+		arg.MemoPattern,
+		arg.MemoMatchType,
+		arg.TxType,
+		arg.MinAmount,
+		arg.MaxAmount,
+		arg.TargetAccount,
+		arg.Tags,
+		arg.FlagForReview,
+	)
+	return err
+}
+
 const upsertAccountNote = `-- name: UpsertAccountNote :one
 INSERT INTO account_notes (account, note)
 VALUES (?1, ?2)
@@ -1635,6 +1894,33 @@ func (q *Queries) UpsertAccountNote(ctx context.Context, arg UpsertAccountNotePa
 	row := q.db.QueryRowContext(ctx, upsertAccountNote, arg.Account, arg.Note)
 	var i AccountNote
 	err := row.Scan(&i.ID, &i.Account, &i.Note)
+	return i, err
+}
+
+const upsertAccountReconciliation = `-- name: UpsertAccountReconciliation :one
+INSERT INTO account_reconciliation (account, last_reconciled_date, frequency_days)
+VALUES (?1, ?2, ?3)
+ON CONFLICT(account) DO UPDATE SET
+    last_reconciled_date = excluded.last_reconciled_date,
+    frequency_days = excluded.frequency_days
+RETURNING id, account, last_reconciled_date, frequency_days
+`
+
+type UpsertAccountReconciliationParams struct {
+	Account            string
+	LastReconciledDate sql.NullTime
+	FrequencyDays      int64
+}
+
+func (q *Queries) UpsertAccountReconciliation(ctx context.Context, arg UpsertAccountReconciliationParams) (AccountReconciliation, error) {
+	row := q.db.QueryRowContext(ctx, upsertAccountReconciliation, arg.Account, arg.LastReconciledDate, arg.FrequencyDays)
+	var i AccountReconciliation
+	err := row.Scan(
+		&i.ID,
+		&i.Account,
+		&i.LastReconciledDate,
+		&i.FrequencyDays,
+	)
 	return i, err
 }
 

@@ -24,6 +24,7 @@ type Querier interface {
 	DeleteExpiredCaches(ctx context.Context, expiresAt sql.NullTime) error
 	DeleteExpiredSessions(ctx context.Context, expiresAt sql.NullTime) error
 	DeleteFindingDismissal(ctx context.Context, fingerprint string) error
+	DeleteImportRule(ctx context.Context, id int64) error
 	DeletePortfoliosByTypeAndParent(ctx context.Context, arg DeletePortfoliosByTypeAndParentParams) error
 	DeletePostingsByTransactionID(ctx context.Context, transactionID sql.NullString) error
 	DeletePreset(ctx context.Context, name string) error
@@ -32,12 +33,14 @@ type Querier interface {
 	DeleteTerminalJobsBefore(ctx context.Context, createdAt time.Time) error
 	FindPriceByDateBaseQuote(ctx context.Context, arg FindPriceByDateBaseQuoteParams) (Price, error)
 	GetAccountNote(ctx context.Context, account string) (AccountNote, error)
+	GetAccountReconciliation(ctx context.Context, account string) (AccountReconciliation, error)
 	GetCacheByHashKey(ctx context.Context, hashKey sql.NullString) (Cach, error)
 	GetMetadata(ctx context.Context, key string) (string, error)
 	GetValidSessionByToken(ctx context.Context, arg GetValidSessionByTokenParams) (Session, error)
 	GroupPostingSums(ctx context.Context, arg GroupPostingSumsParams) ([]GroupPostingSumsRow, error)
 	InsertAccountBalance(ctx context.Context, arg InsertAccountBalanceParams) error
 	InsertDuplicateSuppression(ctx context.Context, arg InsertDuplicateSuppressionParams) error
+	InsertImportRule(ctx context.Context, arg InsertImportRuleParams) (int64, error)
 	InsertMonthlyAccountBalance(ctx context.Context, arg InsertMonthlyAccountBalanceParams) error
 	InsertPortfolio(ctx context.Context, arg InsertPortfolioParams) error
 	InsertPosting(ctx context.Context, arg InsertPostingParams) error
@@ -46,9 +49,12 @@ type Querier interface {
 	ListAccountBalances(ctx context.Context) ([]AccountBalance, error)
 	ListAccountBalancesByAccount(ctx context.Context, account string) ([]AccountBalance, error)
 	ListAccountNotes(ctx context.Context) ([]AccountNote, error)
+	ListAccountReconciliations(ctx context.Context) ([]AccountReconciliation, error)
+	ListActiveImportRules(ctx context.Context) ([]ImportRule, error)
 	ListAllPostingAttributes(ctx context.Context) ([]PostingAttribute, error)
 	ListDuplicateSuppressions(ctx context.Context) ([]DuplicateSuppression, error)
 	ListFindingDismissals(ctx context.Context) ([]FindingDismissal, error)
+	ListImportRules(ctx context.Context) ([]ImportRule, error)
 	ListJobsAsc(ctx context.Context) ([]Job, error)
 	ListLatestPrices(ctx context.Context, arg ListLatestPricesParams) ([]Price, error)
 	ListMonthlyAccountBalances(ctx context.Context) ([]MonthlyAccountBalance, error)
@@ -60,7 +66,9 @@ type Querier interface {
 	ListPostingsDesc(ctx context.Context, arg ListPostingsDescParams) ([]Posting, error)
 	ListPresets(ctx context.Context) ([]Preset, error)
 	ListPrices(ctx context.Context, arg ListPricesParams) ([]Price, error)
+	UpdateImportRule(ctx context.Context, arg UpdateImportRuleParams) error
 	UpsertAccountNote(ctx context.Context, arg UpsertAccountNoteParams) (AccountNote, error)
+	UpsertAccountReconciliation(ctx context.Context, arg UpsertAccountReconciliationParams) (AccountReconciliation, error)
 	UpsertCache(ctx context.Context, arg UpsertCacheParams) error
 	UpsertFindingDismissal(ctx context.Context, arg UpsertFindingDismissalParams) error
 	UpsertJob(ctx context.Context, arg UpsertJobParams) error
