@@ -1,35 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function mockPaisaApi(page: Page, capturedPosts?: Array<{ url: string; body: unknown }>) {
-  await page.route("**/connect/**", async (route) => {
-    const url = route.request().url();
-    if (url.includes("GetConfig")) {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          config: {
-            default_currency: "INR",
-            locale: "en-IN",
-            ledger_cli: "beancount",
-            readonly: false,
-            features: {}
-          },
-          accounts: [
-            "Assets:Checking:SBI",
-            "Assets:Checking:OldClosed",
-            "Expenses:Food",
-            "Liabilities:CreditCard:HDFC"
-          ],
-          commodities: ["INR", "USD"],
-          last_price_update: "2026-12-09T00:00:00Z",
-          now: null
-        })
-      });
-    }
-    return route.fulfill({ status: 404, body: "{}" });
-  });
-
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -61,6 +32,34 @@ async function mockPaisaApi(page: Page, capturedPosts?: Array<{ url: string; bod
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({ success: true })
+      });
+    }
+
+    if (path === "/api/config") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          config: {
+            default_currency: "INR",
+            locale: "en-IN",
+            ledger_cli: "beancount",
+            readonly: false,
+            features: {}
+          },
+          accounts: [
+            "Assets:Checking:SBI",
+            "Assets:Checking:OldClosed",
+            "Expenses:Food",
+            "Liabilities:CreditCard:HDFC"
+          ],
+          closed_accounts: ["Assets:Checking:OldClosed"],
+          commodities: ["INR", "USD"],
+          last_price_update: "2026-12-09T00:00:00Z",
+          is_journal_dirty: false,
+          schema: {},
+          now: null
+        })
       });
     }
 
@@ -336,6 +335,7 @@ test("5-Pillar layout switcher navigates /spend, /plan, /data, and 5-tab Wealth"
 }) => {
   await mockPaisaApi(page);
   await page.goto("/");
+  await expect(page.getByText("Net Worth", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "5-Pillar" }).click();
 
