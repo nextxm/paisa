@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Expand OpenAPI Schema & Replace Hand-Written `api.ts` Types**: Added `/api/jobs/{id}`, `/api/dashboard`, and `/api/transaction` (plus `Posting`, `Transaction`, `AssetBreakdown`, `DashboardResponse`, `Job`, `TransactionsResponse`) to `api/openapi.yaml`, regenerated `frontend/src/lib/api.gen.ts`, and replaced the hand-written interfaces in `frontend/src/lib/api.ts` with generated schema aliases.
+
 - **Retire Connect-RPC & Add OpenAPI → TypeScript Codegen**: Removed the frozen Connect-RPC/Protobuf stack (`connect_service.go`, `proto/`, `buf.yaml`, `internal/gen/`, `frontend/src/lib/connect.ts`), exposed `GET /api/account/tree` on Gin (`internal/server/account_tree.go`), added `api/openapi.yaml` + `openapi-typescript` generation (`make api-generate` / `npm --prefix frontend run generate:api` → `frontend/src/lib/api.gen.ts`), and updated `loadRuntimeConfig`/`updateConfig` (`frontend/src/lib/api.ts`) to use Gin REST directly with generated types.
 
 - **Clean Up Legacy Root JS Stack & Tooling**: Stripped unused v1 frontend dependencies, scripts, and overrides from root `package.json` (regenerated `package-lock.json`), removed stale root config/lock files (`vite.config.js`, `tsconfig.json`, `tailwind.config.js`, `postcss.config.js`, `.eslintrc.cjs`, `.eslintignore`, `bun.lock`), and removed dead `src/` targets (`watch`, `parser`, `--es_out=src/lib/gen`) from `Makefile`.

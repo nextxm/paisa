@@ -107,6 +107,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/jobs/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Fetch status and progress of a background job */
+    get: operations["getJob"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/dashboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Fetch aggregated dashboard snapshot */
+    get: operations["getDashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/transaction": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Query transactions with optional filters and pagination */
+    get: operations["getTransactions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -204,6 +255,144 @@ export interface components {
       as_of_date: string;
       counts: components["schemas"]["AlertCounts"];
       alerts: components["schemas"]["AlertItem"][];
+    };
+    Job: {
+      id: string;
+      /** @enum {string} */
+      status: "pending" | "running" | "completed" | "failed";
+      error?: string;
+      details?: string[];
+      items_completed?: number;
+      total_items?: number;
+      created_at: string;
+      started_at?: string | null;
+      finished_at?: string | null;
+      metadata?: {
+        [key: string]: unknown;
+      };
+    };
+    Posting: {
+      id?: number;
+      transaction_id?: string;
+      date: string;
+      account: string;
+      amount: number;
+      quantity?: number;
+      original_amount?: number;
+      commodity?: string;
+      payee?: string;
+      narration?: string;
+      status?: string;
+      tag_recurring?: string;
+      tag_period?: string;
+      tags?: string[];
+      links?: string[];
+      metadata?: {
+        [key: string]: string;
+      };
+      note?: string;
+      transaction_note?: string;
+      file_name?: string;
+      forecast?: boolean;
+    };
+    Transaction: {
+      id: string | number;
+      date: string;
+      payee: string;
+      narration?: string;
+      note?: string;
+      status?: string;
+      tag_recurring?: string;
+      tag_period?: string;
+      tags?: string[];
+      links?: string[];
+      metadata?: {
+        [key: string]: string;
+      };
+      fileName?: string;
+      beginLine?: number;
+      endLine?: number;
+      postings: components["schemas"]["Posting"][];
+    };
+    OriginalCurrencyBalance: {
+      amount: number;
+      currency: string;
+    };
+    AssetBreakdown: {
+      group: string;
+      marketAmount: number;
+      investmentAmount?: number;
+      withdrawalAmount?: number;
+      balanceUnits?: number;
+      latestPrice?: number;
+      gainAmount?: number;
+      xirr?: number;
+      absoluteReturn?: number;
+      inactive?: boolean;
+      originalBalances?: components["schemas"]["OriginalCurrencyBalance"][];
+    };
+    DashboardResponse: {
+      networth?: {
+        xirr?: number;
+        networth?: {
+          balanceAmount: number;
+          netInvestmentAmount: number;
+          gainAmount: number;
+        };
+      };
+      checkingBalances?: {
+        asset_breakdowns?: {
+          [key: string]: components["schemas"]["AssetBreakdown"];
+        };
+      };
+      investmentIncome?: {
+        ttm_dividend?: number;
+        ttm_interest?: number;
+      };
+      cashFlows?: {
+        date: string;
+        income: number;
+        expenses: number;
+        investment: number;
+        balance: number;
+      }[];
+      budget?: {
+        budgetsByMonth?: {
+          [key: string]: {
+            accounts: {
+              account: string;
+              forecast: number;
+              actual: number;
+              available: number;
+            }[];
+          };
+        };
+      };
+      goalSummaries?: {
+        id: string;
+        name: string;
+        type: string;
+        current: number;
+        target: number;
+        targetDate: string;
+      }[];
+      transactionSequences?: {
+        name?: string;
+        payee?: string;
+        narration?: string;
+        account?: string;
+        frequency?: string;
+        next_date?: string;
+      }[];
+      expenses?: {
+        [key: string]: components["schemas"]["Posting"][];
+      };
+      transactions?: components["schemas"]["Transaction"][];
+    };
+    TransactionsResponse: {
+      transactions: components["schemas"]["Transaction"][];
+      total_count?: number;
+      filtered_total?: number;
     };
   };
   responses: never;
@@ -362,6 +551,80 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AlertsResponse"];
+        };
+      };
+    };
+  };
+  getJob: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Background job status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Job"];
+        };
+      };
+    };
+  };
+  getDashboard: {
+    parameters: {
+      query?: {
+        as_of_date?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dashboard payload */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardResponse"];
+        };
+      };
+    };
+  };
+  getTransactions: {
+    parameters: {
+      query?: {
+        q?: string;
+        account?: string;
+        commodity?: string;
+        status?: string;
+        tag?: string;
+        date_from?: string;
+        date_to?: string;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Filtered transaction list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TransactionsResponse"];
         };
       };
     };

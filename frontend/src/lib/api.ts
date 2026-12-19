@@ -8,6 +8,15 @@ export type ApiConfigResponse = components["schemas"]["ConfigResponse"];
 export type ApiAccountTreeResponse = components["schemas"]["AccountTreeResponse"];
 export type ApiSetupCheckResponse = components["schemas"]["SetupCheckResponse"];
 export type ApiAlertsResponse = components["schemas"]["AlertsResponse"];
+export type ApiJob = components["schemas"]["Job"];
+export type ApiSyncRequest = components["schemas"]["SyncRequest"];
+export type ApiSyncResponse = components["schemas"]["SyncResponse"];
+export type ApiTransactionsResponse = components["schemas"]["TransactionsResponse"];
+
+export type Posting = components["schemas"]["Posting"];
+export type Transaction = components["schemas"]["Transaction"];
+export type AssetBreakdown = components["schemas"]["AssetBreakdown"];
+export type DashboardResponse = components["schemas"]["DashboardResponse"];
 
 let activeLoadingRequests = 0;
 export const isDataLoading = writable(false);
@@ -28,106 +37,6 @@ function endDataLoad() {
 
 export function appPath(path: string): string {
   return `${base}${path}`;
-}
-
-export interface Posting {
-  id?: number;
-  date: string;
-  account: string;
-  amount: number;
-  quantity?: number;
-  commodity?: string;
-  payee?: string;
-  narration?: string;
-  status?: string;
-  tags?: string[];
-  links?: string[];
-  metadata?: Record<string, string>;
-  note?: string;
-}
-
-export interface Transaction {
-  id: number;
-  date: string;
-  payee: string;
-  narration: string;
-  status?: string;
-  tags?: string[];
-  links?: string[];
-  metadata?: Record<string, string>;
-  fileName?: string;
-  beginLine?: number;
-  endLine?: number;
-  postings: Posting[];
-}
-
-export interface AssetBreakdown {
-  group: string;
-  marketAmount: number;
-  investmentAmount?: number;
-  withdrawalAmount?: number;
-  balanceUnits?: number;
-  gainAmount?: number;
-  xirr?: number;
-  absoluteReturn?: number;
-  inactive?: boolean;
-  originalBalances?: Array<{ amount: number; currency: string }>;
-}
-
-export interface DashboardResponse {
-  networth?: {
-    xirr?: number;
-    networth?: {
-      balanceAmount: number;
-      netInvestmentAmount: number;
-      gainAmount: number;
-    };
-  };
-  checkingBalances?: {
-    asset_breakdowns?: Record<string, AssetBreakdown>;
-  };
-  investmentIncome?: {
-    ttm_dividend?: number;
-    ttm_interest?: number;
-  };
-  cashFlows?: Array<{
-    date: string;
-    income: number;
-    expenses: number;
-    investment: number;
-    balance: number;
-  }>;
-  budget?: {
-    budgetsByMonth?: Record<
-      string,
-      {
-        accounts: Array<{
-          account: string;
-          forecast: number;
-          actual: number;
-          available: number;
-        }>;
-      }
-    >;
-  };
-  goalSummaries?: Array<{
-    id: string;
-    name: string;
-    type: string;
-    current: number;
-    target: number;
-    targetDate: string;
-  }>;
-  transactionSequences?: Array<{
-    name?: string;
-    payee?: string;
-    narration?: string;
-    account?: string;
-    frequency?: string;
-    next_date?: string;
-  }>;
-  expenses?: Record<string, Posting[]>;
-  transactions?: Transaction[];
 }
 
 export interface RuntimeState {
@@ -400,17 +309,9 @@ export async function updateConfig(
   }
 }
 
-export async function triggerSync(
-  opts: {
-    journal?: boolean;
-    prices?: boolean;
-    force_prices?: boolean;
-    force_journal?: boolean;
-    portfolios?: boolean;
-  } = { journal: true }
-): Promise<boolean> {
+export async function triggerSync(opts: ApiSyncRequest = { journal: true }): Promise<boolean> {
   try {
-    const payload = {
+    const payload: ApiSyncRequest = {
       ...opts,
       force_prices: opts.force_prices ?? Boolean(opts.prices)
     };
@@ -420,7 +321,7 @@ export async function triggerSync(
       body: JSON.stringify(payload)
     });
     if (!res.ok) return false;
-    const data = (await res.json().catch(() => ({}))) as { job_id?: string };
+    const data = (await res.json().catch(() => ({}))) as ApiSyncResponse;
     if (!data.job_id) return true;
 
     // /api/sync returns 202 Accepted with a job_id; wait until the job reaches a terminal state.
@@ -431,7 +332,7 @@ export async function triggerSync(
         headers: { Accept: "application/json", ...authHeaders() }
       });
       if (!jobRes.ok) return false;
-      const job = (await jobRes.json().catch(() => ({}))) as { status?: string };
+      const job = (await jobRes.json().catch(() => ({}))) as Partial<ApiJob>;
       if (job.status === "completed") return true;
       if (job.status === "failed") return false;
     }

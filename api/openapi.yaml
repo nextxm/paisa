@@ -99,6 +99,97 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AlertsResponse"
+  /api/jobs/{id}:
+    get:
+      operationId: getJob
+      summary: Fetch status and progress of a background job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Background job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+  /api/dashboard:
+    get:
+      operationId: getDashboard
+      summary: Fetch aggregated dashboard snapshot
+      parameters:
+        - name: as_of_date
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Dashboard payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardResponse"
+  /api/transaction:
+    get:
+      operationId: getTransactions
+      summary: Query transactions with optional filters and pagination
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: account
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: commodity
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: tag
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: date_from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: date_to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Filtered transaction list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionsResponse"
 components:
   schemas:
     SuccessResponse:
@@ -333,3 +424,331 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AlertItem"
+    Job:
+      type: object
+      required:
+        - id
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - running
+            - completed
+            - failed
+        error:
+          type: string
+        details:
+          type: array
+          items:
+            type: string
+        items_completed:
+          type: integer
+        total_items:
+          type: integer
+        created_at:
+          type: string
+        started_at:
+          type:
+            - string
+            - "null"
+        finished_at:
+          type:
+            - string
+            - "null"
+        metadata:
+          type: object
+          additionalProperties: true
+    Posting:
+      type: object
+      required:
+        - date
+        - account
+        - amount
+      properties:
+        id:
+          type: integer
+        transaction_id:
+          type: string
+        date:
+          type: string
+        account:
+          type: string
+        amount:
+          type: number
+        quantity:
+          type: number
+        original_amount:
+          type: number
+        commodity:
+          type: string
+        payee:
+          type: string
+        narration:
+          type: string
+        status:
+          type: string
+        tag_recurring:
+          type: string
+        tag_period:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            type: string
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+        note:
+          type: string
+        transaction_note:
+          type: string
+        file_name:
+          type: string
+        forecast:
+          type: boolean
+    Transaction:
+      type: object
+      required:
+        - id
+        - date
+        - payee
+        - postings
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        date:
+          type: string
+        payee:
+          type: string
+        narration:
+          type: string
+        note:
+          type: string
+        status:
+          type: string
+        tag_recurring:
+          type: string
+        tag_period:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            type: string
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+        fileName:
+          type: string
+        beginLine:
+          type: integer
+        endLine:
+          type: integer
+        postings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Posting"
+    OriginalCurrencyBalance:
+      type: object
+      required:
+        - amount
+        - currency
+      properties:
+        amount:
+          type: number
+        currency:
+          type: string
+    AssetBreakdown:
+      type: object
+      required:
+        - group
+        - marketAmount
+      properties:
+        group:
+          type: string
+        marketAmount:
+          type: number
+        investmentAmount:
+          type: number
+        withdrawalAmount:
+          type: number
+        balanceUnits:
+          type: number
+        latestPrice:
+          type: number
+        gainAmount:
+          type: number
+        xirr:
+          type: number
+        absoluteReturn:
+          type: number
+        inactive:
+          type: boolean
+        originalBalances:
+          type: array
+          items:
+            $ref: "#/components/schemas/OriginalCurrencyBalance"
+    DashboardResponse:
+      type: object
+      properties:
+        networth:
+          type: object
+          properties:
+            xirr:
+              type: number
+            networth:
+              type: object
+              required:
+                - balanceAmount
+                - netInvestmentAmount
+                - gainAmount
+              properties:
+                balanceAmount:
+                  type: number
+                netInvestmentAmount:
+                  type: number
+                gainAmount:
+                  type: number
+        checkingBalances:
+          type: object
+          properties:
+            asset_breakdowns:
+              type: object
+              additionalProperties:
+                $ref: "#/components/schemas/AssetBreakdown"
+        investmentIncome:
+          type: object
+          properties:
+            ttm_dividend:
+              type: number
+            ttm_interest:
+              type: number
+        cashFlows:
+          type: array
+          items:
+            type: object
+            required:
+              - date
+              - income
+              - expenses
+              - investment
+              - balance
+            properties:
+              date:
+                type: string
+              income:
+                type: number
+              expenses:
+                type: number
+              investment:
+                type: number
+              balance:
+                type: number
+        budget:
+          type: object
+          properties:
+            budgetsByMonth:
+              type: object
+              additionalProperties:
+                type: object
+                required:
+                  - accounts
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - account
+                        - forecast
+                        - actual
+                        - available
+                      properties:
+                        account:
+                          type: string
+                        forecast:
+                          type: number
+                        actual:
+                          type: number
+                        available:
+                          type: number
+        goalSummaries:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+              - type
+              - current
+              - target
+              - targetDate
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              type:
+                type: string
+              current:
+                type: number
+              target:
+                type: number
+              targetDate:
+                type: string
+        transactionSequences:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              payee:
+                type: string
+              narration:
+                type: string
+              account:
+                type: string
+              frequency:
+                type: string
+              next_date:
+                type: string
+        expenses:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/Posting"
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+    TransactionsResponse:
+      type: object
+      required:
+        - transactions
+      properties:
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+        total_count:
+          type: integer
+        filtered_total:
+          type: number
