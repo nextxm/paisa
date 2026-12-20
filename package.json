@@ -23,6 +23,7 @@
     "oslllo-svg-fixer": "^3.0.0",
     "prettier": "^3.8.3",
     "prettier-plugin-svelte": "^3.5.1",
+    "svelte": "^5.20.2",
     "svgtofont": "^4.0.0",
     "wait-port": "^1.1.0"
   }
