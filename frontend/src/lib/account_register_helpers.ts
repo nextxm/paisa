@@ -35,11 +35,19 @@ export function buildAccountRegister(
     };
   }
 
+  const postingActualAmount = (p: NonNullable<Transaction["postings"]>[number]): number => {
+    const qty = Number(p.quantity);
+    if (p.quantity !== undefined && p.quantity !== null && Number.isFinite(qty) && qty !== 0) {
+      return qty;
+    }
+    return Number(p.amount) || 0;
+  };
+
   const txAccountAmount = (tx: Transaction): number => {
     let sum = 0;
     for (const p of tx.postings || []) {
       if (p.account === accountName) {
-        sum += Number(p.amount) || 0;
+        sum += postingActualAmount(p);
       }
     }
     return sum;
@@ -70,7 +78,7 @@ export function buildAccountRegister(
     let txAmount = 0;
     let status = (tx.status || "").trim();
     for (const p of matching) {
-      txAmount += Number(p.amount) || 0;
+      txAmount += postingActualAmount(p);
       if (!primaryCommodity && p.commodity) {
         primaryCommodity = p.commodity;
       }

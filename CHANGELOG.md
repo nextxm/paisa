@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Display Actual Account Currency on Account Register Page**: Updated `buildAccountRegister` (`frontend/src/lib/account_register_helpers.ts`) to use posting `quantity` instead of default-currency `amount`, and updated `frontend/src/routes/accounts/[name]/+page.svelte` to format amounts, running balances, and reconcile totals in the account's actual commodity.
+
 - **Speed Up Import Category Account Autocomplete**: Replaced the native `<datalist>` in `LedgerImportPanel.svelte` with `AutocompleteInput`, made `AutocompleteInput` filter lazily only when open with viewport-aware fixed positioning, optimized `filterSuggestions`, consolidated stage filter counts, and debounced `localStorage` draft serialization.
 
 - **Optimize `ListLatestPrices` Query & Add Covering Index (Migration v25)**: Replaced the quadratic `NOT EXISTS` self-join in `ListLatestPrices` (`internal/db/queries.sql`) with a `ROW_NUMBER()` window query and added `idx_prices_commodity_latest` on `prices(commodity_name, date DESC, quote_commodity ASC, source ASC, id DESC)` to eliminate multi-minute `/api/price/health` and `/api/alerts` snapshot bottlenecks.

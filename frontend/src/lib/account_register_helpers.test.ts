@@ -69,4 +69,51 @@ describe("buildAccountRegister", () => {
     expect(summary.rows[1].tx.id).toBe(2);
     expect(summary.rows[1].runningBalance).toBe(5000);
   });
+
+  test("uses actual posting quantity and commodity instead of default-currency amount", () => {
+    const txs: Transaction[] = [
+      {
+        id: 1,
+        date: "2026-12-01",
+        payee: "USD Deposit",
+        narration: "",
+        postings: [
+          {
+            date: "2026-12-01",
+            account: "Assets:USD:Bank",
+            quantity: 100,
+            amount: 8400,
+            commodity: "USD",
+            status: "*"
+          }
+        ]
+      },
+      {
+        id: 2,
+        date: "2026-12-02",
+        payee: "USD Spend",
+        narration: "",
+        postings: [
+          {
+            date: "2026-12-02",
+            account: "Assets:USD:Bank",
+            quantity: -25,
+            amount: -2100,
+            commodity: "USD",
+            status: "!"
+          }
+        ]
+      }
+    ];
+
+    const summary = buildAccountRegister(txs, "Assets:USD:Bank");
+    expect(summary.primaryCommodity).toBe("USD");
+    expect(summary.totalBalance).toBe(75);
+    expect(summary.clearedBalance).toBe(100);
+    expect(summary.rows[0].amount).toBe(-25);
+    expect(summary.rows[0].runningBalance).toBe(75);
+    expect(summary.rows[0].commodity).toBe("USD");
+    expect(summary.rows[1].amount).toBe(100);
+    expect(summary.rows[1].runningBalance).toBe(100);
+  });
 });

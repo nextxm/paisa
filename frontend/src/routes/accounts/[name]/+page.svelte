@@ -131,6 +131,9 @@
   }
 
   const registerSummary = $derived(buildAccountRegister(transactions, accountName));
+  const accountCurrency = $derived(
+    registerSummary.primaryCommodity || runtime.defaultCurrency || undefined
+  );
   const netFlow = $derived(registerSummary.totalBalance);
 
   const selectedPendingTotal = $derived.by(() => {
@@ -321,19 +324,19 @@
         <div class="flex flex-wrap items-center gap-4 text-xs tabular-nums">
           <span class="text-[var(--muted)]"
             >Cleared: <strong class="text-[var(--text)]"
-              >{formatMoney(registerSummary.clearedBalance)}</strong
+              >{formatMoney(registerSummary.clearedBalance, accountCurrency)}</strong
             ></span
           >
           <span class="text-[var(--muted)]"
             >Projected: <strong class="text-[var(--text)]"
-              >{formatMoney(projectedReconciledBalance)}</strong
+              >{formatMoney(projectedReconciledBalance, accountCurrency)}</strong
             ></span
           >
           <span class="text-[var(--muted)]"
             >Difference: <strong
               class={Math.abs(reconcileDifference) < 0.01
                 ? "text-[var(--gain)]"
-                : "text-[var(--loss)]"}>{formatMoney(reconcileDifference)}</strong
+                : "text-[var(--loss)]"}>{formatMoney(reconcileDifference, accountCurrency)}</strong
             ></span
           >
         </div>
@@ -386,9 +389,11 @@
         <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
           Transactions ({registerSummary.rows.length})
         </div>
-        <div class="text-2xl font-semibold tabular-nums mt-1">{formatMoney(netFlow)}</div>
+        <div class="text-2xl font-semibold tabular-nums mt-1">
+          {formatMoney(netFlow, accountCurrency)}
+        </div>
         <p class="text-xs text-[var(--muted)] mt-0.5">
-          Cleared: {formatMoney(registerSummary.clearedBalance)}
+          Cleared: {formatMoney(registerSummary.clearedBalance, accountCurrency)}
           {#if registerSummary.pendingCount > 0}
             · {registerSummary.pendingCount} pending
           {/if}
@@ -523,10 +528,10 @@
                       ? 'text-[var(--gain)]'
                       : 'text-[var(--loss)]'}"
                   >
-                    {formatMoney(amt)}
+                    {formatMoney(amt, row.commodity || accountCurrency)}
                   </td>
                   <td class="py-2 px-4 text-right font-medium text-[var(--text)]">
-                    {formatMoney(row.runningBalance)}
+                    {formatMoney(row.runningBalance, accountCurrency)}
                   </td>
                 </tr>
               {/each}
