@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildBenchmarkChartPaths,
   filterNormalizedGains,
+  hasNonZeroAssetBalance,
   normalizeGainRow,
   resolveGainDisplay,
   sortNormalizedGains
@@ -89,6 +90,55 @@ describe("gain_helpers", () => {
     expect(filterNormalizedGains(rows, "", true).map((r) => r.account)).toEqual([
       "Assets:Equity:AAPL",
       "Assets:Debt:PPF"
+    ]);
+  });
+
+  test("hasNonZeroAssetBalance and filterNormalizedGains retain non-zero units or asset-currency value when default marketAmount is 0", () => {
+    expect(
+      hasNonZeroAssetBalance({
+        group: "Assets:US:Unpriced",
+        balanceUnits: 10,
+        marketAmount: 0
+      })
+    ).toBe(true);
+    expect(
+      hasNonZeroAssetBalance({
+        group: "Assets:US:Cash",
+        balanceUnits: 0,
+        marketAmount: 0,
+        originalBalances: [{ currency: "USD", amount: 50 }]
+      })
+    ).toBe(true);
+    expect(
+      hasNonZeroAssetBalance({
+        group: "Assets:Closed:Zero",
+        balanceUnits: 0,
+        marketAmount: 0,
+        originalBalances: [{ currency: "USD", amount: 0 }]
+      })
+    ).toBe(false);
+
+    const rows = [
+      normalizeGainRow({
+        account: "Assets:US:Unpriced",
+        balanceUnits: 5,
+        networth: { marketAmount: 0 }
+      }),
+      normalizeGainRow({
+        account: "Assets:US:AssetMV",
+        balanceUnits: 0,
+        networth: { marketAmount: 0 },
+        asset_values: { marketAmount: 100 }
+      }),
+      normalizeGainRow({
+        account: "Assets:Zero",
+        balanceUnits: 0,
+        networth: { marketAmount: 0 }
+      })
+    ];
+    expect(filterNormalizedGains(rows, "", true).map((r) => r.account)).toEqual([
+      "Assets:US:Unpriced",
+      "Assets:US:AssetMV"
     ]);
   });
 

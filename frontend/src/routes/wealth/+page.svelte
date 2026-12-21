@@ -35,6 +35,7 @@
   import {
     buildBenchmarkChartPaths,
     filterNormalizedGains,
+    hasNonZeroAssetBalance,
     normalizeGainRow,
     resolveGainDisplay,
     sortNormalizedGains,
@@ -982,7 +983,7 @@
         ($includeClosedAccounts ||
           (!a.inactive && !isAccountClosed(a.group, runtime.closedAccounts))) &&
         (!filterInactive || !a.inactive) &&
-        (!hideZeroAssets || Math.abs(a.marketAmount || 0) > 0.01) &&
+        (!hideZeroAssets || hasNonZeroAssetBalance(a)) &&
         (!q || a.group.toLowerCase().includes(q))
     );
     if (!flatAssets) {

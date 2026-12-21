@@ -1,3 +1,5 @@
+import type { AssetBreakdown } from "./api";
+
 export interface BenchmarkSummary {
   benchmark: string;
   benchmark_xirr: number;
@@ -215,6 +217,16 @@ export function buildBenchmarkChartPaths(
   };
 }
 
+export function hasNonZeroAssetBalance(asset: AssetBreakdown): boolean {
+  if (Math.abs(Number(asset.balanceUnits) || 0) > 1e-6) {
+    return true;
+  }
+  if (asset.originalBalances?.some((ob) => Math.abs(Number(ob.amount) || 0) > 1e-6)) {
+    return true;
+  }
+  return Math.abs(Number(asset.marketAmount) || 0) > 0.01;
+}
+
 export function filterNormalizedGains(
   rows: NormalizedGainRow[],
   search: string,
@@ -222,7 +234,12 @@ export function filterNormalizedGains(
 ): NormalizedGainRow[] {
   const q = search.trim().toLowerCase();
   return rows.filter((row) => {
-    if (hideZero && Math.abs(row.marketAmount) < 1e-6) return false;
+    if (hideZero) {
+      const hasUnits = Math.abs(row.balanceUnits) > 1e-6;
+      const hasAssetMv = Math.abs(row.assetValues?.marketAmount ?? 0) > 1e-6;
+      const hasDefaultMv = Math.abs(row.marketAmount) > 1e-6;
+      if (!hasUnits && !hasAssetMv && !hasDefaultMv) return false;
+    }
     if (q && !row.account.toLowerCase().includes(q)) return false;
     return true;
   });

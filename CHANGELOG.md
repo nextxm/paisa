@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Asset Register Zero Filter Uses Units & Asset Currency**: Updated `Filter 0` on `frontend/src/routes/wealth/+page.svelte` (via `hasNonZeroAssetBalance`) and `filterNormalizedGains` (`frontend/src/lib/gain_helpers.ts`) to check `balanceUnits` and asset-currency values (`originalBalances` / `assetValues.marketAmount`) instead of only default-currency `marketAmount`.
+
 - **Re-run Import Duplicate Detection with Source Account**: Updated `LedgerImportPanel.svelte` to resolve the guessed `baseAccount` before the initial `/api/import/statement` call and re-run duplicate detection when `Source / Bank Account` is committed or changed.
 
 - **Show Closed Date & Hide Close Button on Closed Account Page**: Returned `closed_account_dates` from `/api/config` and `/api/account/closed` (`internal/server/account_lifecycle.go`, `internal/server/server.go`), displayed the closed date in the `Closed` badge on `frontend/src/routes/accounts/[name]/+page.svelte`, and hid the `Close Account` button when the account is already closed.
