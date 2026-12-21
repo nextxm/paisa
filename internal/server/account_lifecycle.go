@@ -17,12 +17,12 @@ import (
 )
 
 var (
-	beancountCloseRe = regexp.MustCompile(`^\d{4}[-/]\d{2}[-/]\d{2}\s+close\s+(\S+)`)
-	ledgerCloseRe    = regexp.MustCompile(`^;\s*closed\s+(\S+)\s+on\s+\d{4}[-/]\d{2}[-/]\d{2}`)
+	beancountCloseRe = regexp.MustCompile(`^(\d{4}[-/]\d{2}[-/]\d{2})\s+close\s+(\S+)`)
+	ledgerCloseRe    = regexp.MustCompile(`^;\s*closed\s+(\S+)\s+on\s+(\d{4}[-/]\d{2}[-/]\d{2})`)
 )
 
-func parseClosedAccountsFromContent(content string) []string {
-	var closed []string
+func parseClosedAccountEntriesFromContent(content string) map[string]string {
+	closed := make(map[string]string)
 	for _, raw := range splitNormalizedLines(content) {
 		trimmed := strings.TrimSpace(raw)
 		if trimmed == "" {
@@ -33,20 +33,39 @@ func parseClosedAccountsFromContent(content string) []string {
 			cleaned = strings.TrimSpace(cleaned[:idx])
 		}
 		if m := beancountCloseRe.FindStringSubmatch(cleaned); m != nil {
-			closed = append(closed, m[1])
+			closed[m[2]] = strings.ReplaceAll(m[1], "/", "-")
 			continue
 		}
 		if m := ledgerCloseRe.FindStringSubmatch(trimmed); m != nil {
-			closed = append(closed, m[1])
+			closed[m[1]] = strings.ReplaceAll(m[2], "/", "-")
 		}
 	}
+	return closed
+}
+
+func parseClosedAccountsFromContent(content string) []string {
+	entries := parseClosedAccountEntriesFromContent(content)
+	closed := make([]string, 0, len(entries))
+	for acc := range entries {
+		closed = append(closed, acc)
+	}
+	sort.Strings(closed)
 	return closed
 }
 
 // collectClosedAccounts returns a sorted, deduplicated list of accounts marked
 // closed via journal close directives or inactive via configuration.
 func collectClosedAccounts(allAccounts []string) []string {
+	closed, _ := collectClosedAccountsWithDates(allAccounts)
+	return closed
+}
+
+// collectClosedAccountsWithDates returns a sorted, deduplicated list of closed
+// accounts along with a map of account name -> close date (YYYY-MM-DD) for
+// accounts closed via journal directives.
+func collectClosedAccountsWithDates(allAccounts []string) ([]string, map[string]string) {
 	seen := make(map[string]bool)
+	dates := make(map[string]string)
 	add := func(acc string) {
 		acc = strings.TrimSpace(acc)
 		if acc != "" {
@@ -65,8 +84,14 @@ func collectClosedAccounts(allAccounts []string) []string {
 			if readErr != nil {
 				continue
 			}
-			for _, acc := range parseClosedAccountsFromContent(string(rawBytes)) {
-				add(acc)
+			for acc, closeDate := range parseClosedAccountEntriesFromContent(string(rawBytes)) {
+				acc = strings.TrimSpace(acc)
+				if acc != "" {
+					add(acc)
+					if closeDate != "" {
+						dates[acc] = closeDate
+					}
+				}
 			}
 		}
 	}
@@ -87,14 +112,17 @@ func collectClosedAccounts(allAccounts []string) []string {
 	}
 
 	if len(seen) == 0 {
-		return nil
+		return nil, nil
 	}
 	out := make([]string, 0, len(seen))
 	for acc := range seen {
 		out = append(out, acc)
 	}
 	sort.Strings(out)
-	return out
+	if len(dates) == 0 {
+		return out, nil
+	}
+	return out, dates
 }
 
 type AccountLifecycleRequest struct {

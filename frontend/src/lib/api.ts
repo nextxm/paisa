@@ -4,7 +4,9 @@ import { writable } from "svelte/store";
 import type { components } from "./api.gen";
 import type { FeaturesConfig } from "./features";
 
-export type ApiConfigResponse = components["schemas"]["ConfigResponse"];
+export type ApiConfigResponse = components["schemas"]["ConfigResponse"] & {
+  closed_account_dates?: Record<string, string>;
+};
 export type ApiAccountTreeResponse = components["schemas"]["AccountTreeResponse"];
 export type ApiSetupCheckResponse = components["schemas"]["SetupCheckResponse"];
 export type ApiAlertsResponse = components["schemas"]["AlertsResponse"];
@@ -46,6 +48,7 @@ export interface RuntimeState {
   readonly: boolean;
   accounts: string[];
   closedAccounts: string[];
+  closedAccountDates: Record<string, string>;
   commodities: string[];
   lastPriceUpdate: string;
   now: string | null;
@@ -63,6 +66,7 @@ export const runtime: RuntimeState = {
   readonly: false,
   accounts: [],
   closedAccounts: [],
+  closedAccountDates: {},
   commodities: [],
   lastPriceUpdate: "",
   now: null,
@@ -111,6 +115,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       featuresStore.set(runtime.features);
       runtime.accounts = data.accounts || [];
       runtime.closedAccounts = data.closed_accounts || [];
+      runtime.closedAccountDates = data.closed_account_dates || {};
       runtime.commodities = Array.isArray(data.commodities) ? data.commodities : [];
       runtime.lastPriceUpdate = data.last_price_update ?? "";
       runtime.now = data.now ?? null;

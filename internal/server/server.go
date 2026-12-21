@@ -143,8 +143,11 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			"last_price_update": lastPriceUpdate,
 			"is_journal_dirty":  isJournalDirty,
 		}
-		if closedAccounts := collectClosedAccounts(accounts); len(closedAccounts) > 0 {
+		if closedAccounts, closedDates := collectClosedAccountsWithDates(accounts); len(closedAccounts) > 0 {
 			resp["closed_accounts"] = closedAccounts
+			if len(closedDates) > 0 {
+				resp["closed_account_dates"] = closedDates
+			}
 		}
 		if deprecatedKeys := config.GetDeprecatedConfigKeys(); len(deprecatedKeys) > 0 {
 			resp["deprecated_keys"] = deprecatedKeys
@@ -524,12 +527,16 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	writeGroup.POST("/api/transaction/add", FeatureMiddleware("global_ui", "quick_add"), AddTransactionHandler(db))
 	router.GET("/api/account/closed", func(c *gin.Context) {
 		requestDB, telemetry := beginRequestTelemetry(db)
-		closed := collectClosedAccounts(accounting.AllAccounts(requestDB))
+		closed, closedDates := collectClosedAccountsWithDates(accounting.AllAccounts(requestDB))
 		if closed == nil {
 			closed = []string{}
 		}
 		telemetry.writeHeaders(c)
-		c.JSON(http.StatusOK, gin.H{"closed_accounts": closed})
+		resp := gin.H{"closed_accounts": closed}
+		if len(closedDates) > 0 {
+			resp["closed_account_dates"] = closedDates
+		}
+		c.JSON(http.StatusOK, resp)
 	})
 	writeGroup.POST("/api/account/reconcile", FeatureMiddleware("transactions_tools", "reconcile"), ReconcileAccountHandler())
 	writeGroup.POST("/api/account/lifecycle", FeatureMiddleware("transactions_tools", "lifecycle"), AccountLifecycleHandler())

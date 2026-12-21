@@ -10,15 +10,18 @@
     featuresStore,
     formatMoney,
     formatShortDate,
+    loadRuntimeConfig,
     runtime,
     triggerSync,
     type Transaction
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
-  import { isAccountClosed } from "$lib/closed_accounts";
+  import { getClosedAccountDate, isAccountClosed } from "$lib/closed_accounts";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
 
   const accountName = $derived(decodeURIComponent($page.params.name || ""));
+  const accountClosed = $derived(isAccountClosed(accountName, runtime.closedAccounts));
+  const accountClosedDate = $derived(getClosedAccountDate(accountName, runtime.closedAccountDates));
 
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -56,6 +59,7 @@
       closeMessage = `Closed account (${res.directive || closeDate}).`;
       closeAccountOpen = false;
       await triggerSync();
+      await loadRuntimeConfig();
     } catch (e) {
       closeError = e instanceof Error ? e.message : "Failed to close account.";
     } finally {
@@ -227,11 +231,11 @@
       </a>
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="text-xl font-semibold tracking-tight break-all">{accountName}</h1>
-        {#if isAccountClosed(accountName, runtime.closedAccounts)}
+        {#if accountClosed}
           <span
             class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--muted)]"
           >
-            Closed
+            {accountClosedDate ? `Closed · ${formatShortDate(accountClosedDate)}` : "Closed"}
           </span>
         {/if}
       </div>
@@ -250,7 +254,7 @@
             {reconcileOpen ? "Close Reconcile" : "Reconcile"}
           </button>
         {/if}
-        {#if isFeatureEnabled($featuresStore, "transactions_tools", "lifecycle")}
+        {#if isFeatureEnabled($featuresStore, "transactions_tools", "lifecycle") && !accountClosed}
           <button
             type="button"
             onclick={() => {

@@ -36,6 +36,28 @@ export function isAccountClosed(account: string, closedAccounts: ReadonlyArray<s
   });
 }
 
+/**
+ * Returns the close date (YYYY-MM-DD) for the account or its nearest closed parent prefix.
+ */
+export function getClosedAccountDate(
+  account: string,
+  closedAccountDates: Record<string, string> | undefined | null
+): string | null {
+  const acc = (account || "").trim().toLowerCase();
+  if (!acc || !closedAccountDates) return null;
+  let bestLen = -1;
+  let bestDate: string | null = null;
+  for (const [closedAcc, date] of Object.entries(closedAccountDates)) {
+    const c = (closedAcc || "").trim().toLowerCase();
+    if (!c || !date) continue;
+    if ((acc === c || acc.startsWith(`${c}:`)) && c.length > bestLen) {
+      bestLen = c.length;
+      bestDate = date;
+    }
+  }
+  return bestDate;
+}
+
 export function filterClosedAccountNames(
   accounts: ReadonlyArray<string>,
   closedAccounts: ReadonlyArray<string>,

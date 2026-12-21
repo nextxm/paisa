@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { filterClosedAccountNames, filterClosedItems, isAccountClosed } from "./closed_accounts";
+import {
+  filterClosedAccountNames,
+  filterClosedItems,
+  getClosedAccountDate,
+  isAccountClosed
+} from "./closed_accounts";
 
 describe("closed_accounts helpers", () => {
   test("matches exact and child accounts against closed list", () => {
@@ -24,5 +29,16 @@ describe("closed_accounts helpers", () => {
       { account: "Assets:Bank:Active", balance: 100 }
     ]);
     expect(filterClosedItems(rows, (r) => r.account, closed, true)).toEqual(rows);
+  });
+
+  test("resolves closed account date for exact and child accounts", () => {
+    const dates = {
+      "Assets:Bank:Old": "2026-12-02",
+      "Assets:Bank": "2025-01-15"
+    };
+    expect(getClosedAccountDate("Assets:Bank:Old", dates)).toBe("2026-12-02");
+    expect(getClosedAccountDate("assets:bank:old:sub", dates)).toBe("2026-12-02");
+    expect(getClosedAccountDate("Assets:Bank:Other", dates)).toBe("2025-01-15");
+    expect(getClosedAccountDate("Assets:Active", dates)).toBe(null);
   });
 });
