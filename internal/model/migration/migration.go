@@ -49,6 +49,7 @@ var steps = []step{
 	{Version: 22, Apply: v22AddReportSnapshots},
 	{Version: 23, Apply: v23AddPostingAttributes},
 	{Version: 24, Apply: v24AddPostingNumericColumns},
+	{Version: 25, Apply: v25AddPriceLatestIndex},
 }
 
 func execStatements(db *gorm.DB, stmts ...string) error {
@@ -602,6 +603,22 @@ func v24AddPostingNumericColumns(db *gorm.DB) error {
 		return fmt.Errorf("v24: create idx_postings_forecast_date_amount failed: %w", err)
 	}
 	return nil
+}
+
+// v25AddPriceLatestIndex adds a covering composite index on prices so
+// ListLatestPrices can resolve the latest price per commodity without a full
+// table sort or quadratic self-join.
+func v25AddPriceLatestIndex(db *gorm.DB) error {
+	exists, err := hasTable(db, "prices")
+	if err != nil {
+		return fmt.Errorf("v25: check prices table failed: %w", err)
+	}
+	if !exists {
+		return nil
+	}
+	return execStatements(db,
+		`CREATE INDEX IF NOT EXISTS idx_prices_commodity_latest ON prices(commodity_name, date DESC, quote_commodity ASC, source ASC, id DESC)`,
+	)
 }
 
 // RunMigrations initializes the schema_versions table, applies any unapplied

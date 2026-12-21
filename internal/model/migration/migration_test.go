@@ -38,7 +38,7 @@ func TestRunMigrations_FreshInstall(t *testing.T) {
 	require.NoError(t, err)
 
 	version := migration.CurrentVersion(db)
-	assert.Equal(t, 24, version)
+	assert.Equal(t, 25, version)
 }
 
 func TestRunMigrations_Idempotent(t *testing.T) {
@@ -48,7 +48,7 @@ func TestRunMigrations_Idempotent(t *testing.T) {
 	require.NoError(t, migration.RunMigrations(db))
 
 	version := migration.CurrentVersion(db)
-	assert.Equal(t, 24, version)
+	assert.Equal(t, 25, version)
 }
 
 func TestCurrentVersion_NoMigrations(t *testing.T) {
@@ -70,7 +70,7 @@ func TestRunMigrations_ExistingInstall(t *testing.T) {
 	err := migration.RunMigrations(db)
 	require.NoError(t, err)
 
-	assert.Equal(t, 24, migration.CurrentVersion(db))
+	assert.Equal(t, 25, migration.CurrentVersion(db))
 }
 
 // TestV2Migration_BackfillsQuoteCommodity verifies that the v2 migration
@@ -108,7 +108,7 @@ func TestV2Migration_BackfillsQuoteCommodity(t *testing.T) {
 
 	// Run migrations – v2 through v22 should execute.
 	require.NoError(t, migration.RunMigrations(db))
-	assert.Equal(t, 24, migration.CurrentVersion(db))
+	assert.Equal(t, 25, migration.CurrentVersion(db))
 
 	// All existing rows must have been backfilled with the default currency.
 	dc := config.DefaultCurrency()
@@ -554,7 +554,7 @@ func TestV24Migration_BackfillsPostingNumericColumns(t *testing.T) {
 	}
 
 	require.NoError(t, migration.RunMigrations(db))
-	assert.Equal(t, 24, migration.CurrentVersion(db))
+	assert.Equal(t, 25, migration.CurrentVersion(db))
 
 	var row struct {
 		QuantityNum       float64

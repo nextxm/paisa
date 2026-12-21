@@ -177,6 +177,36 @@ func TestFindFiltered_LatestOnly(t *testing.T) {
 	assert.Equal(t, mustParseDate("2024-06-01"), prices[1].Date)
 }
 
+// TestFindFiltered_LatestOnly_TieBreakAndFilters verifies deterministic
+// tie-breaking on identical dates and that filters apply before selecting the
+// latest row per commodity.
+func TestFindFiltered_LatestOnly_TieBreakAndFilters(t *testing.T) {
+	db := openTestDB(t)
+	seedPrice(t, db, "USD", "INR", "journal", "2024-06-01", 84.0)
+	seedPrice(t, db, "USD", "EUR", "journal", "2024-06-01", 0.92)
+	seedPrice(t, db, "USD", "INR", "com-yahoo", "2024-07-01", 84.5)
+
+	// Filtering by Quote=INR + To=2024-06-15 should pick the 2024-06-01 INR row.
+	filtered, err := FindFiltered(db, PriceFilter{
+		Quote:      "INR",
+		To:         mustParseDate("2024-06-15"),
+		LatestOnly: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, filtered, 1)
+	assert.Equal(t, "INR", filtered[0].QuoteCommodity)
+	assert.Equal(t, mustParseDate("2024-06-01"), filtered[0].Date)
+
+	// Without Quote filter on 2024-06-15, tie-breaker picks quote_commodity ASC ("EUR" < "INR").
+	tied, err := FindFiltered(db, PriceFilter{
+		To:         mustParseDate("2024-06-15"),
+		LatestOnly: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, tied, 1)
+	assert.Equal(t, "EUR", tied[0].QuoteCommodity)
+}
+
 // TestUpsertAllByTypeNameAndID_DeduplicatesProviderBatch verifies that a
 // single provider sync can include duplicate rows for the same DB key without
 // tripping the production unique index.

@@ -41,6 +41,7 @@ CREATE TABLE prices (
 
 CREATE INDEX idx_prices_commodity_name ON prices(commodity_name);
 CREATE INDEX idx_prices_quote_commodity ON prices(quote_commodity);
+CREATE INDEX idx_prices_commodity_latest ON prices(commodity_name, date DESC, quote_commodity ASC, source ASC, id DESC);
 CREATE UNIQUE INDEX idx_prices_type_date_base_quote ON prices(commodity_type, date, commodity_name, quote_commodity);
 
 CREATE TABLE portfolios (

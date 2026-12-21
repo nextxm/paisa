@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Optimize `ListLatestPrices` Query & Add Covering Index (Migration v25)**: Replaced the quadratic `NOT EXISTS` self-join in `ListLatestPrices` (`internal/db/queries.sql`) with a `ROW_NUMBER()` window query and added `idx_prices_commodity_latest` on `prices(commodity_name, date DESC, quote_commodity ASC, source ASC, id DESC)` to eliminate multi-minute `/api/price/health` and `/api/alerts` snapshot bottlenecks.
+
 - **Replace GORM `AutoMigrate` with Explicit SQL DDL Migrations**: Replaced all `db.AutoMigrate`, `db.Migrator()`, and GORM model queries in `internal/model/migration/migration.go` with pure SQLite DDL (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `PRAGMA table_info` + `ALTER TABLE ... ADD COLUMN`) and `database/sql` tracking in `schema_versions`.
 
 - **Remove Legacy GORM Query Fallback in `internal/query/posting.go`**: Removed `q.context` GORM query-builder allocations, `Where`, and `legacyAllE`/`legacyGroupSumE`/`legacyFirstE` from `internal/query/posting.go` so all `query.Init(db)` calls execute exclusively via `sqlc`.

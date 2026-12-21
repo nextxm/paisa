@@ -214,29 +214,29 @@ WHERE (?1 = '' OR commodity_name = ?1)
 ORDER BY date ASC, commodity_name ASC, quote_commodity ASC, source ASC;
 
 -- name: ListLatestPrices :many
-SELECT p1.id, p1.date, p1.commodity_type, p1.commodity_id, p1.commodity_name, p1.quote_commodity, p1.value, p1.source
-FROM prices AS p1
-WHERE (?1 = '' OR p1.commodity_name = ?1)
-  AND (?2 = '' OR p1.quote_commodity = ?2)
-  AND (?3 = '' OR p1.source = ?3)
-  AND (?4 = 0 OR p1.date >= ?5)
-  AND (?6 = 0 OR p1.date <= ?7)
-  AND NOT EXISTS (
-        SELECT 1
-        FROM prices AS p2
-        WHERE p2.commodity_name = p1.commodity_name
-          AND (?1 = '' OR p2.commodity_name = ?1)
-          AND (?2 = '' OR p2.quote_commodity = ?2)
-          AND (?3 = '' OR p2.source = ?3)
-          AND (?4 = 0 OR p2.date >= ?5)
-          AND (?6 = 0 OR p2.date <= ?7)
-          AND (
-                p2.date > p1.date OR
-                (p2.date = p1.date AND p2.quote_commodity < p1.quote_commodity) OR
-                (p2.date = p1.date AND p2.quote_commodity = p1.quote_commodity AND p2.source < p1.source) OR
-                (p2.date = p1.date AND p2.quote_commodity = p1.quote_commodity AND p2.source = p1.source AND p2.id > p1.id)
-          )
-    )
+SELECT id, date, commodity_type, commodity_id, commodity_name, quote_commodity, value, source
+FROM (
+    SELECT
+        id,
+        date,
+        commodity_type,
+        commodity_id,
+        commodity_name,
+        quote_commodity,
+        value,
+        source,
+        ROW_NUMBER() OVER (
+            PARTITION BY commodity_name
+            ORDER BY date DESC, quote_commodity ASC, source ASC, id DESC
+        ) AS rn
+    FROM prices
+    WHERE (?1 = '' OR commodity_name = ?1)
+      AND (?2 = '' OR quote_commodity = ?2)
+      AND (?3 = '' OR source = ?3)
+      AND (?4 = 0 OR date >= ?5)
+      AND (?6 = 0 OR date <= ?7)
+) AS ranked
+WHERE rn = 1
 ORDER BY date ASC, commodity_name ASC, quote_commodity ASC, source ASC;
 
 -- name: FindPriceByDateBaseQuote :one
