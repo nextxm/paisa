@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Speed Up Import Category Account Autocomplete**: Replaced the native `<datalist>` in `LedgerImportPanel.svelte` with `AutocompleteInput`, made `AutocompleteInput` filter lazily only when open with viewport-aware fixed positioning, optimized `filterSuggestions`, consolidated stage filter counts, and debounced `localStorage` draft serialization.
+
 - **Optimize `ListLatestPrices` Query & Add Covering Index (Migration v25)**: Replaced the quadratic `NOT EXISTS` self-join in `ListLatestPrices` (`internal/db/queries.sql`) with a `ROW_NUMBER()` window query and added `idx_prices_commodity_latest` on `prices(commodity_name, date DESC, quote_commodity ASC, source ASC, id DESC)` to eliminate multi-minute `/api/price/health` and `/api/alerts` snapshot bottlenecks.
 
 - **Replace GORM `AutoMigrate` with Explicit SQL DDL Migrations**: Replaced all `db.AutoMigrate`, `db.Migrator()`, and GORM model queries in `internal/model/migration/migration.go` with pure SQLite DDL (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `PRAGMA table_info` + `ALTER TABLE ... ADD COLUMN`) and `database/sql` tracking in `schema_versions`.

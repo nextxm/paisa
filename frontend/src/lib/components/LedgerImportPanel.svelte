@@ -243,30 +243,80 @@
       : { matchCount: 0, overlappingRuleNames: [] }
   );
 
+  let draftDirtyTick = $state(0);
+  function touchDraft() {
+    draftDirtyTick += 1;
+  }
+
   $effect(() => {
     if (!draftHydrated || typeof localStorage === "undefined") return;
-    try {
-      if (stagedTransactions.length === 0) {
+    const count = stagedTransactions.length;
+    const _deps = [
+      includedStaged.length,
+      uploadedFileName,
+      detectedFormat,
+      baseAccount,
+      smartPresetName,
+      targetFile,
+      groupByDate,
+      flagForReview,
+      draftDirtyTick
+    ];
+    void _deps;
+    if (count === 0) {
+      try {
         localStorage.removeItem(SMART_DRAFT_STORAGE_KEY);
-        return;
+      } catch {
+        // Ignore quota errors
       }
-      localStorage.setItem(
-        SMART_DRAFT_STORAGE_KEY,
-        JSON.stringify({
-          uploadedFileName,
-          detectedFormat,
-          baseAccount,
-          smartPresetName,
-          targetFile,
-          groupByDate,
-          flagForReview,
-          stagedTransactions,
-          includedStaged
-        })
-      );
-    } catch {
-      // Ignore quota errors
+      return;
     }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(
+          SMART_DRAFT_STORAGE_KEY,
+          JSON.stringify({
+            uploadedFileName,
+            detectedFormat,
+            baseAccount,
+            smartPresetName,
+            targetFile,
+            groupByDate,
+            flagForReview,
+            stagedTransactions,
+            includedStaged
+          })
+        );
+      } catch {
+        // Ignore quota errors
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  });
+
+  const stageCounts = $derived.by(() => {
+    let ready = 0;
+    let rule = 0;
+    let suggested = 0;
+    let unassigned = 0;
+    let duplicate = 0;
+    for (const t of stagedTransactions) {
+      if (t.is_duplicate) duplicate++;
+      else if (t.selected_account) ready++;
+      if (t.matched_rule_name || t.confidence === "rule") rule++;
+      if (!t.selected_account) {
+        unassigned++;
+        if (t.suggested_account) suggested++;
+      }
+    }
+    return {
+      all: stagedTransactions.length,
+      ready,
+      rule,
+      suggested,
+      unassigned,
+      duplicate
+    };
   });
 
   const selectedStagedCount = $derived(
@@ -1632,7 +1682,7 @@
             <div class="px-4 py-3 border-b border-[var(--border)] space-y-2 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  {#each [{ id: "all", label: `All (${stagedTransactions.length})` }, { id: "ready", label: `Ready (${stagedTransactions.filter((t) => !t.is_duplicate && t.selected_account).length})` }, { id: "rule", label: `Rule (${stagedTransactions.filter((t) => t.matched_rule_name || t.confidence === "rule").length})` }, { id: "suggested", label: `Suggested (${stagedTransactions.filter((t) => !t.selected_account && t.suggested_account).length})` }, { id: "unassigned", label: `Unassigned (${stagedTransactions.filter((t) => !t.selected_account).length})` }, { id: "duplicate", label: `Duplicates (${stagedTransactions.filter((t) => t.is_duplicate).length})` }] as f}
+                  {#each [{ id: "all", label: `All (${stageCounts.all})` }, { id: "ready", label: `Ready (${stageCounts.ready})` }, { id: "rule", label: `Rule (${stageCounts.rule})` }, { id: "suggested", label: `Suggested (${stageCounts.suggested})` }, { id: "unassigned", label: `Unassigned (${stageCounts.unassigned})` }, { id: "duplicate", label: `Duplicates (${stageCounts.duplicate})` }] as f}
                     <button
                       type="button"
                       onclick={() => {
@@ -1649,16 +1699,23 @@
                 </div>
 
                 <div class="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    list="all-accounts-datalist"
-                    bind:value={bulkAccount}
-                    placeholder="Bulk assign account…"
-                    class="px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] outline-none w-44"
-                  />
+                  <div class="w-44">
+                    <AutocompleteInput
+                      value={bulkAccount}
+                      suggestions={availableAccounts}
+                      placeholder="Bulk assign account…"
+                      inputClass="w-full px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+                      onChange={(next) => {
+                        bulkAccount = next;
+                      }}
+                    />
+                  </div>
                   <button
                     type="button"
-                    onclick={() => applyBulkAccount(bulkAccount)}
+                    onclick={() => {
+                      applyBulkAccount(bulkAccount);
+                      touchDraft();
+                    }}
                     disabled={!bulkAccount || selectedStagedCount === 0}
                     class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer"
                   >
@@ -1738,12 +1795,6 @@
                 </div>
               {/if}
             </div>
-
-            <datalist id="all-accounts-datalist">
-              {#each availableAccounts as acc}
-                <option value={acc}></option>
-              {/each}
-            </datalist>
 
             <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
               <table class="w-full text-xs text-left">
@@ -1842,21 +1893,20 @@
                       </td>
                       <td class="py-2 px-3 min-w-[220px]">
                         <div class="flex items-center gap-1">
-                          <input
-                            type="text"
-                            list="all-accounts-datalist"
-                            bind:value={tx.selected_account}
-                            onchange={() => {
-                              if (
-                                tx.selected_account &&
-                                !tx.matched_rule_id &&
-                                tx.confidence !== "rule"
-                              ) {
+                          <AutocompleteInput
+                            value={tx.selected_account}
+                            suggestions={availableAccounts}
+                            placeholder={tx.suggested_account || "Select account…"}
+                            inputClass="w-full px-2 py-1 rounded bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+                            onChange={(next) => {
+                              tx.selected_account = next;
+                              touchDraft();
+                            }}
+                            onCommit={(next) => {
+                              if (next && !tx.matched_rule_id && tx.confidence !== "rule") {
                                 rulePromptTx = tx;
                               }
                             }}
-                            placeholder={tx.suggested_account || "Select account…"}
-                            class="w-full px-2 py-1 rounded bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
                           />
                           {#if !tx.selected_account && tx.suggested_account}
                             <button
@@ -1865,6 +1915,7 @@
                               onclick={() => {
                                 tx.selected_account = tx.suggested_account;
                                 includedStaged[idx] = !tx.is_duplicate;
+                                touchDraft();
                               }}
                               class="p-1 rounded bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)]/25 cursor-pointer shrink-0"
                             >
@@ -1909,13 +1960,18 @@
                           <div class="mt-1.5 pl-2 border-l-2 border-[var(--accent)]/40 space-y-1">
                             {#each tx.splits as sp, sIdx}
                               <div class="flex items-center gap-1">
-                                <input
-                                  type="text"
-                                  list="all-accounts-datalist"
-                                  bind:value={sp.account}
-                                  placeholder="Account…"
-                                  class="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] outline-none"
-                                />
+                                <div class="flex-1 min-w-0">
+                                  <AutocompleteInput
+                                    value={sp.account}
+                                    suggestions={availableAccounts}
+                                    placeholder="Account…"
+                                    inputClass="w-full px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] outline-none"
+                                    onChange={(next) => {
+                                      sp.account = next;
+                                      touchDraft();
+                                    }}
+                                  />
+                                </div>
                                 <input
                                   type="number"
                                   step="0.01"

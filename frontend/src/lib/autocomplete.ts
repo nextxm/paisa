@@ -25,22 +25,32 @@ export function filterSuggestions(
   limit = 12
 ): string[] {
   const q = query.trim().toLowerCase();
-  const unique = Array.from(new Set(options.filter(Boolean)));
+  const seen = new Set<string>();
   if (!q) {
-    return unique.slice(0, limit);
+    const out: string[] = [];
+    for (const opt of options) {
+      if (!opt || seen.has(opt)) continue;
+      seen.add(opt);
+      out.push(opt);
+      if (out.length >= limit) break;
+    }
+    return out;
   }
 
+  const exact: string[] = [];
   const prefix: string[] = [];
   const contains: string[] = [];
-  for (const opt of unique) {
+  for (const opt of options) {
+    if (!opt || seen.has(opt)) continue;
+    seen.add(opt);
     const lower = opt.toLowerCase();
     if (lower === q) {
-      prefix.unshift(opt);
+      exact.push(opt);
     } else if (lower.startsWith(q)) {
       prefix.push(opt);
     } else if (lower.includes(q)) {
       contains.push(opt);
     }
   }
-  return [...prefix, ...contains].slice(0, limit);
+  return [...exact, ...prefix, ...contains].slice(0, limit);
 }
