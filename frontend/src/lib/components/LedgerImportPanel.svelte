@@ -99,6 +99,7 @@
   let availableAccounts = $state<string[]>(runtime.accounts || []);
   let baseAccount = $state("");
   let baseAccountManuallyEdited = $state(false);
+  let lastIngestedBaseAccount = $state("");
   let smartLoading = $state(false);
   let smartCommitting = $state(false);
   let stagedTransactions = $state<StagedTransaction[]>([]);
@@ -643,6 +644,14 @@
     }
 
     if (importMode === "smart") {
+      if (!baseAccount) {
+        const guessed = guessStatementAccount(
+          availableAccounts,
+          statementHeaderContext,
+          accountTfIdf
+        );
+        if (guessed) baseAccount = guessed;
+      }
       await runSmartIngest();
     } else if (importMode === "template") {
       await refreshImportPreview();
@@ -708,6 +717,7 @@
     parseError = null;
     statusMessage = null;
     comparingDuplicateIndex = null;
+    lastIngestedBaseAccount = baseAccount.trim();
     try {
       const isTabular = detectedFormat !== "ofx" && detectedFormat !== "qfx";
       const contentToIngest =
@@ -1500,6 +1510,17 @@
                 baseAccount = next;
                 baseAccountManuallyEdited = next.trim() !== "";
               }}
+              onCommit={(next) => {
+                const trimmed = next.trim();
+                if (
+                  importMode === "smart" &&
+                  stagedTransactions.length > 0 &&
+                  trimmed !== "" &&
+                  trimmed !== lastIngestedBaseAccount
+                ) {
+                  void runSmartIngest();
+                }
+              }}
             />
             {#if topSuggestedBaseAccount && baseAccount !== topSuggestedBaseAccount}
               <div
@@ -1514,6 +1535,13 @@
                   onclick={() => {
                     baseAccount = topSuggestedBaseAccount;
                     baseAccountManuallyEdited = false;
+                    if (
+                      importMode === "smart" &&
+                      stagedTransactions.length > 0 &&
+                      baseAccount.trim() !== lastIngestedBaseAccount
+                    ) {
+                      void runSmartIngest();
+                    }
                   }}
                   class="px-2 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium cursor-pointer shrink-0"
                 >

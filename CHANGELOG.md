@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Re-run Import Duplicate Detection with Source Account**: Updated `LedgerImportPanel.svelte` to resolve the guessed `baseAccount` before the initial `/api/import/statement` call and re-run duplicate detection when `Source / Bank Account` is committed or changed.
+
 - **Show Closed Date & Hide Close Button on Closed Account Page**: Returned `closed_account_dates` from `/api/config` and `/api/account/closed` (`internal/server/account_lifecycle.go`, `internal/server/server.go`), displayed the closed date in the `Closed` badge on `frontend/src/routes/accounts/[name]/+page.svelte`, and hid the `Close Account` button when the account is already closed.
 
 - **Improve Consolidated Transaction Duplicate Detection**: Included posting `quantity` in `importer.Ingest` / `postingAbsAmount` for foreign-currency matching and avoided penalizing `findBestDuplicateMatch` when the destination/category account, date, and amount match on consolidated entries where the base account posting is absent (e.g., zero-net `GroupByDate` entries).
