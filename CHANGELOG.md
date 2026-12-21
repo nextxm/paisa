@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Improve Consolidated Transaction Duplicate Detection**: Included posting `quantity` in `importer.Ingest` / `postingAbsAmount` for foreign-currency matching and avoided penalizing `findBestDuplicateMatch` when the destination/category account, date, and amount match on consolidated entries where the base account posting is absent (e.g., zero-net `GroupByDate` entries).
+
 - **Display Actual Account Currency on Account Register Page**: Updated `buildAccountRegister` (`frontend/src/lib/account_register_helpers.ts`) to use posting `quantity` instead of default-currency `amount`, and updated `frontend/src/routes/accounts/[name]/+page.svelte` to format amounts, running balances, and reconcile totals in the account's actual commodity.
 
 - **Speed Up Import Category Account Autocomplete**: Replaced the native `<datalist>` in `LedgerImportPanel.svelte` with `AutocompleteInput`, made `AutocompleteInput` filter lazily only when open with viewport-aware fixed positioning, optimized `filterSuggestions`, consolidated stage filter counts, and debounced `localStorage` draft serialization.

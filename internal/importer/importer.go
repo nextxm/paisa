@@ -203,7 +203,7 @@ func Ingest(db *gorm.DB, req IngestionRequest) (*IngestionResult, error) {
 	if db != nil {
 		rules, _ = import_rule.ActiveRules(db)
 		// Fetch existing ledger postings for historical payee analysis
-		db.Select("id, transaction_id, date, payee, account, amount, original_amount, note").
+		db.Select("id, transaction_id, date, payee, account, quantity, amount, original_amount, note").
 			Find(&existingPostings)
 		// Fetch existing chart of accounts for account resolution
 		existingAccounts = accounting.AllAccounts(db)
@@ -1234,6 +1234,9 @@ func buildExistingTxGroups(existing []posting.Posting) []existingTxGroup {
 }
 
 func postingAbsAmount(p posting.Posting) float64 {
+	if !p.Quantity.IsZero() {
+		return math.Abs(p.Quantity.InexactFloat64())
+	}
 	amt := math.Abs(p.Amount.InexactFloat64())
 	if amt == 0 {
 		amt = math.Abs(p.OriginalAmount.InexactFloat64())
@@ -1350,12 +1353,15 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 		}
 
 		matchedIsBase := baseNorm != "" && strings.EqualFold(strings.TrimSpace(matchedPosting.Account), baseNorm)
-		if !matchedIsBase && hasBaseAccountInGroup {
-			// Consolidated 1-entry-per-date transaction: baseAccount holds the daily total,
-			// while matchedPosting is the individual category/item line.
-			accountMatched = true
+		matchedIsCat := catNorm != "" && strings.EqualFold(strings.TrimSpace(matchedPosting.Account), catNorm)
+		if !matchedIsBase && (hasBaseAccountInGroup || matchedIsCat) {
+			// Consolidated 1-entry-per-date transaction (or zero-net entry where baseAccount was omitted):
+			// matchedPosting is the individual category/item line.
+			if hasBaseAccountInGroup {
+				accountMatched = true
+			}
 			categoryPosting = matchedPosting
-			if catNorm != "" && strings.EqualFold(strings.TrimSpace(matchedPosting.Account), catNorm) {
+			if matchedIsCat {
 				categoryMatched = true
 			}
 		} else {
@@ -1403,8 +1409,9 @@ func findBestDuplicateMatch(c import_rule.CandidateTransaction, baseAccount stri
 			if accountMatched {
 				score += 15
 				reasons = append(reasons, "same account")
-			} else {
+			} else if !categoryMatched {
 				// Different bank/CC account on same amount/date is less likely a duplicate
+				// unless the destination/category account matched (e.g. zero-net consolidated entry).
 				score -= 10
 			}
 		}

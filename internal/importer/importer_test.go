@@ -798,3 +798,46 @@ func TestFindBestDuplicateMatch_NonUTCTimezoneExactDate(t *testing.T) {
 	require.NotNil(t, match)
 	assert.Equal(t, "exact", status)
 }
+
+func TestFindBestDuplicateMatch_ZeroNetConsolidatedAndForeignQuantity(t *testing.T) {
+	d := time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)
+	groups := []existingTxGroup{
+		{
+			TransactionID: "tx-zero-net",
+			Date:          d,
+			Payee:         "Consolidated Entries (2 items)",
+			Postings: []posting.Posting{
+				{
+					ID:            20,
+					TransactionID: "tx-zero-net",
+					Date:          d,
+					Payee:         "Consolidated Entries (2 items)",
+					Account:       "Expenses:Food:Dining",
+					Quantity:      decimal.NewFromFloat(25),
+					Amount:        decimal.NewFromFloat(2100),
+				},
+				{
+					ID:            21,
+					TransactionID: "tx-zero-net",
+					Date:          d,
+					Payee:         "Consolidated Entries (2 items)",
+					Account:       "Income:Refund",
+					Quantity:      decimal.NewFromFloat(-25),
+					Amount:        decimal.NewFromFloat(-2100),
+				},
+			},
+		},
+	}
+
+	candidate := import_rule.CandidateTransaction{
+		Date:    "2026-10-15",
+		Payee:   "SWIGGY ORDER",
+		Amount:  25,
+		IsDebit: true,
+	}
+	match, status, score, _ := findBestDuplicateMatch(candidate, "Assets:Checking:USD", "Expenses:Food:Dining", groups)
+	require.NotNil(t, match)
+	assert.Equal(t, "possible", status)
+	assert.GreaterOrEqual(t, score, 70)
+	assert.Equal(t, "Expenses:Food:Dining", match.Category)
+}
