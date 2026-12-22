@@ -312,9 +312,12 @@ test("journal editor starts with folders collapsed and expands on click", async 
   await expect(page.getByRole("button", { name: "dec.beancount" })).toBeVisible();
 });
 
-test("mobile bottom nav exposes More menu with Settings and Ledger plus Quick Capture FAB", async ({
+test("mobile bottom nav exposes More menu with Settings and Ledger plus Quick Capture FAB in Classic mode", async ({
   page
 }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("paisa-ui-layout", "classic");
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await mockPaisaApi(page);
   await page.goto("/");
@@ -330,14 +333,12 @@ test("mobile bottom nav exposes More menu with Settings and Ledger plus Quick Ca
   await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
 });
 
-test("5-Pillar layout switcher navigates /spend, /plan, /data, and 5-tab Wealth", async ({
+test("5-Pillar layout is default, navigates /spend, /plan, /data, and Config General switches to Classic", async ({
   page
 }) => {
   await mockPaisaApi(page);
   await page.goto("/");
   await expect(page.getByText("Net Worth", { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "5-Pillar" }).click();
 
   const primaryNav = page.getByRole("navigation", { name: "Primary" });
   await expect(primaryNav.getByRole("link", { name: "Today" })).toBeVisible();
@@ -360,8 +361,15 @@ test("5-Pillar layout switcher navigates /spend, /plan, /data, and 5-tab Wealth"
   await primaryNav.getByRole("link", { name: "Data & Ledger" }).click();
   await expect(page.getByRole("heading", { name: "Data & Ledger" })).toBeVisible();
 
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page
+    .getByRole("group", { name: "Navigation Layout" })
+    .getByRole("button", { name: "Classic" })
+    .click();
+  await expect(primaryNav.getByRole("link", { name: "Transactions" })).toBeVisible();
+
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileNav = page.getByRole("navigation", { name: "Mobile navigation" });
-  await expect(mobileNav.getByRole("link", { name: "Today" })).toBeVisible();
-  await expect(mobileNav.getByRole("button", { name: "More navigation items" })).toHaveCount(0);
+  await expect(mobileNav.getByRole("link", { name: "Transactions" })).toBeVisible();
+  await expect(mobileNav.getByRole("button", { name: "More navigation items" })).toBeVisible();
 });

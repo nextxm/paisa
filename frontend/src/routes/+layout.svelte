@@ -92,7 +92,6 @@
     navPosition,
     resolveLayoutHref,
     setNavPosition,
-    setUiLayout,
     sidebarCollapsed,
     toggleSidebarCollapsed,
     uiLayout,
@@ -1193,31 +1192,6 @@
         </button>
       </div>
     {/if}
-
-    <!-- Layout Mode Switcher (Classic vs 5-Pillar) -->
-    <div
-      class="hidden sm:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
-      title="Switch navigation layout between Classic (10 items) and 5-Pillar preview"
-    >
-      <button
-        type="button"
-        onclick={() => setUiLayout("classic")}
-        class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'classic'
-          ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
-          : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-      >
-        Classic
-      </button>
-      <button
-        type="button"
-        onclick={() => setUiLayout("pillars")}
-        class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'pillars'
-          ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
-          : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-      >
-        5-Pillar
-      </button>
-    </div>
 
     {#if $uiLayout === "pillars" && !useLeftSidebar}
       <a

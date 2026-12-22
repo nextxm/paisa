@@ -9,12 +9,12 @@ export const NAV_POSITION_STORAGE_KEY = "paisa-nav-position";
 export const SIDEBAR_COLLAPSED_STORAGE_KEY = "paisa-sidebar-collapsed";
 
 function readInitialLayout(): UiLayoutMode {
-  if (typeof window === "undefined") return "classic";
+  if (typeof window === "undefined") return "pillars";
   try {
     const saved = localStorage.getItem(UI_LAYOUT_STORAGE_KEY);
-    return saved === "pillars" ? "pillars" : "classic";
+    return saved === "classic" ? "classic" : "pillars";
   } catch {
-    return "classic";
+    return "pillars";
   }
 }
 
