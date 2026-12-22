@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Include Life Milestones & Unallocated Assets in Dashboard Goals Widget**: Updated `GetGoalSummaries` / `GetGoalSummariesAsOf` (`internal/server/goal/goal.go`) to include `goals.life` milestones (with `funded_by` balances) and an `Unallocated` summary line item, and updated the Dashboard Goals widget (`frontend/src/routes/+page.svelte`) to display all items with amounts and percentages.
+
 - **Expose Monthly Expenses Lever in Monte Carlo Projection**: Added `annual_expenses` override to `/api/projection/simulate` (`internal/server/projection_simulate.go`) and made the `Monthly Expenses` slider visible and wired to `runMonteCarlo()` in `PlanningWorkspace.svelte`.
 
 - **Persist Planning Projection Settings**: Saved projection settings (`mode`, `activeScenario`, `years`, `monthlyContribution`, `monthlyExpenses`, `expectedCagr`, `fireYear`, `swr`, `inflationRate`, `cagrSpread`, `adjustForInflation`, `volatility`) in `localStorage` (`PlanningWorkspace.svelte` + `projection_helpers.ts`) and added a `Reset` button to restore baseline defaults.

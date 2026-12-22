@@ -321,7 +321,7 @@
           }
         ).catch(() => ({ asset_breakdowns: {} }))
       ]);
-      goals = goalsRes.goals || [];
+      goals = (goalsRes.goals || []).filter((g) => g.type === "retirement" || g.type === "savings");
       projectedGoals = projGoalsRes.goals || [];
       const breakdowns: Record<string, AssetBreakdown> = assetsRes.asset_breakdowns || {};
       allocatableAssets = Object.values(breakdowns)
@@ -592,7 +592,9 @@
       rawConfig = nextConfig;
       try {
         const goalsRes = await apiGet<{ goals?: GoalSummary[] }>("/api/goals");
-        goals = goalsRes.goals || [];
+        goals = (goalsRes.goals || []).filter(
+          (g) => g.type === "retirement" || g.type === "savings"
+        );
       } catch {}
     }
   }
@@ -642,7 +644,9 @@
         lifeGoalStatus = "Saved life milestones.";
         try {
           const goalsRes = await apiGet<{ goals?: GoalSummary[] }>("/api/goals");
-          goals = goalsRes.goals || [];
+          goals = (goalsRes.goals || []).filter(
+            (g) => g.type === "retirement" || g.type === "savings"
+          );
         } catch {}
       } else {
         lifeGoalStatus = res.error || "Failed to save life milestones.";

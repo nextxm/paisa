@@ -324,7 +324,7 @@
   const budgetAccounts = $derived(
     dashboard?.budget?.budgetsByMonth?.[selectedMonth]?.accounts?.slice(0, 5) || []
   );
-  const goalSummaries = $derived((dashboard?.goalSummaries || []).slice(0, 4));
+  const goalSummaries = $derived(dashboard?.goalSummaries || []);
   const recurringItems = $derived(
     normalizeRecurringItems(
       (dashboard?.transactionSequences || []) as unknown as RawTransactionSequence[],
@@ -856,13 +856,24 @@
             <div class="space-y-3">
               {#each goalSummaries as g}
                 {@const pct = g.target > 0 ? Math.min(100, (g.current / g.target) * 100) : 0}
+                {@const isUnallocated = g.type === "unallocated"}
                 <div class="space-y-1 text-xs">
-                  <div class="flex justify-between">
-                    <span class="font-medium">{g.name}</span>
-                    <span class="tabular-nums">{pct.toFixed(0)}%</span>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-medium truncate {isUnallocated ? 'text-[var(--muted)]' : ''}"
+                      >{g.name}</span
+                    >
+                    <span class="tabular-nums shrink-0">
+                      <span class="text-[var(--muted)] mr-1.5">{formatMoney(g.current)}</span>
+                      {pct.toFixed(0)}%
+                    </span>
                   </div>
                   <div class="h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-                    <div class="h-full rounded-full bg-[var(--accent)]" style="width: {pct}%"></div>
+                    <div
+                      class="h-full rounded-full {isUnallocated
+                        ? 'bg-[var(--muted)]/55'
+                        : 'bg-[var(--accent)]'}"
+                      style="width: {pct}%"
+                    ></div>
                   </div>
                 </div>
               {/each}
