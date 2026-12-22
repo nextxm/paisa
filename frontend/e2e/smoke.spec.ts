@@ -362,7 +362,7 @@ test("5-Pillar layout is default, navigates /spend, /plan, /data, and Config Gen
   await expect(page.getByRole("heading", { name: "Data & Ledger" })).toBeVisible();
 
   await page.getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("button", { name: /General/ }).click();
+  await page.getByRole("button", { name: "Display & Format" }).click();
   await page
     .getByRole("group", { name: "Navigation Layout" })
     .getByRole("button", { name: "Classic" })

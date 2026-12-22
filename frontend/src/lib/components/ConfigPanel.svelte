@@ -421,7 +421,7 @@
             {/if}
           </div>
         {:else}
-          {#if activeSectionId === "general"}
+          {#if activeSectionId === "display-format"}
             <div
               class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/30 p-3.5 flex flex-wrap items-center justify-between gap-3"
             >
