@@ -763,6 +763,104 @@
     ].filter((g) => g.items.length > 0);
   });
 
+  interface SidebarSubItem {
+    label: string;
+    href: string;
+    feature?: [FeatureModuleId, string];
+  }
+
+  const pillarSubItems: Partial<Record<PillarId, SidebarSubItem[]>> = {
+    spend: [
+      { label: "Activity", href: "/spend?tab=activity" },
+      { label: "Cash Flow", href: "/spend?tab=cashflow", feature: ["cash_flow", "cashflow"] },
+      { label: "Expenses", href: "/spend?tab=expenses", feature: ["cash_flow", "expenses"] },
+      { label: "Budgets", href: "/spend?tab=budget", feature: ["cash_flow", "budget"] },
+      { label: "Recurring", href: "/spend?tab=recurring", feature: ["cash_flow", "recurring"] }
+    ],
+    wealth: [
+      { label: "Overview & Assets", href: "/wealth?tab=overview" },
+      { label: "Investments", href: "/wealth?tab=investments", feature: ["wealth", "investments"] },
+      {
+        label: "Allocation & Risk",
+        href: "/wealth?tab=allocation",
+        feature: ["wealth", "allocation"]
+      },
+      { label: "Income & Maturity", href: "/wealth?tab=income", feature: ["wealth", "income"] },
+      { label: "Debt & Credit", href: "/wealth?tab=liabilities" }
+    ],
+    plan: [
+      { label: "Health & Review", href: "/plan?tab=review" },
+      { label: "FIRE & Goals", href: "/plan?tab=fire", feature: ["planning", "goals"] },
+      { label: "Tax & Lots", href: "/plan?tab=tax_lots", feature: ["tax", "lot_explorer"] }
+    ],
+    data: [
+      { label: "Import & Sheets", href: "/data?tab=import", feature: ["ledger", "import"] },
+      { label: "Journal Editor", href: "/data?tab=editor", feature: ["ledger", "editor"] },
+      { label: "Data Health", href: "/data?tab=health", feature: ["ledger", "health"] },
+      { label: "Market Prices", href: "/data?tab=prices", feature: ["market_data", "prices"] }
+    ]
+  };
+
+  const classicSubItems: Record<string, SidebarSubItem[]> = {
+    "/cash-flow": [
+      { label: "Timeline", href: "/cash-flow?tab=cashflow", feature: ["cash_flow", "cashflow"] },
+      { label: "Statement", href: "/cash-flow?tab=statement", feature: ["cash_flow", "statement"] },
+      { label: "Money Flow", href: "/cash-flow?tab=sankey", feature: ["cash_flow", "sankey"] },
+      { label: "Expenses", href: "/cash-flow?tab=expenses", feature: ["cash_flow", "expenses"] },
+      { label: "Budgets", href: "/cash-flow?tab=budget", feature: ["cash_flow", "budget"] },
+      { label: "Recurring", href: "/cash-flow?tab=recurring", feature: ["cash_flow", "recurring"] }
+    ],
+    "/wealth": [
+      { label: "Overview", href: "/wealth?tab=overview" },
+      { label: "Assets", href: "/wealth?tab=assets", feature: ["wealth", "assets"] },
+      { label: "Investments", href: "/wealth?tab=investments", feature: ["wealth", "investments"] },
+      { label: "Allocation", href: "/wealth?tab=allocation", feature: ["wealth", "allocation"] },
+      { label: "Portfolio", href: "/wealth?tab=portfolio", feature: ["wealth", "portfolio"] },
+      { label: "Income", href: "/wealth?tab=income", feature: ["wealth", "income"] },
+      { label: "Liabilities", href: "/wealth?tab=liabilities" }
+    ],
+    "/planning": [
+      {
+        label: "Projections",
+        href: "/planning?tab=projection",
+        feature: ["planning", "projection"]
+      },
+      { label: "Goals", href: "/planning?tab=goals", feature: ["planning", "goals"] },
+      { label: "What-If", href: "/planning?tab=whatif", feature: ["planning", "whatif"] },
+      { label: "Drawdown", href: "/planning?tab=drawdown", feature: ["planning", "drawdown"] }
+    ],
+    "/tax": [
+      { label: "Summary", href: "/tax?tab=summary", feature: ["tax", "summary"] },
+      { label: "Lot Explorer", href: "/tax?tab=lot_explorer", feature: ["tax", "lot_explorer"] },
+      { label: "Harvesting", href: "/tax?tab=harvest", feature: ["tax", "harvest"] },
+      { label: "Capital Gains", href: "/tax?tab=capital_gains", feature: ["tax", "capital_gains"] },
+      { label: "Foreign Assets", href: "/tax?tab=schedule_fa", feature: ["tax", "schedule_fa"] }
+    ],
+    "/ledger": [
+      { label: "Import", href: "/ledger?tab=import", feature: ["ledger", "import"] },
+      { label: "Sheets", href: "/ledger?tab=sheets", feature: ["ledger", "sheets"] },
+      { label: "Editor", href: "/ledger?tab=editor", feature: ["ledger", "editor"] },
+      { label: "Health", href: "/ledger?tab=health", feature: ["ledger", "health"] }
+    ]
+  };
+
+  function visibleSubItems(items: SidebarSubItem[] | undefined): SidebarSubItem[] {
+    if (!items) return [];
+    return items.filter(
+      (sub) => !sub.feature || isFeatureEnabled($featuresStore, sub.feature[0], sub.feature[1])
+    );
+  }
+
+  function isSubNavActive(href: string, currentPath: string, currentTab: string | null): boolean {
+    const [pathPart, queryPart = ""] = href.split("?");
+    const cleanPath =
+      base && currentPath.startsWith(base) ? currentPath.slice(base.length) || "/" : currentPath;
+    if (cleanPath !== pathPart) return false;
+    const expectedTab = new URLSearchParams(queryPart).get("tab");
+    if (!expectedTab) return true;
+    return currentTab === expectedTab;
+  }
+
   function isActive(href: string, current: string): boolean {
     const clean = base && current.startsWith(base) ? current.slice(base.length) || "/" : current;
     if (href === "/") return clean === "/";
@@ -1318,24 +1416,46 @@
 
       <nav class="flex-1 overflow-y-auto px-2 py-2 space-y-3" aria-label="Primary">
         {#if $uiLayout === "pillars"}
-          <div class="space-y-0.5">
+          <div class="space-y-1">
             {#each visiblePillarItems as item}
               {@const Icon = item.icon}
               {@const active = isPillarNavActive(item.id, pathname, base)}
-              <a
-                href={appPath(item.href)}
-                title={item.label}
-                class="flex items-center {$sidebarCollapsed
-                  ? 'justify-center px-0 py-2'
-                  : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
-                  ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
-                  : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
-              >
-                <Icon class="w-4 h-4 shrink-0" />
-                {#if !$sidebarCollapsed}
-                  <span class="truncate">{item.label}</span>
+              {@const subItems = visibleSubItems(pillarSubItems[item.id])}
+              <div>
+                <a
+                  href={appPath(item.href)}
+                  title={item.label}
+                  class="flex items-center {$sidebarCollapsed
+                    ? 'justify-center px-0 py-2'
+                    : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
+                    ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+                    : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+                >
+                  <Icon class="w-4 h-4 shrink-0" />
+                  {#if !$sidebarCollapsed}
+                    <span class="truncate">{item.label}</span>
+                  {/if}
+                </a>
+                {#if !$sidebarCollapsed && subItems.length > 0}
+                  <div class="ml-4 pl-2.5 border-l border-[var(--border)] space-y-0.5 mt-0.5">
+                    {#each subItems as sub}
+                      {@const subActive = isSubNavActive(
+                        sub.href,
+                        pathname,
+                        $page.url.searchParams.get("tab")
+                      )}
+                      <a
+                        href={appPath(sub.href)}
+                        class="block px-2 py-1 rounded-md text-[11px] truncate transition-colors {subActive
+                          ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                      >
+                        {sub.label}
+                      </a>
+                    {/each}
+                  </div>
                 {/if}
-              </a>
+              </div>
             {/each}
           </div>
         {:else}
@@ -1351,20 +1471,42 @@
               {#each group.items as item}
                 {@const Icon = item.icon}
                 {@const active = isActive(item.href, pathname)}
-                <a
-                  href={appPath(item.href)}
-                  title={item.label}
-                  class="flex items-center {$sidebarCollapsed
-                    ? 'justify-center px-0 py-2'
-                    : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
-                    ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
-                    : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
-                >
-                  <Icon class="w-4 h-4 shrink-0" />
-                  {#if !$sidebarCollapsed}
-                    <span class="truncate">{item.label}</span>
+                {@const subItems = visibleSubItems(classicSubItems[item.href])}
+                <div>
+                  <a
+                    href={appPath(item.href)}
+                    title={item.label}
+                    class="flex items-center {$sidebarCollapsed
+                      ? 'justify-center px-0 py-2'
+                      : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
+                      ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+                  >
+                    <Icon class="w-4 h-4 shrink-0" />
+                    {#if !$sidebarCollapsed}
+                      <span class="truncate">{item.label}</span>
+                    {/if}
+                  </a>
+                  {#if !$sidebarCollapsed && subItems.length > 0}
+                    <div class="ml-4 pl-2.5 border-l border-[var(--border)] space-y-0.5 mt-0.5">
+                      {#each subItems as sub}
+                        {@const subActive = isSubNavActive(
+                          sub.href,
+                          pathname,
+                          $page.url.searchParams.get("tab")
+                        )}
+                        <a
+                          href={appPath(sub.href)}
+                          class="block px-2 py-1 rounded-md text-[11px] truncate transition-colors {subActive
+                            ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                            : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                        >
+                          {sub.label}
+                        </a>
+                      {/each}
+                    </div>
                   {/if}
-                </a>
+                </div>
               {/each}
             </div>
           {/each}
