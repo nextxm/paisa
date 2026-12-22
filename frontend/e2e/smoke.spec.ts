@@ -258,9 +258,9 @@ test("transactions page shows account-filtered running balance and Include close
   page
 }) => {
   await mockPaisaApi(page);
-  await page.goto("/transactions?account=Assets%3AChecking%3ASBI");
+  await page.goto("/spend?tab=activity&account=Assets%3AChecking%3ASBI");
 
-  await expect(page.getByRole("heading", { name: "Transactions & Postings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Spend & Budget" })).toBeVisible();
   await expect(page.getByText("Blue Tokai")).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Balance" })).toBeVisible();
   await expect(page.getByText("Include closed (1)")).toBeVisible();
@@ -302,7 +302,7 @@ test("quick capture submits snake_case AddTransactionRequest payload", async ({ 
 
 test("journal editor starts with folders collapsed and expands on click", async ({ page }) => {
   await mockPaisaApi(page);
-  await page.goto("/ledger?tab=editor");
+  await page.goto("/data?tab=editor");
 
   await expect(page.getByRole("button", { name: "main.beancount" })).toBeVisible();
   await expect(page.getByRole("button", { name: "2026" })).toBeVisible();
