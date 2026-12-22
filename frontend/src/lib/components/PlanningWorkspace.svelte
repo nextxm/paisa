@@ -31,6 +31,7 @@
     buildProjectionSeries,
     buildProjectionTableRows,
     computeMilestoneProjection,
+    matchesAccountPattern,
     type AllocatableAsset,
     type LifeGoalConfig
   } from "$lib/projection_helpers";
@@ -414,39 +415,36 @@
     return map;
   });
 
-  const filteredAllocatableAssets = $derived.by(() => {
-    const q = assetSearch.trim().toLowerCase();
-    return allocatableAssets.filter((a) => {
-      if (goalLinksByAccount.has(a.group)) return false;
-      if (q && !a.group.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  });
-
-  const goalLinksByAccount = $derived.by(() => {
-    const map = new Map<string, string[]>();
-    const addLink = (acc: string, label: string) => {
-      const list = map.get(acc) || [];
-      if (!list.includes(label)) list.push(label);
-      map.set(acc, list);
-    };
+  const allocatedAccountPatterns = $derived.by(() => {
+    const patterns: string[] = [];
     for (const lg of lifeGoals) {
       for (const acc of lg.funded_by || []) {
-        addLink(acc, lg.name);
+        if (acc) patterns.push(acc);
       }
     }
     const g = (rawConfig?.goals as Record<string, unknown> | undefined) || {};
-    for (const r of (g.retirement as Array<{ name?: string; savings?: string[] }>) || []) {
+    for (const r of (g.retirement as Array<{ savings?: string[] }>) || []) {
       for (const acc of r.savings || []) {
-        if (r.name) addLink(acc, r.name);
+        if (acc) patterns.push(acc);
       }
     }
-    for (const s of (g.savings as Array<{ name?: string; accounts?: string[] }>) || []) {
+    for (const s of (g.savings as Array<{ accounts?: string[] }>) || []) {
       for (const acc of s.accounts || []) {
-        if (s.name) addLink(acc, s.name);
+        if (acc) patterns.push(acc);
       }
     }
-    return map;
+    return patterns;
+  });
+
+  const filteredAllocatableAssets = $derived.by(() => {
+    const q = assetSearch.trim().toLowerCase();
+    return allocatableAssets.filter((a) => {
+      if (allocatedAccountPatterns.some((pat) => matchesAccountPattern(a.group, pat))) {
+        return false;
+      }
+      if (q && !a.group.toLowerCase().includes(q)) return false;
+      return true;
+    });
   });
 
   function getConfiguredGoalAccounts(goalType: string, goalName: string): string[] {

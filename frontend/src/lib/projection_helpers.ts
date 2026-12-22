@@ -315,3 +315,29 @@ export function computeMilestoneProjection(
     fundedCount: funded.length
   };
 }
+
+/**
+ * Mirrors backend `utils.MatchAccount`: supports `regex:...`, `*` globs, and
+ * exact or parent-prefix account matching.
+ */
+export function matchesAccountPattern(account: string, pattern: string): boolean {
+  const acc = (account || "").trim();
+  const pat = (pattern || "").trim();
+  if (!acc || !pat) return false;
+  if (pat.startsWith("regex:")) {
+    try {
+      return new RegExp(pat.slice(6)).test(acc);
+    } catch {
+      return false;
+    }
+  }
+  if (pat.includes("*")) {
+    const escaped = pat.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+    try {
+      return new RegExp(`^${escaped}$`).test(acc);
+    } catch {
+      return false;
+    }
+  }
+  return acc === pat || acc.startsWith(`${pat}:`);
+}

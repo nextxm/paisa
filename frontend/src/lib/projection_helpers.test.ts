@@ -5,6 +5,7 @@ import {
   buildProjectionSeries,
   buildProjectionTableRows,
   computeMilestoneProjection,
+  matchesAccountPattern,
   type AllocatableAsset,
   type LifeGoalConfig
 } from "./projection_helpers";
@@ -201,5 +202,15 @@ describe("projection_helpers", () => {
     expect(summary.targetAtDueDate).toBeCloseTo(400000 * Math.pow(1.05, 2), 2);
     expect(summary.projectedValue).toBeCloseTo(300000 * Math.pow(1.12, 2), 2);
     expect(summary.projectedPct).toBeGreaterThan(80);
+  });
+
+  test("matchesAccountPattern handles regex, glob, and parent-prefix patterns", () => {
+    expect(matchesAccountPattern("Assets:Equity:VTI", "regex:^Assets:Equity:.*")).toBe(true);
+    expect(matchesAccountPattern("Assets:Debt:PPF", "regex:^Assets:Equity:.*")).toBe(false);
+    expect(matchesAccountPattern("Assets:MF:HDFC", "Assets:MF:*")).toBe(true);
+    expect(matchesAccountPattern("Assets:Bank:HDFC", "Assets:MF:*")).toBe(false);
+    expect(matchesAccountPattern("Assets:Retirement:EPF", "Assets:Retirement")).toBe(true);
+    expect(matchesAccountPattern("Assets:Retirement", "Assets:Retirement")).toBe(true);
+    expect(matchesAccountPattern("Assets:Retirement2", "Assets:Retirement")).toBe(false);
   });
 });
