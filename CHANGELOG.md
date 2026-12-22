@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Consolidate Daily Spending Breakdown into Expense Heatmap**: Added top-category labels to the expense heatmap cells in `CashFlowWorkspace.svelte`, wired `/api/expense/daily` (`GetDailyExpense` in `internal/server/expense.go`) with `report_currency` FX conversion as a fallback for older months outside `monthWiseExpenses`, and removed the redundant Daily Spending Breakdown section.
+
 - **Preserve Decimals on Account Register Page**: Added `formatAccountMoney` (`frontend/src/lib/account_register_helpers.ts`) and updated `frontend/src/routes/accounts/[name]/+page.svelte` to format configured currencies (`runtime.currencies` / `defaultCurrency`) with 2 decimal places and investment units with up to 4 decimal places instead of rounding to integers.
 
 - **Asset Register Zero Filter Uses Units & Asset Currency**: Updated `Filter 0` on `frontend/src/routes/wealth/+page.svelte` (via `hasNonZeroAssetBalance`) and `filterNormalizedGains` (`frontend/src/lib/gain_helpers.ts`) to check `balanceUnits` and asset-currency values (`originalBalances` / `assetValues.marketAmount`) instead of only default-currency `marketAmount`.

@@ -356,7 +356,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			}
 		}
 		respondJSONWithTelemetry(db, c, func(requestDB *gorm.DB) any {
-			return GetDailyExpense(requestDB, from, to, c.Query("group_by") == "category")
+			return GetDailyExpense(requestDB, from, to, c.Query("group_by") == "category", c.Query("report_currency"))
 		})
 	})
 

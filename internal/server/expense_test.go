@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/posting"
+	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
@@ -351,4 +353,33 @@ func TestExpenseDailyEndpoint_InvalidRangeReturns400(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
 	assert.Equal(t, ErrCodeInvalidRequest, envelope["error"].Code)
 	assert.Equal(t, "from cannot be after to", envelope["error"].Message)
+}
+
+func TestGetDailyExpense_AppliesReportCurrencyFX(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+
+	// Seed INR -> USD FX rate (1 USD = 80 INR, or 1 INR = 0.0125 USD)
+	require.NoError(t, db.Create(&price.Price{
+		Date:           parseDay("2024-02-01"),
+		CommodityType:  config.Unknown,
+		CommodityID:    "USD",
+		CommodityName:  "USD",
+		QuoteCommodity: "INR",
+		Value:          decimal.NewFromInt(80),
+		Source:         "test",
+	}).Error)
+
+	require.NoError(t, db.Create(&posting.Posting{
+		Date:          parseDay("2024-02-02"),
+		Account:       "Expenses:Dining",
+		Amount:        decimal.NewFromInt(800),
+		Commodity:     "INR",
+		TransactionID: "tx-fx-1",
+	}).Error)
+
+	response := GetDailyExpense(db, parseDay("2024-02-01"), parseDay("2024-02-29"), true, "USD")
+	require.Len(t, response.Days, 1)
+	assert.True(t, response.Days[0].Total.Equal(decimal.NewFromInt(10)), "expected 800 INR = 10 USD, got %s", response.Days[0].Total)
+	assert.True(t, response.Days[0].ByCategory["Dining"].Equal(decimal.NewFromInt(10)))
 }

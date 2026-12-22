@@ -192,7 +192,7 @@ func parseExpenseDailyRange(c *gin.Context) (time.Time, time.Time, bool) {
 	return from, to, true
 }
 
-func GetDailyExpense(db *gorm.DB, from, to time.Time, groupByCategory bool) DailyExpenseResponse {
+func GetDailyExpense(db *gorm.DB, from, to time.Time, groupByCategory bool, reportCurrencyOpt ...string) DailyExpenseResponse {
 	from = utils.ToDate(from)
 	to = utils.ToDate(to)
 	toEnd := utils.EndOfDay(to)
@@ -202,6 +202,14 @@ func GetDailyExpense(db *gorm.DB, from, to time.Time, groupByCategory bool) Dail
 		Like("Expenses:%").
 		NotAccountPrefix("Expenses:Tax").
 		All()
+
+	reportCurrency := ""
+	if len(reportCurrencyOpt) > 0 {
+		reportCurrency = strings.TrimSpace(reportCurrencyOpt[0])
+	}
+	if reportCurrency != "" && reportCurrency != config.DefaultCurrency() {
+		postings = convertPostingsToReportCurrency(db, postings, reportCurrency)
+	}
 
 	dayByDate := make(map[string]*DailyExpenseDay)
 	categoriesSet := make(map[string]bool)

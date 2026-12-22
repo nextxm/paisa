@@ -440,12 +440,18 @@
   }
 
   async function loadDailyExpenses() {
-    if (!selectedMonth) return;
+    if (!selectedMonth || (monthWiseExpenses[selectedMonth]?.length || 0) > 0) {
+      dailyExpenses = [];
+      return;
+    }
     dailyLoading = true;
     try {
       const from = dayjs(`${selectedMonth}-01`).startOf("month").format("YYYY-MM-DD");
       const rawTo = dayjs(`${selectedMonth}-01`).endOf("month").format("YYYY-MM-DD");
       const to = $globalAsOfDate && rawTo > $globalAsOfDate ? $globalAsOfDate : rawTo;
+      const reportCurrParam = runtime.defaultCurrency
+        ? `&report_currency=${encodeURIComponent(runtime.defaultCurrency)}`
+        : "";
       const res = await apiGet<{
         days?: Array<{
           date: string;
@@ -456,7 +462,7 @@
         expenses?: Array<{ date: string; amount: number; category?: string }>;
       }>(
         appendAsOfParam(
-          `/api/expense/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&group_by=category`,
+          `/api/expense/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&group_by=category${reportCurrParam}`,
           $globalAsOfDate
         )
       );
@@ -934,16 +940,58 @@
   );
 
   const dailyExpenseMap = $derived.by(() => {
-    const map = new Map<number, number>();
-    for (const p of selectedMonthPostings) {
-      const day = dayjs(p.date).date();
-      map.set(day, (map.get(day) || 0) + (p.amount || 0));
+    const map = new Map<number, { amount: number; topCategory?: string }>();
+    if (selectedMonthPostings.length > 0) {
+      const byDayCat = new Map<number, Map<string, number>>();
+      for (const p of selectedMonthPostings) {
+        const day = dayjs(p.date).date();
+        const amt = p.amount || 0;
+        const cur = map.get(day) || { amount: 0 };
+        cur.amount += amt;
+        map.set(day, cur);
+
+        const parts = (p.account || "").split(":");
+        const cat = parts.length >= 2 ? parts[1] : p.account;
+        if (cat) {
+          let catMap = byDayCat.get(day);
+          if (!catMap) {
+            catMap = new Map<string, number>();
+            byDayCat.set(day, catMap);
+          }
+          catMap.set(cat, (catMap.get(cat) || 0) + amt);
+        }
+      }
+      for (const [day, catMap] of byDayCat) {
+        let bestCat: string | undefined;
+        let bestAbs = -1;
+        for (const [cat, val] of catMap) {
+          if (Math.abs(val) > bestAbs) {
+            bestAbs = Math.abs(val);
+            bestCat = cat;
+          }
+        }
+        const entry = map.get(day);
+        if (entry && bestCat) entry.topCategory = bestCat;
+      }
+      return map;
+    }
+
+    for (const d of dailyExpenses) {
+      const day = dayjs(d.date).date();
+      const cur = map.get(day) || { amount: 0 };
+      cur.amount += Math.abs(d.amount || 0);
+      if (!cur.topCategory && d.category) {
+        cur.topCategory = d.category;
+      }
+      map.set(day, cur);
     }
     return map;
   });
 
   const daysInSelectedMonth = $derived(dayjs(`${selectedMonth}-01`).daysInMonth());
-  const maxDailySpend = $derived(Math.max(1, ...Array.from(dailyExpenseMap.values())));
+  const maxDailySpend = $derived(
+    Math.max(1, ...Array.from(dailyExpenseMap.values(), (v) => v.amount))
+  );
 
   const momComparison = $derived.by(() => {
     const prevMonth = dayjs(`${selectedMonth}-01`).subtract(1, "month").format("YYYY-MM");
@@ -1600,22 +1648,36 @@
           </div>
         {/if}
       {:else if expenseView === "heatmap"}
-        <div class="grid grid-cols-7 gap-2 pt-1">
-          {#each Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1) as day}
-            {@const spent = dailyExpenseMap.get(day) || 0}
-            {@const intensity = spent > 0 ? Math.max(0.18, spent / maxDailySpend) : 0}
-            <div
-              class="rounded-lg border border-[var(--border)] p-2 text-xs tabular-nums"
-              style={spent > 0
-                ? `background-color: color-mix(in srgb, var(--accent) ${Math.round(intensity * 45)}%, var(--surface))`
-                : ""}
-              title="Day {day}: {formatMoney(spent)}"
-            >
-              <div class="text-[var(--muted)] text-[10px]">Day {day}</div>
-              <div class="font-medium mt-0.5 truncate">{spent > 0 ? formatMoney(spent) : "—"}</div>
-            </div>
-          {/each}
-        </div>
+        {#if dailyLoading && selectedMonthPostings.length === 0}
+          <div class="h-32 animate-pulse rounded-lg bg-[var(--surface-elevated)]"></div>
+        {:else}
+          <div class="grid grid-cols-7 gap-2 pt-1">
+            {#each Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1) as day}
+              {@const entry = dailyExpenseMap.get(day)}
+              {@const spent = entry?.amount || 0}
+              {@const intensity = spent > 0 ? Math.max(0.18, spent / maxDailySpend) : 0}
+              <div
+                class="rounded-lg border border-[var(--border)] p-2 text-xs tabular-nums"
+                style={spent > 0
+                  ? `background-color: color-mix(in srgb, var(--accent) ${Math.round(intensity * 45)}%, var(--surface))`
+                  : ""}
+                title={entry?.topCategory && spent > 0
+                  ? `Day ${day}: ${formatMoney(spent)} (${entry.topCategory})`
+                  : `Day ${day}: ${formatMoney(spent)}`}
+              >
+                <div class="text-[var(--muted)] text-[10px]">Day {day}</div>
+                <div class="font-medium mt-0.5 truncate">
+                  {spent > 0 ? formatMoney(spent) : "—"}
+                </div>
+                {#if spent > 0 && entry?.topCategory}
+                  <div class="text-[10px] text-[var(--muted)] truncate" title={entry.topCategory}>
+                    {entry.topCategory}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
       {:else}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
           <div class="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] p-4">
@@ -1785,31 +1847,6 @@
             </div>
           </div>
         {/if}
-      {/if}
-
-      {#if dailyExpenses.length > 0 || dailyLoading}
-        <div class="pt-4 border-t border-[var(--border)] space-y-2.5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Daily Spending Breakdown ({dailyExpenses.length} entries)
-          </div>
-          {#if dailyLoading}
-            <div class="h-16 animate-pulse rounded-lg bg-[var(--surface-elevated)]"></div>
-          {:else}
-            <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs tabular-nums">
-              {#each dailyExpenses.slice(0, 18) as d}
-                <div
-                  class="p-2 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]"
-                >
-                  <div class="text-[var(--muted)]">{dayjs(d.date).format("DD MMM")}</div>
-                  <div class="font-semibold mt-0.5">{formatMoney(Math.abs(d.amount || 0))}</div>
-                  {#if d.category}
-                    <div class="text-[10px] text-[var(--muted)] truncate">{d.category}</div>
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
       {/if}
     </div>
   {:else if activeTab === "budget"}
