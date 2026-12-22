@@ -190,36 +190,25 @@
         .toLowerCase()
         .includes(normalizedQuery))}
     <div
-      class="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]/30 p-3 space-y-2"
+      class="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]/30 px-3.5 py-2.5 flex flex-wrap items-center gap-2"
     >
-      <div
-        class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]"
+      <span
+        class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] mr-1"
       >
         <Lock class="w-3 h-3" />
-        <span>Always-On Core Modules</span>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {#each activeCoreStaticModules.filter((m) => !normalizedQuery || `${m.label} ${m.description}`
-              .toLowerCase()
-              .includes(normalizedQuery)) as coreMod}
-          <div
-            class="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)]/70 bg-[var(--surface)] px-3 py-2"
-          >
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="text-xs font-medium">{coreMod.label}</span>
-                <span class="text-[10px] font-mono text-[var(--muted)]">{coreMod.route}</span>
-              </div>
-              <p class="text-[11px] text-[var(--muted)] truncate">{coreMod.description}</p>
-            </div>
-            <span
-              class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--surface-elevated)] text-[var(--muted)] shrink-0"
-            >
-              Core
-            </span>
-          </div>
-        {/each}
-      </div>
+        Always On
+      </span>
+      {#each activeCoreStaticModules.filter((m) => !normalizedQuery || `${m.label} ${m.description}`
+            .toLowerCase()
+            .includes(normalizedQuery)) as coreMod}
+        <span
+          title={coreMod.description}
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--border)]/80 bg-[var(--surface)] text-xs"
+        >
+          <span class="font-medium">{coreMod.label}</span>
+          <span class="text-[10px] font-mono text-[var(--muted)]">{coreMod.route}</span>
+        </span>
+      {/each}
     </div>
   {/if}
 
@@ -229,7 +218,9 @@
       {#each pillarGroups as group}
         {@const matchingItems = normalizedQuery
           ? group.items.filter((item) =>
-              `${item.tab.label} ${item.tab.description}`.toLowerCase().includes(normalizedQuery)
+              `${item.label ?? item.tab.label} ${item.tab.label} ${item.tab.description}`
+                .toLowerCase()
+                .includes(normalizedQuery)
             )
           : group.items}
         {@const groupMatches =
@@ -240,10 +231,12 @@
           {@const enabledTabCount = group.items.filter((item) =>
             isFeatureEnabled(features, item.moduleId, item.tab.id)
           ).length}
+          {@const moduleIds = group.sections
+            .map((s) => s.moduleId)
+            .filter((m): m is FeatureModuleId => Boolean(m))}
           {@const anySubModEnabled =
-            !group.subModules || group.subModules.some((m) => isModuleEnabled(features, m))}
+            moduleIds.length === 0 || moduleIds.some((m) => isModuleEnabled(features, m))}
           {@const isExpanded = normalizedQuery ? true : Boolean(expanded[group.id])}
-          {@const itemsToShow = normalizedQuery && !groupMatches ? matchingItems : group.items}
 
           <div
             class="rounded-xl border border-[var(--border)] overflow-hidden {anySubModEnabled
@@ -294,150 +287,121 @@
 
             {#if isExpanded}
               <div
-                class="border-t border-[var(--border)] divide-y divide-[var(--border)]/60 bg-[var(--surface-elevated)]/20"
+                class="border-t border-[var(--border)] bg-[var(--surface-elevated)]/20 p-3 space-y-3"
               >
-                {#if group.subModules}
-                  {#each group.subModules as subModId}
-                    {@const subMod = FEATURE_MODULES.find((m) => m.id === subModId)}
-                    {@const subItems = itemsToShow.filter((i) => i.moduleId === subModId)}
-                    {#if subMod && subItems.length > 0}
-                      {@const subModEnabled = isModuleEnabled(features, subMod.id)}
-                      <div
-                        class="flex items-center justify-between gap-3 pl-8 pr-3.5 py-2 bg-[var(--surface-elevated)]/40"
-                      >
-                        <div class="min-w-0">
-                          <div class="text-xs font-semibold text-[var(--text)]">
-                            {subMod.label}
-                          </div>
-                          <div class="text-[11px] text-[var(--muted)]">{subMod.description}</div>
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={subModEnabled}
-                          aria-label="Toggle {subMod.label}"
-                          disabled={readonly}
-                          onclick={() => toggleModule(subMod.id)}
-                          class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors {subModEnabled
-                            ? 'bg-[var(--accent)]'
-                            : 'bg-[var(--border)]'} {readonly
-                            ? 'opacity-45 cursor-not-allowed'
-                            : 'cursor-pointer'}"
-                        >
-                          <span
-                            class="inline-block h-4 w-4 rounded-full bg-[var(--surface)] shadow transition-transform {subModEnabled
-                              ? 'translate-x-4'
-                              : 'translate-x-0.5'}"
-                          ></span>
-                        </button>
-                      </div>
-                      {#each subItems as item}
-                        {@const tab = item.tab}
-                        {@const tabEnabled = isFeatureEnabled(features, item.moduleId, tab.id)}
-                        <div
-                          class="flex items-center justify-between gap-3 pl-12 pr-3.5 py-2 {!subModEnabled
-                            ? 'opacity-50'
-                            : ''}"
-                        >
+                {#each group.sections as section}
+                  {@const sectionItems =
+                    normalizedQuery && !groupMatches
+                      ? section.items.filter((item) =>
+                          `${item.label ?? item.tab.label} ${item.tab.label} ${item.tab.description}`
+                            .toLowerCase()
+                            .includes(normalizedQuery)
+                        )
+                      : section.items}
+                  {#if sectionItems.length > 0}
+                    {@const secModEnabled = section.moduleId
+                      ? isModuleEnabled(features, section.moduleId)
+                      : true}
+                    <div class="space-y-2">
+                      {#if group.sections.length > 1 || section.moduleId}
+                        <div class="flex items-center justify-between gap-2 px-0.5">
                           <div class="min-w-0">
-                            <div class="flex items-center gap-2">
-                              <span class="text-xs font-medium">{tab.label}</span>
-                              {#if tab.core}
-                                <span
-                                  class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded border border-[var(--border)] text-[var(--muted)]"
-                                >
-                                  <Lock class="w-2.5 h-2.5" />
-                                  Core
-                                </span>
-                              {/if}
-                              {#if tab.alpha}
-                                <span
-                                  class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--warning)]/15 text-[var(--warning)]"
-                                >
-                                  *Alpha
-                                </span>
-                              {/if}
-                            </div>
-                            <div class="text-[11px] text-[var(--muted)]">{tab.description}</div>
+                            <span
+                              class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]"
+                            >
+                              {section.label}
+                            </span>
+                            {#if section.description}
+                              <span class="text-[11px] text-[var(--muted)] ml-2 hidden sm:inline">
+                                · {section.description}
+                              </span>
+                            {/if}
                           </div>
+                          {#if section.moduleId}
+                            {@const secModId = section.moduleId}
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={secModEnabled}
+                              aria-label="Toggle {section.label}"
+                              disabled={readonly}
+                              onclick={() => toggleModule(secModId)}
+                              class="relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors {secModEnabled
+                                ? 'bg-[var(--accent)]'
+                                : 'bg-[var(--border)]'} {readonly
+                                ? 'opacity-45 cursor-not-allowed'
+                                : 'cursor-pointer'}"
+                            >
+                              <span
+                                class="inline-block h-3.5 w-3.5 rounded-full bg-[var(--surface)] shadow transition-transform {secModEnabled
+                                  ? 'translate-x-4'
+                                  : 'translate-x-0.5'}"
+                              ></span>
+                            </button>
+                          {/if}
+                        </div>
+                      {/if}
 
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={tabEnabled}
-                            aria-label="Toggle {tab.label}"
-                            disabled={readonly || !subModEnabled || Boolean(tab.core)}
-                            onclick={() => toggleTab(item.moduleId, tab.id)}
-                            class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors {tabEnabled
-                              ? 'bg-[var(--accent)]'
-                              : 'bg-[var(--border)]'} {readonly || !subModEnabled || tab.core
-                              ? 'opacity-45 cursor-not-allowed'
-                              : 'cursor-pointer'}"
+                      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {#each sectionItems as item}
+                          {@const tab = item.tab}
+                          {@const displayLabel = item.label ?? tab.label}
+                          {@const itemModEnabled = isModuleEnabled(features, item.moduleId)}
+                          {@const tabEnabled = isFeatureEnabled(features, item.moduleId, tab.id)}
+                          <div
+                            class="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)]/70 bg-[var(--surface)] px-3 py-2 {!itemModEnabled
+                              ? 'opacity-50'
+                              : ''}"
                           >
-                            <span
-                              class="inline-block h-4 w-4 rounded-full bg-[var(--surface)] shadow transition-transform {tabEnabled
-                                ? 'translate-x-4'
-                                : 'translate-x-0.5'}"
-                            ></span>
-                          </button>
-                        </div>
-                      {/each}
-                    {/if}
-                  {/each}
-                {:else}
-                  {#each itemsToShow as item}
-                    {@const tab = item.tab}
-                    {@const itemModEnabled = isModuleEnabled(features, item.moduleId)}
-                    {@const tabEnabled = isFeatureEnabled(features, item.moduleId, tab.id)}
-                    <div
-                      class="flex items-center justify-between gap-3 pl-10 pr-3.5 py-2 {!itemModEnabled
-                        ? 'opacity-50'
-                        : ''}"
-                    >
-                      <div class="min-w-0">
-                        <div class="flex items-center gap-2">
-                          <span class="text-xs font-medium">{tab.label}</span>
-                          {#if tab.core}
-                            <span
-                              class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded border border-[var(--border)] text-[var(--muted)]"
-                            >
-                              <Lock class="w-2.5 h-2.5" />
-                              Core
-                            </span>
-                          {/if}
-                          {#if tab.alpha}
-                            <span
-                              class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--warning)]/15 text-[var(--warning)]"
-                            >
-                              *Alpha
-                            </span>
-                          {/if}
-                        </div>
-                        <div class="text-[11px] text-[var(--muted)]">{tab.description}</div>
-                      </div>
+                            <div class="min-w-0">
+                              <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-medium">{displayLabel}</span>
+                                {#if tab.core}
+                                  <span
+                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded border border-[var(--border)] text-[var(--muted)]"
+                                  >
+                                    <Lock class="w-2.5 h-2.5" />
+                                    Core
+                                  </span>
+                                {/if}
+                                {#if tab.alpha}
+                                  <span
+                                    class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--warning)]/15 text-[var(--warning)]"
+                                  >
+                                    *Alpha
+                                  </span>
+                                {/if}
+                              </div>
+                              <div class="text-[11px] text-[var(--muted)] truncate">
+                                {tab.description}
+                              </div>
+                            </div>
 
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={tabEnabled}
-                        aria-label="Toggle {tab.label}"
-                        disabled={readonly || !itemModEnabled || Boolean(tab.core)}
-                        onclick={() => toggleTab(item.moduleId, tab.id)}
-                        class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors {tabEnabled
-                          ? 'bg-[var(--accent)]'
-                          : 'bg-[var(--border)]'} {readonly || !itemModEnabled || tab.core
-                          ? 'opacity-45 cursor-not-allowed'
-                          : 'cursor-pointer'}"
-                      >
-                        <span
-                          class="inline-block h-4 w-4 rounded-full bg-[var(--surface)] shadow transition-transform {tabEnabled
-                            ? 'translate-x-4'
-                            : 'translate-x-0.5'}"
-                        ></span>
-                      </button>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={tabEnabled}
+                              aria-label="Toggle {displayLabel}"
+                              disabled={readonly || !itemModEnabled || Boolean(tab.core)}
+                              onclick={() => toggleTab(item.moduleId, tab.id)}
+                              class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors {tabEnabled
+                                ? 'bg-[var(--accent)]'
+                                : 'bg-[var(--border)]'} {readonly || !itemModEnabled || tab.core
+                                ? 'opacity-45 cursor-not-allowed'
+                                : 'cursor-pointer'}"
+                            >
+                              <span
+                                class="inline-block h-4 w-4 rounded-full bg-[var(--surface)] shadow transition-transform {tabEnabled
+                                  ? 'translate-x-4'
+                                  : 'translate-x-0.5'}"
+                              ></span>
+                            </button>
+                          </div>
+                        {/each}
+                      </div>
                     </div>
-                  {/each}
-                {/if}
+                  {/if}
+                {/each}
               </div>
             {/if}
           </div>

@@ -97,6 +97,15 @@ export const CORE_PILLAR_STATIC_MODULES: CoreStaticModuleMeta[] = [
 export interface PillarFeatureItem {
   moduleId: FeatureModuleId;
   tab: FeatureTabMeta;
+  label?: string;
+}
+
+export interface PillarFeatureSection {
+  id: string;
+  label: string;
+  description?: string;
+  moduleId?: FeatureModuleId;
+  items: PillarFeatureItem[];
 }
 
 export interface PillarFeatureGroup {
@@ -105,15 +114,23 @@ export interface PillarFeatureGroup {
   route: string;
   description: string;
   core?: boolean;
-  subModules?: FeatureModuleId[];
+  sections: PillarFeatureSection[];
   items: PillarFeatureItem[];
 }
 
-function pickTabs(moduleId: FeatureModuleId, tabIds?: readonly string[]): PillarFeatureItem[] {
+function pickTabs(
+  moduleId: FeatureModuleId,
+  tabIds?: readonly string[],
+  labelOverrides?: Record<string, string>
+): PillarFeatureItem[] {
   const mod = FEATURE_MODULES.find((m) => m.id === moduleId);
   if (!mod) return [];
-  const tabs = tabIds ? mod.tabs.filter((t) => tabIds.includes(t.id)) : mod.tabs;
-  return tabs.map((tab) => ({ moduleId, tab }));
+  const tabs = tabIds
+    ? tabIds
+        .map((id) => mod.tabs.find((t) => t.id === id))
+        .filter((t): t is FeatureTabMeta => Boolean(t))
+    : mod.tabs;
+  return tabs.map((tab) => ({ moduleId, tab, label: labelOverrides?.[tab.id] }));
 }
 
 export const FEATURE_MODULES: FeatureModuleMeta[] = [
@@ -415,59 +432,171 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
 ];
 
 export function getPillarFeatureGroups(): PillarFeatureGroup[] {
+  const buildGroup = (
+    id: string,
+    label: string,
+    route: string,
+    description: string,
+    sections: PillarFeatureSection[],
+    core?: boolean
+  ): PillarFeatureGroup => ({
+    id,
+    label,
+    route,
+    description,
+    core,
+    sections,
+    items: sections.flatMap((s) => s.items)
+  });
+
   return [
-    {
-      id: "spend",
-      label: "Spend & Budget",
-      route: "/spend",
-      description: "Cash flow, expenses, budgeting, recurring commitments, and transaction tools",
-      core: true,
-      items: [
-        ...pickTabs("cash_flow"),
-        ...pickTabs("wealth", ["inv_timeline"]),
-        ...pickTabs("transactions_tools")
+    buildGroup(
+      "spend",
+      "Spend & Budget",
+      "/spend",
+      "Activity, Cash Flow, Expenses, Budgets, and Recurring",
+      [
+        {
+          id: "spend_cashflow",
+          label: "Cash Flow (Sub-views)",
+          items: [
+            ...pickTabs("cash_flow", ["cashflow", "statement", "sankey", "income"], {
+              cashflow: "Timeline & Liquidity",
+              statement: "P&L Statement",
+              sankey: "Money Flow",
+              income: "Income Timeline"
+            }),
+            ...pickTabs("wealth", ["inv_timeline"], {
+              inv_timeline: "Inv. Timeline"
+            })
+          ]
+        },
+        {
+          id: "spend_tabs",
+          label: "Expenses, Budgets & Recurring",
+          items: pickTabs("cash_flow", ["expenses", "budget", "recurring"], {
+            expenses: "Expenses",
+            budget: "Budgets",
+            recurring: "Recurring"
+          })
+        },
+        {
+          id: "spend_tools",
+          label: "Activity & Account Tools",
+          items: pickTabs("transactions_tools")
+        }
+      ],
+      true
+    ),
+    buildGroup(
+      "wealth",
+      "Wealth",
+      "/wealth",
+      "Overview & Assets, Investments, Allocation & Risk, Income & Maturity, and Debt & Credit",
+      [
+        {
+          id: "wealth_tabs",
+          label: "Wealth Tabs",
+          items: pickTabs(
+            "wealth",
+            [
+              "overview",
+              "assets",
+              "investments",
+              "allocation",
+              "portfolio",
+              "income",
+              "liabilities"
+            ],
+            {
+              overview: "Overview & Assets → Net Worth",
+              assets: "Overview & Assets → Asset Register",
+              investments: "Investments",
+              allocation: "Allocation & Risk → Targets & Rebalance",
+              portfolio: "Allocation & Risk → Portfolio Look-Through",
+              income: "Income & Maturity",
+              liabilities: "Debt & Credit"
+            }
+          )
+        }
+      ],
+      true
+    ),
+    buildGroup(
+      "plan",
+      "Plan & Tax",
+      "/plan",
+      "Health & Review, FIRE & Goals, Tax & Lots, and Tax Schedules",
+      [
+        {
+          id: "plan_fire",
+          label: "FIRE & Goals",
+          description: "Projection, Goals, What-If, and Drawdown",
+          moduleId: "planning",
+          items: pickTabs("planning", ["projection", "goals", "whatif", "drawdown"], {
+            projection: "Projection",
+            goals: "Goals",
+            whatif: "What-If",
+            drawdown: "Drawdown"
+          })
+        },
+        {
+          id: "plan_tax",
+          label: "Tax & Lots / Tax Schedules",
+          description: "Harvesting, Lots, Capital Gains, Foreign Assets, and Tax Schedules",
+          moduleId: "tax",
+          items: pickTabs("tax", [
+            "harvest",
+            "lot_explorer",
+            "capital_gains",
+            "schedule_fa",
+            "tax_planner",
+            "schedule_al"
+          ])
+        }
       ]
-    },
-    {
-      id: "wealth",
-      label: "Wealth",
-      route: "/wealth",
-      description: "Net worth, assets, investments, allocation, portfolio analytics, and debt",
-      core: true,
-      items: pickTabs("wealth", [
-        "overview",
-        "liabilities",
-        "assets",
-        "investments",
-        "allocation",
-        "portfolio",
-        "income"
-      ])
-    },
-    {
-      id: "plan",
-      label: "Plan & Tax",
-      route: "/plan",
-      description: "FIRE projections, goals, scenarios, tax harvesting, lots, and tax schedules",
-      subModules: ["planning", "tax"],
-      items: [...pickTabs("planning"), ...pickTabs("tax")]
-    },
-    {
-      id: "data",
-      label: "Data & Ledger",
-      route: "/data",
-      description: "Statement import, journal editor, sheets, data health, and market prices",
-      subModules: ["ledger", "market_data"],
-      items: [...pickTabs("ledger"), ...pickTabs("market_data")]
-    },
-    {
-      id: "global_ui",
-      label: "Global UI & System",
-      route: "Header / Settings",
-      description: "Cross-cutting shortcuts, privacy, and system utilities",
-      core: true,
-      items: pickTabs("global_ui")
-    }
+    ),
+    buildGroup(
+      "data",
+      "Data & Ledger",
+      "/data",
+      "Import & Sheets, Journal Editor, Data Health, and Market Prices",
+      [
+        {
+          id: "data_ledger",
+          label: "Import & Sheets, Journal Editor, Data Health",
+          description: "Statement import, raw journal editor, sheets, and data health",
+          moduleId: "ledger",
+          items: pickTabs("ledger", ["import", "sheets", "editor", "health"], {
+            import: "Import & Sheets → Import",
+            sheets: "Import & Sheets → Sheets",
+            editor: "Journal Editor",
+            health: "Data Health"
+          })
+        },
+        {
+          id: "data_market",
+          label: "Market Prices",
+          description: "Commodity Prices and FX Rates",
+          moduleId: "market_data",
+          items: pickTabs("market_data", ["prices", "fx"])
+        }
+      ]
+    ),
+    buildGroup(
+      "global_ui",
+      "Global UI & System",
+      "Header / Settings",
+      "Cross-cutting shortcuts, privacy, and system utilities",
+      [
+        {
+          id: "global_ui_items",
+          label: "System & Shortcuts",
+          items: pickTabs("global_ui")
+        }
+      ],
+      true
+    )
   ];
 }
 

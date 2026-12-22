@@ -794,7 +794,6 @@
 
   const pillarSubItems: Partial<Record<PillarId, SidebarSubItem[]>> = {
     spend: [
-      { label: "Activity", href: "/spend?tab=activity", icon: ArrowLeftRight },
       {
         label: "Cash Flow",
         href: "/spend?tab=cashflow",
@@ -807,6 +806,7 @@
         icon: Receipt,
         feature: ["cash_flow", "expenses"]
       },
+      { label: "Activity", href: "/spend?tab=activity", icon: ArrowLeftRight },
       {
         label: "Budgets",
         href: "/spend?tab=budget",

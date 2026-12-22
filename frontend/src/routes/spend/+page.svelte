@@ -12,9 +12,9 @@
   type CashFlowSubView = "cashflow" | "statement" | "sankey" | "income" | "inv_timeline";
 
   const spendTabs: readonly SpendTab[] = [
-    "activity",
     "cashflow",
     "expenses",
+    "activity",
     "budget",
     "recurring"
   ];
@@ -26,11 +26,11 @@
     "inv_timeline"
   ];
 
-  let activeTab = $state<SpendTab>(readTabParam($page.url, spendTabs, "activity"));
+  let activeTab = $state<SpendTab>(readTabParam($page.url, spendTabs, "cashflow"));
   let cfSubView = $state<CashFlowSubView>("cashflow");
 
   $effect(() => {
-    const requested = readTabParam($page.url, spendTabs, "activity");
+    const requested = readTabParam($page.url, spendTabs, "cashflow");
     activeTab = requested;
     const viewParam = $page.url.searchParams.get("view") as CashFlowSubView | null;
     if (viewParam && cfSubViews.includes(viewParam)) {
@@ -40,7 +40,7 @@
 
   function selectTab(tab: SpendTab) {
     activeTab = tab;
-    setTabParam($page.url, tab, "activity");
+    setTabParam($page.url, tab, "cashflow");
   }
 
   function selectCfSubView(view: CashFlowSubView) {
@@ -64,22 +64,13 @@
   <div>
     <h1 class="text-xl font-semibold tracking-tight">Spend &amp; Budget</h1>
     <p class="text-xs text-[var(--muted)] mt-0.5">
-      Transactions, cash flow &amp; 90-day liquidity, category expenses, budgets, and recurring
+      Cash flow &amp; 90-day liquidity, category expenses, transactions, budgets, and recurring
       bills
     </p>
   </div>
 
   <!-- 5 Focused Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    <button
-      type="button"
-      class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'activity'
-        ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-        : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
-      onclick={() => selectTab("activity")}
-    >
-      Activity
-    </button>
     {#if isFeatureEnabled($featuresStore, "cash_flow", "cashflow")}
       <button
         type="button"
@@ -102,6 +93,15 @@
         Expenses
       </button>
     {/if}
+    <button
+      type="button"
+      class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'activity'
+        ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+        : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
+      onclick={() => selectTab("activity")}
+    >
+      Activity
+    </button>
     {#if isFeatureEnabled($featuresStore, "cash_flow", "budget")}
       <button
         type="button"
