@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { isFeatureEnabled, normalizeFeaturesForSave, type FeaturesConfig } from "./features";
+import {
+  FEATURE_MODULES,
+  getPillarFeatureGroups,
+  isFeatureEnabled,
+  normalizeFeaturesForSave,
+  type FeaturesConfig
+} from "./features";
 
 describe("features", () => {
   test("tax_planner and schedule_al default to disabled when omitted", () => {
@@ -43,5 +49,13 @@ describe("features", () => {
         }
       }
     });
+  });
+
+  test("getPillarFeatureGroups covers every tab in FEATURE_MODULES", () => {
+    const expected = new Set(FEATURE_MODULES.flatMap((m) => m.tabs.map((t) => `${m.id}.${t.id}`)));
+    const actual = new Set(
+      getPillarFeatureGroups().flatMap((g) => g.items.map((i) => `${i.moduleId}.${i.tab.id}`))
+    );
+    expect(actual).toEqual(expected);
   });
 });

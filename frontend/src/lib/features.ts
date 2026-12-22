@@ -67,6 +67,55 @@ export const CORE_STATIC_MODULES: CoreStaticModuleMeta[] = [
   }
 ];
 
+export const CORE_PILLAR_STATIC_MODULES: CoreStaticModuleMeta[] = [
+  {
+    id: "today",
+    label: "Today",
+    route: "/",
+    description: "Core financial overview and customizable widgets"
+  },
+  {
+    id: "spend_activity",
+    label: "Activity",
+    route: "/spend",
+    description: "Core transaction ledger, search, and account registers"
+  },
+  {
+    id: "plan_review",
+    label: "Health & Review",
+    route: "/plan",
+    description: "Consolidated monthly and annual financial review"
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    route: "/settings",
+    description: "Application configuration and system details"
+  }
+];
+
+export interface PillarFeatureItem {
+  moduleId: FeatureModuleId;
+  tab: FeatureTabMeta;
+}
+
+export interface PillarFeatureGroup {
+  id: string;
+  label: string;
+  route: string;
+  description: string;
+  core?: boolean;
+  subModules?: FeatureModuleId[];
+  items: PillarFeatureItem[];
+}
+
+function pickTabs(moduleId: FeatureModuleId, tabIds?: readonly string[]): PillarFeatureItem[] {
+  const mod = FEATURE_MODULES.find((m) => m.id === moduleId);
+  if (!mod) return [];
+  const tabs = tabIds ? mod.tabs.filter((t) => tabIds.includes(t.id)) : mod.tabs;
+  return tabs.map((tab) => ({ moduleId, tab }));
+}
+
 export const FEATURE_MODULES: FeatureModuleMeta[] = [
   {
     id: "cash_flow",
@@ -364,6 +413,63 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
     ]
   }
 ];
+
+export function getPillarFeatureGroups(): PillarFeatureGroup[] {
+  return [
+    {
+      id: "spend",
+      label: "Spend & Budget",
+      route: "/spend",
+      description: "Cash flow, expenses, budgeting, recurring commitments, and transaction tools",
+      core: true,
+      items: [
+        ...pickTabs("cash_flow"),
+        ...pickTabs("wealth", ["inv_timeline"]),
+        ...pickTabs("transactions_tools")
+      ]
+    },
+    {
+      id: "wealth",
+      label: "Wealth",
+      route: "/wealth",
+      description: "Net worth, assets, investments, allocation, portfolio analytics, and debt",
+      core: true,
+      items: pickTabs("wealth", [
+        "overview",
+        "liabilities",
+        "assets",
+        "investments",
+        "allocation",
+        "portfolio",
+        "income"
+      ])
+    },
+    {
+      id: "plan",
+      label: "Plan & Tax",
+      route: "/plan",
+      description: "FIRE projections, goals, scenarios, tax harvesting, lots, and tax schedules",
+      subModules: ["planning", "tax"],
+      items: [...pickTabs("planning"), ...pickTabs("tax")]
+    },
+    {
+      id: "data",
+      label: "Data & Ledger",
+      route: "/data",
+      description: "Statement import, journal editor, sheets, data health, and market prices",
+      subModules: ["ledger", "market_data"],
+      items: [...pickTabs("ledger"), ...pickTabs("market_data")]
+    },
+    {
+      id: "global_ui",
+      label: "Global UI & System",
+      route: "Header / Settings",
+      description: "Cross-cutting shortcuts, privacy, and system utilities",
+      core: true,
+      items: pickTabs("global_ui")
+    }
+  ];
+}
 
 export function isCoreModule(moduleId: FeatureModuleId): boolean {
   const mod = FEATURE_MODULES.find((m) => m.id === moduleId);
