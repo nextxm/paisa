@@ -323,6 +323,13 @@
                           Core
                         </span>
                       {/if}
+                      {#if tab.alpha}
+                        <span
+                          class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--warning)]/15 text-[var(--warning)]"
+                        >
+                          *Alpha
+                        </span>
+                      {/if}
                     </div>
                     <div class="text-[11px] text-[var(--muted)]">{tab.description}</div>
                   </div>

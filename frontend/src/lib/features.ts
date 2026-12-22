@@ -21,6 +21,7 @@ export interface FeatureTabMeta {
   description: string;
   core?: boolean;
   defaultDisabled?: boolean;
+  alpha?: boolean;
 }
 
 export interface FeatureModuleMeta {
@@ -211,7 +212,8 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
         id: "tax_planner",
         label: "Advance Tax & Deductions",
         description: "Deduction cap trackers and advance tax instalment pacing",
-        defaultDisabled: true
+        defaultDisabled: true,
+        alpha: true
       },
       {
         id: "capital_gains",
@@ -222,7 +224,8 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
         id: "schedule_al",
         label: "Schedule AL",
         description: "Indian Income Tax Schedule AL reporting",
-        defaultDisabled: true
+        defaultDisabled: true,
+        alpha: true
       },
       {
         id: "schedule_fa",

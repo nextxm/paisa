@@ -77,12 +77,18 @@
     {#if showTaxSchedulesTab}
       <button
         type="button"
-        class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'tax_schedules'
+        class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 {activeTab ===
+        'tax_schedules'
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
         onclick={() => selectTab("tax_schedules")}
       >
-        Tax Schedules
+        <span>Tax Schedules</span>
+        <span
+          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--warning)]/15 text-[var(--warning)]"
+        >
+          *Alpha
+        </span>
       </button>
     {/if}
   </div>

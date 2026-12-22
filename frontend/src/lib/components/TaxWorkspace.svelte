@@ -338,12 +338,18 @@
     {#if isTaxTabEnabled("tax_planner")}
       <button
         type="button"
-        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'tax_planner'
+        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 {activeTab ===
+        'tax_planner'
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
         onclick={() => selectTab("tax_planner")}
       >
-        Advance Tax &amp; Deductions
+        <span>Advance Tax &amp; Deductions</span>
+        <span
+          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--warning)]/15 text-[var(--warning)]"
+        >
+          *Alpha
+        </span>
       </button>
     {/if}
     {#if isTaxTabEnabled("capital_gains")}
@@ -360,12 +366,18 @@
     {#if isTaxTabEnabled("schedule_al")}
       <button
         type="button"
-        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'schedule_al'
+        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 {activeTab ===
+        'schedule_al'
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
         onclick={() => selectTab("schedule_al")}
       >
-        Schedule AL ({Object.keys(scheduleAls).length} FY)
+        <span>Schedule AL ({Object.keys(scheduleAls).length} FY)</span>
+        <span
+          class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-[var(--warning)]/15 text-[var(--warning)]"
+        >
+          *Alpha
+        </span>
       </button>
     {/if}
     {#if isTaxTabEnabled("schedule_fa")}
