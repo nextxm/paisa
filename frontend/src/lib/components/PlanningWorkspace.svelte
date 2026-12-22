@@ -24,6 +24,7 @@
     type AssetBreakdown
   } from "$lib/api";
   import { hasNonZeroAssetBalance } from "$lib/gain_helpers";
+  import { isAccountClosed } from "$lib/closed_accounts";
   import { isFeatureEnabled } from "$lib/features";
   import {
     buildGoalOutflowsByMonth,
@@ -234,14 +235,23 @@
           })
         ),
         getFullConfig({ background }).catch(() => null),
-        apiGet<{ assets?: AssetBreakdown[] }>("/api/assets/balance?flat=true", {
-          background
-        }).catch(() => ({ assets: [] }))
+        apiGet<{ asset_breakdowns?: Record<string, AssetBreakdown> }>(
+          "/api/assets/balance?flat=true",
+          {
+            background
+          }
+        ).catch(() => ({ asset_breakdowns: {} }))
       ]);
       goals = goalsRes.goals || [];
       projectedGoals = projGoalsRes.goals || [];
-      allocatableAssets = (assetsRes.assets || [])
-        .filter((a) => !a.inactive && hasNonZeroAssetBalance(a))
+      const breakdowns: Record<string, AssetBreakdown> = assetsRes.asset_breakdowns || {};
+      allocatableAssets = Object.values(breakdowns)
+        .filter(
+          (a) =>
+            !a.inactive &&
+            !isAccountClosed(a.group, runtime.closedAccounts) &&
+            hasNonZeroAssetBalance(a)
+        )
         .sort((a, b) => Number(b.marketAmount || 0) - Number(a.marketAmount || 0));
       if (cfg) {
         rawConfig = cfg;
