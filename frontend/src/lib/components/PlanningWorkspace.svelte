@@ -3,7 +3,7 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { ChevronDown, ChevronUp, Dna, Info, Sparkles } from "lucide-svelte";
+  import { ChevronDown, ChevronUp, Dna, GripVertical, Info, Sparkles, X } from "lucide-svelte";
   import ProjectionChart, {
     type FanBand,
     type ProjectionPoint
@@ -20,13 +20,17 @@
     formatMoney,
     getFullConfig,
     runtime,
-    updateConfig
+    updateConfig,
+    type AssetBreakdown
   } from "$lib/api";
+  import { hasNonZeroAssetBalance } from "$lib/gain_helpers";
   import { isFeatureEnabled } from "$lib/features";
   import {
     buildGoalOutflowsByMonth,
     buildProjectionSeries,
     buildProjectionTableRows,
+    computeMilestoneProjection,
+    type AllocatableAsset,
     type LifeGoalConfig
   } from "$lib/projection_helpers";
 
@@ -163,6 +167,10 @@
   let lifeGoals = $state<LifeGoalConfig[]>([]);
   let savingLifeGoals = $state(false);
   let lifeGoalStatus = $state<string | null>(null);
+  let allocatableAssets = $state<AssetBreakdown[]>([]);
+  let assetSearch = $state("");
+  let draggedAssetAccount = $state<string | null>(null);
+  let dropTargetKey = $state<string | null>(null);
 
   // Core levers
   let years = $state(15);
@@ -216,7 +224,7 @@
     };
 
     const loadGoals = async (background = false) => {
-      const [goalsRes, projGoalsRes, cfg] = await Promise.all([
+      const [goalsRes, projGoalsRes, cfg, assetsRes] = await Promise.all([
         apiGet<{ goals?: GoalSummary[] }>("/api/goals", { background }).catch(() => ({
           goals: []
         })),
@@ -225,10 +233,16 @@
             goals: []
           })
         ),
-        getFullConfig({ background }).catch(() => null)
+        getFullConfig({ background }).catch(() => null),
+        apiGet<{ assets?: AssetBreakdown[] }>("/api/assets/balance?flat=true", {
+          background
+        }).catch(() => ({ assets: [] }))
       ]);
       goals = goalsRes.goals || [];
       projectedGoals = projGoalsRes.goals || [];
+      allocatableAssets = (assetsRes.assets || [])
+        .filter((a) => !a.inactive && hasNonZeroAssetBalance(a))
+        .sort((a, b) => Number(b.marketAmount || 0) - Number(a.marketAmount || 0));
       if (cfg) {
         rawConfig = cfg;
         const g = (cfg.goals as Record<string, unknown> | undefined) || {};
@@ -376,6 +390,122 @@
 
   function removeLifeGoal(idx: number) {
     lifeGoals = lifeGoals.filter((_, i) => i !== idx);
+  }
+
+  const assetsByAccount = $derived.by(() => {
+    const map = new Map<string, AllocatableAsset>();
+    for (const a of allocatableAssets) {
+      map.set(a.group, {
+        group: a.group,
+        marketAmount: Number(a.marketAmount || 0),
+        balanceUnits: Number(a.balanceUnits || 0)
+      });
+    }
+    return map;
+  });
+
+  const filteredAllocatableAssets = $derived.by(() => {
+    const q = assetSearch.trim().toLowerCase();
+    if (!q) return allocatableAssets;
+    return allocatableAssets.filter((a) => a.group.toLowerCase().includes(q));
+  });
+
+  const goalLinksByAccount = $derived.by(() => {
+    const map = new Map<string, string[]>();
+    const addLink = (acc: string, label: string) => {
+      const list = map.get(acc) || [];
+      if (!list.includes(label)) list.push(label);
+      map.set(acc, list);
+    };
+    for (const lg of lifeGoals) {
+      for (const acc of lg.funded_by || []) {
+        addLink(acc, lg.name);
+      }
+    }
+    const g = (rawConfig?.goals as Record<string, unknown> | undefined) || {};
+    for (const r of (g.retirement as Array<{ name?: string; savings?: string[] }>) || []) {
+      for (const acc of r.savings || []) {
+        if (r.name) addLink(acc, r.name);
+      }
+    }
+    for (const s of (g.savings as Array<{ name?: string; accounts?: string[] }>) || []) {
+      for (const acc of s.accounts || []) {
+        if (s.name) addLink(acc, s.name);
+      }
+    }
+    return map;
+  });
+
+  function getConfiguredGoalAccounts(goalType: string, goalName: string): string[] {
+    const g = (rawConfig?.goals as Record<string, unknown> | undefined) || {};
+    if (goalType === "retirement") {
+      const match = ((g.retirement as Array<{ name?: string; savings?: string[] }>) || []).find(
+        (r) => r.name === goalName
+      );
+      return match?.savings || [];
+    }
+    if (goalType === "savings") {
+      const match = ((g.savings as Array<{ name?: string; accounts?: string[] }>) || []).find(
+        (s) => s.name === goalName
+      );
+      return match?.accounts || [];
+    }
+    return [];
+  }
+
+  async function allocateAssetToLifeGoal(idx: number, account: string) {
+    if (!account || runtime.readonly) return;
+    const target = lifeGoals[idx];
+    if (!target) return;
+    const existing = target.funded_by || [];
+    if (existing.includes(account)) return;
+    lifeGoals[idx] = { ...target, funded_by: [...existing, account] };
+    await saveLifeGoals();
+  }
+
+  async function unlinkAssetFromLifeGoal(idx: number, account: string) {
+    if (runtime.readonly) return;
+    const target = lifeGoals[idx];
+    if (!target) return;
+    lifeGoals[idx] = {
+      ...target,
+      funded_by: (target.funded_by || []).filter((a) => a !== account)
+    };
+    await saveLifeGoals();
+  }
+
+  async function updateConfiguredGoalAccounts(
+    goalType: string,
+    goalName: string,
+    updater: (prev: string[]) => string[]
+  ) {
+    if (!rawConfig || runtime.readonly) return;
+    const nextConfig: Record<string, unknown> = structuredClone($state.snapshot(rawConfig));
+    const g = (nextConfig.goals as Record<string, unknown> | undefined) || {};
+    if (goalType === "retirement" && Array.isArray(g.retirement)) {
+      g.retirement = (g.retirement as Array<Record<string, unknown>>).map((r) => {
+        if (r.name !== goalName) return r;
+        const prev = Array.isArray(r.savings) ? (r.savings as string[]) : [];
+        return { ...r, savings: updater(prev) };
+      });
+    } else if (goalType === "savings" && Array.isArray(g.savings)) {
+      g.savings = (g.savings as Array<Record<string, unknown>>).map((s) => {
+        if (s.name !== goalName) return s;
+        const prev = Array.isArray(s.accounts) ? (s.accounts as string[]) : [];
+        return { ...s, accounts: updater(prev) };
+      });
+    } else {
+      return;
+    }
+    nextConfig.goals = g;
+    const res = await updateConfig(nextConfig);
+    if (res.success) {
+      rawConfig = nextConfig;
+      try {
+        const goalsRes = await apiGet<{ goals?: GoalSummary[] }>("/api/goals");
+        goals = goalsRes.goals || [];
+      } catch {}
+    }
   }
 
   async function saveLifeGoals() {
@@ -1286,286 +1416,503 @@
       <div class="flex items-center gap-2">
         <Info class="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
         <span>
-          Retirement &amp; Savings goals (and their linked accounts/balances) are configured under
+          Drag assets onto any goal or milestone to allocate them, or edit accounts under
           <a
             href={appPath("/settings?tab=config")}
             class="text-[var(--accent)] hover:underline font-medium"
           >
             Settings → Configuration → Goals
-          </a>
-          or in <code class="font-mono text-[11px]">paisa.yaml</code>.
+          </a>.
         </span>
       </div>
     </div>
-    {#if goals.length === 0}
-      <div
-        class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
-      >
-        No goals configured yet.
-      </div>
-    {:else}
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {#each goals as g (g.id)}
-          {@const pct = g.target > 0 ? Math.min(100, (g.current / g.target) * 100) : 0}
-          {@const pg = projectedGoals.find((p) => p.name === g.name)}
-          <button
-            type="button"
-            onclick={async () => {
-              if (g.type !== "retirement" && g.type !== "savings") return;
-              const data = await apiGet<Record<string, unknown>>(
-                `/api/goals/${g.type}/${encodeURIComponent(g.name)}`
-              ).catch(() => null);
-              if (data) selectedGoalDetail = { name: g.name, data };
-            }}
-            class="text-left rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] p-5 space-y-3 cursor-pointer"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-base font-semibold">{g.name}</h3>
-              <div class="flex items-center gap-1.5">
-                {#if (pg?.probability ?? pg?.fire_probability) !== undefined}
-                  <span
-                    class="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-medium tabular-nums"
-                  >
-                    {((pg?.probability ?? pg?.fire_probability ?? 0) * 100).toFixed(0)}% prob
-                  </span>
-                {/if}
-                <span
-                  class="text-xs px-2 py-0.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] capitalize"
-                >
-                  {g.type}
-                </span>
-              </div>
-            </div>
-            <div class="h-2 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-              <div class="h-full rounded-full bg-[var(--accent)]" style="width: {pct}%"></div>
-            </div>
-            <div class="flex justify-between text-xs tabular-nums">
-              <span
-                ><strong>{formatMoney(g.current)}</strong> of {formatMoney(g.target)} ({pct.toFixed(
-                  1
-                )}%)</span
-              >
-              <span class="text-[var(--muted)]">{g.targetDate}</span>
-            </div>
-          </button>
-        {/each}
-      </div>
-      {#if selectedGoalDetail}
-        <div
-          class="mt-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-2"
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {#if !runtime.readonly && allocatableAssets.length > 0}
+        <aside
+          class="lg:col-span-4 lg:sticky lg:top-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3"
         >
-          <div class="flex items-center justify-between">
-            <h4 class="text-sm font-semibold">Goal Detail: {selectedGoalDetail.name}</h4>
-            <button
-              type="button"
-              onclick={() => (selectedGoalDetail = null)}
-              class="text-xs text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
-            >
-              Close
-            </button>
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold">Allocatable Assets</h3>
+              <p class="text-[11px] text-[var(--muted)]">Drag an asset onto a goal or milestone</p>
+            </div>
+            <span class="text-xs text-[var(--muted)] tabular-nums">
+              {filteredAllocatableAssets.length}
+            </span>
           </div>
-          <pre
-            class="text-xs font-mono bg-[var(--surface-elevated)] p-3 rounded-lg overflow-x-auto max-h-60">{JSON.stringify(
-              selectedGoalDetail.data,
-              null,
-              2
-            )}</pre>
-        </div>
-      {/if}
-    {/if}
-
-    <!-- Life Milestones Editor -->
-    {#if !runtime.readonly && rawConfig}
-      <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4 mt-5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-sm font-semibold">Life Milestones</h3>
-            <p class="text-xs text-[var(--muted)]">
-              Add or edit life goals persisted to <code class="font-mono text-[11px]"
-                >goals.life</code
-              >
-              in your Paisa configuration (linked
-              <code class="font-mono text-[11px]">funded_by</code>
-              accounts can be edited in
-              <a href={appPath("/settings?tab=config")} class="text-[var(--accent)] hover:underline"
-                >Settings → Goals</a
-              >).
-            </p>
-          </div>
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              onclick={() => addLifeGoal("milestone")}
-              class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
-            >
-              + Add Milestone
-            </button>
-            <button
-              type="button"
-              onclick={() => addLifeGoal("recurring")}
-              class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
-            >
-              + Add Recurring
-            </button>
-            <button
-              type="button"
-              disabled={savingLifeGoals}
-              onclick={saveLifeGoals}
-              class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer disabled:opacity-60"
-            >
-              {savingLifeGoals ? "Saving…" : "Save Milestones"}
-            </button>
-          </div>
-        </div>
-
-        {#if lifeGoalStatus}
-          <p class="text-xs text-[var(--muted)]">{lifeGoalStatus}</p>
-        {/if}
-
-        {#if lifeGoals.length === 0}
-          <p class="text-xs text-[var(--muted)]">No life milestones configured.</p>
-        {:else}
-          <div class="space-y-3">
-            {#each lifeGoals as lg, idx}
+          <input
+            type="search"
+            bind:value={assetSearch}
+            placeholder="Filter assets…"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs outline-none focus:border-[var(--accent)]"
+          />
+          <div class="space-y-1.5 max-h-[520px] overflow-y-auto pr-1">
+            {#each filteredAllocatableAssets as asset (asset.group)}
+              {@const linkedGoals = goalLinksByAccount.get(asset.group) || []}
               <div
-                class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)] text-xs"
+                role="listitem"
+                draggable="true"
+                ondragstart={(e) => {
+                  draggedAssetAccount = asset.group;
+                  e.dataTransfer?.setData("text/plain", asset.group);
+                  if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
+                }}
+                ondragend={() => {
+                  draggedAssetAccount = null;
+                  dropTargetKey = null;
+                }}
+                class="flex items-center justify-between gap-2 p-2 rounded-lg bg-[var(--surface-elevated)]/70 border border-[var(--border)] hover:border-[var(--accent)] cursor-grab active:cursor-grabbing text-xs"
               >
-                <div class="sm:col-span-2">
-                  <label class="block text-[var(--muted)] mb-1" for={`lg-name-${idx}`}>Name</label>
-                  <input
-                    id={`lg-name-${idx}`}
-                    type="text"
-                    bind:value={lg.name}
-                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
-                  />
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <GripVertical class="w-3.5 h-3.5 text-[var(--muted)] shrink-0" />
+                  <div class="min-w-0">
+                    <div class="font-medium truncate" title={asset.group}>{asset.group}</div>
+                    {#if linkedGoals.length > 0}
+                      <div class="text-[10px] text-[var(--accent)] truncate">
+                        Linked: {linkedGoals.join(", ")}
+                      </div>
+                    {/if}
+                  </div>
                 </div>
-                <div class="sm:col-span-2">
-                  <label class="block text-[var(--muted)] mb-1" for={`lg-type-${idx}`}>Type</label>
-                  <select
-                    id={`lg-type-${idx}`}
-                    value={lg.type === "recurring" ? "recurring" : "milestone"}
-                    onchange={(e) => {
-                      const nextType = (e.currentTarget as HTMLSelectElement).value;
-                      lg.type = nextType;
-                      if (nextType === "recurring") {
-                        lg.start_date ||= dayjs().add(1, "year").format("YYYY-MM");
-                        lg.end_date ||= dayjs().add(5, "year").format("YYYY-MM");
-                        lg.frequency ||= "yearly";
-                      } else {
-                        lg.target_date ||= dayjs().add(3, "year").format("YYYY-MM");
-                      }
-                    }}
-                    class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
-                  >
-                    <option value="milestone">Milestone</option>
-                    <option value="recurring">Recurring</option>
-                  </select>
-                </div>
-                {#if lg.type === "recurring"}
-                  <div class="sm:col-span-2">
-                    <label class="block text-[var(--muted)] mb-1" for={`lg-start-${idx}`}
-                      >Start Month/Year</label
-                    >
-                    <MonthYearSelect id={`lg-start-${idx}`} bind:value={lg.start_date} />
-                  </div>
-                  <div class="sm:col-span-2">
-                    <label class="block text-[var(--muted)] mb-1" for={`lg-end-${idx}`}
-                      >End Month/Year</label
-                    >
-                    <MonthYearSelect id={`lg-end-${idx}`} bind:value={lg.end_date} />
-                  </div>
-                  <div class="sm:col-span-1">
-                    <label class="block text-[var(--muted)] mb-1" for={`lg-freq-${idx}`}>Freq</label
-                    >
-                    <select
-                      id={`lg-freq-${idx}`}
-                      bind:value={lg.frequency}
-                      class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
-                    >
-                      <option value="monthly">Monthly</option>
-                      <option value="quarterly">Quarterly</option>
-                      <option value="yearly">Yearly</option>
-                    </select>
-                  </div>
-                  <div class="sm:col-span-1">
-                    <label
-                      class="block text-[var(--muted)] mb-1"
-                      for={`lg-sip-${idx}`}
-                      title="Amount per occurrence in today's money">Amount</label
-                    >
-                    <input
-                      id={`lg-sip-${idx}`}
-                      type="number"
-                      bind:value={lg.monthly_allocation}
-                      class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                    />
-                  </div>
-                {:else}
-                  <div class="sm:col-span-2">
-                    <label class="block text-[var(--muted)] mb-1" for={`lg-date-${idx}`}
-                      >Target Month/Year</label
-                    >
-                    <MonthYearSelect id={`lg-date-${idx}`} bind:value={lg.target_date} />
-                  </div>
-                  <div class="sm:col-span-2">
-                    <label
-                      class="block text-[var(--muted)] mb-1"
-                      for={`lg-amt-${idx}`}
-                      title="Amount in today's money; inflated in Actual Return / Monte Carlo modes"
-                      >Target Amount <span class="text-[10px]">(today's)</span></label
-                    >
-                    <input
-                      id={`lg-amt-${idx}`}
-                      type="number"
-                      bind:value={lg.target_amount}
-                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                    />
-                  </div>
-                  <div class="sm:col-span-2">
-                    <label class="block text-[var(--muted)] mb-1" for={`lg-sip-${idx}`}
-                      >Monthly Alloc</label
-                    >
-                    <input
-                      id={`lg-sip-${idx}`}
-                      type="number"
-                      bind:value={lg.monthly_allocation}
-                      class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                    />
-                  </div>
-                {/if}
-                <div class="sm:col-span-1">
-                  <label
-                    class="block text-[var(--muted)] mb-1"
-                    for={`lg-inf-${idx}`}
-                    title="Optional custom inflation % (defaults to global inflation rate)"
-                    >Inf %</label
-                  >
-                  <input
-                    id={`lg-inf-${idx}`}
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    max="30"
-                    placeholder={`${inflationRate}`}
-                    bind:value={lg.inflation_rate}
-                    class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
-                  />
-                </div>
-                <div class="sm:col-span-1 flex justify-end">
-                  <button
-                    type="button"
-                    onclick={() => removeLifeGoal(idx)}
-                    class="px-2 py-1.5 rounded-md border border-[var(--border)] text-[var(--loss)] hover:bg-[var(--loss)]/10 cursor-pointer"
-                  >
-                    Remove
-                  </button>
+                <div class="text-right font-semibold tabular-nums shrink-0">
+                  {formatMoney(Number(asset.marketAmount || 0))}
                 </div>
               </div>
             {/each}
           </div>
+        </aside>
+      {/if}
+
+      <div
+        class={!runtime.readonly && allocatableAssets.length > 0
+          ? "lg:col-span-8 space-y-5"
+          : "lg:col-span-12 space-y-5"}
+      >
+        {#if goals.length === 0}
+          <div
+            class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]"
+          >
+            No retirement or savings goals configured yet.
+          </div>
+        {:else}
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {#each goals as g (g.id)}
+              {@const pct = g.target > 0 ? Math.min(100, (g.current / g.target) * 100) : 0}
+              {@const pg = projectedGoals.find((p) => p.name === g.name)}
+              {@const goalKey = `goal:${g.type}:${g.name}`}
+              {@const linkedAccs = getConfiguredGoalAccounts(g.type, g.name)}
+              <div
+                role="region"
+                aria-label={g.name}
+                ondragover={(e) => {
+                  if (!runtime.readonly && (g.type === "retirement" || g.type === "savings")) {
+                    e.preventDefault();
+                    dropTargetKey = goalKey;
+                  }
+                }}
+                ondragleave={() => {
+                  if (dropTargetKey === goalKey) dropTargetKey = null;
+                }}
+                ondrop={(e) => {
+                  e.preventDefault();
+                  const acc = e.dataTransfer?.getData("text/plain") || draggedAssetAccount;
+                  dropTargetKey = null;
+                  if (acc) {
+                    void updateConfiguredGoalAccounts(g.type, g.name, (prev) =>
+                      prev.includes(acc) ? prev : [...prev, acc]
+                    );
+                  }
+                }}
+                class="rounded-xl bg-[var(--surface)] border p-5 space-y-3 transition-colors {dropTargetKey ===
+                goalKey
+                  ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30 bg-[var(--accent)]/5'
+                  : 'border-[var(--border)] hover:border-[var(--accent)]'}"
+              >
+                <button
+                  type="button"
+                  onclick={async () => {
+                    if (g.type !== "retirement" && g.type !== "savings") return;
+                    const data = await apiGet<Record<string, unknown>>(
+                      `/api/goals/${g.type}/${encodeURIComponent(g.name)}`
+                    ).catch(() => null);
+                    if (data) selectedGoalDetail = { name: g.name, data };
+                  }}
+                  class="w-full text-left space-y-3 cursor-pointer"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-base font-semibold">{g.name}</h3>
+                    <div class="flex items-center gap-1.5">
+                      {#if (pg?.probability ?? pg?.fire_probability) !== undefined}
+                        <span
+                          class="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-medium tabular-nums"
+                        >
+                          {((pg?.probability ?? pg?.fire_probability ?? 0) * 100).toFixed(0)}% prob
+                        </span>
+                      {/if}
+                      <span
+                        class="text-xs px-2 py-0.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] capitalize"
+                      >
+                        {g.type}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="h-2 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
+                    <div class="h-full rounded-full bg-[var(--accent)]" style="width: {pct}%"></div>
+                  </div>
+                  <div class="flex justify-between text-xs tabular-nums">
+                    <span
+                      ><strong>{formatMoney(g.current)}</strong> of {formatMoney(g.target)} ({pct.toFixed(
+                        1
+                      )}%)</span
+                    >
+                    <span class="text-[var(--muted)]">{g.targetDate}</span>
+                  </div>
+                </button>
+                {#if linkedAccs.length > 0}
+                  <div class="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--border)]">
+                    {#each linkedAccs as acc}
+                      <span
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px]"
+                      >
+                        <span class="truncate max-w-[180px]" title={acc}>{acc}</span>
+                        {#if !runtime.readonly}
+                          <button
+                            type="button"
+                            title="Unlink asset"
+                            onclick={() =>
+                              void updateConfiguredGoalAccounts(g.type, g.name, (prev) =>
+                                prev.filter((a) => a !== acc)
+                              )}
+                            class="text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
+                          >
+                            <X class="w-3 h-3" />
+                          </button>
+                        {/if}
+                      </span>
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          </div>
+          {#if selectedGoalDetail}
+            <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-2">
+              <div class="flex items-center justify-between">
+                <h4 class="text-sm font-semibold">Goal Detail: {selectedGoalDetail.name}</h4>
+                <button
+                  type="button"
+                  onclick={() => (selectedGoalDetail = null)}
+                  class="text-xs text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+              <pre
+                class="text-xs font-mono bg-[var(--surface-elevated)] p-3 rounded-lg overflow-x-auto max-h-60">{JSON.stringify(
+                  selectedGoalDetail.data,
+                  null,
+                  2
+                )}</pre>
+            </div>
+          {/if}
+        {/if}
+
+        <!-- Life Milestones Editor -->
+        {#if !runtime.readonly && rawConfig}
+          <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-semibold">Life Milestones</h3>
+                <p class="text-xs text-[var(--muted)]">
+                  Add or edit life goals persisted to <code class="font-mono text-[11px]"
+                    >goals.life</code
+                  >
+                  in your Paisa configuration (linked
+                  <code class="font-mono text-[11px]">funded_by</code>
+                  accounts can be edited in
+                  <a
+                    href={appPath("/settings?tab=config")}
+                    class="text-[var(--accent)] hover:underline">Settings → Goals</a
+                  >).
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick={() => addLifeGoal("milestone")}
+                  class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
+                >
+                  + Add Milestone
+                </button>
+                <button
+                  type="button"
+                  onclick={() => addLifeGoal("recurring")}
+                  class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
+                >
+                  + Add Recurring
+                </button>
+                <button
+                  type="button"
+                  disabled={savingLifeGoals}
+                  onclick={saveLifeGoals}
+                  class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer disabled:opacity-60"
+                >
+                  {savingLifeGoals ? "Saving…" : "Save Milestones"}
+                </button>
+              </div>
+            </div>
+
+            {#if lifeGoalStatus}
+              <p class="text-xs text-[var(--muted)]">{lifeGoalStatus}</p>
+            {/if}
+
+            {#if lifeGoals.length === 0}
+              <p class="text-xs text-[var(--muted)]">No life milestones configured.</p>
+            {:else}
+              <div class="space-y-3">
+                {#each lifeGoals as lg, idx}
+                  {@const milestoneKey = `life:${idx}`}
+                  {@const milestoneProj = computeMilestoneProjection(
+                    lg,
+                    assetsByAccount,
+                    effectiveExpected,
+                    inflationRate
+                  )}
+                  <div
+                    role="region"
+                    aria-label={lg.name || `Milestone ${idx + 1}`}
+                    ondragover={(e) => {
+                      e.preventDefault();
+                      dropTargetKey = milestoneKey;
+                    }}
+                    ondragleave={() => {
+                      if (dropTargetKey === milestoneKey) dropTargetKey = null;
+                    }}
+                    ondrop={(e) => {
+                      e.preventDefault();
+                      const acc = e.dataTransfer?.getData("text/plain") || draggedAssetAccount;
+                      dropTargetKey = null;
+                      if (acc) void allocateAssetToLifeGoal(idx, acc);
+                    }}
+                    class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border space-y-2.5 text-xs transition-colors {dropTargetKey ===
+                    milestoneKey
+                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30 bg-[var(--accent)]/5'
+                      : 'border-[var(--border)]'}"
+                  >
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                      <div class="sm:col-span-2">
+                        <label class="block text-[var(--muted)] mb-1" for={`lg-name-${idx}`}
+                          >Name</label
+                        >
+                        <input
+                          id={`lg-name-${idx}`}
+                          type="text"
+                          bind:value={lg.name}
+                          class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
+                        />
+                      </div>
+                      <div class="sm:col-span-2">
+                        <label class="block text-[var(--muted)] mb-1" for={`lg-type-${idx}`}
+                          >Type</label
+                        >
+                        <select
+                          id={`lg-type-${idx}`}
+                          value={lg.type === "recurring" ? "recurring" : "milestone"}
+                          onchange={(e) => {
+                            const nextType = (e.currentTarget as HTMLSelectElement).value;
+                            lg.type = nextType;
+                            if (nextType === "recurring") {
+                              lg.start_date ||= dayjs().add(1, "year").format("YYYY-MM");
+                              lg.end_date ||= dayjs().add(5, "year").format("YYYY-MM");
+                              lg.frequency ||= "yearly";
+                            } else {
+                              lg.target_date ||= dayjs().add(3, "year").format("YYYY-MM");
+                            }
+                          }}
+                          class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
+                        >
+                          <option value="milestone">Milestone</option>
+                          <option value="recurring">Recurring</option>
+                        </select>
+                      </div>
+                      {#if lg.type === "recurring"}
+                        <div class="sm:col-span-2">
+                          <label class="block text-[var(--muted)] mb-1" for={`lg-start-${idx}`}
+                            >Start Month/Year</label
+                          >
+                          <MonthYearSelect id={`lg-start-${idx}`} bind:value={lg.start_date} />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <label class="block text-[var(--muted)] mb-1" for={`lg-end-${idx}`}
+                            >End Month/Year</label
+                          >
+                          <MonthYearSelect id={`lg-end-${idx}`} bind:value={lg.end_date} />
+                        </div>
+                        <div class="sm:col-span-1">
+                          <label class="block text-[var(--muted)] mb-1" for={`lg-freq-${idx}`}
+                            >Freq</label
+                          >
+                          <select
+                            id={`lg-freq-${idx}`}
+                            bind:value={lg.frequency}
+                            class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none"
+                          >
+                            <option value="monthly">Monthly</option>
+                            <option value="quarterly">Quarterly</option>
+                            <option value="yearly">Yearly</option>
+                          </select>
+                        </div>
+                        <div class="sm:col-span-1">
+                          <label
+                            class="block text-[var(--muted)] mb-1"
+                            for={`lg-sip-${idx}`}
+                            title="Amount per occurrence in today's money">Amount</label
+                          >
+                          <input
+                            id={`lg-sip-${idx}`}
+                            type="number"
+                            bind:value={lg.monthly_allocation}
+                            class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                          />
+                        </div>
+                      {:else}
+                        <div class="sm:col-span-2">
+                          <label class="block text-[var(--muted)] mb-1" for={`lg-date-${idx}`}
+                            >Target Month/Year</label
+                          >
+                          <MonthYearSelect id={`lg-date-${idx}`} bind:value={lg.target_date} />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <label
+                            class="block text-[var(--muted)] mb-1"
+                            for={`lg-amt-${idx}`}
+                            title="Amount in today's money; inflated in Actual Return / Monte Carlo modes"
+                            >Target Amount <span class="text-[10px]">(today's)</span></label
+                          >
+                          <input
+                            id={`lg-amt-${idx}`}
+                            type="number"
+                            bind:value={lg.target_amount}
+                            class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                          />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <label class="block text-[var(--muted)] mb-1" for={`lg-sip-${idx}`}
+                            >Monthly Alloc</label
+                          >
+                          <input
+                            id={`lg-sip-${idx}`}
+                            type="number"
+                            bind:value={lg.monthly_allocation}
+                            class="w-full px-2.5 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                          />
+                        </div>
+                      {/if}
+                      <div class="sm:col-span-1">
+                        <label
+                          class="block text-[var(--muted)] mb-1"
+                          for={`lg-inf-${idx}`}
+                          title="Optional custom inflation % (defaults to global inflation rate)"
+                          >Inf %</label
+                        >
+                        <input
+                          id={`lg-inf-${idx}`}
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="30"
+                          placeholder={`${inflationRate}`}
+                          bind:value={lg.inflation_rate}
+                          class="w-full px-2 py-1.5 rounded-md bg-[var(--surface)] border border-[var(--border)] outline-none tabular-nums"
+                        />
+                      </div>
+                      <div class="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onclick={() => removeLifeGoal(idx)}
+                          class="px-2 py-1.5 rounded-md border border-[var(--border)] text-[var(--loss)] hover:bg-[var(--loss)]/10 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Allocated Assets & Achievement Projection -->
+                    <div class="pt-2 border-t border-[var(--border)]/70 space-y-2">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] text-[var(--muted)]">Funded by:</span>
+                        {#if (lg.funded_by || []).length === 0}
+                          <span class="text-[11px] text-[var(--muted)] italic">
+                            Drop an asset from the left to allocate
+                          </span>
+                        {:else}
+                          {#each lg.funded_by || [] as acc}
+                            <span
+                              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--border)] text-[11px]"
+                            >
+                              <span class="truncate max-w-[180px]" title={acc}>{acc}</span>
+                              <span class="text-[var(--muted)] tabular-nums">
+                                {formatMoney(assetsByAccount.get(acc)?.marketAmount || 0)}
+                              </span>
+                              <button
+                                type="button"
+                                title="Remove asset allocation"
+                                onclick={() => void unlinkAssetFromLifeGoal(idx, acc)}
+                                class="text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
+                              >
+                                <X class="w-3 h-3" />
+                              </button>
+                            </span>
+                          {/each}
+                        {/if}
+                      </div>
+
+                      {#if milestoneProj.targetAtDueDate > 0 && ((lg.funded_by || []).length > 0 || Number(lg.monthly_allocation || 0) > 0)}
+                        {@const projBarPct = Math.min(100, milestoneProj.projectedPct)}
+                        <div class="space-y-1">
+                          <div
+                            class="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums"
+                          >
+                            <span>
+                              Current: <strong>{formatMoney(milestoneProj.currentValue)}</strong>
+                              ({milestoneProj.currentPct.toFixed(0)}%)
+                            </span>
+                            <span
+                              class={milestoneProj.projectedPct >= 100
+                                ? "text-[var(--gain)] font-medium"
+                                : "text-[var(--warning)] font-medium"}
+                            >
+                              Projected by {lg.type === "recurring" ? lg.end_date : lg.target_date} ({effectiveExpected.toFixed(
+                                1
+                              )}% CAGR): {formatMoney(milestoneProj.projectedValue)} / {formatMoney(
+                                milestoneProj.targetAtDueDate
+                              )} ({milestoneProj.projectedPct.toFixed(0)}%)
+                            </span>
+                          </div>
+                          <div
+                            class="relative h-2 rounded-full bg-[var(--surface)] overflow-hidden"
+                          >
+                            <div
+                              class="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]/35"
+                              style="width: {projBarPct}%"
+                            ></div>
+                            <div
+                              class="relative h-full rounded-full bg-[var(--accent)]"
+                              style="width: {milestoneProj.currentPct}%"
+                            ></div>
+                          </div>
+                        </div>
+                      {/if}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
         {/if}
       </div>
-    {/if}
+    </div>
   {:else}
     <PlanningSubtools tool={activeTab} />
   {/if}

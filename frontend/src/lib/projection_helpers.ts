@@ -238,3 +238,80 @@ export function buildProjectionSeries(params: ProjectionSimParams): ProjectionPo
 export function buildProjectionTableRows(params: ProjectionSimParams): ProjectionTableRow[] {
   return runMonthlySimulation(params).rows;
 }
+
+export interface AllocatableAsset {
+  group: string;
+  marketAmount: number;
+  balanceUnits?: number;
+}
+
+export interface MilestoneProjectionSummary {
+  currentValue: number;
+  projectedValue: number;
+  targetAtDueDate: number;
+  monthsRemaining: number;
+  currentPct: number;
+  projectedPct: number;
+  fundedCount: number;
+}
+
+/**
+ * Computes current funded balance and projected growth value at the milestone's
+ * due date from its linked `funded_by` asset accounts and `monthly_allocation`.
+ */
+export function computeMilestoneProjection(
+  goal: LifeGoalConfig,
+  assetsByAccount: Map<string, AllocatableAsset>,
+  growthPct: number,
+  globalInflationPct: number,
+  now: dayjs.Dayjs = dayjs()
+): MilestoneProjectionSummary {
+  const funded = goal.funded_by || [];
+  let currentValue = 0;
+  for (const acc of funded) {
+    currentValue += Number(assetsByAccount.get(acc)?.marketAmount || 0);
+  }
+
+  const dueRaw = goal.type === "recurring" ? goal.end_date : goal.target_date;
+  const offset = parseMonthOffset(now.startOf("month"), dueRaw);
+  const monthsRemaining = offset != null ? Math.max(0, offset) : 0;
+  const yearsRemaining = monthsRemaining / 12;
+
+  const infPct =
+    goal.inflation_rate != null && String(goal.inflation_rate) !== ""
+      ? Number(goal.inflation_rate)
+      : globalInflationPct;
+
+  const baseTarget =
+    goal.type === "recurring"
+      ? Number(goal.monthly_allocation || 0)
+      : Number(goal.target_amount || 0);
+  const targetAtDueDate =
+    baseTarget > 0 ? baseTarget * Math.pow(1 + infPct / 100, yearsRemaining) : 0;
+
+  const monthlyAlloc = goal.type === "recurring" ? 0 : Number(goal.monthly_allocation || 0);
+  const monthlyRate = growthPct / 100 / 12;
+  let fvContrib = 0;
+  if (monthlyAlloc > 0 && monthsRemaining > 0) {
+    fvContrib =
+      monthlyRate === 0
+        ? monthlyAlloc * monthsRemaining
+        : monthlyAlloc * ((Math.pow(1 + monthlyRate, monthsRemaining) - 1) / monthlyRate);
+  }
+
+  const projectedValue = currentValue * Math.pow(1 + growthPct / 100, yearsRemaining) + fvContrib;
+
+  const currentPct =
+    targetAtDueDate > 0 ? Math.min(100, (currentValue / targetAtDueDate) * 100) : 0;
+  const projectedPct = targetAtDueDate > 0 ? (projectedValue / targetAtDueDate) * 100 : 0;
+
+  return {
+    currentValue,
+    projectedValue,
+    targetAtDueDate,
+    monthsRemaining,
+    currentPct,
+    projectedPct,
+    fundedCount: funded.length
+  };
+}

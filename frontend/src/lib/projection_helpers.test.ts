@@ -4,6 +4,8 @@ import {
   buildGoalOutflowsByMonth,
   buildProjectionSeries,
   buildProjectionTableRows,
+  computeMilestoneProjection,
+  type AllocatableAsset,
   type LifeGoalConfig
 } from "./projection_helpers";
 
@@ -175,5 +177,29 @@ describe("projection_helpers", () => {
     expect(rows[2].expenses).toBe(400000);
     expect(rows[1].livingWithdrawn).toBeCloseTo(400000, 2);
     expect(rows[1].goalExpenses).toBeCloseTo(500000, 2);
+  });
+
+  test("computeMilestoneProjection computes current funded value and projected growth by due date", () => {
+    const assets = new Map<string, AllocatableAsset>([
+      ["Assets:Equity:VTI", { group: "Assets:Equity:VTI", marketAmount: 200000 }],
+      ["Assets:Debt:PPF", { group: "Assets:Debt:PPF", marketAmount: 100000 }]
+    ]);
+    const goal: LifeGoalConfig = {
+      name: "House Down Payment",
+      type: "milestone",
+      target_date: "2028-01", // 24 months = 2 years from 2026-01-15
+      target_amount: 400000,
+      monthly_allocation: 0,
+      inflation_rate: 5,
+      funded_by: ["Assets:Equity:VTI", "Assets:Debt:PPF"]
+    };
+
+    const summary = computeMilestoneProjection(goal, assets, 12, 6, startDate);
+    expect(summary.fundedCount).toBe(2);
+    expect(summary.monthsRemaining).toBe(24);
+    expect(summary.currentValue).toBe(300000);
+    expect(summary.targetAtDueDate).toBeCloseTo(400000 * Math.pow(1.05, 2), 2);
+    expect(summary.projectedValue).toBeCloseTo(300000 * Math.pow(1.12, 2), 2);
+    expect(summary.projectedPct).toBeGreaterThan(80);
   });
 });
