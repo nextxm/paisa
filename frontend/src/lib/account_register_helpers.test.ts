@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Transaction } from "./api";
-import { buildAccountRegister } from "./account_register_helpers";
+import { buildAccountRegister, formatAccountMoney } from "./account_register_helpers";
 
 describe("buildAccountRegister", () => {
   test("computes chronological running balance, cleared balance, and pending count", () => {
@@ -115,5 +115,14 @@ describe("buildAccountRegister", () => {
     expect(summary.rows[0].commodity).toBe("USD");
     expect(summary.rows[1].amount).toBe(100);
     expect(summary.rows[1].runningBalance).toBe(100);
+  });
+
+  test("formatAccountMoney keeps 2 decimals for currency and up to 4 decimals for investment units", () => {
+    expect(formatAccountMoney(1234.5, "INR", { locale: "en-IN" })).toContain("1,234.50");
+    expect(formatAccountMoney(99.1, "USD", { locale: "en-US" })).toBe("$99.10");
+    expect(formatAccountMoney(101.2345, "ABSJPEI", { locale: "en-US" })).toBe("101.2345 ABSJPEI");
+    expect(formatAccountMoney(441.5, "ABSJPEI", { locale: "en-US" })).toBe("441.5 ABSJPEI");
+    expect(formatAccountMoney(0, "ABSJPEI", { locale: "en-US" })).toBe("0 ABSJPEI");
+    expect(formatAccountMoney(123, "USD", { obscure: true })).toBe("••••••");
   });
 });

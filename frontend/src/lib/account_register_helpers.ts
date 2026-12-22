@@ -1,5 +1,77 @@
 import type { Transaction } from "./api";
 
+const FIAT_CURRENCIES = new Set([
+  "AED",
+  "AUD",
+  "BRL",
+  "CAD",
+  "CHF",
+  "CNY",
+  "DKK",
+  "EUR",
+  "GBP",
+  "HKD",
+  "IDR",
+  "ILS",
+  "INR",
+  "JPY",
+  "KRW",
+  "MXN",
+  "MYR",
+  "NOK",
+  "NZD",
+  "PHP",
+  "PLN",
+  "RUB",
+  "SAR",
+  "SEK",
+  "SGD",
+  "THB",
+  "TRY",
+  "TWD",
+  "USD",
+  "VND",
+  "ZAR"
+]);
+
+export function formatAccountMoney(
+  amount: number,
+  currency?: string,
+  opts?: { defaultCurrency?: string; locale?: string; obscure?: boolean }
+): string {
+  if (opts?.obscure) {
+    return "••••••";
+  }
+  const curr = (currency || opts?.defaultCurrency || "INR").trim();
+  const upper = curr.toUpperCase();
+  const locale = opts?.locale || (upper === "INR" ? "en-IN" : "en-US");
+  const val = Number.isFinite(amount) ? amount : 0;
+
+  if (
+    FIAT_CURRENCIES.has(upper) ||
+    (opts?.defaultCurrency && upper === opts.defaultCurrency.toUpperCase())
+  ) {
+    try {
+      return new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: upper,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(val);
+    } catch {
+      return `${new Intl.NumberFormat(locale, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(val)} ${curr}`;
+    }
+  }
+
+  return `${new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 4
+  }).format(val)} ${curr}`;
+}
+
 export interface AccountRegisterRow {
   tx: Transaction;
   amount: number;

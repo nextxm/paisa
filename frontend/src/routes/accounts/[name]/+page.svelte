@@ -2,13 +2,12 @@
   import { page } from "$app/stores";
   import { onMount } from "svelte";
   import { ArrowLeft, CheckCircle2, StickyNote, Trash2 } from "lucide-svelte";
-  import { buildAccountRegister } from "$lib/account_register_helpers";
+  import { buildAccountRegister, formatAccountMoney } from "$lib/account_register_helpers";
   import {
     apiGet,
     apiPost,
     appPath,
     featuresStore,
-    formatMoney,
     formatShortDate,
     loadRuntimeConfig,
     runtime,
@@ -138,6 +137,12 @@
   const accountCurrency = $derived(
     registerSummary.primaryCommodity || runtime.defaultCurrency || undefined
   );
+  const fmtAccountAmount = (amount: number, currency?: string) =>
+    formatAccountMoney(amount, currency ?? accountCurrency, {
+      defaultCurrency: runtime.defaultCurrency,
+      locale: runtime.locale,
+      obscure: runtime.obscure
+    });
   const netFlow = $derived(registerSummary.totalBalance);
 
   const selectedPendingTotal = $derived.by(() => {
@@ -328,19 +333,19 @@
         <div class="flex flex-wrap items-center gap-4 text-xs tabular-nums">
           <span class="text-[var(--muted)]"
             >Cleared: <strong class="text-[var(--text)]"
-              >{formatMoney(registerSummary.clearedBalance, accountCurrency)}</strong
+              >{fmtAccountAmount(registerSummary.clearedBalance)}</strong
             ></span
           >
           <span class="text-[var(--muted)]"
             >Projected: <strong class="text-[var(--text)]"
-              >{formatMoney(projectedReconciledBalance, accountCurrency)}</strong
+              >{fmtAccountAmount(projectedReconciledBalance)}</strong
             ></span
           >
           <span class="text-[var(--muted)]"
             >Difference: <strong
               class={Math.abs(reconcileDifference) < 0.01
                 ? "text-[var(--gain)]"
-                : "text-[var(--loss)]"}>{formatMoney(reconcileDifference, accountCurrency)}</strong
+                : "text-[var(--loss)]"}>{fmtAccountAmount(reconcileDifference)}</strong
             ></span
           >
         </div>
@@ -394,10 +399,10 @@
           Transactions ({registerSummary.rows.length})
         </div>
         <div class="text-2xl font-semibold tabular-nums mt-1">
-          {formatMoney(netFlow, accountCurrency)}
+          {fmtAccountAmount(netFlow)}
         </div>
         <p class="text-xs text-[var(--muted)] mt-0.5">
-          Cleared: {formatMoney(registerSummary.clearedBalance, accountCurrency)}
+          Cleared: {fmtAccountAmount(registerSummary.clearedBalance)}
           {#if registerSummary.pendingCount > 0}
             · {registerSummary.pendingCount} pending
           {/if}
@@ -532,10 +537,10 @@
                       ? 'text-[var(--gain)]'
                       : 'text-[var(--loss)]'}"
                   >
-                    {formatMoney(amt, row.commodity || accountCurrency)}
+                    {fmtAccountAmount(amt, row.commodity || accountCurrency)}
                   </td>
                   <td class="py-2 px-4 text-right font-medium text-[var(--text)]">
-                    {formatMoney(row.runningBalance, accountCurrency)}
+                    {fmtAccountAmount(row.runningBalance)}
                   </td>
                 </tr>
               {/each}
