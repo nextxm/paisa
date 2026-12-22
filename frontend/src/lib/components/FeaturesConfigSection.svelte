@@ -59,9 +59,17 @@
     const tabs = { ...(mc.tabs || {}) };
     const currentlyEnabled = isFeatureEnabled(next, moduleId, tabId);
     if (currentlyEnabled) {
-      tabs[tabId] = false;
+      if (tab.defaultDisabled) {
+        delete tabs[tabId];
+      } else {
+        tabs[tabId] = false;
+      }
     } else {
-      delete tabs[tabId];
+      if (tab.defaultDisabled) {
+        tabs[tabId] = true;
+      } else {
+        delete tabs[tabId];
+      }
     }
     mc.tabs = tabs;
     next[moduleId] = mc;
@@ -71,7 +79,19 @@
   function applyPreset(preset: "all" | "essential" | "no-india-tax") {
     if (readonly) return;
     if (preset === "all") {
-      onChange({});
+      const next: FeaturesConfig = {};
+      for (const mod of FEATURE_MODULES) {
+        const optInTabs: Record<string, boolean> = {};
+        for (const tab of mod.tabs) {
+          if (tab.defaultDisabled) {
+            optInTabs[tab.id] = true;
+          }
+        }
+        if (Object.keys(optInTabs).length > 0) {
+          next[mod.id] = { tabs: optInTabs };
+        }
+      }
+      onChange(normalizeFeaturesForSave(next));
       return;
     }
     if (preset === "essential") {

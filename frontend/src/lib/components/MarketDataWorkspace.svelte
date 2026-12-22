@@ -20,7 +20,15 @@
   type MarketTab = "prices" | "fx";
   type HistoryMode = "latest" | "all";
 
-  let { embedded = false }: { embedded?: boolean } = $props();
+  let {
+    embedded = false,
+    forcedTab,
+    onTabChange
+  }: {
+    embedded?: boolean;
+    forcedTab?: MarketTab;
+    onTabChange?: (tab: MarketTab) => void;
+  } = $props();
 
   interface PriceRow {
     commodity_name?: string;
@@ -66,7 +74,12 @@
 
   let activeTab = $state<MarketTab>(readTabParam($page.url, marketTabs, "prices"));
   $effect(() => {
-    if (embedded) return;
+    if (embedded) {
+      if (forcedTab && isFeatureEnabled($featuresStore, "market_data", forcedTab)) {
+        activeTab = forcedTab;
+      }
+      return;
+    }
     const requested = readTabParam($page.url, marketTabs, "prices");
     activeTab = isFeatureEnabled($featuresStore, "market_data", requested)
       ? requested
@@ -75,7 +88,9 @@
 
   function selectTab(tab: MarketTab) {
     activeTab = tab;
-    if (!embedded) {
+    if (embedded) {
+      onTabChange?.(tab);
+    } else {
       setTabParam($page.url, tab, "prices");
     }
   }

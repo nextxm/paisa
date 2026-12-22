@@ -20,6 +20,7 @@ export interface FeatureTabMeta {
   label: string;
   description: string;
   core?: boolean;
+  defaultDisabled?: boolean;
 }
 
 export interface FeatureModuleMeta {
@@ -209,7 +210,8 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
       {
         id: "tax_planner",
         label: "Advance Tax & Deductions",
-        description: "Deduction cap trackers and advance tax instalment pacing"
+        description: "Deduction cap trackers and advance tax instalment pacing",
+        defaultDisabled: true
       },
       {
         id: "capital_gains",
@@ -219,7 +221,8 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
       {
         id: "schedule_al",
         label: "Schedule AL",
-        description: "Indian Income Tax Schedule AL reporting"
+        description: "Indian Income Tax Schedule AL reporting",
+        defaultDisabled: true
       },
       {
         id: "schedule_fa",
@@ -369,6 +372,11 @@ export function isCoreTab(moduleId: FeatureModuleId, tabId: string): boolean {
   return Boolean(mod?.tabs.find((t) => t.id === tabId)?.core);
 }
 
+export function isDefaultDisabledTab(moduleId: FeatureModuleId, tabId: string): boolean {
+  const mod = FEATURE_MODULES.find((m) => m.id === moduleId);
+  return Boolean(mod?.tabs.find((t) => t.id === tabId)?.defaultDisabled);
+}
+
 export function isModuleEnabled(
   features: FeaturesConfig | undefined,
   moduleId: FeatureModuleId
@@ -390,9 +398,10 @@ export function isFeatureEnabled(
   if (!tabId) return true;
   const val = features?.[moduleId]?.tabs?.[tabId];
   if (val !== undefined) return val !== false;
-  if (moduleId === "tax" && features?.planning?.tabs?.[tabId] === false) {
-    return false;
+  if (moduleId === "tax" && features?.planning?.tabs?.[tabId] !== undefined) {
+    return features.planning.tabs[tabId] !== false;
   }
+  if (isDefaultDisabledTab(moduleId, tabId)) return false;
   return true;
 }
 
@@ -430,14 +439,19 @@ export function normalizeFeaturesForSave(features: FeaturesConfig): FeaturesConf
       nextMod.enabled = false;
     }
     if (mc.tabs) {
-      const disabledTabs: Record<string, boolean> = {};
+      const savedTabs: Record<string, boolean> = {};
       for (const tab of mod.tabs) {
-        if (!tab.core && mc.tabs[tab.id] === false) {
-          disabledTabs[tab.id] = false;
+        if (tab.core) continue;
+        if (tab.defaultDisabled) {
+          if (mc.tabs[tab.id] === true) {
+            savedTabs[tab.id] = true;
+          }
+        } else if (mc.tabs[tab.id] === false) {
+          savedTabs[tab.id] = false;
         }
       }
-      if (Object.keys(disabledTabs).length > 0) {
-        nextMod.tabs = disabledTabs;
+      if (Object.keys(savedTabs).length > 0) {
+        nextMod.tabs = savedTabs;
       }
     }
     if (nextMod.enabled === false || (nextMod.tabs && Object.keys(nextMod.tabs).length > 0)) {

@@ -56,6 +56,12 @@ func IsCoreTab(module, tab string) bool {
 	}
 }
 
+// IsDefaultDisabledTab returns true for optional tabs that default to disabled
+// unless explicitly enabled in configuration.
+func IsDefaultDisabledTab(module, tab string) bool {
+	return module == FeatureModuleTax && (tab == "tax_planner" || tab == "schedule_al")
+}
+
 func (f FeaturesConfig) moduleConfig(module string) (ModuleFeatureConfig, bool) {
 	switch module {
 	case FeatureModuleCashFlow:
@@ -118,6 +124,9 @@ func (f FeaturesConfig) IsEnabled(module, tab string) bool {
 		if val, exists := f.Planning.Tabs[tab]; exists {
 			return val
 		}
+	}
+	if IsDefaultDisabledTab(module, tab) {
+		return false
 	}
 	return true
 }

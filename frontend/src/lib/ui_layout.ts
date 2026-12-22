@@ -133,6 +133,8 @@ export function resolveLayoutHref(href: string, mode: UiLayoutMode): string {
   }
   if (pathPart === "/reports") return "/plan?tab=review";
   if (pathPart === "/tax") {
+    if (tab === "tax_planner") return "/plan?tab=tax_schedules";
+    if (tab === "schedule_al") return "/plan?tab=tax_schedules&view=schedule_al";
     if (tab === "harvest" || tab === "capital_gains" || tab === "schedule_fa") {
       return `/plan?tab=tax_lots&view=${tab}`;
     }
@@ -147,7 +149,10 @@ export function resolveLayoutHref(href: string, mode: UiLayoutMode): string {
     }
     return "/data?tab=import";
   }
-  if (pathPart === "/market-data") return "/data?tab=prices";
+  if (pathPart === "/market-data") {
+    if (tab === "fx") return "/data?tab=prices&view=fx";
+    return "/data?tab=prices";
+  }
   if (pathPart === "/wealth") {
     if (tab === "assets") return "/wealth?tab=overview&view=assets";
     if (tab === "portfolio") return "/wealth?tab=allocation&view=portfolio";

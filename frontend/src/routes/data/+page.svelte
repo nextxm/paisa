@@ -12,6 +12,9 @@
 
   let activeTab = $state<DataTab>(readTabParam($page.url, dataTabs, "import"));
   let importSubView = $state<"import" | "sheets">("import");
+  let marketView = $derived<"prices" | "fx">(
+    $page.url.searchParams.get("view") === "fx" ? "fx" : "prices"
+  );
 
   $effect(() => {
     const requested = readTabParam($page.url, dataTabs, "import");
@@ -137,6 +140,10 @@
   {:else if activeTab === "health"}
     <LedgerWorkspace embedded forcedTab="health" onOpenEditor={handleOpenEditor} />
   {:else}
-    <MarketDataWorkspace embedded />
+    <MarketDataWorkspace
+      embedded
+      forcedTab={marketView}
+      onTabChange={(t) => setViewParam($page.url, t, "prices")}
+    />
   {/if}
 </div>

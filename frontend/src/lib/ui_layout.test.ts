@@ -46,7 +46,12 @@ describe("ui_layout", () => {
       "/plan?tab=tax_lots&view=schedule_fa"
     );
     expect(resolveLayoutHref("/tax?tab=lot_explorer", "pillars")).toBe("/plan?tab=tax_lots");
+    expect(resolveLayoutHref("/tax?tab=tax_planner", "pillars")).toBe("/plan?tab=tax_schedules");
+    expect(resolveLayoutHref("/tax?tab=schedule_al", "pillars")).toBe(
+      "/plan?tab=tax_schedules&view=schedule_al"
+    );
     expect(resolveLayoutHref("/market-data", "pillars")).toBe("/data?tab=prices");
+    expect(resolveLayoutHref("/market-data?tab=fx", "pillars")).toBe("/data?tab=prices&view=fx");
     expect(resolveLayoutHref("/ledger?tab=sheets", "pillars")).toBe("/data?tab=import&view=sheets");
     expect(resolveLayoutHref("/wealth?tab=portfolio", "pillars")).toBe(
       "/wealth?tab=allocation&view=portfolio"
