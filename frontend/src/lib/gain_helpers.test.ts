@@ -117,6 +117,14 @@ describe("gain_helpers", () => {
         originalBalances: [{ currency: "USD", amount: 0 }]
       })
     ).toBe(false);
+    expect(
+      hasNonZeroAssetBalance({
+        group: "Assets:MF:ESINEAS",
+        balanceUnits: 0,
+        marketAmount: -16446,
+        originalBalances: []
+      })
+    ).toBe(false);
 
     const rows = [
       normalizeGainRow({

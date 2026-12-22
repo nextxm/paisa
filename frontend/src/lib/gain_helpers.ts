@@ -224,7 +224,10 @@ export function hasNonZeroAssetBalance(asset: AssetBreakdown): boolean {
   if (asset.originalBalances?.some((ob) => Math.abs(Number(ob.amount) || 0) > 1e-6)) {
     return true;
   }
-  return Math.abs(Number(asset.marketAmount) || 0) > 0.01;
+  if (asset.originalBalances === undefined && asset.balanceUnits === undefined) {
+    return Math.abs(Number(asset.marketAmount) || 0) > 0.01;
+  }
+  return false;
 }
 
 export function filterNormalizedGains(
