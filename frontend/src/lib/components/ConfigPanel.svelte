@@ -46,7 +46,6 @@
   let message = $state<string | null>(null);
   let error = $state<string | null>(null);
 
-  let togglingDebug = $state(false);
   let includeSecrets = $state(false);
   let downloadingBackup = $state(false);
   let previewingBackup = $state(false);
@@ -170,21 +169,6 @@
       }
     } finally {
       saving = false;
-    }
-  }
-
-  async function applyProviderDebug(enabled: boolean) {
-    togglingDebug = true;
-    error = null;
-    try {
-      await apiPost("/api/config/provider-debug-http", { enabled }, { background: true });
-      draft = { ...draft, provider_debug_http: enabled };
-      savedSnapshot = { ...savedSnapshot, provider_debug_http: enabled };
-      message = `Provider HTTP debug logging ${enabled ? "enabled" : "disabled"}.`;
-    } catch (e) {
-      error = e instanceof Error ? e.message : "Failed to toggle provider debug logging.";
-    } finally {
-      togglingDebug = false;
     }
   }
 
@@ -436,40 +420,9 @@
             {/if}
           </div>
         {:else}
-          {#if activeSectionId === "advanced" && !runtime.readonly}
-            <div
-              class="rounded-lg border border-[var(--warning)]/30 bg-[var(--warning)]/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-            >
-              <div>
-                <div class="font-semibold">Provider HTTP debug logging</div>
-                <div class="text-[var(--muted)]">
-                  Toggle request/response logging immediately without saving the full form.
-                </div>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={togglingDebug || !draft.provider_debug_http}
-                  onclick={() => applyProviderDebug(false)}
-                  class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--surface)] disabled:opacity-45 cursor-pointer"
-                >
-                  Disable
-                </button>
-                <button
-                  type="button"
-                  disabled={togglingDebug || Boolean(draft.provider_debug_http)}
-                  onclick={() => applyProviderDebug(true)}
-                  class="px-2.5 py-1 rounded bg-[var(--warning)] text-black font-medium disabled:opacity-45 cursor-pointer"
-                >
-                  Enable
-                </button>
-              </div>
-            </div>
-          {/if}
-
           {#key activeSectionId}
             {#each activeSection.schemaKeys as key (key)}
-              {#if schema?.properties?.[key] && !(activeSectionId === "advanced" && key === "provider_debug_http" && !runtime.readonly)}
+              {#if schema?.properties?.[key]}
                 <ConfigSchemaField
                   fieldKey={key}
                   bind:value={draft[key]}
