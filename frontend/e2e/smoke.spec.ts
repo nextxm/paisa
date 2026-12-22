@@ -341,7 +341,7 @@ test("5-Pillar layout is default, navigates /spend, /plan, /data, and Config Gen
   await expect(page.getByText("Net Worth", { exact: true })).toBeVisible();
 
   const primaryNav = page.getByRole("navigation", { name: "Primary" });
-  await expect(primaryNav.getByRole("link", { name: "Today" })).toBeVisible();
+  await expect(primaryNav.getByRole("link", { name: "Dashboard" })).toBeVisible();
   await expect(primaryNav.getByRole("link", { name: "Spend & Budget" })).toBeVisible();
   await expect(primaryNav.getByRole("link", { name: "Wealth" })).toBeVisible();
   await expect(primaryNav.getByRole("link", { name: "Plan & Tax" })).toBeVisible();
