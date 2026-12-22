@@ -12,6 +12,7 @@
     Briefcase,
     Calculator,
     Calendar,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Coins,
@@ -1796,39 +1797,106 @@
               <span>v2 · {isSyncActive ? "Syncing" : "Synced"}</span>
             </a>
 
-            <nav
-              class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto"
-              aria-label="Primary"
-            >
+            <nav class="hidden md:flex items-center gap-0.5 ml-2" aria-label="Primary">
               {#if $uiLayout === "pillars"}
                 {#each visiblePillarItems as item}
                   {@const Icon = item.icon}
                   {@const active = isPillarNavActive(item.id, pathname, base)}
-                  <a
-                    href={appPath(item.href)}
-                    title={item.label}
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
-                      ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                      : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-                  >
-                    <Icon class="w-3.5 h-3.5 shrink-0" />
-                    <span>{item.label}</span>
-                  </a>
+                  {@const subItems = visibleSubItems(pillarSubItems[item.id])}
+                  <div class="relative group shrink-0">
+                    <a
+                      href={appPath(item.href)}
+                      title={item.label}
+                      class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors {active
+                        ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                        : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                    >
+                      <Icon class="w-3.5 h-3.5 shrink-0" />
+                      <span>{item.label}</span>
+                      {#if subItems.length > 0}
+                        <ChevronDown
+                          class="w-3 h-3 opacity-60 transition-transform group-hover:rotate-180"
+                        />
+                      {/if}
+                    </a>
+                    {#if subItems.length > 0}
+                      <div
+                        class="hidden group-hover:block group-focus-within:block absolute left-0 top-full pt-1 z-50 min-w-[190px]"
+                      >
+                        <div
+                          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg py-1.5 px-1 space-y-0.5"
+                        >
+                          {#each subItems as sub}
+                            {@const SubIcon = sub.icon}
+                            {@const subActive = isSubNavActive(
+                              sub.href,
+                              pathname,
+                              $page.url.searchParams.get("tab")
+                            )}
+                            <a
+                              href={appPath(sub.href)}
+                              class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors {subActive
+                                ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                                : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+                            >
+                              <SubIcon class="w-3.5 h-3.5 shrink-0 opacity-80" />
+                              <span>{sub.label}</span>
+                            </a>
+                          {/each}
+                        </div>
+                      </div>
+                    {/if}
+                  </div>
                 {/each}
               {:else}
                 {#each visibleNavItems as item}
                   {@const Icon = item.icon}
                   {@const active = isActive(item.href, pathname)}
-                  <a
-                    href={appPath(item.href)}
-                    title={item.label}
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
-                      ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-                      : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-                  >
-                    <Icon class="w-3.5 h-3.5 shrink-0" />
-                    <span class="hidden lg:inline">{item.label}</span>
-                  </a>
+                  {@const subItems = visibleSubItems(classicSubItems[item.href])}
+                  <div class="relative group shrink-0">
+                    <a
+                      href={appPath(item.href)}
+                      title={item.label}
+                      class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors {active
+                        ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                    >
+                      <Icon class="w-3.5 h-3.5 shrink-0" />
+                      <span class="hidden lg:inline">{item.label}</span>
+                      {#if subItems.length > 0}
+                        <ChevronDown
+                          class="hidden lg:inline w-3 h-3 opacity-60 transition-transform group-hover:rotate-180"
+                        />
+                      {/if}
+                    </a>
+                    {#if subItems.length > 0}
+                      <div
+                        class="hidden group-hover:block group-focus-within:block absolute left-0 top-full pt-1 z-50 min-w-[200px]"
+                      >
+                        <div
+                          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg py-1.5 px-1 space-y-0.5"
+                        >
+                          {#each subItems as sub}
+                            {@const SubIcon = sub.icon}
+                            {@const subActive = isSubNavActive(
+                              sub.href,
+                              pathname,
+                              $page.url.searchParams.get("tab")
+                            )}
+                            <a
+                              href={appPath(sub.href)}
+                              class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors {subActive
+                                ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                                : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+                            >
+                              <SubIcon class="w-3.5 h-3.5 shrink-0 opacity-80" />
+                              <span>{sub.label}</span>
+                            </a>
+                          {/each}
+                        </div>
+                      </div>
+                    {/if}
+                  </div>
                 {/each}
               {/if}
             </nav>
