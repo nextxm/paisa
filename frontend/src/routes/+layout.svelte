@@ -1160,51 +1160,6 @@
       </div>
     {/if}
 
-    <!-- Nav Position Switcher (Top vs Left) -->
-    {#if !isLoginRoute}
-      <div
-        class="hidden md:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
-        title="Switch navigation position between Top bar and Left collapsible sidebar"
-      >
-        <button
-          type="button"
-          onclick={() => setNavPosition("top")}
-          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer transition-colors {$navPosition ===
-          'top'
-            ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
-            : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-          aria-label="Top navigation"
-          title="Top navigation"
-        >
-          <PanelTop class="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onclick={() => setNavPosition("left")}
-          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer transition-colors {$navPosition ===
-          'left'
-            ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
-            : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-          aria-label="Left sidebar navigation"
-          title="Left sidebar navigation"
-        >
-          <PanelLeft class="w-3.5 h-3.5" />
-        </button>
-      </div>
-    {/if}
-
-    {#if $uiLayout === "pillars" && !useLeftSidebar}
-      <a
-        href={appPath("/settings")}
-        class="p-2 rounded-lg transition-colors {isActive('/settings', pathname)
-          ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-          : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
-        aria-label="Settings"
-        title="Settings"
-      >
-        <Settings class="w-4 h-4" />
-      </a>
-    {/if}
     {#if isFeatureEnabled($featuresStore, "global_ui", "as_of_date")}
       <div
         class="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
@@ -1521,6 +1476,52 @@
         </div>
       {/if}
     </div>
+
+    <!-- Nav Position Switcher (Top vs Left) -->
+    {#if !isLoginRoute}
+      <div
+        class="hidden md:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
+        title="Switch navigation position between Top bar and Left collapsible sidebar"
+      >
+        <button
+          type="button"
+          onclick={() => setNavPosition("top")}
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer transition-colors {$navPosition ===
+          'top'
+            ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+            : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          aria-label="Top navigation"
+          title="Top navigation"
+        >
+          <PanelTop class="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onclick={() => setNavPosition("left")}
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer transition-colors {$navPosition ===
+          'left'
+            ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+            : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          aria-label="Left sidebar navigation"
+          title="Left sidebar navigation"
+        >
+          <PanelLeft class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    {/if}
+
+    {#if $uiLayout === "pillars" && !useLeftSidebar}
+      <a
+        href={appPath("/settings")}
+        class="p-2 rounded-lg transition-colors {isActive('/settings', pathname)
+          ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+          : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
+        aria-label="Settings"
+        title="Settings"
+      >
+        <Settings class="w-4 h-4" />
+      </a>
+    {/if}
 
     {#if hasToken}
       <button
