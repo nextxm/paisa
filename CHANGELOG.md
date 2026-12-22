@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Persist Planning Projection Settings**: Saved projection settings (`mode`, `activeScenario`, `years`, `monthlyContribution`, `monthlyExpenses`, `expectedCagr`, `fireYear`, `swr`, `inflationRate`, `cagrSpread`, `adjustForInflation`, `volatility`) in `localStorage` (`PlanningWorkspace.svelte` + `projection_helpers.ts`) and added a `Reset` button to restore baseline defaults.
+
 - **Drag-and-Drop Asset Allocation & Milestone Growth Projections on Goals**: Added an allocatable assets sidebar on Planning → Goals (`PlanningWorkspace.svelte`) supporting full-allocation drag-and-drop onto Retirement, Savings, and Life Milestone goals (hiding assets once allocated until unlinked), and added `computeMilestoneProjection` (`frontend/src/lib/projection_helpers.ts`) to display current funded progress and growth projections by each milestone's due date.
 
 - **Consolidate Daily Spending Breakdown into Expense Heatmap**: Added top-category labels to the expense heatmap cells in `CashFlowWorkspace.svelte`, wired `/api/expense/daily` (`GetDailyExpense` in `internal/server/expense.go`) with `report_currency` FX conversion as a fallback for older months outside `monthWiseExpenses`, and removed the redundant Daily Spending Breakdown section.

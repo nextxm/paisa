@@ -341,3 +341,83 @@ export function matchesAccountPattern(account: string, pattern: string): boolean
   }
   return acc === pat || acc.startsWith(`${pat}:`);
 }
+
+export const PROJECTION_SETTINGS_STORAGE_KEY = "paisa-projection-settings-v1";
+
+export interface SavedProjectionSettings {
+  mode?: "simple" | "montecarlo";
+  activeScenario?: "expected" | "conservative" | "optimistic";
+  years?: number;
+  monthlyContribution?: number;
+  monthlyExpenses?: number;
+  expectedCagr?: number;
+  fireYear?: number;
+  swr?: number;
+  inflationRate?: number;
+  cagrSpread?: number;
+  adjustForInflation?: boolean;
+  volatility?: number;
+}
+
+export function sanitizeProjectionSettings(raw: unknown): SavedProjectionSettings | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const out: SavedProjectionSettings = {};
+  if (obj.mode === "simple" || obj.mode === "montecarlo") out.mode = obj.mode;
+  if (
+    obj.activeScenario === "expected" ||
+    obj.activeScenario === "conservative" ||
+    obj.activeScenario === "optimistic"
+  ) {
+    out.activeScenario = obj.activeScenario;
+  }
+  const numKeys = [
+    "years",
+    "monthlyContribution",
+    "monthlyExpenses",
+    "expectedCagr",
+    "fireYear",
+    "swr",
+    "inflationRate",
+    "cagrSpread",
+    "volatility"
+  ] as const;
+  for (const k of numKeys) {
+    if (typeof obj[k] === "number" && Number.isFinite(obj[k])) {
+      out[k] = obj[k] as number;
+    }
+  }
+  if (typeof obj.adjustForInflation === "boolean") {
+    out.adjustForInflation = obj.adjustForInflation;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export function loadSavedProjectionSettings(): SavedProjectionSettings | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(PROJECTION_SETTINGS_STORAGE_KEY);
+    if (!raw) return null;
+    return sanitizeProjectionSettings(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function saveProjectionSettings(settings: SavedProjectionSettings): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(PROJECTION_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearSavedProjectionSettings(): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.removeItem(PROJECTION_SETTINGS_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}

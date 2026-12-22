@@ -6,6 +6,7 @@ import {
   buildProjectionTableRows,
   computeMilestoneProjection,
   matchesAccountPattern,
+  sanitizeProjectionSettings,
   type AllocatableAsset,
   type LifeGoalConfig
 } from "./projection_helpers";
@@ -212,5 +213,39 @@ describe("projection_helpers", () => {
     expect(matchesAccountPattern("Assets:Retirement:EPF", "Assets:Retirement")).toBe(true);
     expect(matchesAccountPattern("Assets:Retirement", "Assets:Retirement")).toBe(true);
     expect(matchesAccountPattern("Assets:Retirement2", "Assets:Retirement")).toBe(false);
+  });
+
+  test("sanitizeProjectionSettings validates and preserves finite projection settings", () => {
+    expect(sanitizeProjectionSettings(null)).toBe(null);
+    expect(sanitizeProjectionSettings({ years: Number.NaN, mode: "invalid" })).toBe(null);
+    expect(
+      sanitizeProjectionSettings({
+        mode: "montecarlo",
+        activeScenario: "conservative",
+        years: 25,
+        monthlyContribution: 75000,
+        monthlyExpenses: 40000,
+        expectedCagr: 11.5,
+        fireYear: 12,
+        swr: 3.5,
+        inflationRate: 5.5,
+        cagrSpread: 2.5,
+        adjustForInflation: false,
+        volatility: 18
+      })
+    ).toEqual({
+      mode: "montecarlo",
+      activeScenario: "conservative",
+      years: 25,
+      monthlyContribution: 75000,
+      monthlyExpenses: 40000,
+      expectedCagr: 11.5,
+      fireYear: 12,
+      swr: 3.5,
+      inflationRate: 5.5,
+      cagrSpread: 2.5,
+      adjustForInflation: false,
+      volatility: 18
+    });
   });
 });

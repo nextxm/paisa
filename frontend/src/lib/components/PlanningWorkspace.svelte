@@ -3,7 +3,16 @@
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { ChevronDown, ChevronUp, Dna, GripVertical, Info, Sparkles, X } from "lucide-svelte";
+  import {
+    ChevronDown,
+    ChevronUp,
+    Dna,
+    GripVertical,
+    Info,
+    RotateCcw,
+    Sparkles,
+    X
+  } from "lucide-svelte";
   import ProjectionChart, {
     type FanBand,
     type ProjectionPoint
@@ -30,10 +39,14 @@
     buildGoalOutflowsByMonth,
     buildProjectionSeries,
     buildProjectionTableRows,
+    clearSavedProjectionSettings,
     computeMilestoneProjection,
+    loadSavedProjectionSettings,
     matchesAccountPattern,
+    saveProjectionSettings,
     type AllocatableAsset,
-    type LifeGoalConfig
+    type LifeGoalConfig,
+    type SavedProjectionSettings
   } from "$lib/projection_helpers";
 
   type PlanningTab = "projection" | "goals" | "whatif" | "drawdown";
@@ -198,21 +211,86 @@
 
   let showAssumptions = $state(false);
   let showDna = $state(false);
+  let projectionSettingsHydrated = $state(false);
+  let savedProjectionOverrides = $state<SavedProjectionSettings | null>(null);
+
+  $effect(() => {
+    if (!projectionSettingsHydrated) return;
+    saveProjectionSettings({
+      mode,
+      activeScenario,
+      years,
+      monthlyContribution,
+      monthlyExpenses,
+      expectedCagr,
+      fireYear,
+      swr,
+      inflationRate,
+      cagrSpread,
+      adjustForInflation,
+      volatility
+    });
+  });
+
+  function resetProjectionSettings() {
+    clearSavedProjectionSettings();
+    savedProjectionOverrides = null;
+    mode = "simple";
+    activeScenario = "expected";
+    years = 15;
+    fireYear = 10;
+    inflationRate = 6;
+    cagrSpread = 3;
+    adjustForInflation = true;
+    volatility = 16;
+    if (base) {
+      monthlyContribution = Math.max(0, Math.round(base.monthly_contribution || 0));
+      monthlyExpenses = Math.max(0, Math.round((base.annual_expenses || 0) / 12));
+      expectedCagr = base.expected_cagr || 10;
+      swr = base.swr || 4;
+    }
+  }
 
   // Monte Carlo
   let simData = $state<SimResponse | null>(null);
   let simLoading = $state(false);
 
   onMount(async () => {
+    const saved = loadSavedProjectionSettings();
+    savedProjectionOverrides = saved;
+    if (saved) {
+      if (saved.mode) mode = saved.mode;
+      if (saved.activeScenario) activeScenario = saved.activeScenario;
+      if (saved.years !== undefined) years = saved.years;
+      if (saved.monthlyContribution !== undefined) monthlyContribution = saved.monthlyContribution;
+      if (saved.monthlyExpenses !== undefined) monthlyExpenses = saved.monthlyExpenses;
+      if (saved.expectedCagr !== undefined) expectedCagr = saved.expectedCagr;
+      if (saved.fireYear !== undefined) fireYear = saved.fireYear;
+      if (saved.swr !== undefined) swr = saved.swr;
+      if (saved.inflationRate !== undefined) inflationRate = saved.inflationRate;
+      if (saved.cagrSpread !== undefined) cagrSpread = saved.cagrSpread;
+      if (saved.adjustForInflation !== undefined) adjustForInflation = saved.adjustForInflation;
+      if (saved.volatility !== undefined) volatility = saved.volatility;
+    }
+
     const loadProjection = async (background = false) => {
       const projRes = await apiGet<BaseProjectionResponse>("/api/networth/projection", {
         background
       });
       base = projRes;
-      monthlyContribution = Math.max(0, Math.round(projRes.monthly_contribution || 0));
-      monthlyExpenses = Math.max(0, Math.round((projRes.annual_expenses || 0) / 12));
-      expectedCagr = projRes.expected_cagr || 10;
-      swr = projRes.swr || 4;
+      if (savedProjectionOverrides?.monthlyContribution === undefined) {
+        monthlyContribution = Math.max(0, Math.round(projRes.monthly_contribution || 0));
+      }
+      if (savedProjectionOverrides?.monthlyExpenses === undefined) {
+        monthlyExpenses = Math.max(0, Math.round((projRes.annual_expenses || 0) / 12));
+      }
+      if (savedProjectionOverrides?.expectedCagr === undefined) {
+        expectedCagr = projRes.expected_cagr || 10;
+      }
+      if (savedProjectionOverrides?.swr === undefined) {
+        swr = projRes.swr || 4;
+      }
+      projectionSettingsHydrated = true;
     };
 
     const loadDna = async (background = false) => {
@@ -807,6 +885,15 @@
             <span>Financial DNA</span>
           </button>
         {/if}
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+          onclick={resetProjectionSettings}
+          title="Reset projection settings to baseline defaults"
+        >
+          <RotateCcw class="w-3.5 h-3.5" />
+          <span>Reset</span>
+        </button>
       </div>
     {/if}
   </div>
