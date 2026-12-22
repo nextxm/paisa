@@ -1047,6 +1047,38 @@
     return currentTab === expectedTab;
   }
 
+  let openTopDropdown = $state<{
+    key: string;
+    left: number;
+    top: number;
+    items: SidebarSubItem[];
+  } | null>(null);
+  let closeTopDropdownTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function cancelCloseTopDropdown() {
+    if (closeTopDropdownTimer) {
+      clearTimeout(closeTopDropdownTimer);
+      closeTopDropdownTimer = null;
+    }
+  }
+
+  function showTopDropdown(key: string, el: HTMLElement, items: SidebarSubItem[]) {
+    cancelCloseTopDropdown();
+    if (items.length === 0) {
+      openTopDropdown = null;
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    openTopDropdown = { key, left: rect.left, top: rect.bottom, items };
+  }
+
+  function scheduleCloseTopDropdown() {
+    cancelCloseTopDropdown();
+    closeTopDropdownTimer = setTimeout(() => {
+      openTopDropdown = null;
+    }, 120);
+  }
+
   function isActive(href: string, current: string): boolean {
     const clean = base && current.startsWith(base) ? current.slice(base.length) || "/" : current;
     if (href === "/") return clean === "/";
@@ -1797,13 +1829,23 @@
               <span>v2 · {isSyncActive ? "Syncing" : "Synced"}</span>
             </a>
 
-            <nav class="hidden md:flex items-center gap-0.5 ml-2" aria-label="Primary">
+            <nav
+              class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto"
+              aria-label="Primary"
+            >
               {#if $uiLayout === "pillars"}
                 {#each visiblePillarItems as item}
                   {@const Icon = item.icon}
                   {@const active = isPillarNavActive(item.id, pathname, base)}
                   {@const subItems = visibleSubItems(pillarSubItems[item.id])}
-                  <div class="relative group shrink-0">
+                  <div
+                    class="relative shrink-0"
+                    role="none"
+                    onmouseenter={(e) => showTopDropdown(item.id, e.currentTarget, subItems)}
+                    onmouseleave={scheduleCloseTopDropdown}
+                    onfocusin={(e) => showTopDropdown(item.id, e.currentTarget, subItems)}
+                    onfocusout={scheduleCloseTopDropdown}
+                  >
                     <a
                       href={appPath(item.href)}
                       title={item.label}
@@ -1815,37 +1857,13 @@
                       <span>{item.label}</span>
                       {#if subItems.length > 0}
                         <ChevronDown
-                          class="w-3 h-3 opacity-60 transition-transform group-hover:rotate-180"
+                          class="w-3 h-3 opacity-60 transition-transform {openTopDropdown?.key ===
+                          item.id
+                            ? 'rotate-180'
+                            : ''}"
                         />
                       {/if}
                     </a>
-                    {#if subItems.length > 0}
-                      <div
-                        class="hidden group-hover:block group-focus-within:block absolute left-0 top-full pt-1 z-50 min-w-[190px]"
-                      >
-                        <div
-                          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg py-1.5 px-1 space-y-0.5"
-                        >
-                          {#each subItems as sub}
-                            {@const SubIcon = sub.icon}
-                            {@const subActive = isSubNavActive(
-                              sub.href,
-                              pathname,
-                              $page.url.searchParams.get("tab")
-                            )}
-                            <a
-                              href={appPath(sub.href)}
-                              class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors {subActive
-                                ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                                : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
-                            >
-                              <SubIcon class="w-3.5 h-3.5 shrink-0 opacity-80" />
-                              <span>{sub.label}</span>
-                            </a>
-                          {/each}
-                        </div>
-                      </div>
-                    {/if}
                   </div>
                 {/each}
               {:else}
@@ -1853,7 +1871,14 @@
                   {@const Icon = item.icon}
                   {@const active = isActive(item.href, pathname)}
                   {@const subItems = visibleSubItems(classicSubItems[item.href])}
-                  <div class="relative group shrink-0">
+                  <div
+                    class="relative shrink-0"
+                    role="none"
+                    onmouseenter={(e) => showTopDropdown(item.href, e.currentTarget, subItems)}
+                    onmouseleave={scheduleCloseTopDropdown}
+                    onfocusin={(e) => showTopDropdown(item.href, e.currentTarget, subItems)}
+                    onfocusout={scheduleCloseTopDropdown}
+                  >
                     <a
                       href={appPath(item.href)}
                       title={item.label}
@@ -1865,41 +1890,52 @@
                       <span class="hidden lg:inline">{item.label}</span>
                       {#if subItems.length > 0}
                         <ChevronDown
-                          class="hidden lg:inline w-3 h-3 opacity-60 transition-transform group-hover:rotate-180"
+                          class="hidden lg:inline w-3 h-3 opacity-60 transition-transform {openTopDropdown?.key ===
+                          item.href
+                            ? 'rotate-180'
+                            : ''}"
                         />
                       {/if}
                     </a>
-                    {#if subItems.length > 0}
-                      <div
-                        class="hidden group-hover:block group-focus-within:block absolute left-0 top-full pt-1 z-50 min-w-[200px]"
-                      >
-                        <div
-                          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg py-1.5 px-1 space-y-0.5"
-                        >
-                          {#each subItems as sub}
-                            {@const SubIcon = sub.icon}
-                            {@const subActive = isSubNavActive(
-                              sub.href,
-                              pathname,
-                              $page.url.searchParams.get("tab")
-                            )}
-                            <a
-                              href={appPath(sub.href)}
-                              class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors {subActive
-                                ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                                : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
-                            >
-                              <SubIcon class="w-3.5 h-3.5 shrink-0 opacity-80" />
-                              <span>{sub.label}</span>
-                            </a>
-                          {/each}
-                        </div>
-                      </div>
-                    {/if}
                   </div>
                 {/each}
               {/if}
             </nav>
+            {#if openTopDropdown}
+              <div
+                role="menu"
+                tabindex="-1"
+                class="fixed z-50 pt-1 min-w-[195px]"
+                style="left: {openTopDropdown.left}px; top: {openTopDropdown.top}px;"
+                onmouseenter={cancelCloseTopDropdown}
+                onmouseleave={scheduleCloseTopDropdown}
+                onfocusin={cancelCloseTopDropdown}
+                onfocusout={scheduleCloseTopDropdown}
+              >
+                <div
+                  class="rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg py-1.5 px-1 space-y-0.5"
+                >
+                  {#each openTopDropdown.items as sub}
+                    {@const SubIcon = sub.icon}
+                    {@const subActive = isSubNavActive(
+                      sub.href,
+                      pathname,
+                      $page.url.searchParams.get("tab")
+                    )}
+                    <a
+                      href={appPath(sub.href)}
+                      onclick={() => (openTopDropdown = null)}
+                      class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors {subActive
+                        ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                        : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+                    >
+                      <SubIcon class="w-3.5 h-3.5 shrink-0 opacity-80" />
+                      <span>{sub.label}</span>
+                    </a>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           {:else if isFeatureEnabled($featuresStore, "global_ui", "command_palette")}
             <button
               type="button"
