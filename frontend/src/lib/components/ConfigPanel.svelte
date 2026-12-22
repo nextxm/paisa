@@ -73,7 +73,11 @@
     ALL_SECTIONS.find((s) => s.id === activeSectionId) ?? ALL_SECTIONS[0]
   );
 
-  const hasChanges = $derived(JSON.stringify(draft) !== JSON.stringify(savedSnapshot));
+  const hasChanges = $derived(
+    rawMode
+      ? rawJsonText !== JSON.stringify(savedSnapshot, null, 2)
+      : JSON.stringify(draft) !== JSON.stringify(savedSnapshot)
+  );
 
   function sanitizeConfigForSave(cfg: Record<string, unknown>): Record<string, unknown> {
     const goals = cfg.goals as Record<string, unknown> | undefined;
@@ -229,6 +233,36 @@
             <button
               type="button"
               onclick={() => {
+                if (rawMode && rawJsonText !== JSON.stringify(draft, null, 2)) {
+                  try {
+                    const parsed = JSON.parse(rawJsonText);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                      draft = parsed as Record<string, unknown>;
+                    }
+                  } catch {
+                    if (
+                      !confirm(
+                        "Raw JSON has unsaved or invalid edits. Discard them and switch section?"
+                      )
+                    ) {
+                      return;
+                    }
+                    rawJsonText = JSON.stringify(draft, null, 2);
+                  }
+                }
+                if (rawMode && rawJsonText !== JSON.stringify(draft, null, 2)) {
+                  try {
+                    const parsed = JSON.parse(rawJsonText);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                      draft = parsed as Record<string, unknown>;
+                    }
+                  } catch {
+                    if (!confirm("Raw JSON has unsaved or invalid edits. Discard them and switch section?")) {
+                      return;
+                    }
+                    rawJsonText = JSON.stringify(draft, null, 2);
+                  }
+                }
                 activeSectionId = sec.id;
                 rawMode = false;
               }}

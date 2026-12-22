@@ -91,6 +91,29 @@ func getFinBodhiHistory(isin, commodityName string) ([]*price.Price, error) {
 		return nil, fmt.Errorf("no price history found for ISIN %q", isin)
 	}
 
+	quoteCommodity := config.DefaultCurrency()
+	var secResult struct {
+		Data []struct {
+			Exchange string `json:"exchange"`
+		} `json:"data"`
+	}
+	if secErr := queryFinBodhi(
+		"select exchange from security where isin = {isin:String} limit 1",
+		url.Values{"param_isin": {isin}},
+		&secResult,
+	); secErr == nil && len(secResult.Data) > 0 {
+		switch secResult.Data[0].Exchange {
+		case "bse", "nse":
+			quoteCommodity = "INR"
+		case "gift", "NMS", "NYQ", "PCX", "BTS", "ASE":
+			quoteCommodity = "USD"
+		}
+	} else if strings.HasPrefix(isin, "IN") {
+		quoteCommodity = "INR"
+	} else if strings.HasPrefix(isin, "US") {
+		quoteCommodity = "USD"
+	}
+
 	prices := make([]*price.Price, 0, len(result.Data))
 	for _, item := range result.Data {
 		date, err := time.ParseInLocation("2006-01-02", item.Date, config.TimeZone())
@@ -101,11 +124,12 @@ func getFinBodhiHistory(isin, commodityName string) ([]*price.Price, error) {
 			return nil, fmt.Errorf("stock %s: invalid closing price on %s", isin, item.Date)
 		}
 		prices = append(prices, &price.Price{
-			Date:          date,
-			CommodityType: config.Stock,
-			CommodityID:   isin,
-			CommodityName: commodityName,
-			Value:         *item.Close,
+			Date:           date,
+			CommodityType:  config.Stock,
+			CommodityID:    isin,
+			CommodityName:  commodityName,
+			Value:          *item.Close,
+			QuoteCommodity: quoteCommodity,
 		})
 	}
 	return prices, nil

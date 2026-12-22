@@ -175,7 +175,11 @@ func (LedgerCLI) Files(journalPath string) ([]string, error) {
 		return nil, err
 	}
 
-	return strings.Split(strings.TrimSpace(utils.Dos2Unix(output.String())), "\n"), nil
+	trimmed := strings.TrimSpace(utils.Dos2Unix(output.String()))
+	if trimmed == "" {
+		return nil, nil
+	}
+	return strings.Split(trimmed, "\n"), nil
 }
 
 func (HLedgerCLI) ValidateFile(journalPath string) ([]LedgerFileError, string, error) {
@@ -260,7 +264,7 @@ func (HLedgerCLI) Prices(journalPath string) ([]price.Price, error) {
 	}
 
 	commoditiesStyles := lo.Map(commodities, func(c string, _ int) string {
-		return fmt.Sprintf(`--commodity-style=%s 1,000.00`, c)
+		return fmt.Sprintf(`--commodity-style=%s 1,000.########`, c)
 	})
 
 	args := append([]string{"-f", journalPath, "--infer-market-prices", "--infer-costs", "prices"}, commoditiesStyles...)
@@ -287,7 +291,11 @@ func (HLedgerCLI) Files(journalPath string) ([]string, error) {
 		return nil, err
 	}
 
-	return strings.Split(strings.TrimSpace(utils.Dos2Unix(output.String())), "\n"), nil
+	trimmed := strings.TrimSpace(utils.Dos2Unix(output.String()))
+	if trimmed == "" {
+		return nil, nil
+	}
+	return strings.Split(trimmed, "\n"), nil
 }
 
 func (Beancount) ValidateFile(journalPath string) ([]LedgerFileError, string, error) {
@@ -387,6 +395,9 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 	dir := filepath.Dir(effectiveJournalPath)
 
 	for _, record := range records[1:] {
+		if len(record) <= BeanLinks {
+			continue
+		}
 		date, err := time.ParseInLocation("2006-01-02", record[Date], config.TimeZone())
 		if err != nil {
 			return nil, err
@@ -404,7 +415,7 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 
 		costCurrency := strings.TrimSpace(record[CostCurrency])
 
-		if costCurrency != config.DefaultCurrency() {
+		if costCurrency != "" && costCurrency != config.DefaultCurrency() {
 			pr := lookupPrice(pricesTree, costCurrency, date)
 			if !pr.Equal(decimal.Zero) {
 				amount = amount.Mul(pr)
@@ -566,7 +577,10 @@ func parseBeancountIncludes(journalPath string, visited map[string]bool) []strin
 		if incPath == "" {
 			continue
 		}
-		fullIncPath := filepath.Join(dir, incPath)
+		fullIncPath := incPath
+		if !filepath.IsAbs(incPath) {
+			fullIncPath = filepath.Join(dir, incPath)
+		}
 
 		if strings.ContainsAny(incPath, "*?[") {
 			globMatches, err := filepath.Glob(fullIncPath)
@@ -892,7 +906,7 @@ func execLedgerCommand(journalPath string, flags []string) ([]*posting.Posting, 
 		} else {
 			fileName, err = filepath.Rel(dir, record[FileName])
 			if err != nil {
-				return nil, err
+				fileName = record[FileName]
 			}
 
 			transactionID = uuid.NewV5(namespace, fileName+":"+record[SequenceID]).String()
@@ -1097,7 +1111,7 @@ func buildHLedgerPostings(journalPath string, p HLedgerPosting, t HLedgerTransac
 		if !forecast {
 			fileName, err = filepath.Rel(dir, t.TSourcePos[0].SourceName)
 			if err != nil {
-				return nil, err
+				fileName = t.TSourcePos[0].SourceName
 			}
 		}
 	}

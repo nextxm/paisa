@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -26,6 +27,9 @@ func GetNav(schemeCode string, commodityName string) ([]*price.Price, error) {
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status code %d fetching NPS nav", resp.StatusCode)
 	}
 
 	type Data struct {

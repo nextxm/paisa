@@ -72,12 +72,13 @@
     whatifLoading = true;
     whatifLoaded = true;
     try {
+      const years = Math.max(1, Number(whatifBaseline.projectionYears) || 1);
       const data = await apiPost<NonNullable<typeof whatifData>>(
         "/api/projection/whatif",
         {
           baseline: {
             iterations: whatifBaseline.iterations,
-            months_to_project: whatifBaseline.projectionYears * 12,
+            months_to_project: years * 12,
             monthly_contribution: whatifBaseline.monthlyContribution,
             contribution_growth_rate: whatifBaseline.contributionGrowthRate,
             expected_return: whatifBaseline.expectedReturn,
@@ -97,8 +98,8 @@
       ) {
         whatifBaseline.monthlyContribution = Math.round(data.profile.monthly_contribution || 0);
       }
-    } catch {
-      // keep previous what-if state on error
+    } catch (e) {
+      console.warn("What-if simulation failed:", e);
     } finally {
       whatifLoading = false;
     }
@@ -223,8 +224,8 @@
         },
         { background: true }
       );
-    } catch {
-      // keep previous drawdown state on error
+    } catch (e) {
+      console.warn("Drawdown simulation failed:", e);
     } finally {
       drawdownLoading = false;
     }

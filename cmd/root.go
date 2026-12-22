@@ -119,12 +119,17 @@ func InitConfig() {
 		}
 	}
 
-	xdgDocumentDir := filepath.Join(xdg.UserDirs.Documents, "paisa")
+	var xdgDocumentDir string
+	if xdg.UserDirs.Documents != "" {
+		xdgDocumentDir = filepath.Join(xdg.UserDirs.Documents, "paisa")
+	} else {
+		xdgDocumentDir = filepath.Join(xdg.Home, "paisa")
+	}
 	xdgDocumentPath := filepath.Join(xdgDocumentDir, "paisa.yaml")
-	if envConfigFile := os.Getenv("PAISA_CONFIG"); envConfigFile != "" {
-		config.LoadConfigFile(envConfigFile)
-	} else if configFile != "" {
+	if configFile != "" {
 		config.LoadConfigFile(configFile)
+	} else if envConfigFile := os.Getenv("PAISA_CONFIG"); envConfigFile != "" {
+		config.LoadConfigFile(envConfigFile)
 	} else if utils.FileExists("paisa.yaml") {
 		config.LoadConfigFile("paisa.yaml")
 	} else if utils.FileExists(xdgDocumentPath) {

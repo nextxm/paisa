@@ -169,26 +169,26 @@
       <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span class="font-medium">Needs / Wants / Savings Split (Trailing 12M)</span>
         <span class="text-[var(--muted)]">
-          Needs <strong>{Number(data.needs_pct).toFixed(1)}%</strong> · Wants
-          <strong>{Number(data.wants_pct).toFixed(1)}%</strong> · Savings
-          <strong>{Number(data.savings_pct).toFixed(1)}%</strong> · DTI
-          <strong>{Number(data.debt_to_income_pct).toFixed(1)}%</strong>
+          Needs <strong>{(Number(data.needs_pct) || 0).toFixed(1)}%</strong> · Wants
+          <strong>{(Number(data.wants_pct) || 0).toFixed(1)}%</strong> · Savings
+          <strong>{(Number(data.savings_pct) || 0).toFixed(1)}%</strong> · DTI
+          <strong>{(Number(data.debt_to_income_pct) || 0).toFixed(1)}%</strong>
         </span>
       </div>
       <div class="h-2.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden flex">
         <div
           class="bg-sky-500 h-full"
-          style="width: {Math.min(100, Number(data.needs_pct))}%"
+          style="width: {Math.max(0, Math.min(100, Number(data.needs_pct) || 0))}%"
           title="Essential Needs"
         ></div>
         <div
           class="bg-amber-500 h-full"
-          style="width: {Math.min(100, Number(data.wants_pct))}%"
+          style="width: {Math.max(0, Math.min(100, Number(data.wants_pct) || 0))}%"
           title="Discretionary Wants"
         ></div>
         <div
           class="bg-emerald-500 h-full"
-          style="width: {Math.min(100, Number(data.savings_pct))}%"
+          style="width: {Math.max(0, Math.min(100, Number(data.savings_pct) || 0))}%"
           title="Net Savings"
         ></div>
       </div>

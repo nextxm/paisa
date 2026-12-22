@@ -19,13 +19,26 @@
   let activeTab = $state<PlanTab>(readTabParam($page.url, planTabs, "review"));
   let viewParam = $derived($page.url.searchParams.get("view") || "");
 
+  function isPlanTabEnabled(tab: PlanTab): boolean {
+    if (tab === "review") return isModuleEnabled($featuresStore, "planning");
+    if (tab === "fire") {
+      return (
+        isFeatureEnabled($featuresStore, "planning", "projection") ||
+        isFeatureEnabled($featuresStore, "planning", "goals")
+      );
+    }
+    if (tab === "tax_lots") return isModuleEnabled($featuresStore, "tax");
+    if (tab === "tax_schedules") return showTaxSchedulesTab;
+    return true;
+  }
+
   $effect(() => {
     const requested = readTabParam($page.url, planTabs, "review");
-    if (requested === "tax_schedules" && !showTaxSchedulesTab) {
-      activeTab = "review";
+    if (isPlanTabEnabled(requested)) {
+      activeTab = requested;
       return;
     }
-    activeTab = requested;
+    activeTab = planTabs.find((t) => isPlanTabEnabled(t)) ?? "review";
   });
 
   function selectTab(tab: PlanTab) {

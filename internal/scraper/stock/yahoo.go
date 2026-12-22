@@ -108,7 +108,7 @@ func GetHistory(ticker string, commodityName string, since time.Time) ([]*price.
 	result := response.Chart.Result[0]
 	nativeCurrency, subUnitScale := normalizeYahooCurrency(result.Meta.Currency)
 	defaultCurrency := config.DefaultCurrency()
-	needExchangePrice := !utils.IsCurrency(nativeCurrency)
+	needExchangePrice := nativeCurrency != "" && !utils.IsCurrency(nativeCurrency)
 
 	// Store stock prices in their native currency.
 	prices = appendYahooPrices(prices, result, func(date time.Time, value float64) price.Price {

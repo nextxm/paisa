@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -72,9 +73,14 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 			journalAbs = resolved
 		}
 
-		targetClean := strings.ToLower(filepath.Clean(targetAbs))
-		configClean := strings.ToLower(filepath.Clean(configAbs))
-		journalClean := strings.ToLower(filepath.Clean(journalAbs))
+		targetClean := filepath.Clean(targetAbs)
+		configClean := filepath.Clean(configAbs)
+		journalClean := filepath.Clean(journalAbs)
+		if runtime.GOOS == "windows" {
+			targetClean = strings.ToLower(targetClean)
+			configClean = strings.ToLower(configClean)
+			journalClean = strings.ToLower(journalClean)
+		}
 
 		return isWithinDir(targetClean, configClean) || isWithinDir(targetClean, journalClean)
 	}

@@ -15,11 +15,14 @@ type Hook struct {
 
 func (hook *Hook) Fire(entry *log.Entry) error {
 
-	if *hook.Ctx == nil {
+	if hook.Ctx == nil || *hook.Ctx == nil {
 		return nil
 	}
 
-	caller := fmt.Sprintf("File: %s\nLine: %d\nFunction:%s\n", entry.Caller.File, entry.Caller.Line, entry.Caller.Function)
+	caller := ""
+	if entry.Caller != nil {
+		caller = fmt.Sprintf("File: %s\nLine: %d\nFunction:%s\n", entry.Caller.File, entry.Caller.Line, entry.Caller.Function)
+	}
 	footer := "Please report this issue at https://github.com/nextxm/paisa/issues."
 	message := fmt.Sprintf("Paisa has encountered a critical error and needs to close.\n\n %s\n\n%s\n%s", entry.Message, caller, footer)
 

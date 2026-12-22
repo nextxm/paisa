@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -32,9 +33,15 @@ WHERE s.code = %s
       AND s.category not in ('Hybrid Scheme - Arbitrage Fund', 'Other Scheme - FoF Overseas', 'Other Scheme - Other  ETFs', 'Other Scheme - FoF Domestic')
       AND p.percentage_to_nav > 0
 `
-	query := fmt.Sprintf(q, schemeCode)
+	if _, err := strconv.Atoi(strings.TrimSpace(schemeCode)); err != nil {
+		return nil, fmt.Errorf("invalid mutual fund scheme code %q: %w", schemeCode, err)
+	}
+	query := fmt.Sprintf(q, strings.TrimSpace(schemeCode))
 
 	req, err := http.NewRequest("POST", url, strings.NewReader(query))
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Add("Content-Type", "text/plain")
 	req.Header.Add("Authorization", "Basic cGxheTo=")
 	resp, err := httpclient.Do(req)
@@ -47,6 +54,9 @@ WHERE s.code = %s
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status code %d fetching mutual fund portfolio: %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
 	}
 
 	type Data struct {

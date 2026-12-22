@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"os"
 
 	"github.com/ananthakumaran/paisa/cmd"
 	"github.com/ananthakumaran/paisa/desktop/logger"
+	"github.com/ananthakumaran/paisa/internal/model/migration"
 	"github.com/ananthakumaran/paisa/internal/server"
+	"github.com/ananthakumaran/paisa/internal/service"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
 	log "github.com/sirupsen/logrus"
 	"github.com/wailsapp/wails/v2"
@@ -36,19 +40,36 @@ func main() {
 		}
 	}
 
-	app := NewApp()
-
-	cmd.InitLogger(true, &logger.Hook{
-		Ctx: &app.ctx,
+	var app *App
+	hook := &logger.Hook{
 		LogLevels: []log.Level{
 			log.PanicLevel,
 			log.FatalLevel,
 		},
-	})
-	err := wails.Run(&options.App{
+	}
+
+	cmd.InitLogger(true, hook)
+	cmd.InitConfig()
+
+	db, err := utils.OpenDB()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := migration.RunMigrations(db); err != nil {
+		log.Fatal(err)
+	}
+	service.WarmCache(db)
+
+	app = NewApp(db)
+	hook.Ctx = &app.ctx
+
+	bgCtx, cancelBg := context.WithCancel(context.Background())
+	defer cancelBg()
+
+	err = wails.Run(&options.App{
 		Title: "Paisa",
 		AssetServer: &assetserver.Options{
-			Handler: server.Build(&app.db, false).Handler(),
+			Handler: server.BuildDesktop(bgCtx, db),
 		},
 		BackgroundColour: &options.RGBA{R: 250, G: 250, B: 250, A: 1},
 		OnStartup:        app.startup,
@@ -74,6 +95,7 @@ func main() {
 	})
 
 	if err != nil {
+		log.Error("Error starting desktop app: ", err)
 		println("Error:", err.Error())
 	}
 }

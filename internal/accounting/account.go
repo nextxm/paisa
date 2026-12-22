@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	dbutil "github.com/ananthakumaran/paisa/internal/db"
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/exp/slices"
 	"gorm.io/gorm"
 )
@@ -44,7 +45,11 @@ func ensureAccountCacheLoaded(db *gorm.DB) {
 		return
 	}
 
-	rows, _ := dbutil.Queries(db).ListDistinctPostingAccounts(context.Background())
+	rows, err := dbutil.Queries(db).ListDistinctPostingAccounts(context.Background())
+	if err != nil {
+		log.WithError(err).Error("failed to load distinct posting accounts")
+		return
+	}
 	accounts := make([]string, 0, len(rows))
 	for _, r := range rows {
 		if r.Valid && r.String != "" {
@@ -77,7 +82,11 @@ func ensureCommodityCacheLoaded(db *gorm.DB) {
 		return
 	}
 
-	rows, _ := dbutil.Queries(db).ListDistinctPostingCommodities(context.Background())
+	rows, err := dbutil.Queries(db).ListDistinctPostingCommodities(context.Background())
+	if err != nil {
+		log.WithError(err).Error("failed to load distinct posting commodities")
+		return
+	}
 	commodities := make([]string, 0, len(rows))
 	for _, r := range rows {
 		if r.Valid && r.String != "" {
@@ -113,13 +122,17 @@ func IsLeafAccount(db *gorm.DB, account string) bool {
 }
 
 func ClearCache() {
+	acache.loadMu.Lock()
 	acache.mu.Lock()
 	acache.loaded = false
 	acache.accounts = nil
 	acache.mu.Unlock()
+	acache.loadMu.Unlock()
 
+	ccache.loadMu.Lock()
 	ccache.mu.Lock()
 	ccache.loaded = false
 	ccache.commodities = nil
 	ccache.mu.Unlock()
+	ccache.loadMu.Unlock()
 }

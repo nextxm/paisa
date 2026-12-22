@@ -15,10 +15,18 @@
     type Transaction
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
+  import { todayISODate } from "$lib/as_of_date";
   import { getClosedAccountDate, isAccountClosed } from "$lib/closed_accounts";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
 
-  const accountName = $derived(decodeURIComponent($page.params.name || ""));
+  const accountName = $derived.by(() => {
+    const raw = $page.params.name || "";
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  });
   const accountClosed = $derived(isAccountClosed(accountName, runtime.closedAccounts));
   const accountClosedDate = $derived(getClosedAccountDate(accountName, runtime.closedAccountDates));
 
@@ -31,7 +39,7 @@
   let noteStatus = $state<string | null>(null);
 
   let reconcileOpen = $state(false);
-  let statementDate = $state(new Date().toISOString().slice(0, 10));
+  let statementDate = $state(todayISODate());
   let statementBalance = $state<number>(0);
   let appendBalanceAssertion = $state(true);
   let selectedPendingIds = $state<Record<string, boolean>>({});
@@ -40,7 +48,7 @@
   let reconcileError = $state<string | null>(null);
 
   let closeAccountOpen = $state(false);
-  let closeDate = $state(new Date().toISOString().slice(0, 10));
+  let closeDate = $state(todayISODate());
   let closingAccount = $state(false);
   let closeMessage = $state<string | null>(null);
   let closeError = $state<string | null>(null);

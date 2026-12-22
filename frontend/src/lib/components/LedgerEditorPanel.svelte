@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import {
     ChevronDown,
     ChevronRight,
@@ -97,8 +97,14 @@
     return sortNodes(root);
   });
 
+  let cleanupDrag: (() => void) | null = null;
+  onDestroy(() => {
+    cleanupDrag?.();
+  });
+
   function startResizeLeft(e: MouseEvent) {
     e.preventDefault();
+    cleanupDrag?.();
     const startX = e.clientX;
     const startW = leftWidth ?? Math.round((layoutEl?.clientWidth || 1200) * 0.2);
     const onMove = (ev: MouseEvent) => {
@@ -107,13 +113,16 @@
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
+      cleanupDrag = null;
     };
+    cleanupDrag = onUp;
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   }
 
   function startResizeRight(e: MouseEvent) {
     e.preventDefault();
+    cleanupDrag?.();
     const startX = e.clientX;
     const startW = rightWidth ?? Math.round((layoutEl?.clientWidth || 1200) * 0.3);
     const onMove = (ev: MouseEvent) => {
@@ -122,7 +131,9 @@
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
+      cleanupDrag = null;
     };
+    cleanupDrag = onUp;
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   }

@@ -113,6 +113,9 @@ func (q *Query) setToDate(date time.Time) {
 }
 
 func (q *Query) BeforeNMonths(n int) *Query {
+	if n <= 0 {
+		n = 1
+	}
 	monthStart := utils.BeginningOfMonth(utils.Now())
 	start := monthStart.AddDate(0, -(n - 1), 0)
 	q.setToDate(start.Add(-time.Nanosecond))
@@ -174,6 +177,9 @@ func (q *Query) SearchText(text string) *Query {
 }
 
 func (q *Query) LastNMonths(n int) *Query {
+	if n <= 0 {
+		n = 1
+	}
 	monthStart := utils.BeginningOfMonth(utils.Now())
 	start := monthStart.AddDate(0, -(n - 1), 0)
 	end := monthStart.AddDate(0, 1, 0)

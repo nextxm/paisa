@@ -186,9 +186,10 @@ func SaveBudgetTargetsHandler() gin.HandlerFunc {
 			})
 		}
 
-		cfg := config.GetConfig()
-		cfg.Budget.Targets = cleaned
-		if err := config.SaveConfigObject(cfg); err != nil {
+		if err := config.UpdateConfig(func(cfg *config.Config) error {
+			cfg.Budget.Targets = cleaned
+			return nil
+		}); err != nil {
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to save configuration: "+err.Error())
 			return
 		}

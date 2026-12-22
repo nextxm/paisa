@@ -104,10 +104,27 @@ export function toggleObscure(): boolean {
 export async function loadRuntimeConfig(): Promise<RuntimeState> {
   initObscureFromStorage();
   try {
+    const activeCol = getActiveCollection();
     const res = await fetch(appPath("/api/config"), {
       credentials: "same-origin",
-      headers: { Accept: "application/json", ...authHeaders() }
+      headers: {
+        Accept: "application/json",
+        ...authHeaders(),
+        ...(activeCol ? { "X-Collection": activeCol } : {})
+      }
     });
+    if (
+      res.status === 401 &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.endsWith("/login")
+    ) {
+      try {
+        localStorage.removeItem("token");
+        localStorage.removeItem("paisa_authenticated");
+      } catch {}
+      window.location.href = appPath("/login");
+      return runtime;
+    }
     if (res.ok) {
       const data = (await res.json()) as ApiConfigResponse;
       if (data.config?.default_currency) {
@@ -230,6 +247,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       typeof window !== "undefined" &&
       !window.location.pathname.endsWith("/login")
     ) {
+      try {
+        localStorage.removeItem("token");
+        localStorage.removeItem("paisa_authenticated");
+      } catch {}
       window.location.href = appPath("/login");
       throw new Error("Unauthorized");
     }
@@ -248,8 +269,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 }
 
-export function apiGet<T>(path: string, options?: { background?: boolean }): Promise<T> {
-  return apiRequest<T>(path, { method: "GET", background: options?.background });
+export function apiGet<T>(
+  path: string,
+  options?: { background?: boolean; signal?: AbortSignal }
+): Promise<T> {
+  return apiRequest<T>(path, {
+    method: "GET",
+    background: options?.background,
+    signal: options?.signal
+  });
 }
 
 export function apiPost<T>(
@@ -293,6 +321,7 @@ export async function getFullConfig(options?: {
   }
   try {
     const res = await fetch(appPath("/api/config"), {
+      credentials: "same-origin",
       headers: { Accept: "application/json", ...authHeaders() }
     });
     if (!res.ok) {
@@ -338,6 +367,7 @@ export async function triggerSync(opts: ApiSyncRequest = { journal: true }): Pro
     };
     const res = await fetch(appPath("/api/sync"), {
       method: "POST",
+      credentials: "same-origin",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify(payload)
     });
@@ -350,6 +380,7 @@ export async function triggerSync(opts: ApiSyncRequest = { journal: true }): Pro
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 400));
       const jobRes = await fetch(appPath(`/api/jobs/${encodeURIComponent(data.job_id)}`), {
+        credentials: "same-origin",
         headers: { Accept: "application/json", ...authHeaders() }
       });
       if (!jobRes.ok) return false;

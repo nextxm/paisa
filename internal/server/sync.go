@@ -187,6 +187,9 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 		}
 		err = model.SyncCII(db)
 		if err != nil {
+			cache.Clear()
+			service.WarmCacheSync(db)
+			_ = markAllSnapshotsDirty(db)
 			return gin.H{
 				"success":      false,
 				"failed_stage": "cii",
@@ -198,6 +201,9 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 	if request.Portfolios && config.IsFeatureEnabled(config.FeatureModuleWealth, "portfolio") {
 		err := model.SyncPortfolios(db)
 		if err != nil {
+			cache.Clear()
+			service.WarmCacheSync(db)
+			_ = markAllSnapshotsDirty(db)
 			return gin.H{
 				"success":      false,
 				"failed_stage": "portfolios",

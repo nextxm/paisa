@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/ananthakumaran/paisa/internal/model/template"
@@ -23,7 +24,13 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 
 		result, err := GetFile(ledgerFile)
 		if err != nil {
-			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
+			status := http.StatusInternalServerError
+			code := ErrCodeInternalError
+			if errors.Is(err, errInvalidFileName) {
+				status = http.StatusBadRequest
+				code = ErrCodeInvalidRequest
+			}
+			RespondError(c, status, code, err.Error())
 			return
 		}
 		c.JSON(200, result)
@@ -37,7 +44,13 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 
 		result, err := DeleteBackups(ledgerFile)
 		if err != nil {
-			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
+			status := http.StatusInternalServerError
+			code := ErrCodeInternalError
+			if errors.Is(err, errInvalidFileName) {
+				status = http.StatusBadRequest
+				code = ErrCodeInvalidRequest
+			}
+			RespondError(c, status, code, err.Error())
 			return
 		}
 		c.JSON(200, result)
@@ -80,7 +93,13 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 
 		result, err := GetSheet(sheetFile)
 		if err != nil {
-			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
+			status := http.StatusInternalServerError
+			code := ErrCodeInternalError
+			if errors.Is(err, errInvalidFileName) {
+				status = http.StatusBadRequest
+				code = ErrCodeInvalidRequest
+			}
+			RespondError(c, status, code, err.Error())
 			return
 		}
 		c.JSON(200, result)
@@ -94,7 +113,13 @@ func registerImportRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 
 		result, err := DeleteSheetBackups(sheetFile)
 		if err != nil {
-			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
+			status := http.StatusInternalServerError
+			code := ErrCodeInternalError
+			if errors.Is(err, errInvalidFileName) {
+				status = http.StatusBadRequest
+				code = ErrCodeInvalidRequest
+			}
+			RespondError(c, status, code, err.Error())
 			return
 		}
 		c.JSON(200, result)

@@ -1,5 +1,8 @@
 import dayjs from "dayjs";
+import customParseFormat from "dayjs/plugin/customParseFormat";
 import Handlebars from "handlebars";
+
+dayjs.extend(customParseFormat);
 
 export interface ColumnMapping {
   header_row: number;
@@ -386,9 +389,12 @@ export function renderTemplatePreview(
     const n = parseNumericAmount(v);
     return n !== null ? String(n) : (opts?.hash?.default ?? "");
   });
-  hb.registerHelper("date", (str: unknown, _fmt?: string) => {
-    const d = dayjs(String(str ?? "").trim());
-    return d.isValid() ? d.format("YYYY/MM/DD") : String(str ?? "");
+  hb.registerHelper("date", (str: unknown, fmt?: string) => {
+    const raw = String(str ?? "").trim();
+    const d = typeof fmt === "string" && fmt ? dayjs(raw, fmt) : dayjs(raw);
+    if (d.isValid()) return d.format("YYYY/MM/DD");
+    const fallback = dayjs(raw);
+    return fallback.isValid() ? fallback.format("YYYY/MM/DD") : String(str ?? "");
   });
   hb.registerHelper("trim", (str: unknown) => String(str ?? "").trim());
   hb.registerHelper("replace", (str: unknown, search: string, rep: string) =>
@@ -408,19 +414,32 @@ export function renderTemplatePreview(
       return cells.join(String(opts?.hash?.separator || " "));
     }
   );
-  hb.registerHelper("regexpTest", (str: unknown, re: string) =>
-    typeof str === "string" ? new RegExp(re).test(str) : false
-  );
+  hb.registerHelper("regexpTest", (str: unknown, re: string) => {
+    if (typeof str !== "string") return false;
+    try {
+      return new RegExp(re).test(str);
+    } catch {
+      return false;
+    }
+  });
   hb.registerHelper("regexpMatch", (str: unknown, re: string, opts: Handlebars.HelperOptions) => {
     if (typeof str !== "string") return "";
     const group = Number(opts?.hash?.group ?? 0);
-    const m = new RegExp(re).exec(str);
-    return m ? (m[group] ?? "") : "";
+    try {
+      const m = new RegExp(re).exec(str);
+      return m ? (m[group] ?? "") : "";
+    } catch {
+      return "";
+    }
   });
   hb.registerHelper("match", (str: unknown, opts: Handlebars.HelperOptions) => {
     const text = String(str ?? "");
     for (const [val, re] of Object.entries((opts?.hash || {}) as Record<string, string>)) {
-      if (new RegExp(re).test(text)) return val;
+      try {
+        if (new RegExp(re).test(text)) return val;
+      } catch {
+        continue;
+      }
     }
     return null;
   });

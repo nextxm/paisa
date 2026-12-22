@@ -51,8 +51,8 @@ func GetSheets(db *gorm.DB) gin.H {
 func GetSheet(file SheetFile) (gin.H, error) {
 	dir := config.GetSheetDir()
 	filePath, err := utils.BuildSubPath(dir, file.Name)
-	if err != nil {
-		return gin.H{"message": "Invalid file name"}, nil
+	if err != nil || filePath == filepath.Clean(dir) {
+		return nil, errInvalidFileName
 	}
 	sheetFile, err := readSheetFile(dir, filePath)
 	if err != nil {
@@ -64,8 +64,8 @@ func GetSheet(file SheetFile) (gin.H, error) {
 func DeleteSheetBackups(file SheetFile) (gin.H, error) {
 	dir := config.GetSheetDir()
 	filePath, err := utils.BuildSubPath(dir, file.Name)
-	if err != nil {
-		return gin.H{"message": "Invalid file name"}, nil
+	if err != nil || filePath == filepath.Clean(dir) {
+		return nil, errInvalidFileName
 	}
 
 	if !config.GetConfig().Readonly {
@@ -86,10 +86,13 @@ func DeleteSheetBackups(file SheetFile) (gin.H, error) {
 }
 
 func SaveSheetFile(db *gorm.DB, file SheetFile) gin.H {
+	if filepath.Ext(file.Name) != EXTENSION {
+		return gin.H{"saved": false, "message": "File name must end with " + EXTENSION}
+	}
 	dir := config.GetSheetDir()
 
 	filePath, err := utils.BuildSubPath(dir, file.Name)
-	if err != nil {
+	if err != nil || filePath == filepath.Clean(dir) {
 		log.Warn(err)
 		return gin.H{"saved": false, "message": "Invalid file name"}
 	}

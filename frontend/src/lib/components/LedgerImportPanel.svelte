@@ -500,9 +500,10 @@
       uploadedFileName = `${files.length} files (${files[0].name}, …)`;
       try {
         const combined: StagedTransaction[] = [];
+        const failedFiles: string[] = [];
         for (const f of files) {
-          const parsed = await parseFileToIngestPayload(f);
           try {
+            const parsed = await parseFileToIngestPayload(f);
             const data = await apiPost<{
               transactions?: StagedTransaction[];
               suggested_base_account?: string;
@@ -529,20 +530,25 @@
               combined.push(tx);
             }
           } catch {
-            // continue batching remaining files if one fails
+            failedFiles.push(f.name);
           }
         }
         stagedTransactions = combined;
         includedStaged = combined.map((tx) => !tx.is_duplicate && Boolean(tx.selected_account));
-        statusMessage = `Parsed ${combined.length} rows across ${files.length} statement files.`;
+        if (failedFiles.length > 0) {
+          parseError = `Failed to parse ${failedFiles.length} file(s): ${failedFiles.join(", ")}`;
+        }
+        statusMessage = `Parsed ${combined.length} rows across ${files.length - failedFiles.length} of ${files.length} statement files.`;
       } finally {
         smartLoading = false;
+        input.value = "";
       }
       return;
     }
 
     const file = files[0];
     uploadedFileName = file.name;
+    input.value = "";
     parseError = null;
     statusMessage = null;
     includeWarning = null;

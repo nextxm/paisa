@@ -79,17 +79,24 @@ func matchAccount(db *gorm.DB, query string) (string, error) {
 	return query, nil
 }
 
+func sanitizeSingleLine(s string) string {
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
 func formatTransaction(req AddTransactionRequest) string {
 	var sb strings.Builder
 	dialect := config.GetConfig().LedgerCli
 
 	// Clean strings
-	payee := strings.TrimSpace(req.Payee)
-	narration := strings.TrimSpace(req.Narration)
+	reqDate := sanitizeSingleLine(req.Date)
+	payee := sanitizeSingleLine(req.Payee)
+	narration := sanitizeSingleLine(req.Narration)
 
 	// Header line
 	if dialect == "beancount" {
-		sb.WriteString(req.Date)
+		sb.WriteString(reqDate)
 		sb.WriteString(" * ")
 		if payee != "" && narration != "" {
 			sb.WriteString(fmt.Sprintf("%q %q", payee, narration))
@@ -101,7 +108,7 @@ func formatTransaction(req AddTransactionRequest) string {
 		sb.WriteString("\n")
 	} else {
 		// ledger or hledger
-		dateStr := strings.ReplaceAll(req.Date, "-", "/")
+		dateStr := strings.ReplaceAll(reqDate, "-", "/")
 		sb.WriteString(dateStr)
 		sb.WriteString(" * ")
 		if payee != "" && narration != "" {
@@ -118,21 +125,28 @@ func formatTransaction(req AddTransactionRequest) string {
 
 	if len(req.Postings) > 0 {
 		for _, p := range req.Postings {
-			sb.WriteString("  ")
-			sb.WriteString(p.Account)
-			sb.WriteString("  ")
-			sb.WriteString(p.Amount)
-			sb.WriteString(" ")
-			sb.WriteString(p.Commodity)
+			acc := sanitizeSingleLine(p.Account)
+			amt := sanitizeSingleLine(p.Amount)
+			cmdty := sanitizeSingleLine(p.Commodity)
+			toAmt := sanitizeSingleLine(p.ToAmount)
+			toCmdty := sanitizeSingleLine(p.ToCommodity)
+			exRate := sanitizeSingleLine(p.ExchangeRate)
 
-			if p.ToAmount != "" && p.ToCommodity != "" && p.ToCommodity != p.Commodity {
-				sb.WriteString(fmt.Sprintf(" @@ %s %s", p.ToAmount, p.ToCommodity))
-			} else if p.ExchangeRate != "" {
-				targetCmdty := p.ToCommodity
+			sb.WriteString("  ")
+			sb.WriteString(acc)
+			sb.WriteString("  ")
+			sb.WriteString(amt)
+			sb.WriteString(" ")
+			sb.WriteString(cmdty)
+
+			if toAmt != "" && toCmdty != "" && toCmdty != cmdty {
+				sb.WriteString(fmt.Sprintf(" @@ %s %s", toAmt, toCmdty))
+			} else if exRate != "" {
+				targetCmdty := toCmdty
 				if targetCmdty == "" {
-					targetCmdty = p.Commodity
+					targetCmdty = cmdty
 				}
-				sb.WriteString(fmt.Sprintf(" @ %s %s", p.ExchangeRate, targetCmdty))
+				sb.WriteString(fmt.Sprintf(" @ %s %s", exRate, targetCmdty))
 			}
 			sb.WriteString("\n")
 		}
@@ -140,45 +154,49 @@ func formatTransaction(req AddTransactionRequest) string {
 		return sb.String()
 	}
 
+	fromAcc := sanitizeSingleLine(req.FromAccount)
+	toAcc := sanitizeSingleLine(req.ToAccount)
+	amt := sanitizeSingleLine(req.Amount)
+	cmdty := sanitizeSingleLine(req.Commodity)
+	toAmt := sanitizeSingleLine(req.ToAmount)
+	toCmdty := sanitizeSingleLine(req.ToCommodity)
+	exRate := sanitizeSingleLine(req.ExchangeRate)
+
 	// Write FromAccount posting (negative amount)
 	sb.WriteString("  ")
-	sb.WriteString(req.FromAccount)
+	sb.WriteString(fromAcc)
 	sb.WriteString("  -")
-	sb.WriteString(req.Amount)
+	sb.WriteString(amt)
 	sb.WriteString(" ")
-	sb.WriteString(req.Commodity)
+	sb.WriteString(cmdty)
 
 	// Add Exchange rate or ToAmount notation to the FromAccount if provided
-	if req.ToAmount != "" && req.ToCommodity != "" && req.ToCommodity != req.Commodity {
-		if dialect == "beancount" {
-			sb.WriteString(fmt.Sprintf(" @@ %s %s", req.ToAmount, req.ToCommodity))
-		} else {
-			sb.WriteString(fmt.Sprintf(" @@ %s %s", req.ToAmount, req.ToCommodity))
-		}
-	} else if req.ExchangeRate != "" {
-		targetCmdty := req.ToCommodity
+	if toAmt != "" && toCmdty != "" && toCmdty != cmdty {
+		sb.WriteString(fmt.Sprintf(" @@ %s %s", toAmt, toCmdty))
+	} else if exRate != "" {
+		targetCmdty := toCmdty
 		if targetCmdty == "" {
-			targetCmdty = req.Commodity
+			targetCmdty = cmdty
 		}
-		sb.WriteString(fmt.Sprintf(" @ %s %s", req.ExchangeRate, targetCmdty))
+		sb.WriteString(fmt.Sprintf(" @ %s %s", exRate, targetCmdty))
 	}
 	sb.WriteString("\n")
 
 	// Write ToAccount posting (positive amount)
 	sb.WriteString("  ")
-	sb.WriteString(req.ToAccount)
+	sb.WriteString(toAcc)
 
-	if req.ToAmount != "" && req.ToCommodity != "" {
+	if toAmt != "" && toCmdty != "" {
 		sb.WriteString("   ")
-		sb.WriteString(req.ToAmount)
+		sb.WriteString(toAmt)
 		sb.WriteString(" ")
-		sb.WriteString(req.ToCommodity)
+		sb.WriteString(toCmdty)
 	} else {
 		// Just the positive amount in the same commodity
 		sb.WriteString("   ")
-		sb.WriteString(req.Amount)
+		sb.WriteString(amt)
 		sb.WriteString(" ")
-		sb.WriteString(req.Commodity)
+		sb.WriteString(cmdty)
 	}
 	sb.WriteString("\n")
 
@@ -222,9 +240,15 @@ func appendTransactionAndValidate(db *gorm.DB, req AddTransactionRequest) (strin
 	}
 
 	// Ensure existing file ends with a newline before appending
-	if info, statErr := os.Stat(addPath); statErr == nil && info.Size() > 0 && !strings.HasPrefix(entryText, "\n") {
-		if existing, readErr := os.ReadFile(addPath); readErr == nil && len(existing) > 0 && existing[len(existing)-1] != '\n' {
-			entryText = "\n" + entryText
+	var origContent []byte
+	existed := false
+	if info, statErr := os.Stat(addPath); statErr == nil {
+		existed = true
+		if existing, readErr := os.ReadFile(addPath); readErr == nil {
+			origContent = existing
+			if info.Size() > 0 && !strings.HasPrefix(entryText, "\n") && len(existing) > 0 && existing[len(existing)-1] != '\n' {
+				entryText = "\n" + entryText
+			}
 		}
 	}
 
@@ -234,17 +258,25 @@ func appendTransactionAndValidate(db *gorm.DB, req AddTransactionRequest) (strin
 		log.Warn("Failed to open add journal file: ", err)
 		return "", nil, fmt.Errorf("failed to open file")
 	}
-	defer f.Close()
 
-	_, err = f.WriteString(entryText)
-	invalidateJournalDirtyCache()
-	if err != nil {
-		log.Warn("Failed to write to add journal file: ", err)
+	_, writeErr := f.WriteString(entryText)
+	_ = f.Close()
+	if writeErr != nil {
+		log.Warn("Failed to write to add journal file: ", writeErr)
 		return "", nil, fmt.Errorf("failed to write file")
 	}
 
-	// Validate the whole journal
+	// Validate the whole journal; roll back if validation fails
 	errors, _, _ := ledger.Cli().ValidateFile(config.GetJournalPath())
+	if len(errors) > 0 {
+		if existed {
+			_ = os.WriteFile(addPath, origContent, 0644)
+		} else {
+			_ = os.Remove(addPath)
+		}
+		return entryText, errors, nil
+	}
+	invalidateJournalDirtyCache()
 
 	return entryText, errors, nil
 }

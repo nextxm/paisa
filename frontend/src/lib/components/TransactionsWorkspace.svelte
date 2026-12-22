@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { Bookmark, Download, Pencil, Search, SlidersHorizontal, Trash2, X } from "lucide-svelte";
   import AutocompleteInput from "$lib/components/AutocompleteInput.svelte";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
@@ -184,6 +184,13 @@
       }
     }
   }
+
+  onDestroy(() => {
+    if (reloadTimer) {
+      clearTimeout(reloadTimer);
+      reloadTimer = null;
+    }
+  });
 
   function triggerReload(immediate = false) {
     if (reloadTimer) {

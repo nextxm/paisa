@@ -65,6 +65,9 @@ func (p *PriceProvider) GetPrices(code string, commodityName string, since time.
 	if err != nil {
 		return nil, err
 	}
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("unexpected status code %d fetching metal prices", resp.StatusCode)
+	}
 
 	type Data struct {
 		Date  string

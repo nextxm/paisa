@@ -18,9 +18,10 @@ func UpdateProviderHTTPDebug() gin.HandlerFunc {
 			return
 		}
 
-		cfg := config.GetConfig()
-		cfg.ProviderDebugHTTP = body.Enabled
-		if err := config.SaveConfigObject(cfg); err != nil {
+		if err := config.UpdateConfig(func(cfg *config.Config) error {
+			cfg.ProviderDebugHTTP = body.Enabled
+			return nil
+		}); err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
 		}

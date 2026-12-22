@@ -385,7 +385,11 @@
                   type="button"
                   disabled={saving}
                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium text-[var(--loss)] border border-[var(--loss)]/30 hover:bg-[var(--loss)]/10 cursor-pointer"
-                  onclick={() => savePatch("delete")}
+                  onclick={() => {
+                    if (confirm("Delete this transaction from the ledger file?")) {
+                      void savePatch("delete");
+                    }
+                  }}
                 >
                   <Trash2 class="w-3.5 h-3.5" />
                   <span>Delete</span>
@@ -428,7 +432,11 @@
                     type="button"
                     disabled={saving}
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--loss)] border border-[var(--loss)]/30 hover:bg-[var(--loss)]/10 cursor-pointer"
-                    onclick={() => savePatch("delete")}
+                    onclick={() => {
+                      if (confirm("Delete this transaction from the ledger file?")) {
+                        void savePatch("delete");
+                      }
+                    }}
                   >
                     <Trash2 class="w-3.5 h-3.5" />
                     <span>Delete</span>

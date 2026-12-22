@@ -23,7 +23,9 @@ type ReconcileAccountRequest struct {
 }
 
 func formatBalanceAssertion(dialect, dateStr, account string, balance float64, currency string) string {
-	curr := strings.TrimSpace(currency)
+	dateStr = sanitizeSingleLine(dateStr)
+	account = sanitizeSingleLine(account)
+	curr := sanitizeSingleLine(currency)
 	if curr == "" {
 		curr = config.GetConfig().DefaultCurrency
 		if curr == "" {

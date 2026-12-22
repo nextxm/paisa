@@ -16,9 +16,26 @@
     $page.url.searchParams.get("view") === "fx" ? "fx" : "prices"
   );
 
+  function isDataTabEnabled(tab: DataTab): boolean {
+    if (tab === "import") {
+      return (
+        isFeatureEnabled($featuresStore, "ledger", "import") ||
+        isFeatureEnabled($featuresStore, "ledger", "sheets")
+      );
+    }
+    if (tab === "editor") return isFeatureEnabled($featuresStore, "ledger", "editor");
+    if (tab === "health") return isFeatureEnabled($featuresStore, "ledger", "health");
+    if (tab === "prices") return isFeatureEnabled($featuresStore, "market_data", "prices");
+    return true;
+  }
+
   $effect(() => {
     const requested = readTabParam($page.url, dataTabs, "import");
-    activeTab = requested;
+    if (isDataTabEnabled(requested)) {
+      activeTab = requested;
+    } else {
+      activeTab = dataTabs.find((t) => isDataTabEnabled(t)) ?? "import";
+    }
     const viewParam = $page.url.searchParams.get("view");
     if (viewParam === "sheets" || viewParam === "import") {
       importSubView = viewParam;

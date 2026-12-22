@@ -492,6 +492,20 @@ func SaveConfigObject(config Config) error {
 	return SaveConfig(content)
 }
 
+var updateConfigMu sync.Mutex
+
+// UpdateConfig atomically reads the current config, applies fn, validates, and saves it.
+func UpdateConfig(fn func(*Config) error) error {
+	updateConfigMu.Lock()
+	defer updateConfigMu.Unlock()
+
+	cfg := GetConfig()
+	if err := fn(&cfg); err != nil {
+		return err
+	}
+	return SaveConfigObject(cfg)
+}
+
 func parseAndValidateConfig(content []byte) (Config, *time.Location, []string, error) {
 	var configJson interface{}
 	if err := yaml.Unmarshal(content, &configJson); err != nil {
@@ -567,7 +581,7 @@ func SaveConfig(content []byte) error {
 	configMu.Lock()
 	defer configMu.Unlock()
 
-	if err := os.WriteFile(configPath, yamlContent, 0644); err != nil {
+	if err := os.WriteFile(configPath, yamlContent, 0600); err != nil {
 		return err
 	}
 

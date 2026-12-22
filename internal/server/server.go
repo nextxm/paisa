@@ -37,6 +37,17 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 	return router
 }
 
+// BuildDesktop builds the HTTP router for Wails desktop mode and starts
+// scheduled sync and background snapshot warm-up.
+func BuildDesktop(ctx context.Context, db *gorm.DB) *gin.Engine {
+	router, registry := buildWithRegistry(db, false)
+	StartScheduledSync(ctx, registry)
+	if !config.GetConfig().Readonly {
+		go warmRemainingSnapshots(db, "")
+	}
+	return router
+}
+
 func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worker.Registry) {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -61,6 +72,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	}
 
 	router := gin.New()
+	_ = router.SetTrustedProxies(nil)
 	if enableCompression {
 		router.Use(gzip.Gzip(gzip.DefaultCompression))
 	}
@@ -156,17 +168,23 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	})
 
 	writeGroup.POST("/api/config", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
 		body, err := io.ReadAll(c.Request.Body)
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
 		}
 
-		prevFeatures := config.GetConfig().Features
+		prevCfg := config.GetConfig()
+		prevFeatures := prevCfg.Features
+		prevAccounts := prevCfg.UserAccounts
 		err = config.SaveConfig(body)
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
+		}
+		if !userAccountsEqual(prevAccounts, config.GetConfig().UserAccounts) {
+			invalidateAllSessions(db)
 		}
 		cache.Clear()
 		invalidateJournalDirtyCache()
@@ -647,6 +665,10 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	router.GET("/api/account/tree", GetAccountTreeHandler(db))
 
 	router.NoRoute(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+			RespondError(c, http.StatusNotFound, "NOT_FOUND", "API endpoint not found")
+			return
+		}
 		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(web.Index))
 	})
@@ -732,7 +754,7 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 				hashed := utils.Sha256(tokens[1])
 				for _, userAccount := range userAccounts {
 					if subtle.ConstantTimeCompare([]byte(userAccount.Username), []byte(tokens[0])) == 1 &&
-						subtle.ConstantTimeCompare([]byte(userAccount.Password), []byte("sha256:"+hashed)) == 1 {
+						subtle.ConstantTimeCompare([]byte(strings.ToLower(userAccount.Password)), []byte("sha256:"+hashed)) == 1 {
 						c.Next()
 						return
 					}

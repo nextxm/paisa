@@ -208,6 +208,7 @@
   let cagrSpread = $state(3);
   let adjustForInflation = $state(true);
   let volatility = $state(16);
+  let hasSavedVolatility = false;
 
   let showAssumptions = $state(false);
   let showDna = $state(false);
@@ -270,7 +271,10 @@
       if (saved.inflationRate !== undefined) inflationRate = saved.inflationRate;
       if (saved.cagrSpread !== undefined) cagrSpread = saved.cagrSpread;
       if (saved.adjustForInflation !== undefined) adjustForInflation = saved.adjustForInflation;
-      if (saved.volatility !== undefined) volatility = saved.volatility;
+      if (saved.volatility !== undefined) {
+        volatility = saved.volatility;
+        hasSavedVolatility = true;
+      }
     }
 
     const loadProjection = async (background = false) => {
@@ -298,7 +302,7 @@
         background
       }).catch(() => ({ profile: null }));
       dna = dnaRes.profile;
-      if (dna?.return_volatility) {
+      if (dna?.return_volatility && !hasSavedVolatility) {
         volatility = Math.min(40, Math.max(5, Math.round(dna.return_volatility * 10) / 10));
       }
     };

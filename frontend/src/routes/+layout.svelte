@@ -588,6 +588,7 @@
   const currentRouteDisabled = $derived.by(() => {
     const clean = base && pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
     if (clean.startsWith("/planning")) return !hasAnyEnabledTab("planning");
+    if (clean.startsWith("/wealth")) return !hasAnyEnabledTab("wealth");
     if (clean.startsWith("/tax")) return !hasAnyEnabledTab("tax");
     if (clean.startsWith("/ledger")) return !hasAnyEnabledTab("ledger");
     if (clean.startsWith("/market-data")) return !hasAnyEnabledTab("market_data");
@@ -750,6 +751,8 @@
     syncing = true;
     try {
       await triggerSync(opts);
+      const state = await loadRuntimeConfig();
+      collectionsList = state.collections;
       await invalidateAll();
       renderKey += 1;
     } finally {
@@ -980,7 +983,6 @@
       }
     ],
     "/tax": [
-      { label: "Summary", href: "/tax?tab=summary", icon: FileCheck, feature: ["tax", "summary"] },
       {
         label: "Lot Explorer",
         href: "/tax?tab=lot_explorer",
@@ -1036,6 +1038,17 @@
     );
   }
 
+  const defaultSubTabs: Record<string, string> = {
+    "/cash-flow": "timeline",
+    "/wealth": "overview",
+    "/planning": "projection",
+    "/tax": "lot_explorer",
+    "/ledger": "import",
+    "/spend": "activity",
+    "/plan": "review",
+    "/data": "import"
+  };
+
   function isSubNavActive(href: string, currentPath: string, currentTab: string | null): boolean {
     const [pathPart, queryPart = ""] = href.split("?");
     const cleanPath =
@@ -1043,6 +1056,7 @@
     if (cleanPath !== pathPart) return false;
     const expectedTab = new URLSearchParams(queryPart).get("tab");
     if (!expectedTab) return true;
+    if (!currentTab) return expectedTab === defaultSubTabs[pathPart];
     return currentTab === expectedTab;
   }
 
@@ -2033,57 +2047,59 @@
 {/if}
 
 <!-- Mobile Bottom Navigation -->
-<nav
-  class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 min-h-14 pb-[env(safe-area-inset-bottom)]"
-  aria-label="Mobile navigation"
->
-  {#if $uiLayout === "pillars"}
-    {#each visiblePillarItems as item}
-      {@const Icon = item.icon}
-      {@const active = isPillarNavActive(item.id, pathname, base)}
-      <a
-        href={appPath(item.href)}
-        onclick={() => (mobileMoreOpen = false)}
-        class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
-          ? 'text-[var(--accent)] font-semibold'
-          : 'text-[var(--muted)]'}"
-      >
-        <Icon class="w-4 h-4" />
-        <span>{item.mobileLabel}</span>
-      </a>
-    {/each}
-  {:else}
-    {#each mobilePrimaryItems as item}
-      {@const Icon = item.icon}
-      {@const active = isActive(item.href, pathname)}
-      <a
-        href={appPath(item.href)}
-        onclick={() => (mobileMoreOpen = false)}
-        class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
-          ? 'text-[var(--accent)] font-semibold'
-          : 'text-[var(--muted)]'}"
-      >
-        <Icon class="w-4 h-4" />
-        <span>{item.label}</span>
-      </a>
-    {/each}
-    {#if mobileOverflowItems.length > 0}
-      <button
-        type="button"
-        onclick={() => (mobileMoreOpen = !mobileMoreOpen)}
-        class="flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer {mobileMoreOpen ||
-        mobileOverflowActive
-          ? 'text-[var(--accent)] font-semibold'
-          : 'text-[var(--muted)]'}"
-        aria-expanded={mobileMoreOpen}
-        aria-label="More navigation items"
-      >
-        <MoreHorizontal class="w-4 h-4" />
-        <span>More</span>
-      </button>
+{#if !isLoginRoute}
+  <nav
+    class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 min-h-14 pb-[env(safe-area-inset-bottom)]"
+    aria-label="Mobile navigation"
+  >
+    {#if $uiLayout === "pillars"}
+      {#each visiblePillarItems as item}
+        {@const Icon = item.icon}
+        {@const active = isPillarNavActive(item.id, pathname, base)}
+        <a
+          href={appPath(item.href)}
+          onclick={() => (mobileMoreOpen = false)}
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
+            ? 'text-[var(--accent)] font-semibold'
+            : 'text-[var(--muted)]'}"
+        >
+          <Icon class="w-4 h-4" />
+          <span>{item.mobileLabel}</span>
+        </a>
+      {/each}
+    {:else}
+      {#each mobilePrimaryItems as item}
+        {@const Icon = item.icon}
+        {@const active = isActive(item.href, pathname)}
+        <a
+          href={appPath(item.href)}
+          onclick={() => (mobileMoreOpen = false)}
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
+            ? 'text-[var(--accent)] font-semibold'
+            : 'text-[var(--muted)]'}"
+        >
+          <Icon class="w-4 h-4" />
+          <span>{item.label}</span>
+        </a>
+      {/each}
+      {#if mobileOverflowItems.length > 0}
+        <button
+          type="button"
+          onclick={() => (mobileMoreOpen = !mobileMoreOpen)}
+          class="flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer {mobileMoreOpen ||
+          mobileOverflowActive
+            ? 'text-[var(--accent)] font-semibold'
+            : 'text-[var(--muted)]'}"
+          aria-expanded={mobileMoreOpen}
+          aria-label="More navigation items"
+        >
+          <MoreHorizontal class="w-4 h-4" />
+          <span>More</span>
+        </button>
+      {/if}
     {/if}
-  {/if}
-</nav>
+  </nav>
+{/if}
 
 <!-- Command Palette -->
 {#if cmdOpen}

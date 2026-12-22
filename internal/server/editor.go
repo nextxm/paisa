@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -89,12 +90,14 @@ func sortEditorFileResponse(files []*LedgerFile) {
 	})
 }
 
+var errInvalidFileName = errors.New("Invalid file name")
+
 func GetFile(file LedgerFile) (gin.H, error) {
 	path := config.GetJournalPath()
 	dir := filepath.Dir(path)
 	filePath, err := utils.BuildSubPath(dir, file.Name)
-	if err != nil {
-		return gin.H{"message": "Invalid file name"}, nil
+	if err != nil || filePath == filepath.Clean(dir) {
+		return nil, errInvalidFileName
 	}
 	ledgerFile, err := readLedgerFile(dir, filePath)
 	if err != nil {
@@ -107,8 +110,8 @@ func DeleteBackups(file LedgerFile) (gin.H, error) {
 	path := config.GetJournalPath()
 	dir := filepath.Dir(path)
 	filePath, err := utils.BuildSubPath(dir, file.Name)
-	if err != nil {
-		return gin.H{"message": "Invalid file name"}, nil
+	if err != nil || filePath == filepath.Clean(dir) {
+		return nil, errInvalidFileName
 	}
 
 	if !config.GetConfig().Readonly {

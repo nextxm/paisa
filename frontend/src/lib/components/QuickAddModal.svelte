@@ -120,7 +120,15 @@
         error = "Split mode requires at least 2 split rows.";
         return;
       }
-      const total = validSplits.reduce((s, row) => s + (parseFloat(row.amount) || 0), 0);
+      let total = 0;
+      for (const row of validSplits) {
+        const parsed = Number(row.amount.trim());
+        if (!Number.isFinite(parsed)) {
+          error = `Invalid split amount "${row.amount}".`;
+          return;
+        }
+        total += parsed;
+      }
       payload = {
         date,
         payee: payee.trim(),

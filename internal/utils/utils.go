@@ -356,14 +356,25 @@ func Sha256(str string) string {
 
 func BuildSubPath(baseDirectory string, path string) (string, error) {
 	baseDirectory = filepath.Clean(baseDirectory)
+	if resolvedBase, err := filepath.EvalSymlinks(baseDirectory); err == nil {
+		baseDirectory = filepath.Clean(resolvedBase)
+	}
+
 	fullpath := filepath.Clean(filepath.Join(baseDirectory, filepath.Clean(path)))
+	if resolved, err := filepath.EvalSymlinks(fullpath); err == nil {
+		fullpath = filepath.Clean(resolved)
+	} else if os.IsNotExist(err) {
+		if resolvedParent, perr := filepath.EvalSymlinks(filepath.Dir(fullpath)); perr == nil {
+			fullpath = filepath.Clean(filepath.Join(resolvedParent, filepath.Base(fullpath)))
+		}
+	}
 
 	relpath, err := filepath.Rel(baseDirectory, fullpath)
 	if err != nil {
 		return "", err
 	}
 
-	if strings.Contains(relpath, "..") {
+	if relpath == ".." || strings.HasPrefix(relpath, ".."+string(filepath.Separator)) {
 		return "", errors.New("Not allowed to refer path outside the base directory")
 	}
 

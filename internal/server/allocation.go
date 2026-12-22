@@ -680,9 +680,10 @@ func SaveAllocationTargetsHandler(db *gorm.DB) gin.HandlerFunc {
 			}
 		}
 
-		cfg := config.GetConfig()
-		cfg.AllocationTargets = targets
-		if err := config.SaveConfigObject(cfg); err != nil {
+		if err := config.UpdateConfig(func(cfg *config.Config) error {
+			cfg.AllocationTargets = targets
+			return nil
+		}); err != nil {
 			c.JSON(500, gin.H{"error": "failed to save configuration: " + err.Error()})
 			return
 		}

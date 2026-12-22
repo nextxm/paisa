@@ -54,7 +54,10 @@ func ensureTransactionCacheLoaded(db *gorm.DB) {
 		return
 	}
 
-	postings := query.Init(db).All()
+	postings, err := query.Init(db).AllE()
+	if err != nil {
+		return
+	}
 	txs := make(map[string]Transaction)
 	for _, t := range Build(postings) {
 		txs[t.ID] = t
@@ -75,6 +78,8 @@ func GetById(db *gorm.DB, id string) (Transaction, bool) {
 }
 
 func ClearCache() {
+	tcache.loadMu.Lock()
+	defer tcache.loadMu.Unlock()
 	tcache.mu.Lock()
 	tcache.loaded = false
 	tcache.transactions = nil

@@ -1,9 +1,10 @@
 package india
 
 import (
-	"io"
-
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 
 	"github.com/ananthakumaran/paisa/internal/model/cii"
 	"github.com/ananthakumaran/paisa/internal/scraper/httpclient"
@@ -21,6 +22,9 @@ func GetCostInflationIndex() ([]*cii.CII, error) {
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status code %d fetching CII", resp.StatusCode)
 	}
 
 	type CII struct {

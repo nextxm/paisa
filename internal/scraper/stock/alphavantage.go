@@ -30,7 +30,9 @@ type Match struct {
 }
 
 type ErrorResponse struct {
-	Information string `json:"Information"`
+	Information  string `json:"Information"`
+	Note         string `json:"Note"`
+	ErrorMessage string `json:"Error Message"`
 }
 
 type SearchResponse struct {
@@ -82,6 +84,12 @@ func fetch[R any](url string, response *R) error {
 
 	if errorResponse.Information != "" {
 		return fmt.Errorf("Error response: %s", errorResponse.Information)
+	}
+	if errorResponse.Note != "" {
+		return fmt.Errorf("Rate limit / note response: %s", errorResponse.Note)
+	}
+	if errorResponse.ErrorMessage != "" {
+		return fmt.Errorf("Error response: %s", errorResponse.ErrorMessage)
 	}
 
 	err = json.Unmarshal(respBytes, response)
@@ -152,6 +160,9 @@ func getHistory(code, commodityName string, since time.Time) ([]*price.Price, er
 
 		if needExchangePrice {
 			exchangePrice := utils.BTreeDescendFirstLessOrEqual(exchangePrice, AlphaVantageExchangePrice{Date: dateTime})
+			if exchangePrice.Close.IsZero() {
+				continue
+			}
 			value = value.Mul(exchangePrice.Close)
 		}
 

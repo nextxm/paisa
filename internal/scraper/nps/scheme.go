@@ -1,9 +1,10 @@
 package nps
 
 import (
-	"io"
-
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 
 	"github.com/ananthakumaran/paisa/internal/model/nps/scheme"
 	"github.com/ananthakumaran/paisa/internal/scraper/httpclient"
@@ -21,6 +22,9 @@ func GetSchemes() ([]*scheme.Scheme, error) {
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status code %d fetching NPS schemes", resp.StatusCode)
 	}
 
 	type Scheme struct {

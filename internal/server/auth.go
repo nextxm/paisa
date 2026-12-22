@@ -128,6 +128,29 @@ func invalidateSessionCache(token string) {
 	sessionCacheMu.Unlock()
 }
 
+func invalidateAllSessions(db *gorm.DB) {
+	sessionCacheMu.Lock()
+	sessionCache = make(map[string]cachedSession)
+	sessionCacheMu.Unlock()
+	if db != nil {
+		if err := db.Exec("DELETE FROM sessions").Error; err != nil {
+			log.Warnf("failed to revoke sessions after config update: %v", err)
+		}
+	}
+}
+
+func userAccountsEqual(a, b []config.UserAccount) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Username != b[i].Username || !strings.EqualFold(a[i].Password, b[i].Password) {
+			return false
+		}
+	}
+	return true
+}
+
 // loginRequest is the expected JSON body for POST /api/auth/login.
 type loginRequest struct {
 	Username string `json:"username" binding:"required"`
@@ -184,7 +207,7 @@ func Login(db *gorm.DB) gin.HandlerFunc {
 		authenticated := false
 		for _, ua := range config.GetConfig().UserAccounts {
 			if subtle.ConstantTimeCompare([]byte(ua.Username), []byte(req.Username)) == 1 &&
-				subtle.ConstantTimeCompare([]byte(ua.Password), []byte("sha256:"+hashed)) == 1 {
+				subtle.ConstantTimeCompare([]byte(strings.ToLower(ua.Password)), []byte("sha256:"+hashed)) == 1 {
 				authenticated = true
 				break
 			}

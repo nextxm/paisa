@@ -27,7 +27,11 @@ func Register(postings []posting.Posting) []Balance {
 	current := Balance{Quantity: decimal.Zero}
 	for _, p := range postings {
 		sameDay := p.Date.Equal(current.Date)
-		current = Balance{Date: p.Date, Quantity: p.Quantity.Add(current.Quantity), Commodity: p.Commodity}
+		qty := p.Quantity
+		if current.Commodity == "" || current.Commodity == p.Commodity {
+			qty = qty.Add(current.Quantity)
+		}
+		current = Balance{Date: p.Date, Quantity: qty, Commodity: p.Commodity}
 		if sameDay && len(balances) > 0 {
 			balances = balances[:len(balances)-1]
 		}
@@ -80,8 +84,17 @@ func FilterByGlob(postings []posting.Posting, accounts []string) []posting.Posti
 }
 
 func FIFO(postings []posting.Posting) []posting.Posting {
+	sorted := make([]posting.Posting, len(postings))
+	copy(sorted, postings)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if !sorted[i].Date.Equal(sorted[j].Date) {
+			return sorted[i].Date.Before(sorted[j].Date)
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+
 	var available []posting.Posting
-	for _, p := range postings {
+	for _, p := range sorted {
 		if utils.IsCurrency(p.Commodity) {
 			if p.Amount.GreaterThan(decimal.Zero) {
 				available = append(available, p)

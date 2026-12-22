@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strconv"
+	"net/http"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -28,6 +28,9 @@ func GetNav(schemeCode string, commodityName string) ([]*price.Price, error) {
 	if err != nil {
 		return nil, err
 	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status code %d fetching mutual fund nav", resp.StatusCode)
+	}
 
 	type Data struct {
 		Date string
@@ -49,12 +52,12 @@ func GetNav(schemeCode string, commodityName string) ([]*price.Price, error) {
 		if err != nil {
 			return nil, err
 		}
-		value, err := strconv.ParseFloat(data.Nav, 64)
+		value, err := decimal.NewFromString(data.Nav)
 		if err != nil {
 			return nil, err
 		}
 
-		price := price.Price{Date: date, CommodityType: config.MutualFund, CommodityID: schemeCode, CommodityName: commodityName, Value: decimal.NewFromFloat(value), QuoteCommodity: "INR"}
+		price := price.Price{Date: date, CommodityType: config.MutualFund, CommodityID: schemeCode, CommodityName: commodityName, Value: value, QuoteCommodity: "INR"}
 		prices = append(prices, &price)
 	}
 	return prices, nil
