@@ -1,22 +1,10 @@
 import { writable } from "svelte/store";
 
-export type UiLayoutMode = "classic" | "pillars";
 export type NavPosition = "top" | "left";
 export type PillarId = "today" | "spend" | "wealth" | "plan" | "data";
 
-export const UI_LAYOUT_STORAGE_KEY = "paisa-ui-layout";
 export const NAV_POSITION_STORAGE_KEY = "paisa-nav-position";
 export const SIDEBAR_COLLAPSED_STORAGE_KEY = "paisa-sidebar-collapsed";
-
-function readInitialLayout(): UiLayoutMode {
-  if (typeof window === "undefined") return "pillars";
-  try {
-    const saved = localStorage.getItem(UI_LAYOUT_STORAGE_KEY);
-    return saved === "classic" ? "classic" : "pillars";
-  } catch {
-    return "pillars";
-  }
-}
 
 function readInitialNavPosition(): NavPosition {
   if (typeof window === "undefined") return "top";
@@ -37,26 +25,8 @@ function readInitialSidebarCollapsed(): boolean {
   }
 }
 
-export const uiLayout = writable<UiLayoutMode>(readInitialLayout());
 export const navPosition = writable<NavPosition>(readInitialNavPosition());
 export const sidebarCollapsed = writable<boolean>(readInitialSidebarCollapsed());
-
-export function setUiLayout(mode: UiLayoutMode): void {
-  uiLayout.set(mode);
-  if (typeof window !== "undefined") {
-    try {
-      localStorage.setItem(UI_LAYOUT_STORAGE_KEY, mode);
-    } catch {
-      // ignore storage errors
-    }
-  }
-}
-
-export function toggleUiLayout(current: UiLayoutMode): UiLayoutMode {
-  const next: UiLayoutMode = current === "classic" ? "pillars" : "classic";
-  setUiLayout(next);
-  return next;
-}
 
 export function setNavPosition(pos: NavPosition): void {
   navPosition.set(pos);
@@ -94,10 +64,10 @@ export function toggleSidebarCollapsed(current: boolean): boolean {
 
 const PILLAR_ROUTE_PREFIXES: Record<PillarId, readonly string[]> = {
   today: ["/"],
-  spend: ["/spend", "/transactions", "/cash-flow", "/accounts"],
+  spend: ["/spend", "/accounts"],
   wealth: ["/wealth"],
-  plan: ["/plan", "/planning", "/tax", "/reports"],
-  data: ["/data", "/ledger", "/market-data"]
+  plan: ["/plan"],
+  data: ["/data"]
 };
 
 export function isPillarNavActive(pillarId: PillarId, pathname: string, basePath = ""): boolean {
@@ -109,8 +79,7 @@ export function isPillarNavActive(pillarId: PillarId, pathname: string, basePath
   return PILLAR_ROUTE_PREFIXES[pillarId].some((prefix) => normalized.startsWith(prefix));
 }
 
-export function resolveLayoutHref(href: string, mode: UiLayoutMode): string {
-  if (mode === "classic") return href;
+export function resolveLayoutHref(href: string): string {
   const [pathPart, queryPart = ""] = href.split("?");
   const params = new URLSearchParams(queryPart);
   const tab = params.get("tab") || "";

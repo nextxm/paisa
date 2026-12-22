@@ -5,7 +5,7 @@
   import { ExternalLink } from "lucide-svelte";
   import { apiGet, featuresStore, runtime } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
-  import { navPosition, setNavPosition, setUiLayout, uiLayout } from "$lib/ui_layout";
+  import { navPosition, setNavPosition } from "$lib/ui_layout";
   import Logo from "$lib/components/Logo.svelte";
   import ConfigPanel from "$lib/components/ConfigPanel.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
@@ -86,33 +86,6 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <div
-        class="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs"
-      >
-        <span class="text-[var(--muted)]">Navigation:</span>
-        <div
-          class="inline-flex rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5"
-        >
-          <button
-            type="button"
-            onclick={() => setUiLayout("classic")}
-            class="px-2 py-0.5 rounded cursor-pointer {$uiLayout === 'classic'
-              ? 'bg-[var(--surface)] font-semibold text-[var(--text)]'
-              : 'text-[var(--muted)]'}"
-          >
-            Classic
-          </button>
-          <button
-            type="button"
-            onclick={() => setUiLayout("pillars")}
-            class="px-2 py-0.5 rounded cursor-pointer {$uiLayout === 'pillars'
-              ? 'bg-[var(--surface)] font-semibold text-[var(--text)]'
-              : 'text-[var(--muted)]'}"
-          >
-            5-Pillar
-          </button>
-        </div>
-      </div>
       <div
         class="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs"
       >

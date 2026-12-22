@@ -31,7 +31,7 @@
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
   import { isAccountClosed } from "$lib/closed_accounts";
-  import { resolveLayoutHref, uiLayout } from "$lib/ui_layout";
+  import { resolveLayoutHref } from "$lib/ui_layout";
 
   type WidgetKey =
     | "networth"
@@ -385,7 +385,7 @@
               </div>
               {#if chk.action_href}
                 <a
-                  href={appPath(resolveLayoutHref(chk.action_href, $uiLayout))}
+                  href={appPath(resolveLayoutHref(chk.action_href))}
                   class="font-medium text-[var(--accent)] hover:underline shrink-0"
                 >
                   {chk.action_label || "Fix"} →
@@ -560,7 +560,7 @@
                 Checking Balances
               </span>
               <a
-                href={appPath(resolveLayoutHref("/wealth?tab=assets", $uiLayout))}
+                href={appPath(resolveLayoutHref("/wealth?tab=assets"))}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>All accounts</span>
@@ -601,7 +601,7 @@
                 Investment Income (TTM)
               </span>
               <a
-                href={appPath(resolveLayoutHref("/wealth?tab=income", $uiLayout))}
+                href={appPath(resolveLayoutHref("/wealth?tab=income"))}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>Details</span>
@@ -644,7 +644,7 @@
                 Cash Flow
               </span>
               <a
-                href={appPath(resolveLayoutHref("/cash-flow", $uiLayout))}
+                href={appPath(resolveLayoutHref("/cash-flow"))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 Details →
@@ -701,7 +701,7 @@
                 Budget ({dayjs(`${selectedMonth}-01`).format("MMM YYYY")})
               </span>
               <a
-                href={appPath(resolveLayoutHref("/cash-flow?tab=budget", $uiLayout))}
+                href={appPath(resolveLayoutHref("/cash-flow?tab=budget"))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 Manage →
@@ -742,7 +742,7 @@
                 Goals
               </span>
               <a
-                href={appPath(resolveLayoutHref("/planning?tab=goals", $uiLayout))}
+                href={appPath(resolveLayoutHref("/planning?tab=goals"))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 View all →
@@ -835,7 +835,7 @@
                 Recurring
               </span>
               <a
-                href={appPath(resolveLayoutHref("/cash-flow?tab=recurring", $uiLayout))}
+                href={appPath(resolveLayoutHref("/cash-flow?tab=recurring"))}
                 class="text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 View all →
@@ -863,7 +863,7 @@
                 Recent Transactions
               </span>
               <a
-                href={appPath(resolveLayoutHref("/transactions", $uiLayout))}
+                href={appPath(resolveLayoutHref("/transactions"))}
                 class="inline-flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)]"
               >
                 <span>View all</span>

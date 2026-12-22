@@ -94,7 +94,6 @@
     setNavPosition,
     sidebarCollapsed,
     toggleSidebarCollapsed,
-    uiLayout,
     type PillarId
   } from "$lib/ui_layout";
   import { onMount, tick, type Snippet } from "svelte";
@@ -241,29 +240,12 @@
     featureModule?: FeatureModuleId;
   }
 
-  const navItems: NavItem[] = [
-    { label: "Dashboard", href: "/", icon: Home },
-    { label: "Transactions", href: "/transactions", icon: ArrowLeftRight },
-    { label: "Cash Flow", href: "/cash-flow", icon: TrendingUp, featureModule: "cash_flow" },
-    { label: "Wealth", href: "/wealth", icon: Landmark, featureModule: "wealth" },
-    { label: "Planning", href: "/planning", icon: Compass, featureModule: "planning" },
-    { label: "Tax", href: "/tax", icon: Receipt, featureModule: "tax" },
-    { label: "Reports", href: "/reports", icon: FileText },
-    { label: "Ledger", href: "/ledger", icon: BookOpen, featureModule: "ledger" },
-    { label: "Market Data", href: "/market-data", icon: Coins, featureModule: "market_data" },
-    { label: "Settings", href: "/settings", icon: Settings }
-  ];
-
   function hasAnyEnabledTab(moduleId: FeatureModuleId): boolean {
     const meta = FEATURE_MODULES.find((m) => m.id === moduleId);
     if (!meta) return true;
     if (!isModuleEnabled($featuresStore, moduleId)) return false;
     return meta.tabs.some((t) => isFeatureEnabled($featuresStore, moduleId, t.id));
   }
-
-  const visibleNavItems = $derived(
-    navItems.filter((item) => !item.featureModule || hasAnyEnabledTab(item.featureModule))
-  );
 
   interface PillarNavItem {
     id: PillarId;
@@ -297,13 +279,6 @@
 
   const visiblePillarItems = $derived(
     pillarNavItems.filter((item) => !item.featureModule || hasAnyEnabledTab(item.featureModule))
-  );
-  const mobilePrimaryItems = $derived(
-    visibleNavItems.length <= 5 ? visibleNavItems : visibleNavItems.slice(0, 4)
-  );
-  const mobileOverflowItems = $derived(visibleNavItems.length <= 5 ? [] : visibleNavItems.slice(4));
-  const mobileOverflowActive = $derived(
-    mobileOverflowItems.some((item) => isActive(item.href, pathname))
   );
 
   const tabItems: PaletteCommand[] = [
@@ -587,11 +562,7 @@
   const isSyncActive = $derived(syncing || hasRunningJob);
   const currentRouteDisabled = $derived.by(() => {
     const clean = base && pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
-    if (clean.startsWith("/planning")) return !hasAnyEnabledTab("planning");
     if (clean.startsWith("/wealth")) return !hasAnyEnabledTab("wealth");
-    if (clean.startsWith("/tax")) return !hasAnyEnabledTab("tax");
-    if (clean.startsWith("/ledger")) return !hasAnyEnabledTab("ledger");
-    if (clean.startsWith("/market-data")) return !hasAnyEnabledTab("market_data");
     if (clean.startsWith("/spend")) return !hasAnyEnabledTab("cash_flow");
     if (clean.startsWith("/plan")) return false;
     if (clean.startsWith("/data"))
@@ -601,13 +572,10 @@
 
   const filteredCommands = $derived.by(() => {
     const q = cmdQuery.trim().toLowerCase();
-    const baseItems =
-      $uiLayout === "pillars"
-        ? [
-            ...visiblePillarItems.map((p) => ({ label: p.label, href: p.href, icon: p.icon })),
-            { label: "Settings", href: "/settings", icon: Settings }
-          ]
-        : visibleNavItems;
+    const baseItems = [
+      ...visiblePillarItems.map((p) => ({ label: p.label, href: p.href, icon: p.icon })),
+      { label: "Settings", href: "/settings", icon: Settings }
+    ];
     return baseItems.filter((item) => item.label.toLowerCase().includes(q));
   });
   const visibleTabItems = $derived(
@@ -618,7 +586,7 @@
       )
       .map((item) => ({
         ...item,
-        href: resolveLayoutHref(item.href, $uiLayout)
+        href: resolveLayoutHref(item.href)
       }))
   );
   const filteredTabs = $derived.by(() => {
@@ -777,16 +745,6 @@
 
   const isLoginRoute = $derived(pathname.endsWith("/login"));
   const useLeftSidebar = $derived($navPosition === "left" && !isLoginRoute);
-  const classicSidebarGroups = $derived.by(() => {
-    const byHref = new Map(visibleNavItems.map((i) => [i.href, i]));
-    const pick = (hrefs: string[]) =>
-      hrefs.map((h) => byHref.get(h)).filter((x): x is NavItem => Boolean(x));
-    return [
-      { label: "Core", items: pick(["/", "/transactions", "/cash-flow"]) },
-      { label: "Wealth & Plan", items: pick(["/wealth", "/planning", "/tax", "/reports"]) },
-      { label: "Data", items: pick(["/ledger", "/market-data"]) }
-    ].filter((g) => g.items.length > 0);
-  });
 
   interface SidebarSubItem {
     label: string;
@@ -888,149 +846,6 @@
     ]
   };
 
-  const classicSubItems: Record<string, SidebarSubItem[]> = {
-    "/cash-flow": [
-      {
-        label: "Timeline",
-        href: "/cash-flow?tab=cashflow",
-        icon: BarChart2,
-        feature: ["cash_flow", "cashflow"]
-      },
-      {
-        label: "Statement",
-        href: "/cash-flow?tab=statement",
-        icon: FileText,
-        feature: ["cash_flow", "statement"]
-      },
-      {
-        label: "Money Flow",
-        href: "/cash-flow?tab=sankey",
-        icon: GitBranch,
-        feature: ["cash_flow", "sankey"]
-      },
-      {
-        label: "Expenses",
-        href: "/cash-flow?tab=expenses",
-        icon: Receipt,
-        feature: ["cash_flow", "expenses"]
-      },
-      {
-        label: "Budgets",
-        href: "/cash-flow?tab=budget",
-        icon: Wallet,
-        feature: ["cash_flow", "budget"]
-      },
-      {
-        label: "Recurring",
-        href: "/cash-flow?tab=recurring",
-        icon: Repeat,
-        feature: ["cash_flow", "recurring"]
-      }
-    ],
-    "/wealth": [
-      { label: "Overview", href: "/wealth?tab=overview", icon: LayoutGrid },
-      {
-        label: "Assets",
-        href: "/wealth?tab=assets",
-        icon: Wallet,
-        feature: ["wealth", "assets"]
-      },
-      {
-        label: "Investments",
-        href: "/wealth?tab=investments",
-        icon: BarChart3,
-        feature: ["wealth", "investments"]
-      },
-      {
-        label: "Allocation",
-        href: "/wealth?tab=allocation",
-        icon: PieChart,
-        feature: ["wealth", "allocation"]
-      },
-      {
-        label: "Portfolio",
-        href: "/wealth?tab=portfolio",
-        icon: Briefcase,
-        feature: ["wealth", "portfolio"]
-      },
-      {
-        label: "Income",
-        href: "/wealth?tab=income",
-        icon: Coins,
-        feature: ["wealth", "income"]
-      },
-      { label: "Liabilities", href: "/wealth?tab=liabilities", icon: CreditCard }
-    ],
-    "/planning": [
-      {
-        label: "Projections",
-        href: "/planning?tab=projection",
-        icon: LineChart,
-        feature: ["planning", "projection"]
-      },
-      { label: "Goals", href: "/planning?tab=goals", icon: Target, feature: ["planning", "goals"] },
-      {
-        label: "What-If",
-        href: "/planning?tab=whatif",
-        icon: SlidersHorizontal,
-        feature: ["planning", "whatif"]
-      },
-      {
-        label: "Drawdown",
-        href: "/planning?tab=drawdown",
-        icon: TrendingDown,
-        feature: ["planning", "drawdown"]
-      }
-    ],
-    "/tax": [
-      {
-        label: "Lot Explorer",
-        href: "/tax?tab=lot_explorer",
-        icon: Scale,
-        feature: ["tax", "lot_explorer"]
-      },
-      {
-        label: "Harvesting",
-        href: "/tax?tab=harvest",
-        icon: Calculator,
-        feature: ["tax", "harvest"]
-      },
-      {
-        label: "Capital Gains",
-        href: "/tax?tab=capital_gains",
-        icon: BarChart3,
-        feature: ["tax", "capital_gains"]
-      },
-      {
-        label: "Foreign Assets",
-        href: "/tax?tab=schedule_fa",
-        icon: Globe,
-        feature: ["tax", "schedule_fa"]
-      }
-    ],
-    "/ledger": [
-      { label: "Import", href: "/ledger?tab=import", icon: Upload, feature: ["ledger", "import"] },
-      {
-        label: "Sheets",
-        href: "/ledger?tab=sheets",
-        icon: FileSpreadsheet,
-        feature: ["ledger", "sheets"]
-      },
-      {
-        label: "Editor",
-        href: "/ledger?tab=editor",
-        icon: FileCode,
-        feature: ["ledger", "editor"]
-      },
-      {
-        label: "Health",
-        href: "/ledger?tab=health",
-        icon: ShieldCheck,
-        feature: ["ledger", "health"]
-      }
-    ]
-  };
-
   function visibleSubItems(items: SidebarSubItem[] | undefined): SidebarSubItem[] {
     if (!items) return [];
     return items.filter(
@@ -1039,11 +854,7 @@
   }
 
   const defaultSubTabs: Record<string, string> = {
-    "/cash-flow": "timeline",
     "/wealth": "overview",
-    "/planning": "projection",
-    "/tax": "lot_explorer",
-    "/ledger": "import",
     "/spend": "activity",
     "/plan": "review",
     "/data": "import"
@@ -1389,7 +1200,7 @@
                           : 'bg-[var(--accent)]'}"
                     ></span>
                     <a
-                      href={appPath(resolveLayoutHref(alert.href, $uiLayout))}
+                      href={appPath(resolveLayoutHref(alert.href))}
                       onclick={() => (alertsMenuOpen = false)}
                       class="flex-1 min-w-0 hover:text-[var(--accent)] transition-colors"
                     >
@@ -1524,7 +1335,7 @@
       </div>
     {/if}
 
-    {#if $uiLayout === "pillars" && !useLeftSidebar}
+    {#if !useLeftSidebar}
       <a
         href={appPath("/settings")}
         class="p-2 rounded-lg transition-colors {isActive('/settings', pathname)
@@ -1623,126 +1434,72 @@
       {/if}
 
       <nav class="flex-1 overflow-y-auto px-2 py-2 space-y-3" aria-label="Primary">
-        {#if $uiLayout === "pillars"}
-          <div class="space-y-1">
-            {#each visiblePillarItems as item}
-              {@const Icon = item.icon}
-              {@const active = isPillarNavActive(item.id, pathname, base)}
-              {@const subItems = visibleSubItems(pillarSubItems[item.id])}
-              <div>
-                <a
-                  href={appPath(item.href)}
-                  title={item.label}
-                  class="flex items-center {$sidebarCollapsed
-                    ? 'justify-center px-0 py-2'
-                    : 'gap-2.5 px-2.5 py-2'} rounded-lg text-sm font-medium transition-colors {active
-                    ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
-                    : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
-                >
-                  <Icon class="w-4 h-4 shrink-0" />
-                  {#if !$sidebarCollapsed}
-                    <span class="truncate">{item.label}</span>
-                  {/if}
-                </a>
-                {#if subItems.length > 0}
-                  {#if $sidebarCollapsed}
-                    <div class="space-y-0.5 mt-0.5 pt-0.5 border-t border-[var(--border)]/50">
-                      {#each subItems as sub}
-                        {@const SubIcon = sub.icon}
-                        {@const subActive = isSubNavActive(
-                          sub.href,
-                          pathname,
-                          $page.url.searchParams.get("tab")
-                        )}
-                        <a
-                          href={appPath(sub.href)}
-                          title={`${item.label} · ${sub.label}`}
-                          class="flex items-center justify-center px-0 py-1.5 rounded-lg transition-colors {subActive
-                            ? 'bg-[var(--accent)]/12 text-[var(--accent)]'
-                            : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
-                        >
-                          <SubIcon class="w-4 h-4 shrink-0" />
-                        </a>
-                      {/each}
-                    </div>
-                  {:else}
-                    <div class="ml-4 pl-2.5 border-l border-[var(--border)] space-y-0.5 mt-0.5">
-                      {#each subItems as sub}
-                        {@const SubIcon = sub.icon}
-                        {@const subActive = isSubNavActive(
-                          sub.href,
-                          pathname,
-                          $page.url.searchParams.get("tab")
-                        )}
-                        <a
-                          href={appPath(sub.href)}
-                          class="flex items-center gap-2 px-2 py-1 rounded-md text-[13px] truncate transition-colors {subActive
-                            ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                            : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-                        >
-                          <SubIcon class="w-3.5 h-3.5 shrink-0 opacity-80" />
-                          <span class="truncate">{sub.label}</span>
-                        </a>
-                      {/each}
-                    </div>
-                  {/if}
+        <div class="space-y-1">
+          {#each visiblePillarItems as item}
+            {@const Icon = item.icon}
+            {@const active = isPillarNavActive(item.id, pathname, base)}
+            {@const subItems = visibleSubItems(pillarSubItems[item.id])}
+            <div>
+              <a
+                href={appPath(item.href)}
+                title={item.label}
+                class="flex items-center {$sidebarCollapsed
+                  ? 'justify-center px-0 py-2'
+                  : 'gap-2.5 px-2.5 py-2'} rounded-lg text-sm font-medium transition-colors {active
+                  ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+              >
+                <Icon class="w-4 h-4 shrink-0" />
+                {#if !$sidebarCollapsed}
+                  <span class="truncate">{item.label}</span>
                 {/if}
-              </div>
-            {/each}
-          </div>
-        {:else}
-          {#each classicSidebarGroups as group}
-            <div class="space-y-0.5">
-              {#if !$sidebarCollapsed}
-                <div
-                  class="px-2.5 pt-1 pb-0.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]/80"
-                >
-                  {group.label}
-                </div>
+              </a>
+              {#if subItems.length > 0}
+                {#if $sidebarCollapsed}
+                  <div class="space-y-0.5 mt-0.5 pt-0.5 border-t border-[var(--border)]/50">
+                    {#each subItems as sub}
+                      {@const SubIcon = sub.icon}
+                      {@const subActive = isSubNavActive(
+                        sub.href,
+                        pathname,
+                        $page.url.searchParams.get("tab")
+                      )}
+                      <a
+                        href={appPath(sub.href)}
+                        title={`${item.label} · ${sub.label}`}
+                        class="flex items-center justify-center px-0 py-1.5 rounded-lg transition-colors {subActive
+                          ? 'bg-[var(--accent)]/12 text-[var(--accent)]'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+                      >
+                        <SubIcon class="w-4 h-4 shrink-0" />
+                      </a>
+                    {/each}
+                  </div>
+                {:else}
+                  <div class="ml-4 pl-2.5 border-l border-[var(--border)] space-y-0.5 mt-0.5">
+                    {#each subItems as sub}
+                      {@const SubIcon = sub.icon}
+                      {@const subActive = isSubNavActive(
+                        sub.href,
+                        pathname,
+                        $page.url.searchParams.get("tab")
+                      )}
+                      <a
+                        href={appPath(sub.href)}
+                        class="flex items-center gap-2 px-2 py-1 rounded-md text-[13px] truncate transition-colors {subActive
+                          ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                      >
+                        <SubIcon class="w-3.5 h-3.5 shrink-0 opacity-80" />
+                        <span class="truncate">{sub.label}</span>
+                      </a>
+                    {/each}
+                  </div>
+                {/if}
               {/if}
-              {#each group.items as item}
-                {@const Icon = item.icon}
-                {@const active = isActive(item.href, pathname)}
-                {@const subItems = visibleSubItems(classicSubItems[item.href])}
-                <div>
-                  <a
-                    href={appPath(item.href)}
-                    title={item.label}
-                    class="flex items-center {$sidebarCollapsed
-                      ? 'justify-center px-0 py-2'
-                      : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
-                      ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
-                      : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
-                  >
-                    <Icon class="w-4 h-4 shrink-0" />
-                    {#if !$sidebarCollapsed}
-                      <span class="truncate">{item.label}</span>
-                    {/if}
-                  </a>
-                  {#if !$sidebarCollapsed && subItems.length > 0}
-                    <div class="ml-4 pl-2.5 border-l border-[var(--border)] space-y-0.5 mt-0.5">
-                      {#each subItems as sub}
-                        {@const subActive = isSubNavActive(
-                          sub.href,
-                          pathname,
-                          $page.url.searchParams.get("tab")
-                        )}
-                        <a
-                          href={appPath(sub.href)}
-                          class="block px-2 py-1 rounded-md text-[11px] truncate transition-colors {subActive
-                            ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                            : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-                        >
-                          {sub.label}
-                        </a>
-                      {/each}
-                    </div>
-                  {/if}
-                </div>
-              {/each}
             </div>
           {/each}
-        {/if}
+        </div>
       </nav>
 
       <div class="border-t border-[var(--border)] p-2 space-y-1 shrink-0">
@@ -1822,73 +1579,38 @@
               class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto"
               aria-label="Primary"
             >
-              {#if $uiLayout === "pillars"}
-                {#each visiblePillarItems as item}
-                  {@const Icon = item.icon}
-                  {@const active = isPillarNavActive(item.id, pathname, base)}
-                  {@const subItems = visibleSubItems(pillarSubItems[item.id])}
-                  <div
-                    class="relative shrink-0"
-                    role="none"
-                    onmouseenter={(e) => showTopDropdown(item.id, e.currentTarget, subItems)}
-                    onmouseleave={scheduleCloseTopDropdown}
-                    onfocusin={(e) => showTopDropdown(item.id, e.currentTarget, subItems)}
-                    onfocusout={scheduleCloseTopDropdown}
+              {#each visiblePillarItems as item}
+                {@const Icon = item.icon}
+                {@const active = isPillarNavActive(item.id, pathname, base)}
+                {@const subItems = visibleSubItems(pillarSubItems[item.id])}
+                <div
+                  class="relative shrink-0"
+                  role="none"
+                  onmouseenter={(e) => showTopDropdown(item.id, e.currentTarget, subItems)}
+                  onmouseleave={scheduleCloseTopDropdown}
+                  onfocusin={(e) => showTopDropdown(item.id, e.currentTarget, subItems)}
+                  onfocusout={scheduleCloseTopDropdown}
+                >
+                  <a
+                    href={appPath(item.href)}
+                    title={item.label}
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors {active
+                      ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
                   >
-                    <a
-                      href={appPath(item.href)}
-                      title={item.label}
-                      class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors {active
-                        ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                        : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-                    >
-                      <Icon class="w-3.5 h-3.5 shrink-0" />
-                      <span>{item.label}</span>
-                      {#if subItems.length > 0}
-                        <ChevronDown
-                          class="w-3 h-3 opacity-60 transition-transform {openTopDropdown?.key ===
-                          item.id
-                            ? 'rotate-180'
-                            : ''}"
-                        />
-                      {/if}
-                    </a>
-                  </div>
-                {/each}
-              {:else}
-                {#each visibleNavItems as item}
-                  {@const Icon = item.icon}
-                  {@const active = isActive(item.href, pathname)}
-                  {@const subItems = visibleSubItems(classicSubItems[item.href])}
-                  <div
-                    class="relative shrink-0"
-                    role="none"
-                    onmouseenter={(e) => showTopDropdown(item.href, e.currentTarget, subItems)}
-                    onmouseleave={scheduleCloseTopDropdown}
-                    onfocusin={(e) => showTopDropdown(item.href, e.currentTarget, subItems)}
-                    onfocusout={scheduleCloseTopDropdown}
-                  >
-                    <a
-                      href={appPath(item.href)}
-                      title={item.label}
-                      class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors {active
-                        ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-                        : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-                    >
-                      <Icon class="w-3.5 h-3.5 shrink-0" />
-                      <span class="hidden lg:inline">{item.label}</span>
-                      {#if subItems.length > 0}
-                        <ChevronDown
-                          class="hidden lg:inline w-3 h-3 opacity-60 transition-transform {openTopDropdown?.key ===
-                          item.href
-                            ? 'rotate-180'
-                            : ''}"
-                        />
-                      {/if}
-                    </a>
-                  </div>
-                {/each}
-              {/if}
+                    <Icon class="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                    {#if subItems.length > 0}
+                      <ChevronDown
+                        class="w-3 h-3 opacity-60 transition-transform {openTopDropdown?.key ===
+                        item.id
+                          ? 'rotate-180'
+                          : ''}"
+                      />
+                    {/if}
+                  </a>
+                </div>
+              {/each}
             </nav>
             {#if openTopDropdown}
               <div
@@ -2017,87 +1739,25 @@
   </a>
 {/if}
 
-{#if mobileMoreOpen && mobileOverflowItems.length > 0}
-  <div class="print:hidden md:hidden fixed inset-0 z-30">
-    <button
-      type="button"
-      class="fixed inset-0 bg-black/35"
-      aria-label="Close mobile menu"
-      onclick={() => (mobileMoreOpen = false)}
-    ></button>
-    <div
-      class="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-xl p-2 grid grid-cols-2 gap-1.5"
-    >
-      {#each mobileOverflowItems as item}
-        {@const Icon = item.icon}
-        {@const active = isActive(item.href, pathname)}
-        <a
-          href={appPath(item.href)}
-          onclick={() => (mobileMoreOpen = false)}
-          class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs transition-colors {active
-            ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
-            : 'text-[var(--text)] hover:bg-[var(--surface-elevated)]'}"
-        >
-          <Icon class="w-4 h-4 shrink-0" />
-          <span class="truncate">{item.label}</span>
-        </a>
-      {/each}
-    </div>
-  </div>
-{/if}
-
 <!-- Mobile Bottom Navigation -->
 {#if !isLoginRoute}
   <nav
     class="print:hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--surface)] border-t border-[var(--border)] grid grid-cols-5 min-h-14 pb-[env(safe-area-inset-bottom)]"
     aria-label="Mobile navigation"
   >
-    {#if $uiLayout === "pillars"}
-      {#each visiblePillarItems as item}
-        {@const Icon = item.icon}
-        {@const active = isPillarNavActive(item.id, pathname, base)}
-        <a
-          href={appPath(item.href)}
-          onclick={() => (mobileMoreOpen = false)}
-          class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
-            ? 'text-[var(--accent)] font-semibold'
-            : 'text-[var(--muted)]'}"
-        >
-          <Icon class="w-4 h-4" />
-          <span>{item.mobileLabel}</span>
-        </a>
-      {/each}
-    {:else}
-      {#each mobilePrimaryItems as item}
-        {@const Icon = item.icon}
-        {@const active = isActive(item.href, pathname)}
-        <a
-          href={appPath(item.href)}
-          onclick={() => (mobileMoreOpen = false)}
-          class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
-            ? 'text-[var(--accent)] font-semibold'
-            : 'text-[var(--muted)]'}"
-        >
-          <Icon class="w-4 h-4" />
-          <span>{item.label}</span>
-        </a>
-      {/each}
-      {#if mobileOverflowItems.length > 0}
-        <button
-          type="button"
-          onclick={() => (mobileMoreOpen = !mobileMoreOpen)}
-          class="flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-pointer {mobileMoreOpen ||
-          mobileOverflowActive
-            ? 'text-[var(--accent)] font-semibold'
-            : 'text-[var(--muted)]'}"
-          aria-expanded={mobileMoreOpen}
-          aria-label="More navigation items"
-        >
-          <MoreHorizontal class="w-4 h-4" />
-          <span>More</span>
-        </button>
-      {/if}
-    {/if}
+    {#each visiblePillarItems as item}
+      {@const Icon = item.icon}
+      {@const active = isPillarNavActive(item.id, pathname, base)}
+      <a
+        href={appPath(item.href)}
+        class="flex flex-col items-center justify-center gap-0.5 text-[11px] {active
+          ? 'text-[var(--accent)] font-semibold'
+          : 'text-[var(--muted)]'}"
+      >
+        <Icon class="w-4 h-4" />
+        <span>{item.mobileLabel}</span>
+      </a>
+    {/each}
   </nav>
 {/if}
 

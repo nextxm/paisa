@@ -67,7 +67,6 @@
     type Posting
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
-  import { uiLayout } from "$lib/ui_layout";
 
   let overviewSubView = $state<"networth" | "assets">("networth");
   let allocationSubView = $state<"targets" | "portfolio">("targets");
@@ -1088,7 +1087,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <IncludeClosedToggle />
-      {#if activeTab === "overview" && ($uiLayout === "classic" || overviewSubView === "networth")}
+      {#if activeTab === "overview" && overviewSubView === "networth"}
         <div
           class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
         >
@@ -1104,7 +1103,7 @@
             </button>
           {/each}
         </div>
-      {:else if activeTab === "assets" || ($uiLayout === "pillars" && activeTab === "overview" && overviewSubView === "assets")}
+      {:else if activeTab === "overview" && overviewSubView === "assets"}
         <div class="flex flex-wrap items-center gap-2">
           <input
             type="date"
@@ -1169,7 +1168,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each ($uiLayout === "pillars" ? [{ id: "overview", label: "Overview & Assets" }, { id: "investments", label: "Investments" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Income & Maturity" }, { id: "liabilities", label: "Debt & Credit" }] : [{ id: "overview", label: "Overview" }, { id: "assets", label: "Assets" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation" }, { id: "portfolio", label: "Portfolio" }, { id: "income", label: "Inv. Income" }, { id: "liabilities", label: "Debt & Cards" }]).filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
+    {#each [{ id: "overview", label: "Overview & Assets" }, { id: "investments", label: "Investments" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Income & Maturity" }, { id: "liabilities", label: "Debt & Credit" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===
@@ -1191,41 +1190,39 @@
       <p class="text-xs text-[var(--muted)] mt-1">{error}</p>
     </div>
   {:else if activeTab === "overview"}
-    {#if $uiLayout === "pillars"}
-      <div class="flex items-center gap-2">
-        <div
-          class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
+    <div class="flex items-center gap-2">
+      <div
+        class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
+      >
+        <button
+          type="button"
+          onclick={() => {
+            overviewSubView = "networth";
+            setViewParam($page.url, "networth", "networth");
+          }}
+          class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'networth'
+            ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
+            : 'text-[var(--muted)]'}"
         >
+          Net Worth
+        </button>
+        {#if isFeatureEnabled($featuresStore, "wealth", "assets")}
           <button
             type="button"
             onclick={() => {
-              overviewSubView = "networth";
-              setViewParam($page.url, "networth", "networth");
+              overviewSubView = "assets";
+              setViewParam($page.url, "assets", "networth");
             }}
-            class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'networth'
+            class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'assets'
               ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
               : 'text-[var(--muted)]'}"
           >
-            Net Worth
+            Asset Register
           </button>
-          {#if isFeatureEnabled($featuresStore, "wealth", "assets")}
-            <button
-              type="button"
-              onclick={() => {
-                overviewSubView = "assets";
-                setViewParam($page.url, "assets", "networth");
-              }}
-              class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'assets'
-                ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
-                : 'text-[var(--muted)]'}"
-            >
-              Asset Register
-            </button>
-          {/if}
-        </div>
+        {/if}
       </div>
-    {/if}
-    {#if $uiLayout === "pillars" && overviewSubView === "assets"}
+    </div>
+    {#if overviewSubView === "assets"}
       <AssetsTab
         {filteredAssets}
         {flatAssets}
@@ -2082,7 +2079,7 @@
   {:else if activeTab === "inv_timeline"}
     <InvTimelineTab {monthlyInvestmentColumns} {investmentYearly} />
   {:else if activeTab === "allocation"}
-    {#if $uiLayout === "pillars" && isFeatureEnabled($featuresStore, "wealth", "portfolio")}
+    {#if isFeatureEnabled($featuresStore, "wealth", "portfolio")}
       <div class="flex items-center gap-2">
         <div
           class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
@@ -2114,7 +2111,7 @@
         </div>
       </div>
     {/if}
-    {#if $uiLayout === "pillars" && allocationSubView === "portfolio"}
+    {#if allocationSubView === "portfolio"}
       <PortfolioTab
         {portfolioSecurityType}
         {portfolioRating}

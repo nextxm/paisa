@@ -13,7 +13,6 @@
   } from "$lib/api";
   import { ALL_SECTIONS, CONFIG_GROUPS, DEFAULT_SECTION_ID } from "$lib/config_sections";
   import { isFeatureEnabled, normalizeFeaturesForSave, type FeaturesConfig } from "$lib/features";
-  import { setUiLayout, uiLayout } from "$lib/ui_layout";
   import ConfigSchemaField, { type JsonSchemaNode } from "./ConfigSchemaField.svelte";
   import FeaturesConfigSection from "./FeaturesConfigSection.svelte";
 
@@ -257,7 +256,11 @@
                       draft = parsed as Record<string, unknown>;
                     }
                   } catch {
-                    if (!confirm("Raw JSON has unsaved or invalid edits. Discard them and switch section?")) {
+                    if (
+                      !confirm(
+                        "Raw JSON has unsaved or invalid edits. Discard them and switch section?"
+                      )
+                    ) {
                       return;
                     }
                     rawJsonText = JSON.stringify(draft, null, 2);
@@ -455,42 +458,6 @@
             {/if}
           </div>
         {:else}
-          {#if activeSectionId === "display-format"}
-            <div
-              class="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/30 p-3.5 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div>
-                <div class="text-xs font-medium">Navigation Layout</div>
-                <p class="text-[11px] text-[var(--muted)] mt-0.5">
-                  Choose between the default 5-Pillar workspace or the Classic 10-item navigation.
-                </p>
-              </div>
-              <div
-                role="group"
-                aria-label="Navigation Layout"
-                class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-xs"
-              >
-                <button
-                  type="button"
-                  onclick={() => setUiLayout("pillars")}
-                  class="px-2.5 py-1 rounded-md cursor-pointer {$uiLayout === 'pillars'
-                    ? 'bg-[var(--surface)] font-semibold text-[var(--text)] shadow-2xs'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-                >
-                  5-Pillar
-                </button>
-                <button
-                  type="button"
-                  onclick={() => setUiLayout("classic")}
-                  class="px-2.5 py-1 rounded-md cursor-pointer {$uiLayout === 'classic'
-                    ? 'bg-[var(--surface)] font-semibold text-[var(--text)] shadow-2xs'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-                >
-                  Classic
-                </button>
-              </div>
-            </div>
-          {/if}
           {#key activeSectionId}
             {#each activeSection.schemaKeys as key (key)}
               {#if schema?.properties?.[key]}
