@@ -5,6 +5,7 @@
   import {
     Activity,
     ArrowLeftRight,
+    BarChart2,
     BarChart3,
     Bell,
     BookOpen,
@@ -16,6 +17,7 @@
     CreditCard,
     Eye,
     EyeOff,
+    FileCheck,
     FileCode,
     FileSpreadsheet,
     FileText,
@@ -25,6 +27,8 @@
     Home,
     Landmark,
     Layers,
+    LayoutGrid,
+    LineChart,
     LogOut,
     Moon,
     MoreHorizontal,
@@ -794,7 +798,7 @@
       {
         label: "Cash Flow",
         href: "/spend?tab=cashflow",
-        icon: TrendingUp,
+        icon: BarChart2,
         feature: ["cash_flow", "cashflow"]
       },
       {
@@ -817,7 +821,7 @@
       }
     ],
     wealth: [
-      { label: "Overview & Assets", href: "/wealth?tab=overview", icon: Landmark },
+      { label: "Overview & Assets", href: "/wealth?tab=overview", icon: LayoutGrid },
       {
         label: "Investments",
         href: "/wealth?tab=investments",
@@ -886,7 +890,7 @@
       {
         label: "Timeline",
         href: "/cash-flow?tab=cashflow",
-        icon: TrendingUp,
+        icon: BarChart2,
         feature: ["cash_flow", "cashflow"]
       },
       {
@@ -921,7 +925,7 @@
       }
     ],
     "/wealth": [
-      { label: "Overview", href: "/wealth?tab=overview", icon: Landmark },
+      { label: "Overview", href: "/wealth?tab=overview", icon: LayoutGrid },
       {
         label: "Assets",
         href: "/wealth?tab=assets",
@@ -958,7 +962,7 @@
       {
         label: "Projections",
         href: "/planning?tab=projection",
-        icon: Compass,
+        icon: LineChart,
         feature: ["planning", "projection"]
       },
       { label: "Goals", href: "/planning?tab=goals", icon: Target, feature: ["planning", "goals"] },
@@ -976,7 +980,7 @@
       }
     ],
     "/tax": [
-      { label: "Summary", href: "/tax?tab=summary", icon: Receipt, feature: ["tax", "summary"] },
+      { label: "Summary", href: "/tax?tab=summary", icon: FileCheck, feature: ["tax", "summary"] },
       {
         label: "Lot Explorer",
         href: "/tax?tab=lot_explorer",
