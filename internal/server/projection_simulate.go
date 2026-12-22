@@ -17,6 +17,7 @@ type SimulateRequest struct {
 	Iterations             int      `json:"iterations"`
 	MonthsToProject        int      `json:"months_to_project"`
 	MonthlyContrib         *float64 `json:"monthly_contribution"`
+	AnnualExpenses         *float64 `json:"annual_expenses"`
 	ContribGrowthPct       *float64 `json:"contribution_growth_rate"`
 	ExpectedReturn         *float64 `json:"expected_return"`
 	ReturnVolatility       *float64 `json:"return_volatility"`
@@ -88,6 +89,9 @@ func buildProjectionSimulationConfig(db *gorm.DB, req SimulateRequest) (dna.Fina
 	}
 	if req.MonthlyContrib != nil {
 		cfg.MonthlyContrib = decimal.NewFromFloat(*req.MonthlyContrib)
+	}
+	if req.AnnualExpenses != nil {
+		cfg.AnnualExpenses = decimal.NewFromFloat(*req.AnnualExpenses)
 	}
 	if req.ContribGrowthPct != nil {
 		cfg.ContribGrowthPct = decimal.NewFromFloat(*req.ContribGrowthPct)

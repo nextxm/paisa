@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Expose Monthly Expenses Lever in Monte Carlo Projection**: Added `annual_expenses` override to `/api/projection/simulate` (`internal/server/projection_simulate.go`) and made the `Monthly Expenses` slider visible and wired to `runMonteCarlo()` in `PlanningWorkspace.svelte`.
+
 - **Persist Planning Projection Settings**: Saved projection settings (`mode`, `activeScenario`, `years`, `monthlyContribution`, `monthlyExpenses`, `expectedCagr`, `fireYear`, `swr`, `inflationRate`, `cagrSpread`, `adjustForInflation`, `volatility`) in `localStorage` (`PlanningWorkspace.svelte` + `projection_helpers.ts`) and added a `Reset` button to restore baseline defaults.
 
 - **Drag-and-Drop Asset Allocation & Milestone Growth Projections on Goals**: Added an allocatable assets sidebar on Planning → Goals (`PlanningWorkspace.svelte`) supporting full-allocation drag-and-drop onto Retirement, Savings, and Life Milestone goals (hiding assets once allocated until unlinked), and added `computeMilestoneProjection` (`frontend/src/lib/projection_helpers.ts`) to display current funded progress and growth projections by each milestone's due date.

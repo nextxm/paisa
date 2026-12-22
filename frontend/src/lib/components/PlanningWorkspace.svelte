@@ -744,6 +744,7 @@
           iterations: 1000,
           months_to_project: years * 12,
           monthly_contribution: monthlyContribution,
+          annual_expenses: annualExpenses,
           contribution_growth_rate: 5,
           expected_return: expectedCagr,
           return_volatility: volatility,
@@ -771,6 +772,7 @@
     if (mode === "montecarlo" && base) {
       const _y = years;
       const _mc = monthlyContribution;
+      const _ae = annualExpenses;
       const _ec = expectedCagr;
       const _v = volatility;
       const _s = swr;
@@ -1167,27 +1169,25 @@
               </div>
             </div>
           {/if}
-          {#if mode === "simple"}
-            <div>
-              <div class="flex justify-between mb-1">
-                <span class="font-medium">Monthly Expenses</span>
-                <span class="tabular-nums font-semibold">
-                  {formatMoney(monthlyExpenses)}
-                  <span class="text-[10px] font-normal text-[var(--muted)]">
-                    ({formatMoney(annualExpenses)}/yr)
-                  </span>
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="font-medium">Monthly Expenses</span>
+              <span class="tabular-nums font-semibold">
+                {formatMoney(monthlyExpenses)}
+                <span class="text-[10px] font-normal text-[var(--muted)]">
+                  ({formatMoney(annualExpenses)}/yr)
                 </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max={Math.max(500000, monthlyExpenses * 2)}
-                step="1000"
-                bind:value={monthlyExpenses}
-                class="w-full accent-[var(--accent)]"
-              />
+              </span>
             </div>
-          {/if}
+            <input
+              type="range"
+              min="0"
+              max={Math.max(500000, monthlyExpenses * 2)}
+              step="1000"
+              bind:value={monthlyExpenses}
+              class="w-full accent-[var(--accent)]"
+            />
+          </div>
           <div>
             <div class="flex justify-between mb-1">
               <span class="font-medium">Expected Return</span>
