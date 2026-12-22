@@ -327,6 +327,48 @@
         "type": "array",
         "ui:widget": "accounts"
       },
+      "collections": {
+        "default": [],
+        "description": "Named account subsets (Collections) used to scope dashboards, cash flow, wealth, and transactions from the header.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "accounts": {
+              "description": "Account patterns to include (supports wildcards like Assets:Checking:*)",
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "ui:widget": "accounts"
+            },
+            "exclude_accounts": {
+              "description": "Optional account patterns to exclude",
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "ui:widget": "accounts"
+            },
+            "id": {
+              "description": "Unique identifier (e.g. daily, retirement, business)",
+              "minLength": 1,
+              "type": "string"
+            },
+            "name": {
+              "description": "Display name shown in the Viewing selector",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "accounts"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "commodities": {
         "default": [],
         "description": "Configure how external price data is fetched for your stocks, mutual funds, and other commodities.",
@@ -1228,6 +1270,58 @@
         "description": "The locale used to format numbers. The list of locales supported depends on your browser. It's known to work well with en-US and en-IN.",
         "pattern": "^[a-z]{2}-[A-Z]{2}$",
         "type": "string"
+      },
+      "notifications": {
+        "additionalProperties": false,
+        "description": "Control which notification sources appear in the global Notification Center and Dashboard alerts (all enabled by default).",
+        "properties": {
+          "budget": {
+            "default": true,
+            "description": "Alert on monthly budget overruns (>=100%) or high pacing (>=85%)",
+            "type": "boolean"
+          },
+          "credit": {
+            "default": true,
+            "description": "Alert on upcoming credit card due dates or >30% utilization",
+            "type": "boolean"
+          },
+          "health": {
+            "default": true,
+            "description": "Alert on Ledger Doctor fix and review findings",
+            "type": "boolean"
+          },
+          "liquidity": {
+            "default": true,
+            "description": "Alert on projected 90-day liquid account overdraft risk",
+            "type": "boolean"
+          },
+          "maturity": {
+            "default": true,
+            "description": "Alert on matured or maturing (within 60 days) fixed-income instruments",
+            "type": "boolean"
+          },
+          "pending": {
+            "default": true,
+            "description": "Alert on pending (!) or uncategorized postings",
+            "type": "boolean"
+          },
+          "prices": {
+            "default": true,
+            "description": "Alert on market price sync errors or stale prices (>2 days)",
+            "type": "boolean"
+          },
+          "recurring": {
+            "default": true,
+            "description": "Alert on recurring bills and income expected within 7 days",
+            "type": "boolean"
+          },
+          "setup": {
+            "default": true,
+            "description": "Alert on setup or configuration diagnostics issues",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "price_sync_interval": {
         "description": "Automatic background price refresh interval (\"\" = disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h).",
