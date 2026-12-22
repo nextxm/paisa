@@ -264,7 +264,7 @@ func (HLedgerCLI) Prices(journalPath string) ([]price.Price, error) {
 	}
 
 	commoditiesStyles := lo.Map(commodities, func(c string, _ int) string {
-		return fmt.Sprintf(`--commodity-style=%s 1,000.########`, c)
+		return fmt.Sprintf(`--commodity-style=%s 1,000.00000000`, c)
 	})
 
 	args := append([]string{"-f", journalPath, "--infer-market-prices", "--infer-costs", "prices"}, commoditiesStyles...)
