@@ -235,25 +235,27 @@
     class="lg:col-span-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 space-y-4 h-fit"
   >
     {#each CONFIG_GROUPS as group}
-      <div class="space-y-1">
-        <div class="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+      <div class="space-y-1.5">
+        <div class="px-2 text-xs font-bold uppercase tracking-wider text-[var(--text)]">
           {group.label}
         </div>
-        {#each group.sections.filter((sec) => sec.id !== "backup" || isFeatureEnabled($featuresStore, "global_ui", "backup")) as sec}
-          <button
-            type="button"
-            onclick={() => {
-              activeSectionId = sec.id;
-              rawMode = false;
-            }}
-            class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors {!rawMode &&
-            activeSectionId === sec.id
-              ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-semibold'
-              : 'text-[var(--text)] hover:bg-[var(--surface-elevated)]'}"
-          >
-            {sec.label}
-          </button>
-        {/each}
+        <div class="ml-2.5 pl-2.5 border-l border-[var(--border)] space-y-0.5">
+          {#each group.sections.filter((sec) => sec.id !== "backup" || isFeatureEnabled($featuresStore, "global_ui", "backup")) as sec}
+            <button
+              type="button"
+              onclick={() => {
+                activeSectionId = sec.id;
+                rawMode = false;
+              }}
+              class="w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] cursor-pointer transition-colors {!rawMode &&
+              activeSectionId === sec.id
+                ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-semibold'
+                : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
+            >
+              {sec.label}
+            </button>
+          {/each}
+        </div>
       </div>
     {/each}
   </aside>
