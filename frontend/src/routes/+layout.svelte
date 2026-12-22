@@ -253,7 +253,7 @@
   }
 
   const pillarNavItems: PillarNavItem[] = [
-    { id: "today", label: "Today", mobileLabel: "Today", href: "/", icon: Home },
+    { id: "today", label: "Dashboard", mobileLabel: "Dashboard", href: "/", icon: Home },
     {
       id: "spend",
       label: "Spend & Budget",
@@ -1427,7 +1427,7 @@
                   title={item.label}
                   class="flex items-center {$sidebarCollapsed
                     ? 'justify-center px-0 py-2'
-                    : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
+                    : 'gap-2.5 px-2.5 py-2'} rounded-lg text-[13px] font-medium transition-colors {active
                     ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
                     : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
                 >
@@ -1446,7 +1446,7 @@
                       )}
                       <a
                         href={appPath(sub.href)}
-                        class="block px-2 py-1 rounded-md text-[11px] truncate transition-colors {subActive
+                        class="block px-2 py-1 rounded-md text-xs truncate transition-colors {subActive
                           ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
                           : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
                       >
@@ -1463,7 +1463,7 @@
             <div class="space-y-0.5">
               {#if !$sidebarCollapsed}
                 <div
-                  class="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]/80"
+                  class="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]/80"
                 >
                   {group.label}
                 </div>
@@ -1519,7 +1519,7 @@
           title="Settings"
           class="flex items-center {$sidebarCollapsed
             ? 'justify-center px-0 py-2'
-            : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {isActive(
+            : 'gap-2.5 px-2.5 py-2'} rounded-lg text-[13px] font-medium transition-colors {isActive(
             '/settings',
             pathname
           )

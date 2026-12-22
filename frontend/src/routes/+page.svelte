@@ -101,25 +101,8 @@
     checks: SetupCheckItem[];
   }
 
-  interface AlertItem {
-    id: string;
-    severity: "critical" | "warning" | "info";
-    category: string;
-    title: string;
-    detail: string;
-    href: string;
-  }
-
-  interface AlertsResponse {
-    as_of_date: string;
-    counts: { critical: number; warning: number; info: number; total: number };
-    alerts: AlertItem[];
-  }
-
   let setupCheck = $state<SetupCheckResponse | null>(null);
   let setupDismissed = $state(false);
-  let alertsData = $state<AlertsResponse | null>(null);
-  let alertsExpanded = $state(false);
   let loading = $state(true);
   let error = $state<string | null>(null);
   let selectedTransaction = $state<Transaction | null>(null);
@@ -139,7 +122,7 @@
     loading = true;
     error = null;
     try {
-      const [dash, doctor, setup, alerts] = await Promise.all([
+      const [dash, doctor, setup] = await Promise.all([
         apiGet<DashboardResponse>(appendAsOfParam("/api/dashboard", asOf)),
         isFeatureEnabled($featuresStore, "ledger", "health")
           ? apiGet<{ summary?: { fix_count?: number; review_count?: number } }>(
@@ -148,15 +131,11 @@
           : Promise.resolve({ summary: undefined }),
         apiGet<SetupCheckResponse>("/api/system/setup_check", { background: true }).catch(
           () => null
-        ),
-        apiGet<AlertsResponse>(appendAsOfParam("/api/alerts", asOf), { background: true }).catch(
-          () => null
         )
       ]);
       dashboard = dash;
       healthIssues = (doctor.summary?.fix_count || 0) + (doctor.summary?.review_count || 0);
       setupCheck = setup;
-      alertsData = alerts;
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load dashboard";
     } finally {
@@ -426,64 +405,7 @@
     {/if}
   {/if}
 
-  {#if alertsData && Array.isArray(alertsData.alerts) && alertsData.alerts.length > 0}
-    {@const visibleAlerts = alertsExpanded ? alertsData.alerts : alertsData.alerts.slice(0, 2)}
-    <div
-      class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5 text-xs"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <AlertTriangle
-            class="w-4 h-4 shrink-0 {(alertsData.counts?.critical ?? 0) > 0
-              ? 'text-[var(--loss)]'
-              : 'text-[var(--warning)]'}"
-          />
-          <span class="text-sm font-semibold">Needs Attention</span>
-          <span class="text-[11px] text-[var(--muted)] tabular-nums">
-            ({alertsData.counts?.total ?? alertsData.alerts.length} item{(alertsData.counts
-              ?.total ?? alertsData.alerts.length) === 1
-              ? ""
-              : "s"})
-          </span>
-        </div>
-        {#if alertsData.alerts.length > 2}
-          <button
-            type="button"
-            class="text-xs font-medium text-[var(--accent)] hover:underline cursor-pointer"
-            onclick={() => (alertsExpanded = !alertsExpanded)}
-          >
-            {alertsExpanded ? "Show fewer" : `Show all (${alertsData.alerts.length})`}
-          </button>
-        {/if}
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-        {#each visibleAlerts as alert}
-          <a
-            href={appPath(resolveLayoutHref(alert.href, $uiLayout))}
-            class="flex items-start justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 hover:bg-[var(--surface-elevated)] px-3 py-2.5 transition-colors"
-          >
-            <div class="space-y-0.5 min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span
-                  class="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase {alert.severity ===
-                  'critical'
-                    ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
-                    : alert.severity === 'warning'
-                      ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
-                      : 'bg-[var(--accent)]/15 text-[var(--accent)]'}"
-                >
-                  {alert.severity}
-                </span>
-                <span class="font-medium text-[var(--text)] truncate">{alert.title}</span>
-              </div>
-              <p class="text-[11px] text-[var(--muted)] truncate">{alert.detail}</p>
-            </div>
-            <ArrowUpRight class="w-3.5 h-3.5 text-[var(--muted)] shrink-0 mt-0.5" />
-          </a>
-        {/each}
-      </div>
-    </div>
-  {:else if healthIssues > 0}
+  {#if healthIssues > 0}
     <div
       class="rounded-xl border border-[var(--warning)]/30 bg-[var(--warning)]/10 px-4 py-3 flex items-center justify-between gap-3 text-sm"
     >
