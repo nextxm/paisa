@@ -1687,7 +1687,7 @@
                   {@const milestoneProj = computeMilestoneProjection(
                     lg,
                     assetsByAccount,
-                    effectiveExpected,
+                    expectedCagr,
                     inflationRate
                   )}
                   <div
@@ -1894,7 +1894,7 @@
                                 ? "text-[var(--gain)] font-medium"
                                 : "text-[var(--warning)] font-medium"}
                             >
-                              Projected by {lg.type === "recurring" ? lg.end_date : lg.target_date} ({effectiveExpected.toFixed(
+                              Projected by {lg.type === "recurring" ? lg.end_date : lg.target_date} ({expectedCagr.toFixed(
                                 1
                               )}% CAGR): {formatMoney(milestoneProj.projectedValue)} / {formatMoney(
                                 milestoneProj.targetAtDueDate
