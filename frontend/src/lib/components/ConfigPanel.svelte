@@ -469,7 +469,7 @@
 
           {#key activeSectionId}
             {#each activeSection.schemaKeys as key (key)}
-              {#if schema?.properties?.[key]}
+              {#if schema?.properties?.[key] && !(activeSectionId === "advanced" && key === "provider_debug_http" && !runtime.readonly)}
                 <ConfigSchemaField
                   fieldKey={key}
                   bind:value={draft[key]}
