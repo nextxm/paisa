@@ -416,8 +416,11 @@
 
   const filteredAllocatableAssets = $derived.by(() => {
     const q = assetSearch.trim().toLowerCase();
-    if (!q) return allocatableAssets;
-    return allocatableAssets.filter((a) => a.group.toLowerCase().includes(q));
+    return allocatableAssets.filter((a) => {
+      if (goalLinksByAccount.has(a.group)) return false;
+      if (q && !a.group.toLowerCase().includes(q)) return false;
+      return true;
+    });
   });
 
   const goalLinksByAccount = $derived.by(() => {
@@ -1458,38 +1461,38 @@
             class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs outline-none focus:border-[var(--accent)]"
           />
           <div class="space-y-1.5 max-h-[520px] overflow-y-auto pr-1">
-            {#each filteredAllocatableAssets as asset (asset.group)}
-              {@const linkedGoals = goalLinksByAccount.get(asset.group) || []}
-              <div
-                role="listitem"
-                draggable="true"
-                ondragstart={(e) => {
-                  draggedAssetAccount = asset.group;
-                  e.dataTransfer?.setData("text/plain", asset.group);
-                  if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
-                }}
-                ondragend={() => {
-                  draggedAssetAccount = null;
-                  dropTargetKey = null;
-                }}
-                class="flex items-center justify-between gap-2 p-2 rounded-lg bg-[var(--surface-elevated)]/70 border border-[var(--border)] hover:border-[var(--accent)] cursor-grab active:cursor-grabbing text-xs"
-              >
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <GripVertical class="w-3.5 h-3.5 text-[var(--muted)] shrink-0" />
-                  <div class="min-w-0">
+            {#if filteredAllocatableAssets.length === 0}
+              <p class="text-xs text-[var(--muted)] py-3 text-center">
+                {assetSearch.trim()
+                  ? "No matching unallocated assets."
+                  : "All active assets are allocated."}
+              </p>
+            {:else}
+              {#each filteredAllocatableAssets as asset (asset.group)}
+                <div
+                  role="listitem"
+                  draggable="true"
+                  ondragstart={(e) => {
+                    draggedAssetAccount = asset.group;
+                    e.dataTransfer?.setData("text/plain", asset.group);
+                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
+                  }}
+                  ondragend={() => {
+                    draggedAssetAccount = null;
+                    dropTargetKey = null;
+                  }}
+                  class="flex items-center justify-between gap-2 p-2 rounded-lg bg-[var(--surface-elevated)]/70 border border-[var(--border)] hover:border-[var(--accent)] cursor-grab active:cursor-grabbing text-xs"
+                >
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <GripVertical class="w-3.5 h-3.5 text-[var(--muted)] shrink-0" />
                     <div class="font-medium truncate" title={asset.group}>{asset.group}</div>
-                    {#if linkedGoals.length > 0}
-                      <div class="text-[10px] text-[var(--accent)] truncate">
-                        Linked: {linkedGoals.join(", ")}
-                      </div>
-                    {/if}
+                  </div>
+                  <div class="text-right font-semibold tabular-nums shrink-0">
+                    {formatMoney(Number(asset.marketAmount || 0))}
                   </div>
                 </div>
-                <div class="text-right font-semibold tabular-nums shrink-0">
-                  {formatMoney(Number(asset.marketAmount || 0))}
-                </div>
-              </div>
-            {/each}
+              {/each}
+            {/if}
           </div>
         </aside>
       {/if}
