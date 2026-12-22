@@ -82,7 +82,6 @@
   let dragOverKey = $state<WidgetKey | null>(null);
   let showCustomize = $state(false);
   let dashboard = $state<DashboardResponse | null>(null);
-  let healthIssues = $state(0);
 
   interface SetupCheckItem {
     id: string;
@@ -122,19 +121,13 @@
     loading = true;
     error = null;
     try {
-      const [dash, doctor, setup] = await Promise.all([
+      const [dash, setup] = await Promise.all([
         apiGet<DashboardResponse>(appendAsOfParam("/api/dashboard", asOf)),
-        isFeatureEnabled($featuresStore, "ledger", "health")
-          ? apiGet<{ summary?: { fix_count?: number; review_count?: number } }>(
-              "/api/doctor/findings"
-            ).catch(() => ({ summary: undefined }))
-          : Promise.resolve({ summary: undefined }),
         apiGet<SetupCheckResponse>("/api/system/setup_check", { background: true }).catch(
           () => null
         )
       ]);
       dashboard = dash;
-      healthIssues = (doctor.summary?.fix_count || 0) + (doctor.summary?.review_count || 0);
       setupCheck = setup;
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to load dashboard";
@@ -403,26 +396,6 @@
         </div>
       </div>
     {/if}
-  {/if}
-
-  {#if healthIssues > 0}
-    <div
-      class="rounded-xl border border-[var(--warning)]/30 bg-[var(--warning)]/10 px-4 py-3 flex items-center justify-between gap-3 text-sm"
-    >
-      <div class="flex items-center gap-2.5">
-        <AlertTriangle class="w-4 h-4 text-[var(--warning)] shrink-0" />
-        <span>
-          <strong>{healthIssues}</strong> data health item{healthIssues === 1 ? "" : "s"} need attention
-          in your ledger.
-        </span>
-      </div>
-      <a
-        href={appPath(resolveLayoutHref("/ledger?tab=health", $uiLayout))}
-        class="text-xs font-medium text-[var(--accent)] hover:underline shrink-0"
-      >
-        Review →
-      </a>
-    </div>
   {/if}
 
   {#if loading}
