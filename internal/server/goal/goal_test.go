@@ -73,3 +73,14 @@ goals:
 	assert.True(t, unallocated.Current.Equal(decimal.NewFromInt(50000)))
 	assert.True(t, unallocated.Target.Equal(decimal.NewFromInt(500000)))
 }
+
+func TestBuildGoalSummaries_EmptyWhenNoGoalsConfigured(t *testing.T) {
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\ndefault_currency: INR\n"), ""))
+
+	postings := []posting.Posting{
+		{ID: 1, Account: "Assets:Cash:Checking", Commodity: "INR", Quantity: decimal.NewFromInt(50000), Amount: decimal.NewFromInt(50000), MarketAmount: decimal.NewFromInt(50000)},
+	}
+
+	summaries := buildGoalSummaries(nil, postings)
+	assert.Empty(t, summaries)
+}

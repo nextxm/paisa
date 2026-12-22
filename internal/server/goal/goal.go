@@ -63,7 +63,7 @@ func buildGoalSummaries(db *gorm.DB, assetPostings []posting.Posting) []GoalSumm
 		}
 	}
 
-	if len(summaries) > 0 || len(assetPostings) > 0 {
+	if len(summaries) > 0 {
 		unallocatedTotal, totalAssets := computeUnallocatedAssets(assetPostings, goalAccountLists)
 		summaries = append(summaries, GoalSummary{
 			Type:     "unallocated",
