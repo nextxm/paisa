@@ -295,6 +295,7 @@ func markAllSnapshotsDirty(db *gorm.DB) error {
 		snapshotKindExpense,
 	}
 	invalidateAllSnapshotMemCache(db)
+	ClearCollectionDBCache()
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, kind := range kinds {
 			if err := setSnapshotDirty(tx, kind, true); err != nil {

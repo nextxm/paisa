@@ -32,7 +32,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
-		requestDB, telemetry := beginRequestTelemetry(db)
+		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 		reportCurrency := c.Query("report_currency")
 		hasAsOf := c.Query("as_of_date") != ""
 		if !hasAsOf && reportCurrency == "" {
@@ -56,7 +56,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		}
 		flat := c.Query("flat") == "true"
 		reportCurr := c.Query("report_currency")
-		requestDB, telemetry := beginRequestTelemetry(db)
+		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 		if reportCurr == "" && c.Query("as_of_date") == "" {
 			if payload, ok := getAssetsBalanceSnapshotPayload(requestDB, flat); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
@@ -77,7 +77,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			return
 		}
 		reportCurr := c.Query("report_currency")
-		requestDB, telemetry := beginRequestTelemetry(db)
+		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 		if reportCurr == "" && c.Query("as_of_date") == "" {
 			if payload, ok := getInvestmentSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
@@ -98,7 +98,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			return
 		}
 		benchmark := c.Query("benchmark")
-		requestDB, telemetry := beginRequestTelemetry(db)
+		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 		if c.Query("as_of_date") == "" && benchmark == "" {
 			if payload, ok := getGainSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")

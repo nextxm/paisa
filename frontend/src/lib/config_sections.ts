@@ -50,6 +50,18 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: "Enable or disable optional modules, tabs, and UI tools"
       },
       {
+        id: "notifications",
+        label: "Notifications",
+        schemaKeys: ["notifications"],
+        description: "Enable or disable individual alert sources in the Notification Center"
+      },
+      {
+        id: "collections",
+        label: "Collections",
+        schemaKeys: ["collections"],
+        description: "Named account subsets for scoping the app from the header selector"
+      },
+      {
         id: "security",
         label: "Security & Auth",
         schemaKeys: ["user_accounts", "strict"],

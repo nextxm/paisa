@@ -205,6 +205,25 @@ type CreditCard struct {
 	ExpirationDate  string `json:"expiration_date" yaml:"expiration_date"`
 }
 
+type CollectionConfig struct {
+	ID              string   `json:"id" yaml:"id"`
+	Name            string   `json:"name" yaml:"name"`
+	Accounts        []string `json:"accounts" yaml:"accounts"`
+	ExcludeAccounts []string `json:"exclude_accounts,omitempty" yaml:"exclude_accounts,omitempty"`
+}
+
+type NotificationsConfig struct {
+	Maturity  *bool `json:"maturity,omitempty" yaml:"maturity,omitempty"`
+	Prices    *bool `json:"prices,omitempty" yaml:"prices,omitempty"`
+	Health    *bool `json:"health,omitempty" yaml:"health,omitempty"`
+	Setup     *bool `json:"setup,omitempty" yaml:"setup,omitempty"`
+	Budget    *bool `json:"budget,omitempty" yaml:"budget,omitempty"`
+	Recurring *bool `json:"recurring,omitempty" yaml:"recurring,omitempty"`
+	Credit    *bool `json:"credit,omitempty" yaml:"credit,omitempty"`
+	Pending   *bool `json:"pending,omitempty" yaml:"pending,omitempty"`
+	Liquidity *bool `json:"liquidity,omitempty" yaml:"liquidity,omitempty"`
+}
+
 type Labs struct {
 }
 
@@ -275,8 +294,11 @@ type Config struct {
 
 	Features FeaturesConfig `json:"features,omitzero" yaml:"features,omitempty"`
 
-	CheckingAccounts []string `json:"checking_accounts" yaml:"checking_accounts"`
-	InactiveAccounts []string `json:"inactive_accounts" yaml:"inactive_accounts"`
+	Notifications NotificationsConfig `json:"notifications,omitzero" yaml:"notifications,omitempty"`
+
+	CheckingAccounts []string           `json:"checking_accounts" yaml:"checking_accounts"`
+	InactiveAccounts []string           `json:"inactive_accounts" yaml:"inactive_accounts"`
+	Collections      []CollectionConfig `json:"collections,omitempty" yaml:"collections,omitempty"`
 }
 
 // ClassifyAccountLiquidity returns "liquid", "investable", "illiquid", or "primary_residence"
@@ -804,6 +826,41 @@ func IsMissingPriceLoggingDisabled() bool {
 	configMu.RLock()
 	defer configMu.RUnlock()
 	return config.DisableMissingPriceLogging
+}
+
+// IsNotificationEnabled reports whether a notification source is enabled in config
+// (all sources default to true when omitted).
+func IsNotificationEnabled(source string) bool {
+	configMu.RLock()
+	n := config.Notifications
+	configMu.RUnlock()
+
+	boolOrTrue := func(b *bool) bool {
+		return b == nil || *b
+	}
+
+	switch strings.ToLower(strings.TrimSpace(source)) {
+	case "maturity":
+		return boolOrTrue(n.Maturity)
+	case "prices":
+		return boolOrTrue(n.Prices)
+	case "health":
+		return boolOrTrue(n.Health)
+	case "setup":
+		return boolOrTrue(n.Setup)
+	case "budget":
+		return boolOrTrue(n.Budget)
+	case "recurring":
+		return boolOrTrue(n.Recurring)
+	case "credit":
+		return boolOrTrue(n.Credit)
+	case "pending":
+		return boolOrTrue(n.Pending)
+	case "liquidity":
+		return boolOrTrue(n.Liquidity)
+	default:
+		return true
+	}
 }
 
 func TimeZone() *time.Location {

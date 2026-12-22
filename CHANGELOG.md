@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Switchable Top/Left Collapsible Navigation, Notification Center & Collections Support**: Added a `Top | Left` navigation position toggle (`navPosition` & `sidebarCollapsed` stores in `frontend/src/lib/ui_layout.ts`, `frontend/src/routes/+layout.svelte`, and `frontend/src/routes/settings/+page.svelte`) supporting both Classic and 5-Pillar modes; added a global header **Notification Bell** popover backed by expanded `GET /api/alerts` sources (`setup`, `budget`, `recurring`, `credit`, `pending`, `liquidity`, `maturity`, `prices`, `health` in `internal/server/alerts.go`) with per-source `notifications.*` toggles in `paisa.yaml` (`internal/config/config.go`, `schema.json`, `frontend/src/lib/config_sections.ts`); and added **Collections** (`collections` in `paisa.yaml`, `internal/server/collection.go`, `frontend/src/lib/collection.ts`, `api.ts`, and header `All accounts` scope selector) to filter the app by named account subsets.
+
 - **Include Life Milestones & Unallocated Assets in Dashboard Goals Widget**: Updated `GetGoalSummaries` / `GetGoalSummariesAsOf` (`internal/server/goal/goal.go`) to include `goals.life` milestones (with `funded_by` balances) and an `Unallocated` summary line item, and updated the Dashboard Goals widget (`frontend/src/routes/+page.svelte`) to display all items with amounts and percentages.
 
 - **Expose Monthly Expenses Lever in Monte Carlo Projection**: Added `annual_expenses` override to `/api/projection/simulate` (`internal/server/projection_simulate.go`) and made the `Monthly Expenses` slider visible and wired to `runMonteCarlo()` in `PlanningWorkspace.svelte`.

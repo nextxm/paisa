@@ -70,6 +70,40 @@
       "ui:widget": "accounts",
       "description": "List of accounts that should be treated as inactive. Supports wildcards (e.g. <code>Assets:OldBank:*</code>)."
     },
+    "collections": {
+      "type": "array",
+      "description": "Named account subsets (Collections) used to scope dashboards, cash flow, wealth, and transactions from the header.",
+      "default": [],
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique identifier (e.g. daily, retirement, business)"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Display name shown in the Viewing selector"
+          },
+          "accounts": {
+            "type": "array",
+            "items": { "type": "string" },
+            "ui:widget": "accounts",
+            "description": "Account patterns to include (supports wildcards like Assets:Checking:*)"
+          },
+          "exclude_accounts": {
+            "type": "array",
+            "items": { "type": "string" },
+            "ui:widget": "accounts",
+            "description": "Optional account patterns to exclude"
+          }
+        },
+        "required": ["id", "name", "accounts"],
+        "additionalProperties": false
+      }
+    },
     "display_precision": {
       "type": "integer",
       "minimum": 0,
@@ -1696,6 +1730,58 @@
           "type": "array",
           "description": "Account patterns representing TDS and Advance Tax payments (defaults to Expenses:Tax:*).",
           "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "notifications": {
+      "type": "object",
+      "description": "Control which notification sources appear in the global Notification Center and Dashboard alerts (all enabled by default).",
+      "properties": {
+        "maturity": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on matured or maturing (within 60 days) fixed-income instruments"
+        },
+        "prices": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on market price sync errors or stale prices (>2 days)"
+        },
+        "health": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on Ledger Doctor fix and review findings"
+        },
+        "setup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on setup or configuration diagnostics issues"
+        },
+        "budget": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on monthly budget overruns (>=100%) or high pacing (>=85%)"
+        },
+        "recurring": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on recurring bills and income expected within 7 days"
+        },
+        "credit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on upcoming credit card due dates or >30% utilization"
+        },
+        "pending": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on pending (!) or uncategorized postings"
+        },
+        "liquidity": {
+          "type": "boolean",
+          "default": true,
+          "description": "Alert on projected 90-day liquid account overdraft risk"
         }
       },
       "additionalProperties": false

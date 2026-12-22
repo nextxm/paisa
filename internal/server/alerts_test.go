@@ -51,3 +51,40 @@ func TestGetAlertsAsOf_AggregatesPriceAndHealth(t *testing.T) {
 	assert.Contains(t, ids, "price_sync_health")
 	assert.Contains(t, ids, "ledger_doctor_findings")
 }
+
+func TestGetAlertsAsOf_IncludesPendingAndRespectsNotificationConfig(t *testing.T) {
+	db := openTestDB(t)
+
+	require.NoError(t, db.Create(&posting.Posting{
+		TransactionID: "tx-pend",
+		Date:          time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC),
+		Account:       "Expenses:Food",
+		Commodity:     config.GetConfig().DefaultCurrency,
+		Quantity:      decimal.NewFromInt(250),
+		Amount:        decimal.NewFromInt(250),
+		MarketAmount:  decimal.NewFromInt(250),
+		Status:        "pending",
+	}).Error)
+
+	res := GetAlertsAsOf(db, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC))
+	foundPending := false
+	for _, a := range res.Alerts {
+		if a.ID == "pending_postings" {
+			foundPending = true
+		}
+	}
+	assert.True(t, foundPending, "expected pending_postings alert when pending posting exists")
+
+	// Disable pending notifications in config and verify it is suppressed
+	prev := config.GetConfig()
+	yamlCfg := []byte("journal_path: /tmp/test.ledger\ndb_path: /tmp/test.db\nnotifications:\n  pending: false\n")
+	require.NoError(t, config.LoadConfig(yamlCfg, ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig([]byte("journal_path: "+prev.JournalPath+"\ndb_path: "+prev.DBPath+"\n"), "")
+	})
+
+	res2 := GetAlertsAsOf(db, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC))
+	for _, a := range res2.Alerts {
+		assert.NotEqual(t, "pending_postings", a.ID)
+	}
+}

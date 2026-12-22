@@ -2,12 +2,14 @@ import dayjs from "dayjs";
 import { base } from "$app/paths";
 import { writable } from "svelte/store";
 import type { components } from "./api.gen";
+import { getActiveCollection, type CollectionConfig } from "./collection";
 import type { FeaturesConfig } from "./features";
 
 export type ApiConfigResponse = components["schemas"]["ConfigResponse"] & {
   closed_account_dates?: Record<string, string>;
   config: components["schemas"]["RuntimeConfigPayload"] & {
     currencies?: string[];
+    collections?: CollectionConfig[];
   };
 };
 export type ApiAccountTreeResponse = components["schemas"]["AccountTreeResponse"];
@@ -59,6 +61,7 @@ export interface RuntimeState {
   obscure: boolean;
   loaded: boolean;
   features: FeaturesConfig;
+  collections: CollectionConfig[];
 }
 
 export const featuresStore = writable<FeaturesConfig>({});
@@ -77,7 +80,8 @@ export const runtime: RuntimeState = {
   now: null,
   obscure: false,
   loaded: false,
-  features: {}
+  features: {},
+  collections: []
 };
 
 export function initObscureFromStorage(): boolean {
@@ -122,6 +126,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       runtime.readonly = Boolean(data.config?.readonly);
       runtime.features = (data.config?.features as FeaturesConfig) || {};
       featuresStore.set(runtime.features);
+      runtime.collections = Array.isArray(data.config?.collections) ? data.config.collections : [];
       runtime.accounts = data.accounts || [];
       runtime.closedAccounts = data.closed_accounts || [];
       runtime.closedAccountDates = data.closed_account_dates || {};
@@ -201,9 +206,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
           ? (body as BodyInit)
           : JSON.stringify(body);
 
+    const activeCol = getActiveCollection();
     const mergedHeaders: Record<string, string> = {
       Accept: "application/json",
       ...authHeaders(),
+      ...(activeCol ? { "X-Collection": activeCol } : {}),
       ...(headers as Record<string, string> | undefined)
     };
     if (serializedBody !== undefined && !isFormData && !mergedHeaders["Content-Type"]) {

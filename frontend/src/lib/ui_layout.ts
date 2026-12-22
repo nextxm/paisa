@@ -1,9 +1,12 @@
 import { writable } from "svelte/store";
 
 export type UiLayoutMode = "classic" | "pillars";
+export type NavPosition = "top" | "left";
 export type PillarId = "today" | "spend" | "wealth" | "plan" | "data";
 
 export const UI_LAYOUT_STORAGE_KEY = "paisa-ui-layout";
+export const NAV_POSITION_STORAGE_KEY = "paisa-nav-position";
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = "paisa-sidebar-collapsed";
 
 function readInitialLayout(): UiLayoutMode {
   if (typeof window === "undefined") return "classic";
@@ -15,7 +18,28 @@ function readInitialLayout(): UiLayoutMode {
   }
 }
 
+function readInitialNavPosition(): NavPosition {
+  if (typeof window === "undefined") return "top";
+  try {
+    const saved = localStorage.getItem(NAV_POSITION_STORAGE_KEY);
+    return saved === "left" ? "left" : "top";
+  } catch {
+    return "top";
+  }
+}
+
+function readInitialSidebarCollapsed(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export const uiLayout = writable<UiLayoutMode>(readInitialLayout());
+export const navPosition = writable<NavPosition>(readInitialNavPosition());
+export const sidebarCollapsed = writable<boolean>(readInitialSidebarCollapsed());
 
 export function setUiLayout(mode: UiLayoutMode): void {
   uiLayout.set(mode);
@@ -31,6 +55,40 @@ export function setUiLayout(mode: UiLayoutMode): void {
 export function toggleUiLayout(current: UiLayoutMode): UiLayoutMode {
   const next: UiLayoutMode = current === "classic" ? "pillars" : "classic";
   setUiLayout(next);
+  return next;
+}
+
+export function setNavPosition(pos: NavPosition): void {
+  navPosition.set(pos);
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(NAV_POSITION_STORAGE_KEY, pos);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+export function toggleNavPosition(current: NavPosition): NavPosition {
+  const next: NavPosition = current === "top" ? "left" : "top";
+  setNavPosition(next);
+  return next;
+}
+
+export function setSidebarCollapsed(collapsed: boolean): void {
+  sidebarCollapsed.set(collapsed);
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+export function toggleSidebarCollapsed(current: boolean): boolean {
+  const next = !current;
+  setSidebarCollapsed(next);
   return next;
 }
 

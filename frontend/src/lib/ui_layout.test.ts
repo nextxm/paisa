@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { isPillarNavActive, resolveLayoutHref } from "./ui_layout";
+import { get } from "svelte/store";
+import {
+  isPillarNavActive,
+  navPosition,
+  resolveLayoutHref,
+  setNavPosition,
+  setSidebarCollapsed,
+  sidebarCollapsed,
+  toggleNavPosition,
+  toggleSidebarCollapsed
+} from "./ui_layout";
 
 describe("ui_layout", () => {
   test("isPillarNavActive maps classic and pillar routes to the 5 pillars", () => {
@@ -44,5 +54,17 @@ describe("ui_layout", () => {
     expect(resolveLayoutHref("/wealth?tab=inv_timeline", "pillars")).toBe(
       "/spend?tab=cashflow&view=inv_timeline"
     );
+  });
+
+  test("navPosition and sidebarCollapsed toggle and persist state", () => {
+    setNavPosition("top");
+    expect(get(navPosition)).toBe("top");
+    expect(toggleNavPosition("top")).toBe("left");
+    expect(get(navPosition)).toBe("left");
+
+    setSidebarCollapsed(false);
+    expect(get(sidebarCollapsed)).toBe(false);
+    expect(toggleSidebarCollapsed(false)).toBe(true);
+    expect(get(sidebarCollapsed)).toBe(true);
   });
 });

@@ -50,7 +50,7 @@ func (t *requestTelemetry) writeHeaders(c *gin.Context) {
 }
 
 func respondJSONWithTelemetry(db *gorm.DB, c *gin.Context, fn func(requestDB *gorm.DB) any) {
-	requestDB, telemetry := beginRequestTelemetry(db)
+	requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 	result := fn(requestDB)
 	telemetry.writeHeaders(c)
 	c.JSON(http.StatusOK, result)

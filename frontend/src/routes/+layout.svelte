@@ -5,6 +5,7 @@
   import {
     Activity,
     ArrowLeftRight,
+    Bell,
     BookOpen,
     Calendar,
     Coins,
@@ -14,9 +15,14 @@
     FileText,
     Home,
     Landmark,
+    Layers,
     LogOut,
     Moon,
     MoreHorizontal,
+    PanelLeft,
+    PanelLeftClose,
+    PanelLeftOpen,
+    PanelTop,
     Plus,
     Receipt,
     RefreshCw,
@@ -30,6 +36,7 @@
   import QuickAddModal from "$lib/components/QuickAddModal.svelte";
   import { base } from "$app/paths";
   import {
+    apiGet,
     apiPost,
     appPath,
     authHeaders,
@@ -50,11 +57,21 @@
     type FeatureModuleId
   } from "$lib/features";
   import { buildCommandPaletteTargets, nextCommandIndex } from "$lib/command_palette";
-  import { globalAsOfDate, setGlobalAsOfDate, todayISODate } from "$lib/as_of_date";
+  import {
+    appendAsOfParam,
+    globalAsOfDate,
+    setGlobalAsOfDate,
+    todayISODate
+  } from "$lib/as_of_date";
+  import { activeCollection, setActiveCollection, type CollectionConfig } from "$lib/collection";
   import {
     isPillarNavActive,
+    navPosition,
     resolveLayoutHref,
+    setNavPosition,
     setUiLayout,
+    sidebarCollapsed,
+    toggleSidebarCollapsed,
     uiLayout,
     type PillarId
   } from "$lib/ui_layout";
@@ -76,6 +93,84 @@
   let jobsMenuOpen = $state(false);
   let syncMenuWrap = $state<HTMLDivElement | null>(null);
   let jobsMenuWrap = $state<HTMLDivElement | null>(null);
+  let alertsMenuOpen = $state(false);
+  let alertsMenuWrap = $state<HTMLDivElement | null>(null);
+  let collectionMenuOpen = $state(false);
+  let collectionMenuWrap = $state<HTMLDivElement | null>(null);
+  let collectionsList = $state<CollectionConfig[]>([]);
+
+  const activeCollectionObj = $derived(
+    collectionsList.find((c) => c.id === $activeCollection) ?? null
+  );
+
+  function selectCollection(id: string) {
+    collectionMenuOpen = false;
+    setActiveCollection(id);
+    renderKey += 1;
+    void loadHeaderAlerts($globalAsOfDate);
+  }
+
+  interface HeaderAlertItem {
+    id: string;
+    severity: "critical" | "warning" | "info";
+    category: string;
+    title: string;
+    detail: string;
+    href: string;
+  }
+
+  let alerts = $state<HeaderAlertItem[]>([]);
+  let dismissedAlertIds = $state<string[]>([]);
+
+  const DISMISSED_ALERTS_KEY = "paisa-dismissed-alerts";
+
+  function readDismissedAlerts(): string[] {
+    try {
+      const raw = localStorage.getItem(DISMISSED_ALERTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveDismissedAlerts(ids: string[]) {
+    dismissedAlertIds = ids;
+    try {
+      localStorage.setItem(DISMISSED_ALERTS_KEY, JSON.stringify(ids));
+    } catch {}
+  }
+
+  function dismissAlert(id: string) {
+    if (!dismissedAlertIds.includes(id)) {
+      saveDismissedAlerts([...dismissedAlertIds, id]);
+    }
+  }
+
+  function dismissAllAlerts() {
+    saveDismissedAlerts(Array.from(new Set([...dismissedAlertIds, ...alerts.map((a) => a.id)])));
+  }
+
+  function resetDismissedAlerts() {
+    saveDismissedAlerts([]);
+  }
+
+  const visibleAlerts = $derived(alerts.filter((a) => !dismissedAlertIds.includes(a.id)));
+  const hasCriticalAlert = $derived(visibleAlerts.some((a) => a.severity === "critical"));
+  const hasWarningAlert = $derived(visibleAlerts.some((a) => a.severity === "warning"));
+
+  async function loadHeaderAlerts(asOf = $globalAsOfDate) {
+    if (typeof window === "undefined" || $page.url.pathname.endsWith("/login")) return;
+    try {
+      const res = await apiGet<{ alerts?: HeaderAlertItem[] }>(
+        appendAsOfParam("/api/alerts", asOf),
+        { background: true }
+      );
+      alerts = Array.isArray(res?.alerts) ? res.alerts : [];
+    } catch {
+      // ignore background notification fetch failures
+    }
+  }
   interface BackgroundJob {
     id: string;
     name?: string;
@@ -535,6 +630,7 @@
 
   onMount(() => {
     theme = getTheme();
+    dismissedAlertIds = readDismissedAlerts();
     try {
       hasToken = Boolean(
         localStorage.getItem("paisa_authenticated") || localStorage.getItem("token")
@@ -545,7 +641,9 @@
     }
     void loadRuntimeConfig().then((state) => {
       obscure = state.obscure;
+      collectionsList = state.collections;
       renderKey += 1;
+      void loadHeaderAlerts($globalAsOfDate);
     });
 
     let es: EventSource | null = null;
@@ -560,6 +658,9 @@
           const next = idx >= 0 ? jobs.map((j, i) => (i === idx ? job : j)) : [job, ...jobs];
           next.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
           jobs = next.slice(0, 20);
+          if (job.status === "completed" || job.status === "failed") {
+            void loadHeaderAlerts($globalAsOfDate);
+          }
         }
       } catch {}
     };
@@ -597,6 +698,8 @@
       if (cmdOpen) cmdOpen = false;
       if (syncMenuOpen) syncMenuOpen = false;
       if (jobsMenuOpen) jobsMenuOpen = false;
+      if (alertsMenuOpen) alertsMenuOpen = false;
+      if (collectionMenuOpen) collectionMenuOpen = false;
     }
   }
 
@@ -607,6 +710,16 @@
     }
     if (jobsMenuOpen && jobsMenuWrap && (!target || !jobsMenuWrap.contains(target))) {
       jobsMenuOpen = false;
+    }
+    if (alertsMenuOpen && alertsMenuWrap && (!target || !alertsMenuWrap.contains(target))) {
+      alertsMenuOpen = false;
+    }
+    if (
+      collectionMenuOpen &&
+      collectionMenuWrap &&
+      (!target || !collectionMenuWrap.contains(target))
+    ) {
+      collectionMenuOpen = false;
     }
   }
 
@@ -637,6 +750,19 @@
     return `Job ${job.id.slice(0, 8)}`;
   }
 
+  const isLoginRoute = $derived(pathname.endsWith("/login"));
+  const useLeftSidebar = $derived($navPosition === "left" && !isLoginRoute);
+  const classicSidebarGroups = $derived.by(() => {
+    const byHref = new Map(visibleNavItems.map((i) => [i.href, i]));
+    const pick = (hrefs: string[]) =>
+      hrefs.map((h) => byHref.get(h)).filter((x): x is NavItem => Boolean(x));
+    return [
+      { label: "Core", items: pick(["/", "/transactions", "/cash-flow"]) },
+      { label: "Wealth & Plan", items: pick(["/wealth", "/planning", "/tax", "/reports"]) },
+      { label: "Data", items: pick(["/ledger", "/market-data"]) }
+    ].filter((g) => g.items.length > 0);
+  });
+
   function isActive(href: string, current: string): boolean {
     const clean = base && current.startsWith(base) ? current.slice(base.length) || "/" : current;
     if (href === "/") return clean === "/";
@@ -646,400 +772,793 @@
 
 <svelte:window onkeydown={handleKeydown} onclick={handleWindowClick} />
 
-<div class="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0">
-  <!-- Top Navigation & Context Bar -->
-  <header
-    class="print:hidden sticky top-0 z-20 bg-[var(--surface)] border-b border-[var(--border)]"
-  >
-    <div class="w-full h-13 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2 min-w-0">
-        <a
-          href={appPath("/")}
-          title="Go to Dashboard"
-          class="flex items-center gap-2 font-semibold text-base tracking-tight shrink-0"
+{#snippet headerControls()}
+  <div class="flex items-center gap-1.5 shrink-0">
+    <!-- Collections Scope Selector -->
+    {#if !isLoginRoute}
+      <div class="relative hidden sm:block" bind:this={collectionMenuWrap}>
+        <button
+          type="button"
+          onclick={() => {
+            collectionMenuOpen = !collectionMenuOpen;
+            if (collectionMenuOpen) {
+              syncMenuOpen = false;
+              jobsMenuOpen = false;
+              alertsMenuOpen = false;
+            }
+          }}
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs cursor-pointer transition-colors {activeCollectionObj
+            ? 'border-[var(--accent)]/60 bg-[var(--accent)]/10 text-[var(--text)] font-medium'
+            : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)]'}"
+          aria-label="Filter by collection"
+          aria-expanded={collectionMenuOpen}
+          title={activeCollectionObj
+            ? `Viewing collection: ${activeCollectionObj.name}`
+            : "Viewing all accounts"}
         >
-          <Logo size={22} animation={isSyncActive} />
-          <span>Paisa</span>
-        </a>
-        <a
-          href={appPath("/settings?tab=about")}
-          title="Paisa {buildInfo.version || 'v2'} ({isSyncActive
-            ? 'Syncing…'
-            : 'Synced'}) — View About"
-          class="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--muted)] hover:text-[var(--text)] transition-colors shrink-0"
-        >
-          <span
-            class="w-1.5 h-1.5 rounded-full {isSyncActive
-              ? 'bg-[var(--warning)] animate-pulse'
-              : 'bg-[var(--gain)]'}"
-          ></span>
-          <span>v2 · {isSyncActive ? "Syncing" : "Synced"}</span>
-        </a>
+          <Layers class="w-3.5 h-3.5 shrink-0" />
+          <span class="max-w-[110px] truncate">
+            {activeCollectionObj ? activeCollectionObj.name : "All accounts"}
+          </span>
+        </button>
+        {#if collectionMenuOpen}
+          <div
+            class="absolute right-0 mt-1 w-56 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg p-1.5 z-40 text-xs space-y-0.5"
+          >
+            <div
+              class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]"
+            >
+              Viewing Scope
+            </div>
+            <button
+              type="button"
+              onclick={() => selectCollection("")}
+              class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between cursor-pointer {!activeCollectionObj
+                ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+                : 'hover:bg-[var(--surface-elevated)]'}"
+            >
+              <span>All accounts</span>
+            </button>
+            {#each collectionsList as col}
+              <button
+                type="button"
+                onclick={() => selectCollection(col.id)}
+                class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between cursor-pointer {$activeCollection ===
+                col.id
+                  ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+                  : 'hover:bg-[var(--surface-elevated)]'}"
+              >
+                <span class="truncate">{col.name}</span>
+              </button>
+            {/each}
+            <div class="border-t border-[var(--border)] mt-1 pt-1">
+              <a
+                href={appPath("/settings?section=collections")}
+                onclick={() => (collectionMenuOpen = false)}
+                class="block px-2.5 py-1.5 rounded-lg text-[var(--accent)] hover:bg-[var(--surface-elevated)]"
+              >
+                {collectionsList.length === 0 ? "Create a collection…" : "Manage collections"}
+              </a>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
 
-        <nav class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto" aria-label="Primary">
-          {#if $uiLayout === "pillars"}
+    <!-- Nav Position Switcher (Top vs Left) -->
+    {#if !isLoginRoute}
+      <div
+        class="hidden md:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
+        title="Switch navigation position between Top bar and Left collapsible sidebar"
+      >
+        <button
+          type="button"
+          onclick={() => setNavPosition("top")}
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer transition-colors {$navPosition ===
+          'top'
+            ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+            : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          aria-label="Top navigation"
+          title="Top navigation"
+        >
+          <PanelTop class="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onclick={() => setNavPosition("left")}
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer transition-colors {$navPosition ===
+          'left'
+            ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+            : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          aria-label="Left sidebar navigation"
+          title="Left sidebar navigation"
+        >
+          <PanelLeft class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    {/if}
+
+    <!-- Layout Mode Switcher (Classic vs 5-Pillar) -->
+    <div
+      class="hidden sm:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
+      title="Switch navigation layout between Classic (10 items) and 5-Pillar preview"
+    >
+      <button
+        type="button"
+        onclick={() => setUiLayout("classic")}
+        class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'classic'
+          ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+          : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+      >
+        Classic
+      </button>
+      <button
+        type="button"
+        onclick={() => setUiLayout("pillars")}
+        class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'pillars'
+          ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
+          : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+      >
+        5-Pillar
+      </button>
+    </div>
+
+    {#if $uiLayout === "pillars" && !useLeftSidebar}
+      <a
+        href={appPath("/settings")}
+        class="p-2 rounded-lg transition-colors {isActive('/settings', pathname)
+          ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+          : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
+        aria-label="Settings"
+        title="Settings"
+      >
+        <Settings class="w-4 h-4" />
+      </a>
+    {/if}
+    {#if isFeatureEnabled($featuresStore, "global_ui", "as_of_date")}
+      <div
+        class="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
+          ? 'border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--text)]'
+          : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]'}"
+        title={$globalAsOfDate
+          ? `Time-travel active: viewing data as of ${$globalAsOfDate}`
+          : "Global As-Of Date (leave empty for Today)"}
+      >
+        <Calendar class="w-3.5 h-3.5 shrink-0" />
+        <input
+          type="date"
+          aria-label="Global As-Of Date"
+          value={$globalAsOfDate || todayISODate()}
+          max={todayISODate()}
+          onchange={(e) => setGlobalAsOfDate((e.currentTarget as HTMLInputElement).value)}
+          class="bg-transparent text-xs outline-none w-[7.25rem] tabular-nums"
+        />
+        {#if $globalAsOfDate}
+          <button
+            type="button"
+            onclick={() => setGlobalAsOfDate("")}
+            class="p-0.5 rounded hover:bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+            title="Reset As-Of Date to Today"
+            aria-label="Reset As-Of Date"
+          >
+            <X class="w-3 h-3" />
+          </button>
+        {/if}
+      </div>
+    {/if}
+    {#if isFeatureEnabled($featuresStore, "global_ui", "command_palette") && !useLeftSidebar}
+      <button
+        type="button"
+        class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
+        onclick={openCommandPalette}
+        title="Search or jump to… (Ctrl+K)"
+      >
+        <Search class="w-3.5 h-3.5" />
+        <span class="hidden xl:inline">Search…</span>
+        <kbd
+          class="hidden xl:inline px-1.5 py-0.5 text-[10px] rounded bg-[var(--surface)] border border-[var(--border)]"
+        >
+          Ctrl K
+        </kbd>
+      </button>
+    {/if}
+    {#if isFeatureEnabled($featuresStore, "global_ui", "quick_add")}
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+        onclick={() => (quickAddOpen = true)}
+        title="Quick Add Transaction (Ctrl+Shift+A)"
+      >
+        <Plus class="w-3.5 h-3.5" />
+        <span class="hidden sm:inline">Quick Add</span>
+      </button>
+    {/if}
+
+    <div class="relative" bind:this={syncMenuWrap}>
+      <button
+        type="button"
+        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+        onclick={() => {
+          syncMenuOpen = !syncMenuOpen;
+          if (syncMenuOpen) jobsMenuOpen = false;
+        }}
+        aria-label="Sync options"
+        aria-expanded={syncMenuOpen}
+        title="Sync"
+      >
+        <RefreshCw class="w-4 h-4 {syncing ? 'animate-spin' : ''}" />
+      </button>
+      {#if syncMenuOpen}
+        <div
+          class="absolute right-0 mt-1 w-44 rounded-lg bg-[var(--surface)] border border-[var(--border)] shadow-lg p-1 text-xs z-30"
+        >
+          <button
+            type="button"
+            class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+            onclick={() => handleSync({ journal: true })}
+          >
+            Sync Journal
+          </button>
+          {#if isFeatureEnabled($featuresStore, "market_data", "prices")}
+            <button
+              type="button"
+              class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+              onclick={() => handleSync({ prices: true })}
+            >
+              Refresh Prices
+            </button>
+          {/if}
+          {#if isFeatureEnabled($featuresStore, "wealth", "portfolio")}
+            <button
+              type="button"
+              class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+              onclick={() => handleSync({ portfolios: true })}
+            >
+              Refresh Portfolios
+            </button>
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    {#if isFeatureEnabled($featuresStore, "global_ui", "obscure_mode")}
+      <button
+        type="button"
+        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+        onclick={handleObscure}
+        aria-label="Toggle privacy mode"
+        title={obscure ? "Show numbers" : "Hide numbers"}
+      >
+        {#if obscure}
+          <EyeOff class="w-4 h-4" />
+        {:else}
+          <Eye class="w-4 h-4" />
+        {/if}
+      </button>
+    {/if}
+
+    <button
+      type="button"
+      class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+      onclick={() => (theme = toggleTheme())}
+      aria-label="Toggle theme"
+    >
+      {#if theme === "dark"}
+        <Sun class="w-4 h-4" />
+      {:else}
+        <Moon class="w-4 h-4" />
+      {/if}
+    </button>
+
+    <!-- Notifications Bell -->
+    {#if !isLoginRoute}
+      <div class="relative" bind:this={alertsMenuWrap}>
+        <button
+          type="button"
+          class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer relative"
+          onclick={() => {
+            alertsMenuOpen = !alertsMenuOpen;
+            if (alertsMenuOpen) {
+              syncMenuOpen = false;
+              jobsMenuOpen = false;
+              void loadHeaderAlerts($globalAsOfDate);
+            }
+          }}
+          aria-label="Notifications"
+          aria-expanded={alertsMenuOpen}
+          title="Notifications ({visibleAlerts.length})"
+        >
+          <Bell class="w-4 h-4" />
+          {#if visibleAlerts.length > 0}
+            <span
+              class="min-w-[16px] h-4 px-1 rounded-full text-[10px] font-semibold leading-4 text-white text-center absolute -top-0.5 -right-0.5 {hasCriticalAlert
+                ? 'bg-[var(--loss)]'
+                : hasWarningAlert
+                  ? 'bg-[var(--warning)]'
+                  : 'bg-[var(--accent)]'}"
+            >
+              {visibleAlerts.length > 9 ? "9+" : visibleAlerts.length}
+            </span>
+          {/if}
+        </button>
+        {#if alertsMenuOpen}
+          <div
+            class="absolute right-0 mt-1 w-80 sm:w-96 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg p-3 z-40 text-xs space-y-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Notifications ({visibleAlerts.length})
+              </span>
+              <div class="flex items-center gap-2">
+                {#if visibleAlerts.length > 0}
+                  <button
+                    type="button"
+                    class="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                    onclick={dismissAllAlerts}
+                  >
+                    Dismiss all
+                  </button>
+                {:else if dismissedAlertIds.length > 0}
+                  <button
+                    type="button"
+                    class="text-[var(--accent)] hover:underline cursor-pointer"
+                    onclick={resetDismissedAlerts}
+                  >
+                    Show dismissed
+                  </button>
+                {/if}
+                <a
+                  href={appPath("/settings?section=notifications")}
+                  onclick={() => (alertsMenuOpen = false)}
+                  class="text-[var(--accent)] hover:underline"
+                >
+                  Configure
+                </a>
+              </div>
+            </div>
+            {#if visibleAlerts.length === 0}
+              <p class="text-[var(--muted)] py-3 text-center">You're all caught up.</p>
+            {:else}
+              <div class="max-h-72 overflow-y-auto divide-y divide-[var(--border)]">
+                {#each visibleAlerts as alert}
+                  <div class="py-2 flex items-start gap-2">
+                    <span
+                      class="w-2 h-2 rounded-full mt-1.5 shrink-0 {alert.severity === 'critical'
+                        ? 'bg-[var(--loss)]'
+                        : alert.severity === 'warning'
+                          ? 'bg-[var(--warning)]'
+                          : 'bg-[var(--accent)]'}"
+                    ></span>
+                    <a
+                      href={appPath(resolveLayoutHref(alert.href, $uiLayout))}
+                      onclick={() => (alertsMenuOpen = false)}
+                      class="flex-1 min-w-0 hover:text-[var(--accent)] transition-colors"
+                    >
+                      <div class="font-medium truncate">{alert.title}</div>
+                      <p class="text-[11px] text-[var(--muted)] line-clamp-2">{alert.detail}</p>
+                    </a>
+                    <button
+                      type="button"
+                      onclick={() => dismissAlert(alert.id)}
+                      class="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-elevated)] cursor-pointer shrink-0"
+                      aria-label="Dismiss notification"
+                      title="Dismiss"
+                    >
+                      <X class="w-3 h-3" />
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    <!-- Jobs Monitor -->
+    <div class="relative" bind:this={jobsMenuWrap}>
+      <button
+        type="button"
+        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer relative"
+        onclick={() => {
+          jobsMenuOpen = !jobsMenuOpen;
+          if (jobsMenuOpen) syncMenuOpen = false;
+        }}
+        aria-label="Background jobs"
+        aria-expanded={jobsMenuOpen}
+        title="Background jobs"
+      >
+        <Activity class="w-4 h-4" />
+        {#if jobs.some((j) => j.status === "running" || j.status === "pending")}
+          <span
+            class="w-2 h-2 rounded-full bg-[var(--accent)] absolute top-1.5 right-1.5 animate-pulse"
+          ></span>
+        {/if}
+      </button>
+      {#if jobsMenuOpen}
+        <div
+          class="absolute right-0 mt-1 w-72 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg p-3 z-40 text-xs space-y-2"
+        >
+          <div class="flex items-center justify-between">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Background Jobs ({jobs.length})
+            </span>
+            {#if jobs.length > 0}
+              <button
+                type="button"
+                class="text-[var(--accent)] hover:underline cursor-pointer"
+                onclick={async () => {
+                  await apiPost("/api/jobs/clear", undefined, { background: true }).catch(() => {});
+                  jobs = jobs.filter((j) => j.status === "pending" || j.status === "running");
+                }}
+              >
+                Clear
+              </button>
+            {/if}
+          </div>
+          {#if jobs.length === 0}
+            <p class="text-[var(--muted)]">No active or recent jobs.</p>
+          {:else}
+            <div class="max-h-48 overflow-y-auto divide-y divide-[var(--border)]">
+              {#each jobs.slice(0, 8) as j}
+                <div class="py-1.5 space-y-0.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="truncate font-medium">{jobLabel(j)}</span>
+                    <span
+                      class="capitalize shrink-0 {j.status === 'failed'
+                        ? 'text-[var(--loss)]'
+                        : j.status === 'completed'
+                          ? 'text-[var(--gain)]'
+                          : j.status === 'running'
+                            ? 'text-[var(--warning)]'
+                            : 'text-[var(--muted)]'}"
+                    >
+                      {j.status || "done"}
+                      {#if j.status === "running" && j.total_items && j.total_items > 0}
+                        ({j.items_completed ?? 0}/{j.total_items})
+                      {/if}
+                    </span>
+                  </div>
+                  {#if j.error}
+                    <p class="text-[11px] text-[var(--loss)] truncate" title={j.error}>
+                      {j.error}
+                    </p>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    {#if hasToken}
+      <button
+        type="button"
+        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--loss)] cursor-pointer"
+        onclick={() => void logout()}
+        aria-label="Sign out"
+        title="Sign out"
+      >
+        <LogOut class="w-4 h-4" />
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
+<div
+  class="min-h-screen flex {useLeftSidebar
+    ? 'flex-row'
+    : 'flex-col'} bg-[var(--bg)] text-[var(--text)] pb-16 md:pb-0"
+>
+  {#if useLeftSidebar}
+    <!-- Left Collapsible Sidebar -->
+    <aside
+      class="print:hidden hidden md:flex flex-col shrink-0 sticky top-0 h-screen bg-[var(--surface)] border-r border-[var(--border)] transition-[width] duration-200 z-30 {$sidebarCollapsed
+        ? 'w-[60px]'
+        : 'w-56'}"
+      aria-label="Sidebar navigation"
+    >
+      <div
+        class="h-13 px-3 flex items-center {$sidebarCollapsed
+          ? 'justify-center'
+          : 'justify-between'} border-b border-[var(--border)] shrink-0"
+      >
+        {#if !$sidebarCollapsed}
+          <a
+            href={appPath("/")}
+            title="Go to Dashboard"
+            class="flex items-center gap-2 font-semibold text-base tracking-tight min-w-0"
+          >
+            <Logo size={22} animation={isSyncActive} />
+            <span class="truncate">Paisa</span>
+          </a>
+        {/if}
+        <button
+          type="button"
+          onclick={() => toggleSidebarCollapsed($sidebarCollapsed)}
+          class="p-1.5 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer shrink-0"
+          aria-label={$sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={$sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {#if $sidebarCollapsed}
+            <PanelLeftOpen class="w-4 h-4" />
+          {:else}
+            <PanelLeftClose class="w-4 h-4" />
+          {/if}
+        </button>
+      </div>
+
+      {#if isFeatureEnabled($featuresStore, "global_ui", "command_palette")}
+        <div class="px-2.5 pt-3 pb-1 shrink-0">
+          <button
+            type="button"
+            onclick={openCommandPalette}
+            title="Search or jump to… (Ctrl+K)"
+            class="w-full flex items-center {$sidebarCollapsed
+              ? 'justify-center px-0 py-2'
+              : 'justify-between px-2.5 py-1.5'} rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
+          >
+            <span class="flex items-center gap-2 min-w-0">
+              <Search class="w-3.5 h-3.5 shrink-0" />
+              {#if !$sidebarCollapsed}
+                <span class="truncate">Search…</span>
+              {/if}
+            </span>
+            {#if !$sidebarCollapsed}
+              <kbd
+                class="px-1.5 py-0.5 text-[10px] rounded bg-[var(--surface)] border border-[var(--border)] shrink-0"
+              >
+                Ctrl K
+              </kbd>
+            {/if}
+          </button>
+        </div>
+      {/if}
+
+      <nav class="flex-1 overflow-y-auto px-2 py-2 space-y-3" aria-label="Primary">
+        {#if $uiLayout === "pillars"}
+          <div class="space-y-0.5">
             {#each visiblePillarItems as item}
               {@const Icon = item.icon}
               {@const active = isPillarNavActive(item.id, pathname, base)}
               <a
                 href={appPath(item.href)}
                 title={item.label}
-                class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
-                  ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
-                  : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                class="flex items-center {$sidebarCollapsed
+                  ? 'justify-center px-0 py-2'
+                  : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
+                  ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
               >
-                <Icon class="w-3.5 h-3.5 shrink-0" />
-                <span>{item.label}</span>
-              </a>
-            {/each}
-          {:else}
-            {#each visibleNavItems as item}
-              {@const Icon = item.icon}
-              {@const active = isActive(item.href, pathname)}
-              <a
-                href={appPath(item.href)}
-                title={item.label}
-                class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
-                  ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-                  : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
-              >
-                <Icon class="w-3.5 h-3.5 shrink-0" />
-                <span class="hidden lg:inline">{item.label}</span>
-              </a>
-            {/each}
-          {/if}
-        </nav>
-      </div>
-
-      <div class="flex items-center gap-1.5 shrink-0">
-        <!-- Layout Mode Switcher (Classic vs 5-Pillar) -->
-        <div
-          class="hidden sm:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]"
-          title="Switch navigation layout between Classic (10 items) and 5-Pillar preview"
-        >
-          <button
-            type="button"
-            onclick={() => setUiLayout("classic")}
-            class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'classic'
-              ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
-              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-          >
-            Classic
-          </button>
-          <button
-            type="button"
-            onclick={() => setUiLayout("pillars")}
-            class="px-2 py-0.5 rounded-md cursor-pointer transition-colors {$uiLayout === 'pillars'
-              ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-2xs'
-              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
-          >
-            5-Pillar
-          </button>
-        </div>
-
-        {#if $uiLayout === "pillars"}
-          <a
-            href={appPath("/settings")}
-            class="p-2 rounded-lg transition-colors {isActive('/settings', pathname)
-              ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-              : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
-            aria-label="Settings"
-            title="Settings"
-          >
-            <Settings class="w-4 h-4" />
-          </a>
-        {/if}
-        {#if isFeatureEnabled($featuresStore, "global_ui", "as_of_date")}
-          <div
-            class="hidden md:flex items-center gap-1 px-2 py-1 rounded-lg border text-xs {$globalAsOfDate
-              ? 'border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--text)]'
-              : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]'}"
-            title={$globalAsOfDate
-              ? `Time-travel active: viewing data as of ${$globalAsOfDate}`
-              : "Global As-Of Date (leave empty for Today)"}
-          >
-            <Calendar class="w-3.5 h-3.5 shrink-0" />
-            <input
-              type="date"
-              aria-label="Global As-Of Date"
-              value={$globalAsOfDate || todayISODate()}
-              max={todayISODate()}
-              onchange={(e) => setGlobalAsOfDate((e.currentTarget as HTMLInputElement).value)}
-              class="bg-transparent text-xs outline-none w-[7.25rem] tabular-nums"
-            />
-            {#if $globalAsOfDate}
-              <button
-                type="button"
-                onclick={() => setGlobalAsOfDate("")}
-                class="p-0.5 rounded hover:bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
-                title="Reset As-Of Date to Today"
-                aria-label="Reset As-Of Date"
-              >
-                <X class="w-3 h-3" />
-              </button>
-            {/if}
-          </div>
-        {/if}
-        {#if isFeatureEnabled($featuresStore, "global_ui", "command_palette")}
-          <button
-            type="button"
-            class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
-            onclick={openCommandPalette}
-            title="Search or jump to… (Ctrl+K)"
-          >
-            <Search class="w-3.5 h-3.5" />
-            <span class="hidden xl:inline">Search…</span>
-            <kbd
-              class="hidden xl:inline px-1.5 py-0.5 text-[10px] rounded bg-[var(--surface)] border border-[var(--border)]"
-            >
-              Ctrl K
-            </kbd>
-          </button>
-        {/if}
-        {#if isFeatureEnabled($featuresStore, "global_ui", "quick_add")}
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
-            onclick={() => (quickAddOpen = true)}
-            title="Quick Add Transaction (Ctrl+Shift+A)"
-          >
-            <Plus class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">Quick Add</span>
-          </button>
-        {/if}
-
-        <div class="relative" bind:this={syncMenuWrap}>
-          <button
-            type="button"
-            class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
-            onclick={() => {
-              syncMenuOpen = !syncMenuOpen;
-              if (syncMenuOpen) jobsMenuOpen = false;
-            }}
-            aria-label="Sync options"
-            aria-expanded={syncMenuOpen}
-            title="Sync"
-          >
-            <RefreshCw class="w-4 h-4 {syncing ? 'animate-spin' : ''}" />
-          </button>
-          {#if syncMenuOpen}
-            <div
-              class="absolute right-0 mt-1 w-44 rounded-lg bg-[var(--surface)] border border-[var(--border)] shadow-lg p-1 text-xs z-30"
-            >
-              <button
-                type="button"
-                class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-                onclick={() => handleSync({ journal: true })}
-              >
-                Sync Journal
-              </button>
-              {#if isFeatureEnabled($featuresStore, "market_data", "prices")}
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-                  onclick={() => handleSync({ prices: true })}
-                >
-                  Refresh Prices
-                </button>
-              {/if}
-              {#if isFeatureEnabled($featuresStore, "wealth", "portfolio")}
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-                  onclick={() => handleSync({ portfolios: true })}
-                >
-                  Refresh Portfolios
-                </button>
-              {/if}
-            </div>
-          {/if}
-        </div>
-
-        {#if isFeatureEnabled($featuresStore, "global_ui", "obscure_mode")}
-          <button
-            type="button"
-            class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
-            onclick={handleObscure}
-            aria-label="Toggle privacy mode"
-            title={obscure ? "Show numbers" : "Hide numbers"}
-          >
-            {#if obscure}
-              <EyeOff class="w-4 h-4" />
-            {:else}
-              <Eye class="w-4 h-4" />
-            {/if}
-          </button>
-        {/if}
-
-        <button
-          type="button"
-          class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
-          onclick={() => (theme = toggleTheme())}
-          aria-label="Toggle theme"
-        >
-          {#if theme === "dark"}
-            <Sun class="w-4 h-4" />
-          {:else}
-            <Moon class="w-4 h-4" />
-          {/if}
-        </button>
-
-        <!-- Jobs Monitor -->
-        <div class="relative" bind:this={jobsMenuWrap}>
-          <button
-            type="button"
-            class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer relative"
-            onclick={() => {
-              jobsMenuOpen = !jobsMenuOpen;
-              if (jobsMenuOpen) syncMenuOpen = false;
-            }}
-            aria-label="Background jobs"
-            aria-expanded={jobsMenuOpen}
-            title="Background jobs"
-          >
-            <Activity class="w-4 h-4" />
-            {#if jobs.some((j) => j.status === "running" || j.status === "pending")}
-              <span
-                class="w-2 h-2 rounded-full bg-[var(--accent)] absolute top-1.5 right-1.5 animate-pulse"
-              ></span>
-            {/if}
-          </button>
-          {#if jobsMenuOpen}
-            <div
-              class="absolute right-0 mt-1 w-72 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg p-3 z-40 text-xs space-y-2"
-            >
-              <div class="flex items-center justify-between">
-                <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
-                  Background Jobs ({jobs.length})
-                </span>
-                {#if jobs.length > 0}
-                  <button
-                    type="button"
-                    class="text-[var(--accent)] hover:underline cursor-pointer"
-                    onclick={async () => {
-                      await apiPost("/api/jobs/clear", undefined, { background: true }).catch(
-                        () => {}
-                      );
-                      jobs = jobs.filter((j) => j.status === "pending" || j.status === "running");
-                    }}
-                  >
-                    Clear
-                  </button>
+                <Icon class="w-4 h-4 shrink-0" />
+                {#if !$sidebarCollapsed}
+                  <span class="truncate">{item.label}</span>
                 {/if}
-              </div>
-              {#if jobs.length === 0}
-                <p class="text-[var(--muted)]">No active or recent jobs.</p>
-              {:else}
-                <div class="max-h-48 overflow-y-auto divide-y divide-[var(--border)]">
-                  {#each jobs.slice(0, 8) as j}
-                    <div class="py-1.5 space-y-0.5">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="truncate font-medium">{jobLabel(j)}</span>
-                        <span
-                          class="capitalize shrink-0 {j.status === 'failed'
-                            ? 'text-[var(--loss)]'
-                            : j.status === 'completed'
-                              ? 'text-[var(--gain)]'
-                              : j.status === 'running'
-                                ? 'text-[var(--warning)]'
-                                : 'text-[var(--muted)]'}"
-                        >
-                          {j.status || "done"}
-                          {#if j.status === "running" && j.total_items && j.total_items > 0}
-                            ({j.items_completed ?? 0}/{j.total_items})
-                          {/if}
-                        </span>
-                      </div>
-                      {#if j.error}
-                        <p class="text-[11px] text-[var(--loss)] truncate" title={j.error}>
-                          {j.error}
-                        </p>
-                      {/if}
-                    </div>
-                  {/each}
+              </a>
+            {/each}
+          </div>
+        {:else}
+          {#each classicSidebarGroups as group}
+            <div class="space-y-0.5">
+              {#if !$sidebarCollapsed}
+                <div
+                  class="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]/80"
+                >
+                  {group.label}
                 </div>
               {/if}
+              {#each group.items as item}
+                {@const Icon = item.icon}
+                {@const active = isActive(item.href, pathname)}
+                <a
+                  href={appPath(item.href)}
+                  title={item.label}
+                  class="flex items-center {$sidebarCollapsed
+                    ? 'justify-center px-0 py-2'
+                    : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {active
+                    ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+                    : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+                >
+                  <Icon class="w-4 h-4 shrink-0" />
+                  {#if !$sidebarCollapsed}
+                    <span class="truncate">{item.label}</span>
+                  {/if}
+                </a>
+              {/each}
             </div>
+          {/each}
+        {/if}
+      </nav>
+
+      <div class="border-t border-[var(--border)] p-2 space-y-1 shrink-0">
+        <a
+          href={appPath("/settings")}
+          title="Settings"
+          class="flex items-center {$sidebarCollapsed
+            ? 'justify-center px-0 py-2'
+            : 'gap-2.5 px-2.5 py-2'} rounded-lg text-xs font-medium transition-colors {isActive(
+            '/settings',
+            pathname
+          )
+            ? 'bg-[var(--accent)]/12 text-[var(--accent)] font-semibold'
+            : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)]'}"
+        >
+          <Settings class="w-4 h-4 shrink-0" />
+          {#if !$sidebarCollapsed}
+            <span class="truncate">Settings</span>
+          {/if}
+        </a>
+        <a
+          href={appPath("/settings?tab=about")}
+          title="Paisa {buildInfo.version || 'v2'} ({isSyncActive
+            ? 'Syncing…'
+            : 'Synced'}) — View About"
+          class="flex items-center {$sidebarCollapsed
+            ? 'justify-center py-1.5'
+            : 'gap-2 px-2.5 py-1.5'} rounded-lg text-[10px] font-mono text-[var(--muted)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text)] transition-colors"
+        >
+          <span
+            class="w-2 h-2 rounded-full shrink-0 {isSyncActive
+              ? 'bg-[var(--warning)] animate-pulse'
+              : 'bg-[var(--gain)]'}"
+          ></span>
+          {#if !$sidebarCollapsed}
+            <span class="truncate">v2 · {isSyncActive ? "Syncing" : "Synced"}</span>
+          {/if}
+        </a>
+      </div>
+    </aside>
+  {/if}
+
+  <div class="flex-1 min-w-0 flex flex-col">
+    <!-- Top Navigation & Context Bar -->
+    <header
+      class="print:hidden sticky top-0 z-20 bg-[var(--surface)] border-b border-[var(--border)]"
+    >
+      <div class="w-full h-13 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <a
+            href={appPath("/")}
+            title="Go to Dashboard"
+            class="{useLeftSidebar
+              ? 'flex md:hidden'
+              : 'flex'} items-center gap-2 font-semibold text-base tracking-tight shrink-0"
+          >
+            <Logo size={22} animation={isSyncActive} />
+            <span>Paisa</span>
+          </a>
+          {#if !useLeftSidebar}
+            <a
+              href={appPath("/settings?tab=about")}
+              title="Paisa {buildInfo.version || 'v2'} ({isSyncActive
+                ? 'Syncing…'
+                : 'Synced'}) — View About"
+              class="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--muted)] hover:text-[var(--text)] transition-colors shrink-0"
+            >
+              <span
+                class="w-1.5 h-1.5 rounded-full {isSyncActive
+                  ? 'bg-[var(--warning)] animate-pulse'
+                  : 'bg-[var(--gain)]'}"
+              ></span>
+              <span>v2 · {isSyncActive ? "Syncing" : "Synced"}</span>
+            </a>
+
+            <nav
+              class="hidden md:flex items-center gap-0.5 ml-2 overflow-x-auto"
+              aria-label="Primary"
+            >
+              {#if $uiLayout === "pillars"}
+                {#each visiblePillarItems as item}
+                  {@const Icon = item.icon}
+                  {@const active = isPillarNavActive(item.id, pathname, base)}
+                  <a
+                    href={appPath(item.href)}
+                    title={item.label}
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
+                      ? 'bg-[var(--surface-elevated)] text-[var(--text)] font-semibold'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                  >
+                    <Icon class="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </a>
+                {/each}
+              {:else}
+                {#each visibleNavItems as item}
+                  {@const Icon = item.icon}
+                  {@const active = isActive(item.href, pathname)}
+                  <a
+                    href={appPath(item.href)}
+                    title={item.label}
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 {active
+                      ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text)]'}"
+                  >
+                    <Icon class="w-3.5 h-3.5 shrink-0" />
+                    <span class="hidden lg:inline">{item.label}</span>
+                  </a>
+                {/each}
+              {/if}
+            </nav>
+          {:else if isFeatureEnabled($featuresStore, "global_ui", "command_palette")}
+            <button
+              type="button"
+              class="md:hidden flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted)] bg-[var(--surface-elevated)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer"
+              onclick={openCommandPalette}
+              title="Search or jump to… (Ctrl+K)"
+            >
+              <Search class="w-3.5 h-3.5" />
+            </button>
           {/if}
         </div>
 
-        {#if hasToken}
-          <button
-            type="button"
-            class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--loss)] cursor-pointer"
-            onclick={() => void logout()}
-            aria-label="Sign out"
-            title="Sign out"
-          >
-            <LogOut class="w-4 h-4" />
-          </button>
-        {/if}
+        {@render headerControls()}
       </div>
-    </div>
-  </header>
+    </header>
 
-  {#if $globalAsOfDate}
-    <div
-      class="print:hidden bg-[var(--warning)]/12 border-b border-[var(--warning)]/30 px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-2 text-xs"
-    >
-      <div class="flex items-center gap-2">
-        <Calendar class="w-3.5 h-3.5 text-[var(--warning)] shrink-0" />
-        <span>
-          Time-travel active: viewing data as of
-          <strong class="tabular-nums">{$globalAsOfDate}</strong>
-        </span>
-      </div>
-      <button
-        type="button"
-        onclick={() => setGlobalAsOfDate("")}
-        class="px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] font-medium cursor-pointer"
-      >
-        Reset to Today
-      </button>
-    </div>
-  {/if}
-
-  <main
-    class="relative flex-1 w-full px-4 sm:px-6 lg:px-8 pt-6 pb-24 md:pb-6 transition-opacity duration-150 {showLoadingSpinner
-      ? 'opacity-55 pointer-events-none'
-      : ''}"
-  >
-    {#if currentRouteDisabled}
+    {#if $globalAsOfDate}
       <div
-        class="max-w-md mx-auto mt-12 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-6 text-center space-y-3"
+        class="print:hidden bg-[var(--warning)]/12 border-b border-[var(--warning)]/30 px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-2 text-xs"
       >
-        <p class="text-base font-semibold">Feature Disabled</p>
-        <p class="text-xs text-[var(--muted)]">
-          This module is currently turned off in your configuration. You can re-enable it anytime in
-          Settings.
-        </p>
-        <a
-          href={appPath("/settings?tab=config")}
-          class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)]"
+        <div class="flex items-center gap-2">
+          <Calendar class="w-3.5 h-3.5 text-[var(--warning)] shrink-0" />
+          <span>
+            Time-travel active: viewing data as of
+            <strong class="tabular-nums">{$globalAsOfDate}</strong>
+          </span>
+        </div>
+        <button
+          type="button"
+          onclick={() => setGlobalAsOfDate("")}
+          class="px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] font-medium cursor-pointer"
         >
-          Open Settings
-        </a>
+          Reset to Today
+        </button>
       </div>
-    {:else}
-      {#key renderKey}
-        {@render children()}
-      {/key}
     {/if}
-  </main>
 
-  {#if showLoadingSpinner}
-    <div
-      class="fixed inset-0 z-40 pointer-events-none flex items-center justify-center"
-      aria-live="polite"
-      aria-label="Loading data"
+    <main
+      class="relative flex-1 w-full px-4 sm:px-6 lg:px-8 pt-6 pb-24 md:pb-6 transition-opacity duration-150 {showLoadingSpinner
+        ? 'opacity-55 pointer-events-none'
+        : ''}"
     >
+      {#if currentRouteDisabled}
+        <div
+          class="max-w-md mx-auto mt-12 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-6 text-center space-y-3"
+        >
+          <p class="text-base font-semibold">Feature Disabled</p>
+          <p class="text-xs text-[var(--muted)]">
+            This module is currently turned off in your configuration. You can re-enable it anytime
+            in Settings.
+          </p>
+          <a
+            href={appPath("/settings?tab=config")}
+            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)]"
+          >
+            Open Settings
+          </a>
+        </div>
+      {:else}
+        {#key renderKey}
+          {@render children()}
+        {/key}
+      {/if}
+    </main>
+
+    {#if showLoadingSpinner}
       <div
-        class="rounded-2xl bg-[var(--surface)]/90 border border-[var(--border)] shadow-lg p-4 backdrop-blur-xs"
+        class="fixed inset-0 z-40 pointer-events-none flex items-center justify-center"
+        aria-live="polite"
+        aria-label="Loading data"
       >
-        <Logo size={56} animation />
+        <div
+          class="rounded-2xl bg-[var(--surface)]/90 border border-[var(--border)] shadow-lg p-4 backdrop-blur-xs"
+        >
+          <Logo size={56} animation />
+        </div>
       </div>
-    </div>
-  {/if}
+    {/if}
+  </div>
 </div>
 
 {#if !runtime.readonly && isFeatureEnabled($featuresStore, "global_ui", "quick_add") && !pathname.endsWith("/capture")}

@@ -263,7 +263,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		if !ok {
 			return
 		}
-		requestDB, telemetry := beginRequestTelemetry(db)
+		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 		snapshotStart := time.Now()
 		if c.Query("as_of_date") == "" {
 			if payload, ok := getDashboardSnapshotPayload(requestDB); ok {
@@ -430,7 +430,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		if !ok {
 			return
 		}
-		requestDB, telemetry := beginRequestTelemetry(db)
+		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 		if c.Query("as_of_date") == "" {
 			if payload, ok := getAllocationSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
@@ -517,7 +517,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		})
 	})
 	router.GET("/api/transaction", func(c *gin.Context) {
-		GetTransactionsHandler(db, c)
+		GetTransactionsHandler(resolveCollectionDB(c, db), c)
 	})
 	router.GET("/api/transaction/raw", GetRawTransactionHandler())
 	writeGroup.POST("/api/transaction/patch", FeatureMiddleware("transactions_tools", "patching"), PatchTransactionHandler(db))
@@ -584,7 +584,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		if !ok {
 			return
 		}
-		requestDB, telemetry := beginRequestTelemetry(db)
+		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
 		if c.Query("as_of_date") == "" {
 			if payload, ok := getAlertsSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
