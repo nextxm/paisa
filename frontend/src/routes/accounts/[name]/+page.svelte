@@ -140,6 +140,7 @@
   const fmtAccountAmount = (amount: number, currency?: string) =>
     formatAccountMoney(amount, currency ?? accountCurrency, {
       defaultCurrency: runtime.defaultCurrency,
+      currencies: runtime.currencies,
       locale: runtime.locale,
       obscure: runtime.obscure
     });

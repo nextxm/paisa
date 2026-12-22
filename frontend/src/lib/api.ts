@@ -6,6 +6,9 @@ import type { FeaturesConfig } from "./features";
 
 export type ApiConfigResponse = components["schemas"]["ConfigResponse"] & {
   closed_account_dates?: Record<string, string>;
+  config: components["schemas"]["RuntimeConfigPayload"] & {
+    currencies?: string[];
+  };
 };
 export type ApiAccountTreeResponse = components["schemas"]["AccountTreeResponse"];
 export type ApiSetupCheckResponse = components["schemas"]["SetupCheckResponse"];
@@ -43,6 +46,7 @@ export function appPath(path: string): string {
 
 export interface RuntimeState {
   defaultCurrency: string;
+  currencies: string[];
   locale: string;
   ledgerCli: string;
   readonly: boolean;
@@ -61,6 +65,7 @@ export const featuresStore = writable<FeaturesConfig>({});
 
 export const runtime: RuntimeState = {
   defaultCurrency: "INR",
+  currencies: ["INR"],
   locale: "en-IN",
   ledgerCli: "ledger",
   readonly: false,
@@ -104,6 +109,10 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       if (data.config?.default_currency) {
         runtime.defaultCurrency = data.config.default_currency;
       }
+      const cfgCurrencies = Array.isArray(data.config?.currencies) ? data.config.currencies : [];
+      runtime.currencies = Array.from(
+        new Set([runtime.defaultCurrency, ...cfgCurrencies].filter(Boolean))
+      );
       if (data.config?.locale) {
         runtime.locale = data.config.locale;
       }

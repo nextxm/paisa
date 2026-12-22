@@ -2,7 +2,7 @@
 
 ### Unreleased — Future changes
 
-- **Preserve Decimals on Account Register Page**: Added `formatAccountMoney` (`frontend/src/lib/account_register_helpers.ts`) and updated `frontend/src/routes/accounts/[name]/+page.svelte` to format fiat currencies with 2 decimal places and investment units with up to 4 decimal places instead of rounding to integers.
+- **Preserve Decimals on Account Register Page**: Added `formatAccountMoney` (`frontend/src/lib/account_register_helpers.ts`) and updated `frontend/src/routes/accounts/[name]/+page.svelte` to format configured currencies (`runtime.currencies` / `defaultCurrency`) with 2 decimal places and investment units with up to 4 decimal places instead of rounding to integers.
 
 - **Asset Register Zero Filter Uses Units & Asset Currency**: Updated `Filter 0` on `frontend/src/routes/wealth/+page.svelte` (via `hasNonZeroAssetBalance`) and `filterNormalizedGains` (`frontend/src/lib/gain_helpers.ts`) to check `balanceUnits` and asset-currency values (`originalBalances` / `assetValues.marketAmount`) instead of only default-currency `marketAmount`.
 

@@ -1,56 +1,29 @@
 import type { Transaction } from "./api";
 
-const FIAT_CURRENCIES = new Set([
-  "AED",
-  "AUD",
-  "BRL",
-  "CAD",
-  "CHF",
-  "CNY",
-  "DKK",
-  "EUR",
-  "GBP",
-  "HKD",
-  "IDR",
-  "ILS",
-  "INR",
-  "JPY",
-  "KRW",
-  "MXN",
-  "MYR",
-  "NOK",
-  "NZD",
-  "PHP",
-  "PLN",
-  "RUB",
-  "SAR",
-  "SEK",
-  "SGD",
-  "THB",
-  "TRY",
-  "TWD",
-  "USD",
-  "VND",
-  "ZAR"
-]);
-
 export function formatAccountMoney(
   amount: number,
   currency?: string,
-  opts?: { defaultCurrency?: string; locale?: string; obscure?: boolean }
+  opts?: {
+    defaultCurrency?: string;
+    currencies?: ReadonlyArray<string>;
+    locale?: string;
+    obscure?: boolean;
+  }
 ): string {
   if (opts?.obscure) {
     return "••••••";
   }
-  const curr = (currency || opts?.defaultCurrency || "INR").trim();
+  const defaultCurr = (opts?.defaultCurrency || "INR").trim();
+  const curr = (currency || defaultCurr).trim();
   const upper = curr.toUpperCase();
   const locale = opts?.locale || (upper === "INR" ? "en-IN" : "en-US");
   const val = Number.isFinite(amount) ? amount : 0;
 
-  if (
-    FIAT_CURRENCIES.has(upper) ||
-    (opts?.defaultCurrency && upper === opts.defaultCurrency.toUpperCase())
-  ) {
+  const isConfiguredCurrency =
+    upper === defaultCurr.toUpperCase() ||
+    (opts?.currencies?.some((c) => c.trim().toUpperCase() === upper) ?? false);
+
+  if (isConfiguredCurrency) {
     try {
       return new Intl.NumberFormat(locale, {
         style: "currency",

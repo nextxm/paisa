@@ -119,8 +119,12 @@ describe("buildAccountRegister", () => {
 
   test("formatAccountMoney keeps 2 decimals for currency and up to 4 decimals for investment units", () => {
     expect(formatAccountMoney(1234.5, "INR", { locale: "en-IN" })).toContain("1,234.50");
-    expect(formatAccountMoney(99.1, "USD", { locale: "en-US" })).toBe("$99.10");
-    expect(formatAccountMoney(101.2345, "ABSJPEI", { locale: "en-US" })).toBe("101.2345 ABSJPEI");
+    expect(formatAccountMoney(99.1, "USD", { currencies: ["INR", "USD"], locale: "en-US" })).toBe(
+      "$99.10"
+    );
+    expect(
+      formatAccountMoney(101.2345, "ABSJPEI", { currencies: ["INR", "USD"], locale: "en-US" })
+    ).toBe("101.2345 ABSJPEI");
     expect(formatAccountMoney(441.5, "ABSJPEI", { locale: "en-US" })).toBe("441.5 ABSJPEI");
     expect(formatAccountMoney(0, "ABSJPEI", { locale: "en-US" })).toBe("0 ABSJPEI");
     expect(formatAccountMoney(123, "USD", { obscure: true })).toBe("••••••");
