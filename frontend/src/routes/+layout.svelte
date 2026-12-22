@@ -12,6 +12,8 @@
     Briefcase,
     Calculator,
     Calendar,
+    ChevronLeft,
+    ChevronRight,
     Coins,
     Compass,
     CreditCard,
@@ -33,8 +35,6 @@
     Moon,
     MoreHorizontal,
     PanelLeft,
-    PanelLeftClose,
-    PanelLeftOpen,
     PanelTop,
     PieChart,
     Plus,
@@ -1545,32 +1545,33 @@
       <div
         class="h-13 px-3 flex items-center {$sidebarCollapsed
           ? 'justify-center'
-          : 'justify-between'} border-b border-[var(--border)] shrink-0"
+          : 'justify-start'} border-b border-[var(--border)] shrink-0"
       >
-        {#if !$sidebarCollapsed}
-          <a
-            href={appPath("/")}
-            title="Go to Dashboard"
-            class="flex items-center gap-2 font-semibold text-base tracking-tight min-w-0"
-          >
-            <Logo size={22} animation={isSyncActive} />
-            <span class="truncate">Paisa</span>
-          </a>
-        {/if}
-        <button
-          type="button"
-          onclick={() => toggleSidebarCollapsed($sidebarCollapsed)}
-          class="p-1.5 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer shrink-0"
-          aria-label={$sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={$sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        <a
+          href={appPath("/")}
+          title="Go to Dashboard"
+          class="flex items-center gap-2 font-semibold text-base tracking-tight min-w-0"
         >
-          {#if $sidebarCollapsed}
-            <PanelLeftOpen class="w-4 h-4" />
-          {:else}
-            <PanelLeftClose class="w-4 h-4" />
+          <Logo size={22} animation={isSyncActive} />
+          {#if !$sidebarCollapsed}
+            <span class="truncate">Paisa</span>
           {/if}
-        </button>
+        </a>
       </div>
+
+      <button
+        type="button"
+        onclick={() => toggleSidebarCollapsed($sidebarCollapsed)}
+        class="absolute -right-3 top-1/2 -translate-y-1/2 z-40 w-6 h-6 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer"
+        aria-label={$sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        title={$sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        {#if $sidebarCollapsed}
+          <ChevronRight class="w-3.5 h-3.5" />
+        {:else}
+          <ChevronLeft class="w-3.5 h-3.5" />
+        {/if}
+      </button>
 
       {#if isFeatureEnabled($featuresStore, "global_ui", "command_palette")}
         <div class="px-2.5 pt-3 pb-1 shrink-0">
