@@ -2,6 +2,7 @@ export interface ConfigSection {
   id: string;
   label: string;
   schemaKeys: string[];
+  advancedSchemaKeys?: string[];
   description: string;
 }
 
@@ -12,7 +13,7 @@ export interface ConfigGroup {
 
 export const CONFIG_GROUPS: ConfigGroup[] = [
   {
-    label: "General",
+    label: "Essentials",
     sections: [
       {
         id: "core-setup",
@@ -27,7 +28,8 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
           "sync_interval",
           "price_sync_interval"
         ],
-        description: "Journal paths, ledger engine, and fundamental options"
+        advancedSchemaKeys: ["add_journal_path", "db_path", "sheets_directory"],
+        description: "Journal path, ledger engine, and automatic sync options"
       },
       {
         id: "display-format",
@@ -45,16 +47,21 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: "Currency, locale, number formatting, and calendar preferences"
       },
       {
-        id: "features",
-        label: "Features",
-        schemaKeys: [],
-        description: "Enable or disable optional modules, tabs, and UI tools"
-      },
-      {
         id: "notifications",
         label: "Notifications",
         schemaKeys: ["notifications"],
         description: "Enable or disable individual alert sources in the Notification Center"
+      }
+    ]
+  },
+  {
+    label: "Personalization",
+    sections: [
+      {
+        id: "features",
+        label: "Features",
+        schemaKeys: [],
+        description: "Enable or disable optional modules, tabs, and UI tools"
       },
       {
         id: "collections",
@@ -63,27 +70,39 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: "Named account subsets for scoping the app from the header selector"
       },
       {
-        id: "security",
-        label: "Security & Auth",
-        schemaKeys: ["user_accounts", "strict"],
-        description: "User accounts, passwords, and strict mode"
+        id: "allocation-targets",
+        label: "Allocation Targets",
+        schemaKeys: ["allocation_targets"],
+        description: "Define your target asset allocation to track portfolio drift"
+      },
+      {
+        id: "goals",
+        label: "Goals",
+        schemaKeys: ["goals"],
+        description: "Retirement savings targets and financial milestones"
+      },
+      {
+        id: "budget",
+        label: "Budget",
+        schemaKeys: ["budget"],
+        description: "Monthly budget rollover and spending rules"
+      },
+      {
+        id: "accounts",
+        label: "Accounts",
+        schemaKeys: ["accounts", "checking_accounts", "inactive_accounts"],
+        description: "Custom icons and display settings for account names"
       }
     ]
   },
   {
-    label: "Finance",
+    label: "Optional & Advanced",
     sections: [
       {
         id: "commodities",
         label: "Commodities & Prices",
         schemaKeys: ["commodities"],
         description: "External price providers for stocks, mutual funds, and other assets"
-      },
-      {
-        id: "allocation-targets",
-        label: "Allocation Targets",
-        schemaKeys: ["allocation_targets"],
-        description: "Define your target asset allocation to track portfolio drift"
       },
       {
         id: "credit-cards",
@@ -99,32 +118,10 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
       },
       {
         id: "schedule-al",
-        label: "Schedule AL",
+        label: "Schedule AL (*Alpha)",
         schemaKeys: ["schedule_al"],
         description: "Map accounts to Indian Income Tax Schedule AL categories"
-      }
-    ]
-  },
-  {
-    label: "Planning",
-    sections: [
-      {
-        id: "goals",
-        label: "Goals",
-        schemaKeys: ["goals"],
-        description: "Retirement savings targets and financial milestones"
       },
-      {
-        id: "budget",
-        label: "Budget",
-        schemaKeys: ["budget"],
-        description: "Monthly budget rollover and spending rules"
-      }
-    ]
-  },
-  {
-    label: "Tools",
-    sections: [
       {
         id: "import-templates",
         label: "Import Templates",
@@ -132,16 +129,16 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: "Templates for parsing CSV and bank statement imports"
       },
       {
-        id: "accounts",
-        label: "Accounts",
-        schemaKeys: ["accounts", "checking_accounts", "inactive_accounts"],
-        description: "Custom icons and display settings for account names"
-      },
-      {
         id: "doctor",
         label: "Doctor Rules",
         schemaKeys: ["doctor"],
         description: "Automated journal health checks for balances and prices"
+      },
+      {
+        id: "security",
+        label: "Security & Auth",
+        schemaKeys: ["user_accounts", "strict"],
+        description: "User accounts, passwords, and strict mode"
       },
       {
         id: "backup",
@@ -172,3 +169,19 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
 
 export const ALL_SECTIONS = CONFIG_GROUPS.flatMap((g) => g.sections);
 export const DEFAULT_SECTION_ID = "core-setup";
+
+export function filterConfigGroups(groups: ConfigGroup[], rawQuery: string): ConfigGroup[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return groups;
+  return groups
+    .map((group) => ({
+      ...group,
+      sections: group.sections.filter(
+        (sec) =>
+          sec.label.toLowerCase().includes(q) ||
+          sec.description.toLowerCase().includes(q) ||
+          sec.schemaKeys.some((k) => k.toLowerCase().includes(q))
+      )
+    }))
+    .filter((group) => group.sections.length > 0);
+}

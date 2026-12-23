@@ -1,6 +1,15 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { Code2, Download, RotateCcw, Save } from "lucide-svelte";
+  import {
+    ChevronDown,
+    ChevronRight,
+    Code2,
+    Download,
+    RotateCcw,
+    Save,
+    Search,
+    X
+  } from "lucide-svelte";
   import {
     apiGet,
     apiPost,
@@ -11,7 +20,12 @@
     triggerSync,
     updateConfig
   } from "$lib/api";
-  import { ALL_SECTIONS, CONFIG_GROUPS, DEFAULT_SECTION_ID } from "$lib/config_sections";
+  import {
+    ALL_SECTIONS,
+    CONFIG_GROUPS,
+    DEFAULT_SECTION_ID,
+    filterConfigGroups
+  } from "$lib/config_sections";
   import { isFeatureEnabled, normalizeFeaturesForSave, type FeaturesConfig } from "$lib/features";
   import ConfigSchemaField, { type JsonSchemaNode } from "./ConfigSchemaField.svelte";
   import FeaturesConfigSection from "./FeaturesConfigSection.svelte";
@@ -71,6 +85,29 @@
   const activeSection = $derived(
     ALL_SECTIONS.find((s) => s.id === activeSectionId) ?? ALL_SECTIONS[0]
   );
+
+  let sectionQuery = $state("");
+  const visibleGroups = $derived(filterConfigGroups(CONFIG_GROUPS, sectionQuery));
+  let advancedPathsOpen = $state(false);
+  $effect(() => {
+    try {
+      advancedPathsOpen = localStorage.getItem("paisa-section:config-core-advanced-paths") === "1";
+    } catch {}
+  });
+  function toggleAdvancedPaths() {
+    advancedPathsOpen = !advancedPathsOpen;
+    try {
+      localStorage.setItem(
+        "paisa-section:config-core-advanced-paths",
+        advancedPathsOpen ? "1" : "0"
+      );
+    } catch {}
+  }
+
+  const primarySectionKeys = $derived(
+    activeSection.schemaKeys.filter((k) => !(activeSection.advancedSchemaKeys || []).includes(k))
+  );
+  const advancedSectionKeys = $derived(activeSection.advancedSchemaKeys || []);
 
   const hasChanges = $derived(
     rawMode
@@ -222,7 +259,30 @@
   <aside
     class="lg:col-span-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 space-y-4 h-fit"
   >
-    {#each CONFIG_GROUPS as group}
+    <div class="relative px-1">
+      <Search class="w-3.5 h-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+      <input
+        type="text"
+        bind:value={sectionQuery}
+        placeholder="Search settings…"
+        aria-label="Search settings"
+        class="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs outline-none focus:border-[var(--accent)]"
+      />
+      {#if sectionQuery}
+        <button
+          type="button"
+          onclick={() => (sectionQuery = "")}
+          aria-label="Clear settings search"
+          class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+        >
+          <X class="w-3.5 h-3.5" />
+        </button>
+      {/if}
+    </div>
+    {#if visibleGroups.length === 0}
+      <p class="px-2 text-xs text-[var(--muted)]">No matching settings.</p>
+    {/if}
+    {#each visibleGroups as group}
       <div class="space-y-1.5">
         <div class="px-2 text-xs font-bold uppercase tracking-wider text-[var(--text)]">
           {group.label}
@@ -232,23 +292,6 @@
             <button
               type="button"
               onclick={() => {
-                if (rawMode && rawJsonText !== JSON.stringify(draft, null, 2)) {
-                  try {
-                    const parsed = JSON.parse(rawJsonText);
-                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-                      draft = parsed as Record<string, unknown>;
-                    }
-                  } catch {
-                    if (
-                      !confirm(
-                        "Raw JSON has unsaved or invalid edits. Discard them and switch section?"
-                      )
-                    ) {
-                      return;
-                    }
-                    rawJsonText = JSON.stringify(draft, null, 2);
-                  }
-                }
                 if (rawMode && rawJsonText !== JSON.stringify(draft, null, 2)) {
                   try {
                     const parsed = JSON.parse(rawJsonText);
@@ -459,7 +502,7 @@
           </div>
         {:else}
           {#key activeSectionId}
-            {#each activeSection.schemaKeys as key (key)}
+            {#each primarySectionKeys as key (key)}
               {#if schema?.properties?.[key]}
                 <ConfigSchemaField
                   fieldKey={key}
@@ -472,6 +515,43 @@
                 />
               {/if}
             {/each}
+            {#if advancedSectionKeys.length > 0}
+              <div class="pt-2 border-t border-[var(--border)]">
+                <button
+                  type="button"
+                  onclick={toggleAdvancedPaths}
+                  aria-expanded={advancedPathsOpen}
+                  class="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] cursor-pointer py-1"
+                >
+                  {#if advancedPathsOpen}
+                    <ChevronDown class="w-3.5 h-3.5" />
+                  {:else}
+                    <ChevronRight class="w-3.5 h-3.5" />
+                  {/if}
+                  <span>Advanced Paths</span>
+                  <span class="text-[11px] font-normal">
+                    ({advancedSectionKeys.join(", ")})
+                  </span>
+                </button>
+                {#if advancedPathsOpen}
+                  <div class="mt-3 space-y-4">
+                    {#each advancedSectionKeys as key (key)}
+                      {#if schema?.properties?.[key]}
+                        <ConfigSchemaField
+                          fieldKey={key}
+                          bind:value={draft[key]}
+                          schema={schema.properties[key]}
+                          {accounts}
+                          {commodities}
+                          required={(schema.required || []).includes(key)}
+                          readonly={runtime.readonly}
+                        />
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+            {/if}
           {/key}
         {/if}
       </div>
