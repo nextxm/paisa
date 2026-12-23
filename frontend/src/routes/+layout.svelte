@@ -168,54 +168,133 @@
     href: string;
   }
 
+  interface AlertStateEntry {
+    dismissed?: boolean;
+    snoozed_until?: string;
+  }
+
   let alerts = $state<HeaderAlertItem[]>([]);
-  let dismissedAlertIds = $state<string[]>([]);
+  let alertStates = $state<Record<string, AlertStateEntry>>({});
 
   const DISMISSED_ALERTS_KEY = "paisa-dismissed-alerts";
 
-  function readDismissedAlerts(): string[] {
+  function readAlertStatesFromStorage(): Record<string, AlertStateEntry> {
     try {
       const raw = localStorage.getItem(DISMISSED_ALERTS_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed)) {
+        const migrated: Record<string, AlertStateEntry> = {};
+        for (const id of parsed) {
+          if (typeof id === "string" && id) migrated[id] = { dismissed: true };
+        }
+        return migrated;
+      }
+      if (parsed && typeof parsed === "object") {
+        return parsed as Record<string, AlertStateEntry>;
+      }
+      return {};
     } catch {
-      return [];
+      return {};
     }
   }
 
-  function saveDismissedAlerts(ids: string[]) {
-    dismissedAlertIds = ids;
+  function saveAlertStatesLocal(next: Record<string, AlertStateEntry>) {
+    alertStates = next;
     try {
-      localStorage.setItem(DISMISSED_ALERTS_KEY, JSON.stringify(ids));
+      localStorage.setItem(DISMISSED_ALERTS_KEY, JSON.stringify(next));
     } catch {}
   }
 
-  function dismissAlert(id: string) {
-    if (!dismissedAlertIds.includes(id)) {
-      saveDismissedAlerts([...dismissedAlertIds, id]);
+  function isAlertHidden(id: string, states: Record<string, AlertStateEntry>): boolean {
+    const st = states[id];
+    if (!st) return false;
+    if (st.dismissed) return true;
+    if (st.snoozed_until) {
+      const ts = Date.parse(st.snoozed_until);
+      return !Number.isNaN(ts) && ts > Date.now();
+    }
+    return false;
+  }
+
+  async function mutateAlertState(payload: {
+    action: "dismiss" | "snooze" | "restore" | "dismiss_all" | "clear_all";
+    id?: string;
+    ids?: string[];
+    days?: number;
+  }) {
+    const next: Record<string, AlertStateEntry> = { ...alertStates };
+    if (payload.action === "dismiss" && payload.id) {
+      next[payload.id] = { dismissed: true };
+    } else if (payload.action === "snooze" && payload.id) {
+      const d = new Date();
+      d.setDate(d.getDate() + (payload.days ?? 7));
+      next[payload.id] = { snoozed_until: d.toISOString() };
+    } else if (payload.action === "restore" && payload.id) {
+      delete next[payload.id];
+    } else if (payload.action === "dismiss_all") {
+      for (const id of payload.ids || []) next[id] = { dismissed: true };
+    } else if (payload.action === "clear_all") {
+      for (const k of Object.keys(next)) delete next[k];
+    }
+    saveAlertStatesLocal(next);
+    if (!runtime.readonly) {
+      try {
+        const res = await apiPost<{ states?: Record<string, AlertStateEntry> }>(
+          "/api/alerts/state",
+          payload,
+          { background: true }
+        );
+        if (res?.states && typeof res.states === "object") {
+          saveAlertStatesLocal(res.states);
+        }
+      } catch {
+        // Keep optimistic local state if offline or request fails.
+      }
     }
   }
 
+  function dismissAlert(id: string) {
+    void mutateAlertState({ action: "dismiss", id });
+  }
+
+  function snoozeAlert(id: string, days = 7) {
+    void mutateAlertState({ action: "snooze", id, days });
+  }
+
   function dismissAllAlerts() {
-    saveDismissedAlerts(Array.from(new Set([...dismissedAlertIds, ...alerts.map((a) => a.id)])));
+    const ids = visibleAlerts.map((a) => a.id);
+    if (ids.length === 0) return;
+    void mutateAlertState({ action: "dismiss_all", ids });
   }
 
   function resetDismissedAlerts() {
-    saveDismissedAlerts([]);
+    void mutateAlertState({ action: "clear_all" });
   }
 
-  const visibleAlerts = $derived(alerts.filter((a) => !dismissedAlertIds.includes(a.id)));
+  const visibleAlerts = $derived(alerts.filter((a) => !isAlertHidden(a.id, alertStates)));
+  const actionAlerts = $derived(
+    visibleAlerts.filter((a) => a.severity === "critical" || a.severity === "warning")
+  );
+  const reminderAlerts = $derived(visibleAlerts.filter((a) => a.severity === "info"));
+  const hiddenAlertCount = $derived(alerts.filter((a) => isAlertHidden(a.id, alertStates)).length);
   const hasCriticalAlert = $derived(visibleAlerts.some((a) => a.severity === "critical"));
   const hasWarningAlert = $derived(visibleAlerts.some((a) => a.severity === "warning"));
 
   async function loadHeaderAlerts(asOf = $globalAsOfDate) {
     if (typeof window === "undefined" || $page.url.pathname.endsWith("/login")) return;
     try {
-      const res = await apiGet<{ alerts?: HeaderAlertItem[] }>(
-        appendAsOfParam("/api/alerts", asOf),
-        { background: true }
-      );
+      const [res, stateRes] = await Promise.all([
+        apiGet<{ alerts?: HeaderAlertItem[] }>(appendAsOfParam("/api/alerts", asOf), {
+          background: true
+        }),
+        apiGet<{ states?: Record<string, AlertStateEntry> }>("/api/alerts/state", {
+          background: true
+        }).catch(() => null)
+      ]);
       alerts = Array.isArray(res?.alerts) ? res.alerts : [];
+      if (stateRes?.states && typeof stateRes.states === "object") {
+        saveAlertStatesLocal(stateRes.states);
+      }
     } catch {
       // ignore background notification fetch failures
     }
@@ -666,7 +745,7 @@
 
   onMount(() => {
     theme = getTheme();
-    dismissedAlertIds = readDismissedAlerts();
+    alertStates = readAlertStatesFromStorage();
     try {
       hasToken = Boolean(
         localStorage.getItem("paisa_authenticated") || localStorage.getItem("token")
@@ -1293,13 +1372,13 @@
                   >
                     Dismiss all
                   </button>
-                {:else if dismissedAlertIds.length > 0}
+                {:else if hiddenAlertCount > 0}
                   <button
                     type="button"
                     class="text-[var(--accent)] hover:underline cursor-pointer"
                     onclick={resetDismissedAlerts}
                   >
-                    Show dismissed
+                    Restore ({hiddenAlertCount})
                   </button>
                 {/if}
                 <a
@@ -1314,36 +1393,78 @@
             {#if visibleAlerts.length === 0}
               <p class="text-[var(--muted)] py-3 text-center">You're all caught up.</p>
             {:else}
-              <div class="max-h-72 overflow-y-auto divide-y divide-[var(--border)]">
-                {#each visibleAlerts as alert}
-                  <div class="py-2 flex items-start gap-2">
-                    <span
-                      class="w-2 h-2 rounded-full mt-1.5 shrink-0 {alert.severity === 'critical'
-                        ? 'bg-[var(--loss)]'
-                        : alert.severity === 'warning'
-                          ? 'bg-[var(--warning)]'
-                          : 'bg-[var(--accent)]'}"
-                    ></span>
-                    <a
-                      href={appPath(resolveLayoutHref(alert.href))}
-                      onclick={() => (alertsMenuOpen = false)}
-                      class="flex-1 min-w-0 hover:text-[var(--accent)] transition-colors"
+              <div class="max-h-80 overflow-y-auto space-y-2.5">
+                {#each [{ label: "Action Needed", items: actionAlerts }, { label: "Reminders", items: reminderAlerts }].filter((g) => g.items.length > 0) as group}
+                  <div class="space-y-1">
+                    <div
+                      class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5"
                     >
-                      <div class="font-medium truncate">{alert.title}</div>
-                      <p class="text-[11px] text-[var(--muted)] line-clamp-2">{alert.detail}</p>
-                    </a>
-                    <button
-                      type="button"
-                      onclick={() => dismissAlert(alert.id)}
-                      class="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-elevated)] cursor-pointer shrink-0"
-                      aria-label="Dismiss notification"
-                      title="Dismiss"
+                      {group.label} ({group.items.length})
+                    </div>
+                    <div
+                      class="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]/70 bg-[var(--surface-elevated)]/25 px-2.5"
                     >
-                      <X class="w-3 h-3" />
-                    </button>
+                      {#each group.items as alert}
+                        <div class="py-2 flex items-start gap-2">
+                          <span
+                            class="w-2 h-2 rounded-full mt-1.5 shrink-0 {alert.severity ===
+                            'critical'
+                              ? 'bg-[var(--loss)]'
+                              : alert.severity === 'warning'
+                                ? 'bg-[var(--warning)]'
+                                : 'bg-[var(--accent)]'}"
+                          ></span>
+                          <div class="flex-1 min-w-0 space-y-1">
+                            <a
+                              href={appPath(resolveLayoutHref(alert.href))}
+                              onclick={() => (alertsMenuOpen = false)}
+                              class="block hover:text-[var(--accent)] transition-colors"
+                            >
+                              <div class="font-medium truncate">{alert.title}</div>
+                              <p class="text-[11px] text-[var(--muted)] line-clamp-2">
+                                {alert.detail}
+                              </p>
+                            </a>
+                            {#if !runtime.readonly}
+                              <div class="flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                                <button
+                                  type="button"
+                                  onclick={() => snoozeAlert(alert.id, 7)}
+                                  class="hover:text-[var(--text)] cursor-pointer"
+                                >
+                                  Snooze 7d
+                                </button>
+                              </div>
+                            {/if}
+                          </div>
+                          {#if !runtime.readonly}
+                            <button
+                              type="button"
+                              onclick={() => dismissAlert(alert.id)}
+                              class="p-1 rounded text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-elevated)] cursor-pointer shrink-0"
+                              aria-label="Dismiss notification"
+                              title="Dismiss"
+                            >
+                              <X class="w-3 h-3" />
+                            </button>
+                          {/if}
+                        </div>
+                      {/each}
+                    </div>
                   </div>
                 {/each}
               </div>
+              {#if hiddenAlertCount > 0}
+                <div class="pt-1.5 border-t border-[var(--border)] flex justify-end">
+                  <button
+                    type="button"
+                    class="text-[11px] text-[var(--accent)] hover:underline cursor-pointer"
+                    onclick={resetDismissedAlerts}
+                  >
+                    Restore {hiddenAlertCount} hidden
+                  </button>
+                </div>
+              {/if}
             {/if}
           </div>
         {/if}

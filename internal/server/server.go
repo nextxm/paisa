@@ -621,6 +621,8 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		telemetry.writeHeaders(c)
 		c.JSON(http.StatusOK, result)
 	})
+	router.GET("/api/alerts/state", HandleGetAlertStates(db))
+	writeGroup.POST("/api/alerts/state", HandleUpdateAlertStates(db))
 	router.GET("/api/system/metrics", func(c *gin.Context) {
 		c.JSON(http.StatusOK, globalPerfMetrics.snapshot())
 	})
