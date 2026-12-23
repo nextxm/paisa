@@ -439,11 +439,12 @@ func (Beancount) Parse(journalPath string, prices []price.Price) ([]*posting.Pos
 		}
 
 		var status string
-		if record[Status] == "*" {
+		switch record[Status] {
+		case "*":
 			status = "cleared"
-		} else if record[Status] == "!" {
+		case "!":
 			status = "pending"
-		} else {
+		default:
 			status = "unmarked"
 		}
 
@@ -914,11 +915,12 @@ func execLedgerCommand(journalPath string, flags []string) ([]*posting.Posting, 
 		}
 
 		var status string
-		if record[Status] == "*" {
+		switch record[Status] {
+		case "*":
 			status = "cleared"
-		} else if record[Status] == "!" {
+		case "!":
 			status = "pending"
-		} else {
+		default:
 			status = "unmarked"
 		}
 
