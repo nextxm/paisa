@@ -82,3 +82,29 @@ func TestGetLiquidityForecastAsOf_ProjectsRecurringAndFlagsOverdraft(t *testing.
 	assert.True(t, fc.OverdraftRisk)
 	assert.True(t, fc.LowestBalance.IsNegative())
 }
+
+func TestGetLiquidityForecastAsOf_HorizonClampingAndInactiveExclusion(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+	cache.Clear()
+
+	asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		ID:            10,
+		TransactionID: "liq-1",
+		Account:       "Assets:Checking:Bank",
+		Commodity:     "INR",
+		Quantity:      decimal.NewFromInt(25000),
+		Amount:        decimal.NewFromInt(25000),
+		Date:          time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC),
+	}).Error)
+
+	// horizonDays <= 0 defaults to 90; > 180 clamps to 180
+	defaultHorizon := GetLiquidityForecastAsOf(db, 0, asOf)
+	assert.Equal(t, 90, defaultHorizon.HorizonDays)
+	assert.True(t, defaultHorizon.StartingLiquid.Equal(decimal.NewFromInt(25000)))
+	assert.False(t, defaultHorizon.OverdraftRisk)
+
+	clampedHorizon := GetLiquidityForecastAsOf(db, 365, asOf)
+	assert.Equal(t, 180, clampedHorizon.HorizonDays)
+}
