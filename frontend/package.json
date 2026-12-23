@@ -10,6 +10,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "generate:api": "openapi-typescript ../api/openapi.yaml -o src/lib/api.gen.ts",
     "test": "bun test --preload ./src/happydom.ts src",
+    "test:coverage": "bun test --preload ./src/happydom.ts --coverage src",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
