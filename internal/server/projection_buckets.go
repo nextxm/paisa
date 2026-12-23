@@ -87,6 +87,29 @@ func collectBucketHoldings(db *gorm.DB) []projectionbuckets.Holding {
 
 // GetProjectionBuckets classifies active holdings into 3 buckets and runs the multi-year withdrawal simulation.
 func GetProjectionBuckets(db *gorm.DB, req projectionbuckets.SimulationRequest) map[string]any {
+	saved := config.GetConfig().BucketStrategy
+	if req.AnnualExpenses <= 0 && saved.AnnualExpenses > 0 {
+		req.AnnualExpenses = saved.AnnualExpenses
+	}
+	if req.B1TargetYears <= 0 && saved.B1TargetYears > 0 {
+		req.B1TargetYears = saved.B1TargetYears
+	}
+	if req.B2TargetYears <= 0 && saved.B2TargetYears > 0 {
+		req.B2TargetYears = saved.B2TargetYears
+	}
+	if req.RefillRule == "" && saved.RefillRule != "" {
+		req.RefillRule = projectionbuckets.RefillRule(saved.RefillRule)
+	}
+	if req.Scenario == "" && saved.Scenario != "" {
+		req.Scenario = projectionbuckets.Scenario(saved.Scenario)
+	}
+	if req.Overrides == nil && len(saved.Overrides) > 0 {
+		req.Overrides = make(map[string]projectionbuckets.BucketKey, len(saved.Overrides))
+		for k, v := range saved.Overrides {
+			req.Overrides[k] = projectionbuckets.BucketKey(v)
+		}
+	}
+
 	profile := dna.ExtractProfile(db)
 	if req.AnnualExpenses <= 0 && profile.AnnualExpenses.IsPositive() {
 		req.AnnualExpenses = profile.AnnualExpenses.InexactFloat64()

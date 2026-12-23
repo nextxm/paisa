@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiPost, formatMoney } from "$lib/api";
+  import { apiPost, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import {
     clearSavedBucketSettings,
@@ -71,7 +71,12 @@
   let holdingSearch = $state("");
   let activeFilter = $state<"all" | "custom" | BucketKey>("all");
   let expandedAccounts = $state<Record<string, boolean>>({});
+  let rawConfig = $state<Record<string, unknown> | null>(null);
+  let saveStatus = $state(
+    runtime.readonly ? "Read-only mode (saved locally)" : "Saved to paisa.yaml"
+  );
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let configSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   const pillOptions: Array<{ key: BucketKey; label: string; activeClass: string }> = [
     { key: "b1", label: "B1 Cash", activeClass: "bg-sky-500 text-white border-transparent" },
@@ -90,6 +95,33 @@
   const groupedAccounts = $derived(groupHoldingsByAccount(holdings, holdingSearch, activeFilter));
   const customOverrideCount = $derived(holdings.filter((h) => h.bucket !== h.auto_bucket).length);
 
+  function buildBucketStrategyConfig() {
+    return {
+      annual_expenses: annualExpenses > 0 ? annualExpenses : undefined,
+      b1_target_years: b1TargetYears,
+      b2_target_years: b2TargetYears,
+      refill_rule: refillRule,
+      scenario,
+      overrides: Object.keys(overrides).length > 0 ? overrides : undefined
+    };
+  }
+
+  async function saveToConfigYaml() {
+    if (runtime.readonly || !rawConfig) return;
+    saveStatus = "Saving to paisa.yaml...";
+    const nextConfig: Record<string, unknown> = {
+      ...rawConfig,
+      bucket_strategy: buildBucketStrategyConfig()
+    };
+    const res = await updateConfig(nextConfig);
+    if (res.success) {
+      rawConfig = nextConfig;
+      saveStatus = "Saved to paisa.yaml";
+    } else {
+      saveStatus = res.error ? `Save failed: ${res.error}` : "Save failed (kept locally)";
+    }
+  }
+
   function persistSettings() {
     saveBucketSettings({
       annualExpenses: annualExpenses > 0 ? annualExpenses : undefined,
@@ -99,6 +131,12 @@
       scenario,
       overrides
     });
+    if (!runtime.readonly && rawConfig) {
+      if (configSaveTimer) clearTimeout(configSaveTimer);
+      configSaveTimer = setTimeout(() => {
+        void saveToConfigYaml();
+      }, 500);
+    }
   }
 
   async function runSimulation(background = false) {
@@ -191,6 +229,16 @@
     scenario = "normal";
     overrides = {};
     annualExpenses = 0;
+    if (!runtime.readonly && rawConfig) {
+      const nextConfig: Record<string, unknown> = { ...rawConfig };
+      delete nextConfig.bucket_strategy;
+      void updateConfig(nextConfig).then((res) => {
+        if (res.success) {
+          rawConfig = nextConfig;
+          saveStatus = "Saved to paisa.yaml";
+        }
+      });
+    }
     void runSimulation(false);
   }
 
@@ -201,8 +249,39 @@
     return "Excluded";
   }
 
-  onMount(() => {
-    void runSimulation(false);
+  onMount(async () => {
+    try {
+      const cfg = await getFullConfig({ background: true });
+      rawConfig = cfg;
+      const bs = (cfg.bucket_strategy as Record<string, unknown> | undefined) || undefined;
+      if (bs) {
+        if (typeof bs.annual_expenses === "number" && bs.annual_expenses > 0) {
+          annualExpenses = bs.annual_expenses;
+        }
+        if (typeof bs.b1_target_years === "number" && bs.b1_target_years > 0) {
+          b1TargetYears = bs.b1_target_years;
+        }
+        if (typeof bs.b2_target_years === "number" && bs.b2_target_years > 0) {
+          b2TargetYears = bs.b2_target_years;
+        }
+        if (
+          bs.refill_rule === "opportunistic" ||
+          bs.refill_rule === "annual" ||
+          bs.refill_rule === "threshold"
+        ) {
+          refillRule = bs.refill_rule;
+        }
+        if (bs.scenario === "normal" || bs.scenario === "crash" || bs.scenario === "inflation") {
+          scenario = bs.scenario;
+        }
+        if (bs.overrides && typeof bs.overrides === "object") {
+          overrides = { ...(bs.overrides as Record<string, BucketKey>) };
+        }
+      }
+    } catch {
+      // Fall back to localStorage settings
+    }
+    await runSimulation(false);
   });
 </script>
 
@@ -749,7 +828,7 @@
       <div
         class="px-5 py-3 border-t border-[var(--border)] flex items-center justify-between shrink-0 bg-[var(--surface)]"
       >
-        <span class="text-[11px] text-[var(--muted)]">Settings saved locally in browser</span>
+        <span class="text-[11px] text-[var(--muted)]">{saveStatus}</span>
         <button
           type="button"
           onclick={() => (drawerOpen = false)}

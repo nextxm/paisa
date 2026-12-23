@@ -227,6 +227,15 @@ type NotificationsConfig struct {
 type Labs struct {
 }
 
+type BucketStrategyConfig struct {
+	AnnualExpenses float64           `json:"annual_expenses,omitempty" yaml:"annual_expenses,omitempty"`
+	B1TargetYears  float64           `json:"b1_target_years,omitempty" yaml:"b1_target_years,omitempty"`
+	B2TargetYears  float64           `json:"b2_target_years,omitempty" yaml:"b2_target_years,omitempty"`
+	RefillRule     string            `json:"refill_rule,omitempty" yaml:"refill_rule,omitempty"`
+	Scenario       string            `json:"scenario,omitempty" yaml:"scenario,omitempty"`
+	Overrides      map[string]string `json:"overrides,omitempty" yaml:"overrides,omitempty"`
+}
+
 type Config struct {
 	JournalPath                string       `json:"journal_path" yaml:"journal_path"`
 	AddJournalPath             string       `json:"add_journal_path" yaml:"add_journal_path"`
@@ -264,6 +273,8 @@ type Config struct {
 	Accounts []Account `json:"accounts" yaml:"accounts"`
 
 	Goals Goals `json:"goals" yaml:"goals"`
+
+	BucketStrategy BucketStrategyConfig `json:"bucket_strategy,omitzero" yaml:"bucket_strategy,omitempty"`
 
 	UserAccounts []UserAccount `json:"user_accounts" yaml:"user_accounts"`
 
