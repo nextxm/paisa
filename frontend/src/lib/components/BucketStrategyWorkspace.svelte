@@ -121,9 +121,6 @@
         { background: true }
       );
       data = res;
-      if (res.simulation?.inflation_rate > 0) {
-        baseInflationRate = res.simulation.inflation_rate;
-      }
       if (annualExpenses <= 0 && res.simulation?.annual_expenses > 0) {
         annualExpenses = Math.round(res.simulation.annual_expenses);
       }
@@ -310,6 +307,7 @@
           >
             {sim.crash_buffer_years.toFixed(1)} yrs
           </strong>
+          · Inflation <strong class="text-[var(--text)]">{sim.inflation_rate.toFixed(1)}%</strong>
           · 30-Yr Survival
           <strong class={sim.survived_years >= 30 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
             {sim.survived_years >= 30
@@ -638,6 +636,23 @@
               <option value="annual">Annual Mechanical Rebalance</option>
               <option value="threshold">Threshold (Refill B1 when &lt; 1 yr)</option>
             </select>
+          </div>
+
+          <div class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)]">
+            <div class="flex justify-between mb-1">
+              <label class="text-[var(--muted)]" for="inf-rate">Annual Inflation</label>
+              <span class="font-semibold tabular-nums">{baseInflationRate.toFixed(1)}%</span>
+            </div>
+            <input
+              id="inf-rate"
+              type="range"
+              min="2"
+              max="12"
+              step="0.5"
+              bind:value={baseInflationRate}
+              oninput={scheduleRefresh}
+              class="w-full accent-[var(--accent)]"
+            />
           </div>
         </div>
 

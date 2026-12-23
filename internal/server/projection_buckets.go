@@ -113,9 +113,6 @@ func GetProjectionBuckets(db *gorm.DB, req projectionbuckets.SimulationRequest) 
 	if req.AnnualExpenses <= 0 && profile.AnnualExpenses.IsPositive() {
 		req.AnnualExpenses = profile.AnnualExpenses.InexactFloat64()
 	}
-	if req.InflationRate <= 0 && profile.ExpenseGrowthRate.IsPositive() {
-		req.InflationRate = profile.ExpenseGrowthRate.InexactFloat64()
-	}
 
 	holdings := collectBucketHoldings(db)
 	resolved := projectionbuckets.ApplyOverrides(holdings, req.Overrides)
