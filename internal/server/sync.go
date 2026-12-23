@@ -10,6 +10,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/cache"
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model"
+	"github.com/ananthakumaran/paisa/internal/model/metadata"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/service/worker"
 	"github.com/gin-gonic/gin"
@@ -167,6 +168,7 @@ func Sync(db *gorm.DB, request SyncRequest, progressFn func(completed, total int
 				"message":      journalResult.Message,
 			}, details
 		}
+		_ = metadata.Set(db, model.LastJournalSyncKey, time.Now().Format(time.RFC3339))
 	}
 
 	if request.Prices && config.IsFeatureEnabled(config.FeatureModuleMarketData, "prices") {

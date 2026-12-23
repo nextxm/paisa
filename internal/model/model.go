@@ -35,6 +35,9 @@ const JournalHashKey = "journal_hash"
 // successful sync, and "false" (or absent) when the journal is clean.
 const JournalDirtyKey = "journal_dirty"
 
+// LastJournalSyncKey is the metadata key used to persist the last successful journal sync time.
+const LastJournalSyncKey = "last_journal_sync"
+
 // lastPriceSyncKey is the metadata key used to persist the last-synced price fetch time.
 const LastPriceSyncKey = "last_price_sync"
 

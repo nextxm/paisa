@@ -46,6 +46,13 @@ export function appPath(path: string): string {
   return `${base}${path}`;
 }
 
+export interface JournalWatcherStatus {
+  enabled: boolean;
+  active: boolean;
+  last_error?: string;
+  watched_dirs?: string[];
+}
+
 export interface RuntimeState {
   defaultCurrency: string;
   currencies: string[];
@@ -57,6 +64,9 @@ export interface RuntimeState {
   closedAccountDates: Record<string, string>;
   commodities: string[];
   lastPriceUpdate: string;
+  lastJournalSync: string;
+  isJournalDirty: boolean;
+  journalWatcher: JournalWatcherStatus;
   now: string | null;
   obscure: boolean;
   loaded: boolean;
@@ -77,6 +87,9 @@ export const runtime: RuntimeState = {
   closedAccountDates: {},
   commodities: [],
   lastPriceUpdate: "",
+  lastJournalSync: "",
+  isJournalDirty: false,
+  journalWatcher: { enabled: true, active: false },
   now: null,
   obscure: false,
   loaded: false,
@@ -126,7 +139,11 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       return runtime;
     }
     if (res.ok) {
-      const data = (await res.json()) as ApiConfigResponse;
+      const data = (await res.json()) as ApiConfigResponse & {
+        last_journal_sync?: string;
+        is_journal_dirty?: boolean;
+        journal_watcher?: JournalWatcherStatus;
+      };
       if (data.config?.default_currency) {
         runtime.defaultCurrency = data.config.default_currency;
       }
@@ -149,6 +166,9 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
       runtime.closedAccountDates = data.closed_account_dates || {};
       runtime.commodities = Array.isArray(data.commodities) ? data.commodities : [];
       runtime.lastPriceUpdate = data.last_price_update ?? "";
+      runtime.lastJournalSync = data.last_journal_sync ?? "";
+      runtime.isJournalDirty = Boolean(data.is_journal_dirty);
+      runtime.journalWatcher = data.journal_watcher ?? { enabled: true, active: false };
       runtime.now = data.now ?? null;
       runtime.loaded = true;
     }

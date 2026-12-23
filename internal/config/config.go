@@ -233,6 +233,7 @@ type Config struct {
 	DBPath                     string       `json:"db_path" yaml:"db_path"`
 	SheetsDirectory            string       `json:"sheets_directory" yaml:"sheets_directory"`
 	Readonly                   bool         `json:"readonly" yaml:"readonly"`
+	AutoSyncOnChange           *bool        `json:"auto_sync_on_change,omitempty" yaml:"auto_sync_on_change,omitempty"`
 	SyncInterval               string       `json:"sync_interval" yaml:"sync_interval"`
 	PriceSyncInterval          string       `json:"price_sync_interval" yaml:"price_sync_interval"`
 	LedgerCli                  string       `json:"ledger_cli" yaml:"ledger_cli"`
@@ -299,6 +300,16 @@ type Config struct {
 	CheckingAccounts []string           `json:"checking_accounts" yaml:"checking_accounts"`
 	InactiveAccounts []string           `json:"inactive_accounts" yaml:"inactive_accounts"`
 	Collections      []CollectionConfig `json:"collections,omitempty" yaml:"collections,omitempty"`
+}
+
+// IsAutoSyncOnChangeEnabled reports whether filesystem watching should
+// automatically trigger journal syncs when journal files change on disk.
+// Defaults to true when omitted from config.
+func (c Config) IsAutoSyncOnChangeEnabled() bool {
+	if c.AutoSyncOnChange == nil {
+		return true
+	}
+	return *c.AutoSyncOnChange
 }
 
 // ClassifyAccountLiquidity returns "liquid", "investable", "illiquid", or "primary_residence"

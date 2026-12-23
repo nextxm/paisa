@@ -71,7 +71,8 @@
     runtime,
     toggleObscure,
     toggleTheme,
-    triggerSync
+    triggerSync,
+    type JournalWatcherStatus
   } from "$lib/api";
   import {
     FEATURE_MODULES,
@@ -119,6 +120,33 @@
   let collectionMenuOpen = $state(false);
   let collectionMenuWrap = $state<HTMLDivElement | null>(null);
   let collectionsList = $state<CollectionConfig[]>([]);
+  let lastJournalSync = $state("");
+  let lastPriceUpdate = $state("");
+  let isJournalDirty = $state(false);
+  let journalWatcher = $state<JournalWatcherStatus>({ enabled: true, active: false });
+  let syncNowMs = $state(Date.now());
+
+  function syncRuntimeIndicators(state: typeof runtime) {
+    lastJournalSync = state.lastJournalSync;
+    lastPriceUpdate = state.lastPriceUpdate;
+    isJournalDirty = state.isJournalDirty;
+    journalWatcher = state.journalWatcher;
+    syncNowMs = Date.now();
+  }
+
+  function formatRelativeSyncTime(iso: string, nowMs: number): string {
+    if (!iso) return "Never";
+    const ts = Date.parse(iso);
+    if (Number.isNaN(ts)) return "—";
+    const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+    if (diffSec < 60) return "just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    return `${diffDay}d ago`;
+  }
 
   const activeCollectionObj = $derived(
     collectionsList.find((c) => c.id === $activeCollection) ?? null
@@ -206,6 +234,7 @@
       prices?: boolean;
       force_prices?: boolean;
       portfolios?: boolean;
+      watched?: boolean;
     };
   }
 
@@ -560,6 +589,22 @@
     jobs.some((j) => j.status === "running" || j.status === "pending")
   );
   const isSyncActive = $derived(syncing || hasRunningJob);
+  const syncPillLabel = $derived.by(() => {
+    if (isSyncActive) return "Syncing…";
+    if (isJournalDirty) return "Out of sync";
+    if (!lastJournalSync) return "Sync";
+    const rel = formatRelativeSyncTime(lastJournalSync, syncNowMs);
+    return rel === "just now" ? "Synced" : `Synced ${rel.replace(" ago", "")}`;
+  });
+  const syncDotClass = $derived(
+    isSyncActive
+      ? "bg-[var(--warning)] animate-pulse"
+      : isJournalDirty
+        ? "bg-[var(--warning)]"
+        : lastJournalSync
+          ? "bg-[var(--gain)]"
+          : "bg-[var(--muted)]"
+  );
   const currentRouteDisabled = $derived.by(() => {
     const clean = base && pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
     if (clean.startsWith("/wealth")) return !hasAnyEnabledTab("wealth");
@@ -633,9 +678,14 @@
     void loadRuntimeConfig().then((state) => {
       obscure = state.obscure;
       collectionsList = state.collections;
+      syncRuntimeIndicators(state);
       renderKey += 1;
       void loadHeaderAlerts($globalAsOfDate);
     });
+
+    const syncTickTimer = setInterval(() => {
+      syncNowMs = Date.now();
+    }, 30000);
 
     let es: EventSource | null = null;
     const handleJobMessage = (ev: MessageEvent) => {
@@ -651,6 +701,16 @@
           jobs = next.slice(0, 20);
           if (job.status === "completed" || job.status === "failed") {
             void loadHeaderAlerts($globalAsOfDate);
+            if (job.name === "sync" && job.status === "completed") {
+              void loadRuntimeConfig().then((state) => {
+                collectionsList = state.collections;
+                syncRuntimeIndicators(state);
+                if (job.metadata?.journal) {
+                  void invalidateAll();
+                  renderKey += 1;
+                }
+              });
+            }
           }
         }
       } catch {}
@@ -661,6 +721,7 @@
       es.onmessage = handleJobMessage;
     } catch {}
     return () => {
+      clearInterval(syncTickTimer);
       es?.close();
     };
   });
@@ -721,6 +782,7 @@
       await triggerSync(opts);
       const state = await loadRuntimeConfig();
       collectionsList = state.collections;
+      syncRuntimeIndicators(state);
       await invalidateAll();
       renderKey += 1;
     } finally {
@@ -1047,46 +1109,85 @@
     <div class="relative" bind:this={syncMenuWrap}>
       <button
         type="button"
-        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs text-[var(--text)] hover:bg-[var(--surface-elevated)] cursor-pointer transition-colors"
         onclick={() => {
           syncMenuOpen = !syncMenuOpen;
-          if (syncMenuOpen) jobsMenuOpen = false;
+          if (syncMenuOpen) {
+            jobsMenuOpen = false;
+            alertsMenuOpen = false;
+            collectionMenuOpen = false;
+          }
         }}
         aria-label="Sync options"
         aria-expanded={syncMenuOpen}
-        title="Sync"
+        title={syncPillLabel}
       >
-        <RefreshCw class="w-4 h-4 {syncing ? 'animate-spin' : ''}" />
+        <span class="w-2 h-2 rounded-full shrink-0 {syncDotClass}"></span>
+        <span class="hidden sm:inline whitespace-nowrap">{syncPillLabel}</span>
+        <RefreshCw class="w-3.5 h-3.5 text-[var(--muted)] {isSyncActive ? 'animate-spin' : ''}" />
       </button>
       {#if syncMenuOpen}
         <div
-          class="absolute right-0 mt-1 w-44 rounded-lg bg-[var(--surface)] border border-[var(--border)] shadow-lg p-1 text-xs z-30"
+          class="absolute right-0 mt-1 w-64 rounded-lg bg-[var(--surface)] border border-[var(--border)] shadow-lg p-2 text-xs z-30 space-y-2"
         >
-          <button
-            type="button"
-            class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-            onclick={() => handleSync({ journal: true })}
-          >
-            Sync Journal
-          </button>
-          {#if isFeatureEnabled($featuresStore, "market_data", "prices")}
+          <div class="space-y-1 px-2 pt-1 pb-2 border-b border-[var(--border)]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[var(--muted)]">Auto-sync watch</span>
+              {#if journalWatcher.active}
+                <span class="text-[var(--gain)] font-medium">● Active</span>
+              {:else if !journalWatcher.enabled}
+                <span class="text-[var(--muted)]">Off</span>
+              {:else}
+                <span class="text-[var(--warning)]" title={journalWatcher.last_error || ""}>
+                  Unavailable
+                </span>
+              {/if}
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[var(--muted)]">Last journal sync</span>
+              <span class="font-medium">{formatRelativeSyncTime(lastJournalSync, syncNowMs)}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[var(--muted)]">Last price sync</span>
+              <span class="font-medium">{formatRelativeSyncTime(lastPriceUpdate, syncNowMs)}</span>
+            </div>
+          </div>
+          <div class="space-y-0.5">
             <button
               type="button"
-              class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-              onclick={() => handleSync({ prices: true })}
+              class="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+              onclick={() => handleSync({ journal: true })}
             >
-              Refresh Prices
+              Sync Journal Now
             </button>
-          {/if}
-          {#if isFeatureEnabled($featuresStore, "wealth", "portfolio")}
-            <button
-              type="button"
-              class="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
-              onclick={() => handleSync({ portfolios: true })}
+            {#if isFeatureEnabled($featuresStore, "market_data", "prices")}
+              <button
+                type="button"
+                class="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+                onclick={() => handleSync({ prices: true })}
+              >
+                Refresh Prices
+              </button>
+            {/if}
+            {#if isFeatureEnabled($featuresStore, "wealth", "portfolio")}
+              <button
+                type="button"
+                class="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--surface-elevated)] cursor-pointer"
+                onclick={() => handleSync({ portfolios: true })}
+              >
+                Refresh Portfolios
+              </button>
+            {/if}
+            <a
+              href={appPath("/settings?section=core-setup")}
+              class="block w-full text-left px-2.5 py-1.5 rounded-md text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
+              onclick={() => {
+                syncMenuOpen = false;
+              }}
             >
-              Refresh Portfolios
-            </button>
-          {/if}
+              Sync Settings…
+            </a>
+          </div>
         </div>
       {/if}
     </div>

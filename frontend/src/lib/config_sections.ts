@@ -23,6 +23,7 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
           "db_path",
           "sheets_directory",
           "ledger_cli",
+          "auto_sync_on_change",
           "sync_interval",
           "price_sync_interval"
         ],

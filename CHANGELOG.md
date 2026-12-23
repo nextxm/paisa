@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Auto-Sync on Journal Change (`fsnotify`) & Header Sync Status Pill**: Added `auto_sync_on_change` (defaults to `true`) in `internal/config/config.go`, `internal/config/schema.json`, and `frontend/src/lib/config_sections.ts`; added a debounced `fsnotify` journal file watcher (`internal/server/watcher.go`, `watcher_test.go`) wired into `BuildDesktop`, `Listen`, and live config reload (`POST /api/config`) that ignores backup/temp files and skips overlapping syncs; persisted `last_journal_sync` (`internal/model/model.go`, `internal/server/sync.go`) and exposed `last_journal_sync` + `journal_watcher` status in `GET /api/config`; and upgraded the header Sync button (`frontend/src/routes/+layout.svelte`, `frontend/src/lib/api.ts`) into a compact live status pill with auto-sync watch state, relative sync timestamps, SSE refresh on sync completion, and a link to Sync Settings.
+
 - **Remove Classic Layout & Make 5-Pillar Navigation Permanent**: Removed the `Classic` / `5-Pillar` layout toggle from Settings (`frontend/src/routes/settings/+page.svelte`) and `ConfigPanel.svelte`, removed `uiLayout` / `setUiLayout` / `toggleUiLayout` from `frontend/src/lib/ui_layout.ts`, simplified `frontend/src/routes/+layout.svelte`, `FeaturesConfigSection.svelte`, `wealth/+page.svelte`, and `+page.svelte` to use the 5-pillar navigation permanently, deleted the obsolete classic route directories (`cash-flow`, `ledger`, `market-data`, `planning`, `reports`, `tax`, `transactions`), and updated `ui_layout.test.ts` and `frontend/e2e/smoke.spec.ts`.
 
 - **Application-Wide Bug, Security & Edge-Case Remediation**:

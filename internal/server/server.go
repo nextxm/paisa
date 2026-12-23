@@ -42,6 +42,7 @@ func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
 func BuildDesktop(ctx context.Context, db *gorm.DB) *gin.Engine {
 	router, registry := buildWithRegistry(db, false)
 	StartScheduledSync(ctx, registry)
+	StartJournalWatcher(ctx, registry)
 	if !config.GetConfig().Readonly {
 		go warmRemainingSnapshots(db, "")
 	}
@@ -140,6 +141,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			now = &n
 		}
 		lastPriceUpdate, _ := metadata.GetOrDefault(requestDB, model.LastPriceSyncKey, "")
+		lastJournalSync, _ := metadata.GetOrDefault(requestDB, model.LastJournalSyncKey, "")
 
 		// Check if journal is dirty (cached; see journal_dirty.go)
 		isJournalDirty := isJournalDirty(requestDB)
@@ -153,7 +155,9 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 			"now":               now,
 			"schema":            config.GetSchema(),
 			"last_price_update": lastPriceUpdate,
+			"last_journal_sync": lastJournalSync,
 			"is_journal_dirty":  isJournalDirty,
+			"journal_watcher":   GetJournalWatcherStatus(),
 		}
 		if closedAccounts, closedDates := collectClosedAccountsWithDates(accounts); len(closedAccounts) > 0 {
 			resp["closed_accounts"] = closedAccounts
@@ -191,6 +195,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		markAllSnapshotsDirty(db)
 		applyNewlyEnabledFeatures(db, registry, prevFeatures, config.GetConfig().Features)
 		RestartScheduledSync()
+		RestartJournalWatcher()
 
 		c.JSON(200, gin.H{"success": true})
 	})
@@ -698,6 +703,7 @@ func Listen(db *gorm.DB, host string, port int) {
 	defer stop()
 
 	StartScheduledSync(ctx, registry)
+	StartJournalWatcher(ctx, registry)
 	if !config.GetConfig().Readonly {
 		go warmRemainingSnapshots(db, "")
 	}
