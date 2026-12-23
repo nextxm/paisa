@@ -52,10 +52,11 @@ db_path: '%s'
 	}
 
 	log.Info("Generating journal file: ", journalFilePath)
-	_, err = os.OpenFile(journalFilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	f, err := os.OpenFile(journalFilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		log.Fatal(err)
 	}
+	_ = f.Close()
 }
 
 func Demo(cwd string) {
