@@ -117,6 +117,50 @@ describe("buildAccountRegister", () => {
     expect(summary.rows[1].runningBalance).toBe(100);
   });
 
+  test("treats backend 'pending' status (and '!') as reconcilable pending", () => {
+    const txs: Transaction[] = [
+      {
+        id: 2,
+        date: "2026-12-03",
+        payee: "Pending Wire",
+        narration: "",
+        status: "pending",
+        postings: [
+          {
+            date: "2026-12-03",
+            account: "Assets:Checking",
+            amount: -400,
+            commodity: "INR",
+            status: "pending"
+          }
+        ]
+      },
+      {
+        id: 1,
+        date: "2026-12-01",
+        payee: "Opening",
+        narration: "",
+        status: "cleared",
+        postings: [
+          {
+            date: "2026-12-01",
+            account: "Assets:Checking",
+            amount: 1000,
+            commodity: "INR",
+            status: "cleared"
+          }
+        ]
+      }
+    ];
+
+    const summary = buildAccountRegister(txs, "Assets:Checking");
+    expect(summary.pendingCount).toBe(1);
+    expect(summary.clearedBalance).toBe(1000);
+    expect(summary.totalBalance).toBe(600);
+    expect(summary.rows[0].isPending).toBe(true);
+    expect(summary.rows[1].isPending).toBe(false);
+  });
+
   test("formatAccountMoney keeps 2 decimals for currency and up to 4 decimals for investment units", () => {
     expect(formatAccountMoney(1234.5, "INR", { locale: "en-IN" })).toContain("1,234.50");
     expect(formatAccountMoney(99.1, "USD", { currencies: ["INR", "USD"], locale: "en-US" })).toBe(

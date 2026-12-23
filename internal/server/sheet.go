@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
-	"time"
 
 	"os"
 
@@ -97,8 +96,6 @@ func SaveSheetFile(db *gorm.DB, file SheetFile) gin.H {
 		return gin.H{"saved": false, "message": "Invalid file name"}
 	}
 
-	backupPath := filePath + ".backup." + time.Now().Format("2006-01-02-15-04-05.000")
-
 	err = os.MkdirAll(filepath.Dir(filePath), 0700)
 	if err != nil {
 		log.Warn(err)
@@ -124,8 +121,7 @@ func SaveSheetFile(db *gorm.DB, file SheetFile) gin.H {
 			return gin.H{"saved": false, "message": "Failed to read file"}
 		}
 
-		err = os.WriteFile(backupPath, existingContent, perm)
-		if err != nil {
+		if _, err = createBackupSnapshot(filePath, existingContent, perm); err != nil {
 			log.Warn(err)
 			return gin.H{"saved": false, "message": "Failed to create backup"}
 		}

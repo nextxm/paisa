@@ -17,6 +17,7 @@
   import { isFeatureEnabled } from "$lib/features";
   import { todayISODate } from "$lib/as_of_date";
   import { getClosedAccountDate, isAccountClosed } from "$lib/closed_accounts";
+  import { resolveLayoutHref } from "$lib/ui_layout";
   import TransactionDrawer from "$lib/components/TransactionDrawer.svelte";
 
   const accountName = $derived.by(() => {
@@ -154,6 +155,16 @@
     });
   const netFlow = $derived(registerSummary.totalBalance);
 
+  const selectedPendingCount = $derived.by(() => {
+    let count = 0;
+    for (const row of registerSummary.rows) {
+      if (row.isPending && selectedPendingIds[String(row.tx.id)]) {
+        count += 1;
+      }
+    }
+    return count;
+  });
+
   const selectedPendingTotal = $derived.by(() => {
     let sum = 0;
     for (const row of registerSummary.rows) {
@@ -170,6 +181,29 @@
   const reconcileDifference = $derived(
     (Number(statementBalance) || 0) - projectedReconciledBalance
   );
+  const isReconcileBalanced = $derived(Math.abs(reconcileDifference) < 0.01);
+  const canSubmitReconcile = $derived(selectedPendingCount > 0 || appendBalanceAssertion);
+  const reconcileButtonLabel = $derived.by(() => {
+    if (reconciling) return "Reconciling…";
+    const parts: string[] = [];
+    if (selectedPendingCount > 0) parts.push(`${selectedPendingCount} pending`);
+    if (appendBalanceAssertion) parts.push("balance");
+    return parts.length > 0 ? `Reconcile & Save (${parts.join(" + ")})` : "Reconcile & Save";
+  });
+
+  function selectAllPending(checked: boolean) {
+    if (!checked) {
+      selectedPendingIds = {};
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    for (const row of registerSummary.rows) {
+      if (row.isPending) {
+        next[String(row.tx.id)] = true;
+      }
+    }
+    selectedPendingIds = next;
+  }
 
   function toggleReconcilePanel() {
     reconcileOpen = !reconcileOpen;
@@ -237,7 +271,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <a
-        href={appPath("/transactions")}
+        href={appPath(resolveLayoutHref("/transactions"))}
         class="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--text)] mb-1"
       >
         <ArrowLeft class="w-3.5 h-3.5" />
@@ -284,7 +318,9 @@
         {/if}
       {/if}
       <a
-        href={appPath(`/transactions?account=${encodeURIComponent(accountName)}`)}
+        href={appPath(
+          `${resolveLayoutHref("/transactions")}&account=${encodeURIComponent(accountName)}`
+        )}
         class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium hover:border-[var(--accent)]"
       >
         Filter in Transactions
@@ -339,7 +375,7 @@
             assertion.
           </p>
         </div>
-        <div class="flex flex-wrap items-center gap-4 text-xs tabular-nums">
+        <div class="flex flex-wrap items-center gap-3 text-xs tabular-nums">
           <span class="text-[var(--muted)]"
             >Cleared: <strong class="text-[var(--text)]"
               >{fmtAccountAmount(registerSummary.clearedBalance)}</strong
@@ -350,13 +386,19 @@
               >{fmtAccountAmount(projectedReconciledBalance)}</strong
             ></span
           >
-          <span class="text-[var(--muted)]"
-            >Difference: <strong
-              class={Math.abs(reconcileDifference) < 0.01
-                ? "text-[var(--gain)]"
-                : "text-[var(--loss)]"}>{fmtAccountAmount(reconcileDifference)}</strong
-            ></span
-          >
+          {#if isReconcileBalanced}
+            <span
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--gain)]/15 text-[var(--gain)] font-medium"
+            >
+              ✓ Balanced
+            </span>
+          {:else}
+            <span class="text-[var(--muted)]"
+              >Difference: <strong class="text-[var(--loss)]"
+                >{fmtAccountAmount(reconcileDifference)}</strong
+              ></span
+            >
+          {/if}
         </div>
       </div>
 
@@ -382,13 +424,24 @@
           <input type="checkbox" bind:checked={appendBalanceAssertion} />
           <span>Append balance assertion</span>
         </label>
+        {#if registerSummary.pendingCount > 0}
+          <button
+            type="button"
+            onclick={() => selectAllPending(selectedPendingCount < registerSummary.pendingCount)}
+            class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+          >
+            {selectedPendingCount < registerSummary.pendingCount
+              ? `Select All Pending (${registerSummary.pendingCount})`
+              : "Clear Pending Selection"}
+          </button>
+        {/if}
         <button
           type="button"
-          disabled={reconciling}
+          disabled={reconciling || !canSubmitReconcile}
           onclick={submitReconcile}
           class="ml-auto px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer disabled:opacity-50"
         >
-          {reconciling ? "Reconciling…" : "Reconcile & Save"}
+          {reconcileButtonLabel}
         </button>
       </div>
 

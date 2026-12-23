@@ -133,7 +133,8 @@ export function buildAccountRegister(
     }
 
     running += txAmount;
-    const isPending = status === "!";
+    const normalizedStatus = status.toLowerCase();
+    const isPending = normalizedStatus === "!" || normalizedStatus === "pending";
     if (isPending) {
       pendingCount += 1;
     } else {

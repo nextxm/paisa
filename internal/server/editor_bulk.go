@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/bmatcuk/doublestar/v4"
@@ -163,8 +162,7 @@ func BulkReplaceHandler() gin.HandlerFunc {
 
 		updatedLines := 0
 		for _, s := range staged {
-			backupPath := s.fullPath + ".backup." + time.Now().Format("2006-01-02-15-04-05.000")
-			if err := os.WriteFile(backupPath, s.existingContent, s.perm); err != nil {
+			if _, err := createBackupSnapshot(s.fullPath, s.existingContent, s.perm); err != nil {
 				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create backup")
 				return
 			}

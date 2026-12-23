@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/gin-gonic/gin"
@@ -305,8 +304,7 @@ func BulkTriageHandler() gin.HandlerFunc {
 		}
 
 		for _, s := range staged {
-			backupPath := s.fullPath + ".backup." + time.Now().Format("2006-01-02-15-04-05.000")
-			if err := os.WriteFile(backupPath, s.existingContent, s.perm); err != nil {
+			if _, err := createBackupSnapshot(s.fullPath, s.existingContent, s.perm); err != nil {
 				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create backup")
 				return
 			}

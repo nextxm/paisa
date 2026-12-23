@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/ledger"
@@ -233,8 +232,7 @@ func PatchTransactionHandler(_ *gorm.DB) gin.HandlerFunc {
 		}
 
 		perm := fileStat.Mode().Perm()
-		backupPath := filePath + ".backup." + time.Now().Format("2006-01-02-15-04-05.000")
-		if err := os.WriteFile(backupPath, existingContent, perm); err != nil {
+		if _, err := createBackupSnapshot(filePath, existingContent, perm); err != nil {
 			log.Warn("Failed to create backup before patching: ", err)
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create backup")
 			return
