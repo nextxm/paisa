@@ -132,14 +132,18 @@ func formatCorporateActionEntry(dialect string, date string, narration string, p
 		escaped := strings.ReplaceAll(strings.ReplaceAll(narration, `\`, `\\`), `"`, `\"`)
 		b.WriteString(fmt.Sprintf("%s * \"%s\"\n", date, escaped))
 		for _, p := range postings {
-			b.WriteString("  " + p + "\n")
+			b.WriteString("  ")
+			b.WriteString(p)
+			b.WriteString("\n")
 		}
 		return b.String()
 	}
 
 	b.WriteString(fmt.Sprintf("%s * %s\n", date, narration))
 	for _, p := range postings {
-		b.WriteString("    " + p + "\n")
+		b.WriteString("    ")
+		b.WriteString(p)
+		b.WriteString("\n")
 	}
 	return b.String()
 }

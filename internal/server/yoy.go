@@ -31,10 +31,6 @@ func parseYearsParam(raw string) int {
 	return years
 }
 
-func parseUntilYearParam(raw string) int {
-	return parseUntilYearParamWithDefault(raw, utils.Now().Year())
-}
-
 func parseUntilYearParamWithDefault(raw string, fallbackYear int) int {
 	if raw == "" {
 		return fallbackYear

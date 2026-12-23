@@ -66,10 +66,6 @@ func GetIncomeAsOf(db *gorm.DB, years, untilYear int, asOfDate time.Time) gin.H 
 	}
 }
 
-func computeIncomeTimeline(postings []posting.Posting) []Income {
-	return computeIncomeTimelineAsOf(postings, utils.ToDate(utils.Now()))
-}
-
 func computeIncomeTimelineAsOf(postings []posting.Posting, asOfDate time.Time) []Income {
 	var incomes []Income = make([]Income, 0)
 
@@ -90,10 +86,6 @@ func computeIncomeTimelineAsOf(postings []posting.Posting, asOfDate time.Time) [
 
 	}
 	return incomes
-}
-
-func computeTaxTimeline(postings []posting.Posting) []Tax {
-	return computeTaxTimelineAsOf(postings, utils.ToDate(utils.Now()))
 }
 
 func computeTaxTimelineAsOf(postings []posting.Posting, asOfDate time.Time) []Tax {
@@ -117,10 +109,6 @@ func computeTaxTimelineAsOf(postings []posting.Posting, asOfDate time.Time) []Ta
 
 	}
 	return taxes
-}
-
-func computeIncomeYearlyCard(start time.Time, taxes []posting.Posting, incomes []posting.Posting) []IncomeYearlyCard {
-	return computeIncomeYearlyCardAsOf(start, taxes, incomes, utils.ToDate(utils.Now()))
 }
 
 func computeIncomeYearlyCardAsOf(start time.Time, taxes []posting.Posting, incomes []posting.Posting, asOfDate time.Time) []IncomeYearlyCard {

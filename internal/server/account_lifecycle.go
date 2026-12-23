@@ -43,16 +43,6 @@ func parseClosedAccountEntriesFromContent(content string) map[string]string {
 	return closed
 }
 
-func parseClosedAccountsFromContent(content string) []string {
-	entries := parseClosedAccountEntriesFromContent(content)
-	closed := make([]string, 0, len(entries))
-	for acc := range entries {
-		closed = append(closed, acc)
-	}
-	sort.Strings(closed)
-	return closed
-}
-
 // collectClosedAccounts returns a sorted, deduplicated list of accounts marked
 // closed via journal close directives or inactive via configuration.
 func collectClosedAccounts(allAccounts []string) []string {

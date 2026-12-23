@@ -278,17 +278,6 @@ func GetPriceFilters(db *gorm.DB, c *gin.Context) {
 	})
 }
 
-func nonEmptySortedStrings(values []string) []string {
-	filtered := make([]string, 0, len(values))
-	for _, value := range values {
-		if value != "" {
-			filtered = append(filtered, value)
-		}
-	}
-	sort.Strings(filtered)
-	return filtered
-}
-
 type AutoCompleteRequest struct {
 	Provider string            `json:"provider"`
 	Field    string            `json:"field"`

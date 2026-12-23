@@ -61,9 +61,10 @@ func GetAlertsAsOf(db *gorm.DB, asOfDate time.Time) AlertsResponse {
 		maturingCount := 0
 		maturedCount := 0
 		for _, item := range mf.MaturityLadder {
-			if item.Status == "matured" {
+			switch item.Status {
+			case "matured":
 				maturedCount++
-			} else if item.Status == "maturing_soon" {
+			case "maturing_soon":
 				maturingCount++
 			}
 		}

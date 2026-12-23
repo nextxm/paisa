@@ -101,7 +101,7 @@ func GetAllocationAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 	})
 	aggregates := computeAggregate(postings, endOfAsOf)
 	aggregates_timeline := computeAggregateTimelineAsOf(db, postings, asOfDate)
-	allocation_targets := computeAllocationTargets(db, postings, endOfAsOf)
+	allocation_targets := computeAllocationTargets(postings, endOfAsOf)
 	res := gin.H{"aggregates": aggregates, "aggregates_timeline": aggregates_timeline, "allocation_targets": allocation_targets}
 	if len(allocation_targets) > 0 {
 		plan := ComputeRebalancePlan(allocation_targets, decimal.Zero, "full_rebalance")
@@ -109,10 +109,6 @@ func GetAllocationAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 		res["unallocated"] = computeUnallocated(postings, config.GetConfig().AllocationTargets)
 	}
 	return res
-}
-
-func computeAggregateTimeline(db *gorm.DB, postings []posting.Posting) []map[string]Aggregate {
-	return computeAggregateTimelineAsOf(db, postings, utils.ToDate(utils.Now()))
 }
 
 func computeAggregateTimelineAsOf(db *gorm.DB, postings []posting.Posting, asOfDate time.Time) []map[string]Aggregate {
@@ -182,7 +178,7 @@ func computeAggregateTimelineAsOf(db *gorm.DB, postings []posting.Posting, asOfD
 	return timeline
 }
 
-func computeAllocationTargets(db *gorm.DB, postings []posting.Posting, asOfOpt ...time.Time) []AllocationTarget {
+func computeAllocationTargets(postings []posting.Posting, asOfOpt ...time.Time) []AllocationTarget {
 	var targetAllocations []AllocationTarget
 	allocationTargetConfigs := config.GetConfig().AllocationTargets
 
@@ -197,7 +193,7 @@ func computeAllocationTargets(db *gorm.DB, postings []posting.Posting, asOfOpt .
 	}
 
 	for _, allocationTargetConfig := range allocationTargetConfigs {
-		targetAllocations = append(targetAllocations, computeAllocationTarget(db, postings, allocationTargetConfig, totalMarketAmount, date))
+		targetAllocations = append(targetAllocations, computeAllocationTarget(postings, allocationTargetConfig, totalMarketAmount, date))
 	}
 
 	return targetAllocations
@@ -277,7 +273,7 @@ func computeUnallocated(postings []posting.Posting, allocationTargetConfigs []co
 	}
 }
 
-func computeAllocationTarget(db *gorm.DB, postings []posting.Posting, allocationTargetConfig config.AllocationTarget, total decimal.Decimal, dateOpt ...time.Time) AllocationTarget {
+func computeAllocationTarget(postings []posting.Posting, allocationTargetConfig config.AllocationTarget, total decimal.Decimal, dateOpt ...time.Time) AllocationTarget {
 	date := utils.EndOfToday()
 	if len(dateOpt) > 0 && !dateOpt[0].IsZero() {
 		date = dateOpt[0]
@@ -654,7 +650,7 @@ func RebalanceHandler(db *gorm.DB) gin.HandlerFunc {
 			p.MarketAmount = service.GetMarketPrice(db, p, asOfDate)
 			return p
 		})
-		targets := computeAllocationTargets(db, postings, asOfDate)
+		targets := computeAllocationTargets(postings, asOfDate)
 		plan := ComputeRebalancePlan(targets, decimal.NewFromFloat(req.Cash), req.Mode)
 		plan = EnrichRebalancePlanWithTax(db, plan, targets, postings, asOfDate)
 		c.JSON(200, plan)

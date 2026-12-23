@@ -56,8 +56,8 @@ func TestComputeAllocationTarget_DriftAndStatus(t *testing.T) {
 		Accounts: []string{"Assets:Debt:*"},
 	}
 
-	equityTarget := computeAllocationTarget(db, postings, equityCfg, total)
-	debtTarget := computeAllocationTarget(db, postings, debtCfg, total)
+	equityTarget := computeAllocationTarget(postings, equityCfg, total)
+	debtTarget := computeAllocationTarget(postings, debtCfg, total)
 
 	assert.Equal(t, "Equity", equityTarget.Name)
 	assert.True(t, equityTarget.Current.Equal(decimal.NewFromInt(60)))

@@ -92,10 +92,6 @@ func convertPostingsToReportCurrency(db *gorm.DB, postings []posting.Posting, re
 	return result
 }
 
-func computeInvestmentYearlyCard(start time.Time, assets []posting.Posting, expenses []posting.Posting, incomes []posting.Posting) []InvestmentYearlyCard {
-	return computeInvestmentYearlyCardAsOf(start, assets, expenses, incomes, utils.ToDate(utils.Now()))
-}
-
 func computeInvestmentYearlyCardAsOf(start time.Time, assets []posting.Posting, expenses []posting.Posting, incomes []posting.Posting, asOfDate time.Time) []InvestmentYearlyCard {
 	var yearlyCards []InvestmentYearlyCard = make([]InvestmentYearlyCard, 0)
 

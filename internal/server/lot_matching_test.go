@@ -116,7 +116,7 @@ allocation_targets:
 		},
 	}
 
-	targets := computeAllocationTargets(db, postings)
+	targets := computeAllocationTargets(postings)
 	plan := ComputeRebalancePlan(targets, decimal.Zero, "full_rebalance")
 	enriched := EnrichRebalancePlanWithTax(db, plan, targets, postings, asOf)
 
