@@ -11,13 +11,16 @@ import (
 )
 
 func GetLogs() gin.H {
-	logs := make([]interface{}, 0)
 	path, err := config.EnsureLogFilePath()
 	if err != nil {
 		log.Warn(err)
-		return gin.H{"logs": logs}
+		return gin.H{"logs": make([]interface{}, 0)}
 	}
+	return getLogsFromPath(path)
+}
 
+func getLogsFromPath(path string) gin.H {
+	logs := make([]interface{}, 0)
 	file, err := os.Open(path)
 	if err != nil {
 		return gin.H{"logs": logs}
