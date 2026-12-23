@@ -153,7 +153,10 @@
     <PlanningWorkspace
       embedded
       hideGoalsTab
-      forcedTab={viewParam === "whatif" || viewParam === "drawdown" || viewParam === "projection"
+      forcedTab={viewParam === "whatif" ||
+      viewParam === "drawdown" ||
+      viewParam === "buckets" ||
+      viewParam === "projection"
         ? viewParam
         : "projection"}
       onTabChange={(t) => setViewParam($page.url, t, "projection")}
