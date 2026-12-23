@@ -421,12 +421,20 @@ func syncCommodities(db *gorm.DB, commodities []config.Commodity, getProviderByC
 			continue
 		}
 
-		// Stamp source metadata before persisting so every provider row is
-		// identifiable as originating from a price provider (not the journal).
+		// Stamp actual provider name before persisting so every provider row is
+		// identifiable by its provider (e.g. com-yahoo, amfi) rather than generic "provider".
+		sourceName := fetched.activeProvider
+		if sourceName == "" {
+			sourceName = "provider"
+		}
 		for i := range prices {
 			if prices[i].Source == "" {
-				prices[i].Source = "provider"
+				prices[i].Source = sourceName
 			}
+		}
+		if sourceName != "provider" {
+			_ = db.Exec(`UPDATE OR IGNORE prices SET source = ? WHERE commodity_name = ? AND source = 'provider'`, sourceName, name).Error
+			_ = db.Exec(`DELETE FROM prices WHERE commodity_name = ? AND source = 'provider'`, name).Error
 		}
 
 		if err := price.UpsertAllByTypeNameAndID(db, commodity.Type, name, commodity.Price.Code, prices); err != nil {

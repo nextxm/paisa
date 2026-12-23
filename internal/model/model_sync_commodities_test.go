@@ -246,6 +246,10 @@ func TestSyncCommodities_IncrementalUpsertPreservesHistory(t *testing.T) {
 
 	db.Model(&price.Price{}).Count(&count)
 	assert.Equal(t, int64(3), count, "incremental sync must add new prices without removing historical rows")
+
+	var sources []string
+	require.NoError(t, db.Model(&price.Price{}).Distinct("source").Pluck("source", &sources).Error)
+	assert.Equal(t, []string{"since-stub"}, sources, "provider prices must be stamped with actual provider name")
 }
 
 // TestSyncCommodities_ReportsProgress verifies that syncCommodities invokes

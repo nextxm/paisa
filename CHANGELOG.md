@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Stamp Actual Price Provider Name Instead of `"provider"`**: Updated `syncCommodities` (`internal/model/model.go`) to stamp `fetched.activeProvider` (e.g. `com-yahoo`, `amfi`) on persisted price rows instead of generic `"provider"`, and backfill/deduplicate existing `"provider"` rows on sync.
+
 - **Per-Commodity Missing FX Gap Logging (`Warn` vs `Info`)**: Updated `synthesizeDefaultCurrencyPrices` and `loadPriceCache` (`internal/service/market.go`, `market_test.go`) to track missing FX pairs (`fx_pair`, `commodity`, `missing_fx_count`, `earliest_missing`, `latest_missing`) and log `Warn` only when the commodity actually has postings between `[earliest_missing, latest_missing]`, downgrading pre-transaction historical gaps (e.g. 1980–2007 prices with 2011+ transactions) to `Info`.
 
 - **Fix `fsnotify` Sync Loop on Shared Journal/DB Directory**: Restricted `internal/server/watcher.go` (`isWatchedJournalEvent` / `shouldIgnoreWatchEvent`) to only trigger on resolved journal/include files or journal extensions (`.journal`, `.ledger`, `.hledger`, `.beancount`, `.bean`) while ignoring SQLite DB/WAL/SHM, log, and config files in the same directory so writing `last_journal_sync` to `paisa.db` never re-triggers a sync loop.
