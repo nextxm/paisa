@@ -7,53 +7,51 @@
   import LedgerWorkspace from "$lib/components/LedgerWorkspace.svelte";
   import MarketDataWorkspace from "$lib/components/MarketDataWorkspace.svelte";
 
-  type DataTab = "import" | "editor" | "health" | "prices";
-  const dataTabs: readonly DataTab[] = ["import", "editor", "health", "prices"];
+  type DataTab = "import" | "sheets" | "editor" | "health" | "prices";
+  const dataTabs: readonly DataTab[] = ["import", "sheets", "editor", "health", "prices"];
 
   let activeTab = $state<DataTab>(readTabParam($page.url, dataTabs, "import"));
-  let importSubView = $state<"import" | "sheets">("import");
   let marketView = $derived<"prices" | "fx">(
     $page.url.searchParams.get("view") === "fx" ? "fx" : "prices"
   );
 
   function isDataTabEnabled(tab: DataTab): boolean {
-    if (tab === "import") {
-      return (
-        isFeatureEnabled($featuresStore, "ledger", "import") ||
-        isFeatureEnabled($featuresStore, "ledger", "sheets")
-      );
-    }
+    if (tab === "import") return isFeatureEnabled($featuresStore, "ledger", "import");
+    if (tab === "sheets") return isFeatureEnabled($featuresStore, "ledger", "sheets");
     if (tab === "editor") return isFeatureEnabled($featuresStore, "ledger", "editor");
     if (tab === "health") return isFeatureEnabled($featuresStore, "ledger", "health");
-    if (tab === "prices") return isFeatureEnabled($featuresStore, "market_data", "prices");
+    if (tab === "prices") {
+      return (
+        isFeatureEnabled($featuresStore, "market_data", "prices") ||
+        isFeatureEnabled($featuresStore, "market_data", "fx")
+      );
+    }
     return true;
   }
 
   $effect(() => {
+    const rawTab = $page.url.searchParams.get("tab") || "";
+    const rawView = $page.url.searchParams.get("view") || "";
+    if (rawTab === "import" && rawView === "sheets") {
+      void goto(appPath("/data?tab=sheets"), {
+        replaceState: true,
+        noScroll: true,
+        keepFocus: true
+      });
+      return;
+    }
+
     const requested = readTabParam($page.url, dataTabs, "import");
     if (isDataTabEnabled(requested)) {
       activeTab = requested;
     } else {
       activeTab = dataTabs.find((t) => isDataTabEnabled(t)) ?? "import";
     }
-    const viewParam = $page.url.searchParams.get("view");
-    if (viewParam === "sheets" || viewParam === "import") {
-      importSubView = viewParam;
-    } else if (
-      !isFeatureEnabled($featuresStore, "ledger", "import") &&
-      isFeatureEnabled($featuresStore, "ledger", "sheets")
-    ) {
-      importSubView = "sheets";
-    }
   });
 
   function selectTab(tab: DataTab) {
     activeTab = tab;
     setTabParam($page.url, tab, "import");
-  }
-  function selectImportSubView(view: "import" | "sheets") {
-    importSubView = view;
-    setViewParam($page.url, view, "import");
   }
 
   function handleOpenEditor(fileName: string, lineNumber: number) {
@@ -70,13 +68,13 @@
   <div>
     <h1 class="text-xl font-semibold tracking-tight">Data &amp; Ledger</h1>
     <p class="text-xs text-[var(--muted)] mt-0.5">
-      Bank imports &amp; sheets, 3-pane journal editor, Doctor diagnostics, and market prices
+      Bank imports, query sheets, 3-pane journal editor, Doctor diagnostics, and market prices
     </p>
   </div>
 
-  <!-- 4 Consolidated Tabs -->
+  <!-- 5 Focused Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#if isFeatureEnabled($featuresStore, "ledger", "import") || isFeatureEnabled($featuresStore, "ledger", "sheets")}
+    {#if isFeatureEnabled($featuresStore, "ledger", "import")}
       <button
         type="button"
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'import'
@@ -84,7 +82,18 @@
           : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
         onclick={() => selectTab("import")}
       >
-        Import &amp; Sheets
+        Import
+      </button>
+    {/if}
+    {#if isFeatureEnabled($featuresStore, "ledger", "sheets")}
+      <button
+        type="button"
+        class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'sheets'
+          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+          : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
+        onclick={() => selectTab("sheets")}
+      >
+        Sheets
       </button>
     {/if}
     {#if isFeatureEnabled($featuresStore, "ledger", "editor")}
@@ -123,35 +132,9 @@
   </div>
 
   {#if activeTab === "import"}
-    <div class="flex items-center gap-2">
-      <div
-        class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
-      >
-        {#if isFeatureEnabled($featuresStore, "ledger", "import")}
-          <button
-            type="button"
-            onclick={() => selectImportSubView("import")}
-            class="px-3 py-1 rounded-md cursor-pointer {importSubView === 'import'
-              ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
-              : 'text-[var(--muted)]'}"
-          >
-            Import
-          </button>
-        {/if}
-        {#if isFeatureEnabled($featuresStore, "ledger", "sheets")}
-          <button
-            type="button"
-            onclick={() => selectImportSubView("sheets")}
-            class="px-3 py-1 rounded-md cursor-pointer {importSubView === 'sheets'
-              ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
-              : 'text-[var(--muted)]'}"
-          >
-            Sheets
-          </button>
-        {/if}
-      </div>
-    </div>
-    <LedgerWorkspace embedded forcedTab={importSubView} onOpenEditor={handleOpenEditor} />
+    <LedgerWorkspace embedded forcedTab="import" onOpenEditor={handleOpenEditor} />
+  {:else if activeTab === "sheets"}
+    <LedgerWorkspace embedded forcedTab="sheets" onOpenEditor={handleOpenEditor} />
   {:else if activeTab === "editor"}
     <LedgerWorkspace embedded forcedTab="editor" onOpenEditor={handleOpenEditor} />
   {:else if activeTab === "health"}

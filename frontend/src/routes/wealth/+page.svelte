@@ -1168,7 +1168,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "overview", label: "Overview & Assets" }, { id: "investments", label: "Investments" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Income & Maturity" }, { id: "liabilities", label: "Debt & Credit" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
+    {#each [{ id: "overview", label: "Overview" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Investment Income" }, { id: "liabilities", label: "Debt & Credit" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===

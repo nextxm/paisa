@@ -824,6 +824,12 @@
         feature: ["cash_flow", "cashflow"]
       },
       {
+        label: "Income",
+        href: "/spend?tab=income",
+        icon: Coins,
+        feature: ["cash_flow", "income"]
+      },
+      {
         label: "Expenses",
         href: "/spend?tab=expenses",
         icon: Receipt,
@@ -844,12 +850,18 @@
       }
     ],
     wealth: [
-      { label: "Overview & Assets", href: "/wealth?tab=overview", icon: LayoutGrid },
+      { label: "Overview", href: "/wealth?tab=overview", icon: LayoutGrid },
       {
         label: "Investments",
         href: "/wealth?tab=investments",
         icon: BarChart3,
         feature: ["wealth", "investments"]
+      },
+      {
+        label: "Inv. Timeline",
+        href: "/wealth?tab=inv_timeline",
+        icon: Landmark,
+        feature: ["wealth", "inv_timeline"]
       },
       {
         label: "Allocation & Risk",
@@ -858,7 +870,7 @@
         feature: ["wealth", "allocation"]
       },
       {
-        label: "Income & Maturity",
+        label: "Investment Income",
         href: "/wealth?tab=income",
         icon: Coins,
         feature: ["wealth", "income"]
@@ -868,8 +880,14 @@
     plan: [
       { label: "Health & Review", href: "/plan?tab=review", icon: HeartPulse },
       {
-        label: "FIRE & Goals",
-        href: "/plan?tab=fire",
+        label: "Projection",
+        href: "/plan?tab=projection",
+        icon: BarChart2,
+        feature: ["planning", "projection"]
+      },
+      {
+        label: "Goals",
+        href: "/plan?tab=goals",
         icon: Target,
         feature: ["planning", "goals"]
       },
@@ -882,10 +900,16 @@
     ],
     data: [
       {
-        label: "Import & Sheets",
+        label: "Import",
         href: "/data?tab=import",
         icon: Upload,
         feature: ["ledger", "import"]
+      },
+      {
+        label: "Sheets",
+        href: "/data?tab=sheets",
+        icon: FileText,
+        feature: ["ledger", "sheets"]
       },
       {
         label: "Journal Editor",

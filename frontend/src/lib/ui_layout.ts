@@ -86,19 +86,20 @@ export function resolveLayoutHref(href: string): string {
 
   if (pathPart === "/transactions") return "/spend?tab=activity";
   if (pathPart === "/cash-flow") {
-    if (tab === "expenses" || tab === "budget" || tab === "recurring") {
+    if (tab === "income" || tab === "expenses" || tab === "budget" || tab === "recurring") {
       return `/spend?tab=${tab}`;
     }
-    if (tab === "statement" || tab === "sankey" || tab === "income") {
+    if (tab === "statement" || tab === "sankey") {
       return `/spend?tab=cashflow&view=${tab}`;
     }
     return "/spend?tab=cashflow";
   }
   if (pathPart === "/planning") {
-    if (tab === "goals" || tab === "whatif" || tab === "drawdown") {
-      return `/plan?tab=fire&view=${tab}`;
+    if (tab === "goals") return "/plan?tab=goals";
+    if (tab === "whatif" || tab === "drawdown") {
+      return `/plan?tab=projection&view=${tab}`;
     }
-    return "/plan?tab=fire";
+    return "/plan?tab=projection";
   }
   if (pathPart === "/reports") return "/plan?tab=review";
   if (pathPart === "/tax") {
@@ -110,11 +111,8 @@ export function resolveLayoutHref(href: string): string {
     return "/plan?tab=tax_lots";
   }
   if (pathPart === "/ledger") {
-    if (tab === "editor" || tab === "health") {
+    if (tab === "sheets" || tab === "editor" || tab === "health") {
       return `/data?tab=${tab}`;
-    }
-    if (tab === "sheets") {
-      return "/data?tab=import&view=sheets";
     }
     return "/data?tab=import";
   }
@@ -125,7 +123,7 @@ export function resolveLayoutHref(href: string): string {
   if (pathPart === "/wealth") {
     if (tab === "assets") return "/wealth?tab=overview&view=assets";
     if (tab === "portfolio") return "/wealth?tab=allocation&view=portfolio";
-    if (tab === "inv_timeline") return "/spend?tab=cashflow&view=inv_timeline";
+    if (tab === "inv_timeline") return "/wealth?tab=inv_timeline";
   }
   return href;
 }

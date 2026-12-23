@@ -89,17 +89,23 @@ test("5-Pillar layout navigates /spend, /plan, /data, and mobile bottom nav", as
 
   await primaryNav.getByRole("link", { name: "Spend & Budget" }).click();
   await expect(page.getByRole("heading", { name: "Spend & Budget" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Income", exact: true })).toBeVisible();
 
   await primaryNav.getByRole("link", { name: "Wealth" }).click();
-  await expect(page.getByRole("button", { name: "Overview & Assets" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Inv. Timeline" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Investment Income" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Debt & Credit" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Inv. Timeline" })).toHaveCount(0);
 
   await primaryNav.getByRole("link", { name: "Plan & Tax" }).click();
   await expect(page.getByRole("heading", { name: "Plan & Tax" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Projection", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Goals", exact: true })).toBeVisible();
 
   await primaryNav.getByRole("link", { name: "Data & Ledger" }).click();
   await expect(page.getByRole("heading", { name: "Data & Ledger" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sheets", exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileNav = page.getByRole("navigation", { name: "Mobile navigation" });

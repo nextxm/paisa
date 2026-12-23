@@ -33,8 +33,11 @@ describe("ui_layout", () => {
 
   test("resolveLayoutHref maps legacy/classic routes to 5-pillar routes", () => {
     expect(resolveLayoutHref("/cash-flow?tab=budget")).toBe("/spend?tab=budget");
+    expect(resolveLayoutHref("/cash-flow?tab=income")).toBe("/spend?tab=income");
     expect(resolveLayoutHref("/cash-flow?tab=sankey")).toBe("/spend?tab=cashflow&view=sankey");
     expect(resolveLayoutHref("/transactions")).toBe("/spend?tab=activity");
+    expect(resolveLayoutHref("/planning?tab=goals")).toBe("/plan?tab=goals");
+    expect(resolveLayoutHref("/planning?tab=whatif")).toBe("/plan?tab=projection&view=whatif");
     expect(resolveLayoutHref("/tax?tab=schedule_fa")).toBe("/plan?tab=tax_lots&view=schedule_fa");
     expect(resolveLayoutHref("/tax?tab=lot_explorer")).toBe("/plan?tab=tax_lots");
     expect(resolveLayoutHref("/tax?tab=tax_planner")).toBe("/plan?tab=tax_schedules");
@@ -43,13 +46,11 @@ describe("ui_layout", () => {
     );
     expect(resolveLayoutHref("/market-data")).toBe("/data?tab=prices");
     expect(resolveLayoutHref("/market-data?tab=fx")).toBe("/data?tab=prices&view=fx");
-    expect(resolveLayoutHref("/ledger?tab=sheets")).toBe("/data?tab=import&view=sheets");
+    expect(resolveLayoutHref("/ledger?tab=sheets")).toBe("/data?tab=sheets");
     expect(resolveLayoutHref("/wealth?tab=portfolio")).toBe(
       "/wealth?tab=allocation&view=portfolio"
     );
-    expect(resolveLayoutHref("/wealth?tab=inv_timeline")).toBe(
-      "/spend?tab=cashflow&view=inv_timeline"
-    );
+    expect(resolveLayoutHref("/wealth?tab=inv_timeline")).toBe("/wealth?tab=inv_timeline");
   });
 
   test("navPosition and sidebarCollapsed toggle and persist state", () => {

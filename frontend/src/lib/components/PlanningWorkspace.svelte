@@ -120,11 +120,15 @@
   let {
     embedded = false,
     forcedTab,
-    onTabChange
+    onTabChange,
+    hideGoalsTab = false,
+    hideTabBar = false
   }: {
     embedded?: boolean;
     forcedTab?: PlanningTab;
     onTabChange?: (tab: PlanningTab) => void;
+    hideGoalsTab?: boolean;
+    hideTabBar?: boolean;
   } = $props();
 
   function isPlanningTabEnabled(tab: PlanningTab): boolean {
@@ -909,52 +913,54 @@
   </div>
 
   <!-- Tabs -->
-  <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#if isFeatureEnabled($featuresStore, "planning", "projection")}
-      <button
-        type="button"
-        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'projection'
-          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-          : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => selectTab("projection")}
-      >
-        Projection
-      </button>
-    {/if}
-    {#if isFeatureEnabled($featuresStore, "planning", "goals")}
-      <button
-        type="button"
-        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'goals'
-          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-          : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => selectTab("goals")}
-      >
-        Goals ({goals.length})
-      </button>
-    {/if}
-    {#if isFeatureEnabled($featuresStore, "planning", "whatif")}
-      <button
-        type="button"
-        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'whatif'
-          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-          : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => selectTab("whatif")}
-      >
-        What-If
-      </button>
-    {/if}
-    {#if isFeatureEnabled($featuresStore, "planning", "drawdown")}
-      <button
-        type="button"
-        class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'drawdown'
-          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
-          : 'border-transparent text-[var(--muted)]'}"
-        onclick={() => selectTab("drawdown")}
-      >
-        Drawdown
-      </button>
-    {/if}
-  </div>
+  {#if !hideTabBar}
+    <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
+      {#if isFeatureEnabled($featuresStore, "planning", "projection")}
+        <button
+          type="button"
+          class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'projection'
+            ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+            : 'border-transparent text-[var(--muted)]'}"
+          onclick={() => selectTab("projection")}
+        >
+          Projection
+        </button>
+      {/if}
+      {#if !hideGoalsTab && isFeatureEnabled($featuresStore, "planning", "goals")}
+        <button
+          type="button"
+          class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'goals'
+            ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+            : 'border-transparent text-[var(--muted)]'}"
+          onclick={() => selectTab("goals")}
+        >
+          Goals ({goals.length})
+        </button>
+      {/if}
+      {#if isFeatureEnabled($featuresStore, "planning", "whatif")}
+        <button
+          type="button"
+          class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'whatif'
+            ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+            : 'border-transparent text-[var(--muted)]'}"
+          onclick={() => selectTab("whatif")}
+        >
+          What-If
+        </button>
+      {/if}
+      {#if isFeatureEnabled($featuresStore, "planning", "drawdown")}
+        <button
+          type="button"
+          class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'drawdown'
+            ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+            : 'border-transparent text-[var(--muted)]'}"
+          onclick={() => selectTab("drawdown")}
+        >
+          Drawdown
+        </button>
+      {/if}
+    </div>
+  {/if}
 
   {#if loading || (activeTab === "goals" ? goalsLoading : activeTab === "projection" && projectionLoading)}
     <TabLoading />

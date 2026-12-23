@@ -1,14 +1,21 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { featuresStore } from "$lib/api";
+  import { goto } from "$app/navigation";
+  import { appPath, featuresStore } from "$lib/api";
   import { isFeatureEnabled, isModuleEnabled } from "$lib/features";
   import { readTabParam, setTabParam, setViewParam } from "$lib/tab_url";
   import FinancialReviewWorkspace from "$lib/components/FinancialReviewWorkspace.svelte";
   import PlanningWorkspace from "$lib/components/PlanningWorkspace.svelte";
   import TaxWorkspace from "$lib/components/TaxWorkspace.svelte";
 
-  type PlanTab = "review" | "fire" | "tax_lots" | "tax_schedules";
-  const planTabs: readonly PlanTab[] = ["review", "fire", "tax_lots", "tax_schedules"];
+  type PlanTab = "review" | "projection" | "goals" | "tax_lots" | "tax_schedules";
+  const planTabs: readonly PlanTab[] = [
+    "review",
+    "projection",
+    "goals",
+    "tax_lots",
+    "tax_schedules"
+  ];
 
   const showTaxSchedulesTab = $derived(
     isModuleEnabled($featuresStore, "tax") &&
@@ -21,18 +28,40 @@
 
   function isPlanTabEnabled(tab: PlanTab): boolean {
     if (tab === "review") return isModuleEnabled($featuresStore, "planning");
-    if (tab === "fire") {
+    if (tab === "projection") {
       return (
         isFeatureEnabled($featuresStore, "planning", "projection") ||
-        isFeatureEnabled($featuresStore, "planning", "goals")
+        isFeatureEnabled($featuresStore, "planning", "whatif") ||
+        isFeatureEnabled($featuresStore, "planning", "drawdown")
       );
     }
+    if (tab === "goals") return isFeatureEnabled($featuresStore, "planning", "goals");
     if (tab === "tax_lots") return isModuleEnabled($featuresStore, "tax");
     if (tab === "tax_schedules") return showTaxSchedulesTab;
     return true;
   }
 
   $effect(() => {
+    const rawTab = $page.url.searchParams.get("tab") || "";
+    const rawView = $page.url.searchParams.get("view") || "";
+    if (rawTab === "fire") {
+      if (rawView === "goals") {
+        void goto(appPath("/plan?tab=goals"), {
+          replaceState: true,
+          noScroll: true,
+          keepFocus: true
+        });
+      } else {
+        const suffix = rawView ? `&view=${encodeURIComponent(rawView)}` : "";
+        void goto(appPath(`/plan?tab=projection${suffix}`), {
+          replaceState: true,
+          noScroll: true,
+          keepFocus: true
+        });
+      }
+      return;
+    }
+
     const requested = readTabParam($page.url, planTabs, "review");
     if (isPlanTabEnabled(requested)) {
       activeTab = requested;
@@ -51,7 +80,7 @@
   <div>
     <h1 class="text-xl font-semibold tracking-tight">Plan &amp; Tax</h1>
     <p class="text-xs text-[var(--muted)] mt-0.5">
-      Financial health review, FIRE &amp; goal modeling, and tax-lot harvesting
+      Financial health review, projections, goals, and tax-lot harvesting
     </p>
   </div>
 
@@ -65,15 +94,26 @@
     >
       Health &amp; Review
     </button>
-    {#if isModuleEnabled($featuresStore, "planning")}
+    {#if isPlanTabEnabled("projection")}
       <button
         type="button"
-        class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'fire'
+        class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'projection'
           ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
           : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
-        onclick={() => selectTab("fire")}
+        onclick={() => selectTab("projection")}
       >
-        FIRE &amp; Goals
+        Projection
+      </button>
+    {/if}
+    {#if isPlanTabEnabled("goals")}
+      <button
+        type="button"
+        class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === 'goals'
+          ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+          : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
+        onclick={() => selectTab("goals")}
+      >
+        Goals
       </button>
     {/if}
     {#if isModuleEnabled($featuresStore, "tax")}
@@ -108,17 +148,17 @@
 
   {#if activeTab === "review"}
     <FinancialReviewWorkspace />
-  {:else if activeTab === "fire"}
+  {:else if activeTab === "projection"}
     <PlanningWorkspace
       embedded
-      forcedTab={viewParam === "goals" ||
-      viewParam === "whatif" ||
-      viewParam === "drawdown" ||
-      viewParam === "projection"
+      hideGoalsTab
+      forcedTab={viewParam === "whatif" || viewParam === "drawdown" || viewParam === "projection"
         ? viewParam
-        : undefined}
+        : "projection"}
       onTabChange={(t) => setViewParam($page.url, t, "projection")}
     />
+  {:else if activeTab === "goals"}
+    <PlanningWorkspace embedded hideTabBar forcedTab="goals" />
   {:else if activeTab === "tax_schedules"}
     <TaxWorkspace
       embedded
