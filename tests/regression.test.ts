@@ -130,6 +130,23 @@ describe("regression", () => {
           }
         });
       });
+
+      const contractEndpoints = [
+        "/api/tax/summary",
+        "/api/liabilities/payoff",
+        "/api/alerts",
+        "/api/doctor/findings",
+        "/api/system/setup_check"
+      ];
+
+      contractEndpoints.forEach((route) => {
+        test(`contract ${route}`, async () => {
+          const res = await api.get(route);
+          expect(res.status).toBe(200);
+          expect(typeof res.data).toBe("object");
+          expect(res.data).not.toBeNull();
+        });
+      });
     });
   });
 });
