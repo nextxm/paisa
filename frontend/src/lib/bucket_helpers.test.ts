@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { groupHoldingsByAccount, type BucketHolding } from "./bucket_helpers";
+import { groupHoldingsByAccount, simulateBucketsLocal, type BucketHolding } from "./bucket_helpers";
 
 const sampleHoldings: BucketHolding[] = [
   {
@@ -51,5 +51,27 @@ describe("groupHoldingsByAccount", () => {
     const searchRes = groupHoldingsByAccount(sampleHoldings, "hdfc", "all");
     expect(searchRes.length).toBe(1);
     expect(searchRes[0].account).toBe("Assets:Bank:HDFC");
+  });
+});
+
+describe("simulateBucketsLocal", () => {
+  test("recomputes bucket totals and crash protection instantly with overrides", () => {
+    const res = simulateBucketsLocal(sampleHoldings, {
+      annualExpenses: 1200000,
+      inflationRate: 6,
+      b1TargetYears: 2,
+      b2TargetYears: 5,
+      refillRule: "opportunistic",
+      scenario: "crash",
+      overrides: {
+        "Assets:Brokerage:Zerodha::LIQUIDBEES": "b2"
+      }
+    });
+
+    expect(res.simulation.b1_current).toBe(1200000);
+    expect(res.simulation.b2_current).toBe(600000);
+    expect(res.simulation.b3_current).toBe(8500000);
+    expect(res.simulation.schedule.length).toBe(30);
+    expect(res.simulation.schedule[0].refill_action).toBe("B3 Protected");
   });
 });

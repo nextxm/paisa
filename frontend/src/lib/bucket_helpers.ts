@@ -106,3 +106,215 @@ export function groupHoldingsByAccount(
   groups.sort((a, b) => b.totalValue - a.totalValue);
   return groups;
 }
+
+export interface YearRow {
+  year: number;
+  market_regime: string;
+  equity_return_pct: number;
+  expense: number;
+  b1_end: number;
+  b2_end: number;
+  b3_end: number;
+  total_end: number;
+  refill_action: string;
+  shortfall: number;
+}
+
+export interface SetupTransfer {
+  from: BucketKey;
+  to: BucketKey;
+  amount: number;
+}
+
+export interface BucketSimulationResult {
+  total_corpus: number;
+  annual_expenses: number;
+  inflation_rate: number;
+  crash_buffer_years: number;
+  target_buffer_years: number;
+  survived_years: number;
+  end_corpus: number;
+  b1_current: number;
+  b2_current: number;
+  b3_current: number;
+  b1_target: number;
+  b2_target: number;
+  b3_target: number;
+  setup_transfers?: SetupTransfer[];
+  schedule: YearRow[];
+}
+
+export interface LocalSimulationParams {
+  annualExpenses: number;
+  inflationRate: number;
+  horizonYears?: number;
+  b1TargetYears: number;
+  b2TargetYears: number;
+  b1Return?: number;
+  b2Return?: number;
+  b3Return?: number;
+  refillRule: RefillRule;
+  scenario: BucketScenario;
+  overrides: Record<string, BucketKey>;
+}
+
+function round2(v: number): number {
+  return Math.round(v * 100) / 100;
+}
+
+export function applyHoldingOverrides(
+  holdings: BucketHolding[],
+  overrides: Record<string, BucketKey>
+): BucketHolding[] {
+  return holdings.map((h) => ({
+    ...h,
+    bucket: overrides[h.id] ?? overrides[h.account] ?? h.auto_bucket
+  }));
+}
+
+export function simulateBucketsLocal(
+  holdings: BucketHolding[],
+  params: LocalSimulationParams
+): { holdings: BucketHolding[]; simulation: BucketSimulationResult } {
+  const resolved = applyHoldingOverrides(holdings, params.overrides);
+
+  let b1Init = 0;
+  let b2Init = 0;
+  let b3Init = 0;
+  for (const h of resolved) {
+    if (h.bucket === "b1") b1Init += h.value || 0;
+    else if (h.bucket === "b2") b2Init += h.value || 0;
+    else if (h.bucket === "b3") b3Init += h.value || 0;
+  }
+  const totalCorpus = b1Init + b2Init + b3Init;
+
+  const annualExp0 = params.annualExpenses > 0 ? params.annualExpenses : 1200000;
+  const horizonYears = Math.min(60, Math.max(5, params.horizonYears ?? 30));
+  const b1TargetYears = params.b1TargetYears > 0 ? params.b1TargetYears : 2.0;
+  const b2TargetYears = params.b2TargetYears > 0 ? params.b2TargetYears : 5.0;
+
+  let inflationPct = params.inflationRate > 0 ? params.inflationRate : 6.0;
+  if (params.scenario === "inflation" && inflationPct < 8.5) {
+    inflationPct = 8.5;
+  }
+
+  const b1Ret = (params.b1Return ?? 4.0) / 100;
+  const b2Ret = (params.b2Return ?? 7.0) / 100;
+  const b3BaseRet = (params.b3Return ?? 11.5) / 100;
+  const inflation = inflationPct / 100;
+
+  const b1Target = annualExp0 * b1TargetYears;
+  const b2Target = annualExp0 * b2TargetYears;
+  const b3Target = Math.max(0, totalCorpus - b1Target - b2Target);
+
+  const transfers: SetupTransfer[] = [];
+  const b1Need = Math.max(0, b1Target - b1Init);
+  const b2Need = Math.max(0, b2Target - b2Init);
+  if (b1Need > 1) transfers.push({ from: "b2", to: "b1", amount: round2(b1Need) });
+  if (b2Need > 1) transfers.push({ from: "b3", to: "b2", amount: round2(b2Need) });
+
+  let b1 = b1Init;
+  let b2 = b2Init;
+  let b3 = b3Init;
+  const schedule: YearRow[] = [];
+  let survivedYears = 0;
+
+  for (let yr = 1; yr <= horizonYears; yr++) {
+    const exp = annualExp0 * Math.pow(1 + inflation, yr - 1);
+    let eqRet = b3BaseRet;
+    let regime = `Normal (${eqRet >= 0 ? "+" : ""}${(eqRet * 100).toFixed(1)}%)`;
+
+    if (params.scenario === "crash") {
+      if (yr === 1) {
+        eqRet = -0.25;
+        regime = "Crash (-25.0%)";
+      } else if (yr === 2) {
+        eqRet = -0.1;
+        regime = "Bear (-10.0%)";
+      } else if (yr === 3) {
+        eqRet = 0.18;
+        regime = "Rebound (+18.0%)";
+      }
+    }
+
+    b1 *= 1 + b1Ret;
+    b2 *= 1 + b2Ret;
+    b3 *= 1 + eqRet;
+
+    let rem = exp;
+    const fromB1 = Math.min(b1, rem);
+    b1 -= fromB1;
+    rem -= fromB1;
+    if (rem > 0) {
+      const fromB2 = Math.min(b2, rem);
+      b2 -= fromB2;
+      rem -= fromB2;
+    }
+    if (rem > 0) {
+      const fromB3 = Math.min(b3, rem);
+      b3 -= fromB3;
+      rem -= fromB3;
+    }
+    if (rem <= 1) survivedYears = yr;
+
+    let action = "Hold";
+    const b1TargetYr = exp * b1TargetYears;
+    const b2TargetYr = exp * b2TargetYears;
+
+    const shouldRefillB1 = params.refillRule === "threshold" ? b1 < exp : b1 < b1TargetYr;
+    if (shouldRefillB1 && b2 > 0) {
+      const xfer = Math.min(b2, b1TargetYr - b1);
+      if (xfer > 1) {
+        b2 -= xfer;
+        b1 += xfer;
+        action = "B2→B1";
+      }
+    }
+
+    const allowB3Sell = params.refillRule === "annual" ? eqRet > 0 : eqRet >= 0.08;
+    if (allowB3Sell && b2 < b2TargetYr && b3 > 0) {
+      const xfer2 = Math.min(b3, b2TargetYr - b2);
+      if (xfer2 > 1) {
+        b3 -= xfer2;
+        b2 += xfer2;
+        action = action === "Hold" ? "B3→B2" : `${action}, B3→B2`;
+      }
+    } else if (eqRet < 0) {
+      action = "B3 Protected";
+    }
+
+    schedule.push({
+      year: yr,
+      market_regime: regime,
+      equity_return_pct: round2(eqRet * 100),
+      expense: round2(exp),
+      b1_end: round2(b1),
+      b2_end: round2(b2),
+      b3_end: round2(b3),
+      total_end: round2(b1 + b2 + b3),
+      refill_action: action,
+      shortfall: round2(rem)
+    });
+  }
+
+  return {
+    holdings: resolved,
+    simulation: {
+      total_corpus: round2(totalCorpus),
+      annual_expenses: round2(annualExp0),
+      inflation_rate: round2(inflationPct),
+      crash_buffer_years: round2((b1Init + b2Init) / annualExp0),
+      target_buffer_years: round2(b1TargetYears + b2TargetYears),
+      survived_years: survivedYears,
+      end_corpus: schedule.length > 0 ? schedule[schedule.length - 1].total_end : 0,
+      b1_current: round2(b1Init),
+      b2_current: round2(b2Init),
+      b3_current: round2(b3Init),
+      b1_target: round2(b1Target),
+      b2_target: round2(b2Target),
+      b3_target: round2(b3Target),
+      setup_transfers: transfers,
+      schedule
+    }
+  };
+}

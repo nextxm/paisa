@@ -7,48 +7,13 @@
     groupHoldingsByAccount,
     loadSavedBucketSettings,
     saveBucketSettings,
+    simulateBucketsLocal,
     type BucketHolding,
     type BucketKey,
     type BucketScenario,
+    type BucketSimulationResult,
     type RefillRule
   } from "$lib/bucket_helpers";
-
-  interface YearRow {
-    year: number;
-    market_regime: string;
-    equity_return_pct: number;
-    expense: number;
-    b1_end: number;
-    b2_end: number;
-    b3_end: number;
-    total_end: number;
-    refill_action: string;
-    shortfall: number;
-  }
-
-  interface SetupTransfer {
-    from: BucketKey;
-    to: BucketKey;
-    amount: number;
-  }
-
-  interface BucketSimulationResult {
-    total_corpus: number;
-    annual_expenses: number;
-    inflation_rate: number;
-    crash_buffer_years: number;
-    target_buffer_years: number;
-    survived_years: number;
-    end_corpus: number;
-    b1_current: number;
-    b2_current: number;
-    b3_current: number;
-    b1_target: number;
-    b2_target: number;
-    b3_target: number;
-    setup_transfers?: SetupTransfer[];
-    schedule: YearRow[];
-  }
 
   interface BucketsApiResponse {
     holdings: BucketHolding[];
@@ -72,10 +37,10 @@
   let activeFilter = $state<"all" | "custom" | BucketKey>("all");
   let expandedAccounts = $state<Record<string, boolean>>({});
   let rawConfig = $state<Record<string, unknown> | null>(null);
+  let baseInflationRate = $state<number>(6.0);
   let saveStatus = $state(
     runtime.readonly ? "Read-only mode (saved locally)" : "Saved to paisa.yaml"
   );
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let configSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   const pillOptions: Array<{ key: BucketKey; label: string; activeClass: string }> = [
@@ -156,6 +121,9 @@
         { background: true }
       );
       data = res;
+      if (res.simulation?.inflation_rate > 0) {
+        baseInflationRate = res.simulation.inflation_rate;
+      }
       if (annualExpenses <= 0 && res.simulation?.annual_expenses > 0) {
         annualExpenses = Math.round(res.simulation.annual_expenses);
       }
@@ -175,11 +143,18 @@
   }
 
   function scheduleRefresh() {
+    if (data?.holdings) {
+      data = simulateBucketsLocal(data.holdings, {
+        annualExpenses,
+        inflationRate: baseInflationRate,
+        b1TargetYears,
+        b2TargetYears,
+        refillRule,
+        scenario,
+        overrides
+      });
+    }
     persistSettings();
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      void runSimulation(true);
-    }, 180);
   }
 
   function setItemBucket(id: string, bucket: BucketKey, autoBucket: BucketKey) {
