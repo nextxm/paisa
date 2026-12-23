@@ -32,7 +32,7 @@
     activeFlowRows,
     availableMonths,
     selectedMonth = $bindable(""),
-    breakdownLevel = $bindable<1 | 2 | "all">(2),
+    breakdownLevel = $bindable<1 | 2 | "all">(1),
     monthlyNetByCurrency,
     monthlyBreakdown,
     sumByCommodity
@@ -166,48 +166,6 @@
   <BarTrendChart data={chartPoints} granularity={cfGranularity} />
 </div>
 
-<div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-  <div class="overflow-x-auto">
-    <table class="w-full text-sm text-left">
-      <thead
-        class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
-      >
-        <tr>
-          <th class="py-2.5 px-4 font-medium">Period</th>
-          <th class="py-2.5 px-4 text-right font-medium">Income</th>
-          <th class="py-2.5 px-4 text-right font-medium">Expenses</th>
-          <th class="py-2.5 px-4 text-right font-medium">Investments</th>
-          <th class="py-2.5 px-4 text-right font-medium">Net</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-[var(--border)] tabular-nums">
-        {#each [...activeFlowRows].reverse() as row}
-          {@const net = row.income - row.expenses - row.tax}
-          <tr class="hover:bg-[var(--surface-elevated)]/50">
-            <td class="py-2.5 px-4 font-medium">
-              {cfGranularity === "yearly"
-                ? dayjs(row.date).format("YYYY")
-                : dayjs(row.date).format("MMM YYYY")}
-            </td>
-            <td class="py-2.5 px-4 text-right text-[var(--gain)]">{formatMoney(row.income)}</td>
-            <td class="py-2.5 px-4 text-right text-[var(--loss)]">
-              {formatMoney(row.expenses)}
-            </td>
-            <td class="py-2.5 px-4 text-right">{formatMoney(row.investment)}</td>
-            <td
-              class="py-2.5 px-4 text-right font-semibold {net >= 0
-                ? 'text-[var(--gain)]'
-                : 'text-[var(--loss)]'}"
-            >
-              {formatMoney(net)}
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
-</div>
-
 <!-- Monthly Breakdown by Category -->
 <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
@@ -295,5 +253,55 @@
         </div>
       {/if}
     {/each}
+  </div>
+</div>
+
+<div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+  <div class="px-5 py-3.5 border-b border-[var(--border)]">
+    <h3 class="text-sm font-semibold">
+      {cfGranularity === "yearly" ? "Yearly Cash Flow Summary" : "Monthly Cash Flow Summary"}
+    </h3>
+    <p class="text-xs text-[var(--muted)]">
+      Period-by-period income, expenses, investments, and net cash flow
+    </p>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead
+        class="text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)]/50"
+      >
+        <tr>
+          <th class="py-2.5 px-4 font-medium">Period</th>
+          <th class="py-2.5 px-4 text-right font-medium">Income</th>
+          <th class="py-2.5 px-4 text-right font-medium">Expenses</th>
+          <th class="py-2.5 px-4 text-right font-medium">Investments</th>
+          <th class="py-2.5 px-4 text-right font-medium">Net</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-[var(--border)] tabular-nums">
+        {#each [...activeFlowRows].reverse() as row}
+          {@const net = row.income - row.expenses - row.tax}
+          <tr class="hover:bg-[var(--surface-elevated)]/50">
+            <td class="py-2.5 px-4 font-medium">
+              {cfGranularity === "yearly"
+                ? dayjs(row.date).format("YYYY")
+                : dayjs(row.date).format("MMM YYYY")}
+            </td>
+            <td class="py-2.5 px-4 text-right text-[var(--gain)]">{formatMoney(row.income)}</td>
+            <td class="py-2.5 px-4 text-right text-[var(--loss)]">
+              {formatMoney(row.expenses)}
+            </td>
+            <td class="py-2.5 px-4 text-right">{formatMoney(row.investment)}</td>
+            <td
+              class="py-2.5 px-4 text-right font-semibold {net >= 0
+                ? 'text-[var(--gain)]'
+                : 'text-[var(--loss)]'}"
+            >
+              {formatMoney(net)}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
   </div>
 </div>

@@ -121,7 +121,7 @@ export function resolveLayoutHref(href: string): string {
     return "/data?tab=prices";
   }
   if (pathPart === "/wealth") {
-    if (tab === "assets") return "/wealth?tab=overview&view=assets";
+    if (tab === "assets") return "/wealth?tab=assets";
     if (tab === "portfolio") return "/wealth?tab=allocation&view=portfolio";
     if (tab === "inv_timeline") return "/wealth?tab=inv_timeline";
   }

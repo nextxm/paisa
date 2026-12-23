@@ -9,7 +9,7 @@
   }
 
   let {
-    sankeyExpenseOnly = $bindable(false),
+    sankeyExpenseOnly = $bindable(true),
     sankeyFrom = $bindable(""),
     sankeyTo = $bindable(""),
     sankeyCustomRange = $bindable(false),

@@ -931,6 +931,12 @@
     wealth: [
       { label: "Overview", href: "/wealth?tab=overview", icon: LayoutGrid },
       {
+        label: "Asset Register",
+        href: "/wealth?tab=assets",
+        icon: Layers,
+        feature: ["wealth", "assets"]
+      },
+      {
         label: "Investments",
         href: "/wealth?tab=investments",
         icon: BarChart3,

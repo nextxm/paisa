@@ -68,12 +68,13 @@
   } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
 
-  let overviewSubView = $state<"networth" | "assets">("networth");
   let allocationSubView = $state<"targets" | "portfolio">("targets");
   $effect(() => {
     const viewParam = $page.url.searchParams.get("view");
-    if (viewParam === "assets" || viewParam === "networth") {
-      overviewSubView = viewParam;
+    if (viewParam === "assets") {
+      if (isFeatureEnabled($featuresStore, "wealth", "assets")) {
+        activeTab = "assets";
+      }
     } else if (viewParam === "portfolio" || viewParam === "targets") {
       allocationSubView = viewParam;
     }
@@ -255,8 +256,8 @@
     | "gainAmount"
     | "xirr"
     | "absoluteReturn";
-  let assetSortField = $state<AssetSortField>("marketAmount");
-  let assetSortAsc = $state(false);
+  let assetSortField = $state<AssetSortField>("group");
+  let assetSortAsc = $state(true);
   let targetsEditing = $state(false);
   let targetDraft = $state<Record<string, number>>({});
   let existingTargetMeta = $state<
@@ -1087,7 +1088,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <IncludeClosedToggle />
-      {#if activeTab === "overview" && overviewSubView === "networth"}
+      {#if activeTab === "overview"}
         <div
           class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
         >
@@ -1103,7 +1104,7 @@
             </button>
           {/each}
         </div>
-      {:else if activeTab === "overview" && overviewSubView === "assets"}
+      {:else if activeTab === "assets"}
         <div class="flex flex-wrap items-center gap-2">
           <input
             type="date"
@@ -1168,7 +1169,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "overview", label: "Overview" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Investment Income" }, { id: "liabilities", label: "Debt & Credit" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
+    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Asset Register" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Investment Income" }, { id: "liabilities", label: "Debt & Credit" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===
@@ -1190,57 +1191,14 @@
       <p class="text-xs text-[var(--muted)] mt-1">{error}</p>
     </div>
   {:else if activeTab === "overview"}
-    <div class="flex items-center gap-2">
-      <div
-        class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs"
-      >
-        <button
-          type="button"
-          onclick={() => {
-            overviewSubView = "networth";
-            setViewParam($page.url, "networth", "networth");
-          }}
-          class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'networth'
-            ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
-            : 'text-[var(--muted)]'}"
-        >
-          Net Worth
-        </button>
-        {#if isFeatureEnabled($featuresStore, "wealth", "assets")}
-          <button
-            type="button"
-            onclick={() => {
-              overviewSubView = "assets";
-              setViewParam($page.url, "assets", "networth");
-            }}
-            class="px-3 py-1 rounded-md cursor-pointer {overviewSubView === 'assets'
-              ? 'bg-[var(--surface-elevated)] font-semibold text-[var(--text)]'
-              : 'text-[var(--muted)]'}"
-          >
-            Asset Register
-          </button>
-        {/if}
-      </div>
-    </div>
-    {#if overviewSubView === "assets"}
-      <AssetsTab
-        {filteredAssets}
-        {flatAssets}
-        {reportCurrency}
-        {assetSortField}
-        {assetSortAsc}
-        {toggleAssetSort}
-      />
-    {:else}
-      <OverviewTab
-        {latestPoint}
-        {xirr}
-        {windowedTimeline}
-        bind:showFxImpact
-        {reportCurrency}
-        {openExplain}
-      />
-    {/if}
+    <OverviewTab
+      {latestPoint}
+      {xirr}
+      {windowedTimeline}
+      bind:showFxImpact
+      {reportCurrency}
+      {openExplain}
+    />
   {:else if activeTab === "assets"}
     <AssetsTab
       {filteredAssets}

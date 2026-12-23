@@ -139,7 +139,7 @@
   let monthWiseInvestments = $state<Record<string, Posting[]>>({});
   let monthWiseTaxes = $state<Record<string, Posting[]>>({});
   let monthWiseLiabilities = $state<Record<string, Posting[]>>({});
-  let breakdownLevel = $state<1 | 2 | "all">(2);
+  let breakdownLevel = $state<1 | 2 | "all">(1);
   let expenseTrendGranularity = $state<"monthly" | "yearly">("monthly");
   let yearlyStatements = $state<Record<string, IncomeStatement>>({});
   let sankeyLinks = $state<SankeyLink[]>([]);
@@ -147,7 +147,7 @@
   let sankeyFrom = $state(dayjs().startOf("month").format("YYYY-MM-DD"));
   let sankeyTo = $state(dayjs().endOf("month").format("YYYY-MM-DD"));
   let sankeyCustomRange = $state(false);
-  let sankeyExpenseOnly = $state(false);
+  let sankeyExpenseOnly = $state(true);
 
   function setSankeyRangeForPeriod(period: SankeyPeriod) {
     const asOfCap = $globalAsOfDate;
