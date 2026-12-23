@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Per-Commodity Missing FX Gap Logging (`Warn` vs `Info`)**: Updated `synthesizeDefaultCurrencyPrices` and `loadPriceCache` (`internal/service/market.go`, `market_test.go`) to track missing FX pairs (`fx_pair`, `commodity`, `missing_fx_count`, `earliest_missing`, `latest_missing`) and log `Warn` only when the commodity actually has postings between `[earliest_missing, latest_missing]`, downgrading pre-transaction historical gaps (e.g. 1980–2007 prices with 2011+ transactions) to `Info`.
+
 - **Fix `fsnotify` Sync Loop on Shared Journal/DB Directory**: Restricted `internal/server/watcher.go` (`isWatchedJournalEvent` / `shouldIgnoreWatchEvent`) to only trigger on resolved journal/include files or journal extensions (`.journal`, `.ledger`, `.hledger`, `.beancount`, `.bean`) while ignoring SQLite DB/WAL/SHM, log, and config files in the same directory so writing `last_journal_sync` to `paisa.db` never re-triggers a sync loop.
 
 - **Backup Housekeeping (`max 5`) & Account Reconcile Polish (Workstream 5)**: Added `createBackupSnapshot` (`internal/server/backup_housekeeping.go`, `backup_housekeeping_test.go`) to prune `.backup.*` snapshots to the 5 most recent per file across `editor.go`, `editor_bulk.go`, `sheet.go`, `transaction_bulk.go`, and `transaction_patch.go`; fixed `buildAccountRegister` (`frontend/src/lib/account_register_helpers.ts`, `account_register_helpers.test.ts`) to recognize backend `"pending"` status alongside `"!"`; and polished `frontend/src/routes/accounts/[name]/+page.svelte` with 5-pillar `/spend?tab=activity` links, a `✓ Balanced` pill, `Select All Pending` / `Clear Pending Selection`, and action-count submit state.

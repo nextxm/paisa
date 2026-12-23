@@ -9,6 +9,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/model/price"
 	"github.com/glebarez/sqlite"
+	"github.com/google/btree"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -422,4 +423,61 @@ func TestGetAllPrices_MultiCurrency(t *testing.T) {
 
 	assert.Equal(t, mustParseDate("2024-01-01"), prices[2].Date)
 	assert.Equal(t, "USD", prices[2].QuoteCommodity)
+}
+
+func TestSynthesizeDefaultCurrencyPrices_MissingFXGapDetection(t *testing.T) {
+	db := openTestDB(t)
+	ClearPriceCache()
+	ClearRateCache()
+
+	// Seed USD->INR rate starting in 2007.
+	seedPrice(t, db, "USD", "INR", "com-yahoo", "2007-01-01", 45.0, config.Unknown)
+
+	// AAPL has historical prices in 1995 and 2005 (before 2007 FX) and a 2011 price (covered by FX),
+	// with a transaction only in 2011 -> HasTxInRange must be false (Info level).
+	seedPrice(t, db, "AAPL", "USD", "com-yahoo", "1995-01-02", 10.0, config.Stock)
+	seedPrice(t, db, "AAPL", "USD", "com-yahoo", "2005-01-02", 20.0, config.Stock)
+	seedPrice(t, db, "AAPL", "USD", "com-yahoo", "2011-06-01", 50.0, config.Stock)
+	require.NoError(t, db.Create(&posting.Posting{
+		Date:      mustParseDate("2011-06-01"),
+		Account:   "Assets:Stock:AAPL",
+		Commodity: "AAPL",
+		Quantity:  decimal.NewFromInt(1),
+		Amount:    decimal.NewFromInt(2250),
+	}).Error)
+
+	// MSFT has a 2006 missing-FX price AND a 2006 transaction -> HasTxInRange must be true (Warn level).
+	seedPrice(t, db, "MSFT", "USD", "com-yahoo", "2006-03-01", 25.0, config.Stock)
+	require.NoError(t, db.Create(&posting.Posting{
+		Date:      mustParseDate("2006-03-01"),
+		Account:   "Assets:Stock:MSFT",
+		Commodity: "MSFT",
+		Quantity:  decimal.NewFromInt(1),
+		Amount:    decimal.NewFromInt(1125),
+	}).Error)
+
+	loadPriceCache(db)
+
+	pcacheMu.RLock()
+	aaplTree := pcache.pricesTree["AAPL"]
+	msftTree := pcache.pricesTree["MSFT"]
+	pcacheMu.RUnlock()
+
+	_, gaps := synthesizeDefaultCurrencyPrices(db, "INR", map[string]*btree.BTree{
+		"AAPL": aaplTree,
+		"MSFT": msftTree,
+	}, nil)
+
+	require.Len(t, gaps, 2)
+	assert.Equal(t, "AAPL", gaps[0].Commodity)
+	assert.Equal(t, "USD->INR", gaps[0].Pair)
+	assert.Equal(t, 2, gaps[0].Count)
+	assert.Equal(t, "1995-01-02", gaps[0].EarliestMissing.Format("2006-01-02"))
+	assert.Equal(t, "2005-01-02", gaps[0].LatestMissing.Format("2006-01-02"))
+	assert.False(t, gaps[0].HasTxInRange)
+
+	assert.Equal(t, "MSFT", gaps[1].Commodity)
+	assert.Equal(t, "USD->INR", gaps[1].Pair)
+	assert.Equal(t, 1, gaps[1].Count)
+	assert.True(t, gaps[1].HasTxInRange)
 }

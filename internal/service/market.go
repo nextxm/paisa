@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"time"
 
@@ -133,10 +134,21 @@ func loadPriceCache(db *gorm.DB) {
 		}
 	}
 
-	dcPricesTree, missingFXCount := synthesizeDefaultCurrencyPrices(db, dc, pricesTree, postingPricesTree)
+	dcPricesTree, missingGaps := synthesizeDefaultCurrencyPrices(db, dc, pricesTree, postingPricesTree)
 
-	if missingFXCount > 0 {
-		log.WithField("missing_fx_count", missingFXCount).Warn("Some prices could not be converted to the default currency due to missing FX rates")
+	for _, gap := range missingGaps {
+		fields := log.Fields{
+			"commodity":        gap.Commodity,
+			"fx_pair":          gap.Pair,
+			"missing_fx_count": gap.Count,
+			"earliest_missing": gap.EarliestMissing.Format("2006-01-02"),
+			"latest_missing":   gap.LatestMissing.Format("2006-01-02"),
+		}
+		if gap.HasTxInRange {
+			log.WithFields(fields).Warn("Some prices could not be converted to the default currency due to missing FX rates")
+		} else {
+			log.WithFields(fields).Info("Historical prices outside transaction range could not be converted due to missing FX rates")
+		}
 	}
 
 	pcacheMu.Lock()
@@ -164,9 +176,18 @@ func isDefaultCurrency(quote, dc string) bool {
 // unchanged.  When no exchange rate can be resolved for a particular entry it
 // is kept in the tree unchanged so that existing fallback behaviour is
 // preserved.
-func synthesizeDefaultCurrencyPrices(db *gorm.DB, dc string, pricesTree, postingPricesTree map[string]*btree.BTree) (map[string]*btree.BTree, int) {
+type missingFXGap struct {
+	Commodity       string
+	Pair            string
+	Count           int
+	EarliestMissing time.Time
+	LatestMissing   time.Time
+	HasTxInRange    bool
+}
+
+func synthesizeDefaultCurrencyPrices(db *gorm.DB, dc string, pricesTree, postingPricesTree map[string]*btree.BTree) (map[string]*btree.BTree, []missingFXGap) {
 	dcPricesTree := make(map[string]*btree.BTree)
-	missingFXCount := 0
+	gapsByKey := make(map[string]*missingFXGap)
 
 	for commodityName, tree := range pricesTree {
 		// Build a unified tree in the default currency.
@@ -200,7 +221,27 @@ func synthesizeDefaultCurrencyPrices(db *gorm.DB, dc string, pricesTree, posting
 					out.ReplaceOrInsert(syn)
 				}
 			} else {
-				missingFXCount++
+				pair := p.QuoteCommodity + "->" + dc
+				key := commodityName + "|" + pair
+				day := utils.ToDate(p.Date)
+				g, exists := gapsByKey[key]
+				if !exists {
+					gapsByKey[key] = &missingFXGap{
+						Commodity:       commodityName,
+						Pair:            pair,
+						Count:           1,
+						EarliestMissing: day,
+						LatestMissing:   day,
+					}
+				} else {
+					g.Count++
+					if day.Before(g.EarliestMissing) {
+						g.EarliestMissing = day
+					}
+					if day.After(g.LatestMissing) {
+						g.LatestMissing = day
+					}
+				}
 			}
 			return true
 		})
@@ -220,7 +261,47 @@ func synthesizeDefaultCurrencyPrices(db *gorm.DB, dc string, pricesTree, posting
 			dcPricesTree[commodityName] = tree
 		}
 	}
-	return dcPricesTree, missingFXCount
+
+	if len(gapsByKey) == 0 {
+		return dcPricesTree, nil
+	}
+
+	txDatesByCommodity := loadPostingDatesByCommodity(db)
+	gaps := make([]missingFXGap, 0, len(gapsByKey))
+	for _, g := range gapsByKey {
+		for _, txDay := range txDatesByCommodity[g.Commodity] {
+			if !txDay.Before(g.EarliestMissing) && !txDay.After(g.LatestMissing) {
+				g.HasTxInRange = true
+				break
+			}
+		}
+		gaps = append(gaps, *g)
+	}
+	sort.Slice(gaps, func(i, j int) bool {
+		if gaps[i].Commodity != gaps[j].Commodity {
+			return gaps[i].Commodity < gaps[j].Commodity
+		}
+		return gaps[i].Pair < gaps[j].Pair
+	})
+	return dcPricesTree, gaps
+}
+
+func loadPostingDatesByCommodity(db *gorm.DB) map[string][]time.Time {
+	out := make(map[string][]time.Time)
+	if db == nil {
+		return out
+	}
+	rows, err := dbutil.Queries(db).ListAllPostingsOrdered(context.Background())
+	if err != nil {
+		return out
+	}
+	for _, r := range rows {
+		if !r.Commodity.Valid || r.Commodity.String == "" || !r.Date.Valid {
+			continue
+		}
+		out[r.Commodity.String] = append(out[r.Commodity.String], utils.ToDate(r.Date.Time))
+	}
+	return out
 }
 
 func ClearPriceCache() {
