@@ -11,13 +11,7 @@
     "Income:Interest:Checking",
     "Income:Salary:Acme"
   ],
-  "commodities": [
-    "AAPL",
-    "ABNB",
-    "INR",
-    "NIFTY",
-    "USD"
-  ],
+  "commodities": ["AAPL", "ABNB", "INR", "NIFTY", "USD"],
   "config": {
     "journal_path": "main.ledger",
     "add_journal_path": "",
@@ -28,9 +22,7 @@
     "price_sync_interval": "",
     "ledger_cli": "ledger",
     "default_currency": "INR",
-    "currencies": [
-      "USD"
-    ],
+    "currencies": ["USD"],
     "display_precision": 0,
     "amount_alignment_column": 52,
     "locale": "en-IN",
@@ -44,21 +36,15 @@
     "doctor": {
       "negative_balance": {
         "enabled": "yes",
-        "pattern": [
-          "Assets:%"
-        ]
+        "pattern": ["Assets:%"]
       },
       "non_credit_account": {
         "enabled": "yes",
-        "pattern": [
-          "Income:%"
-        ]
+        "pattern": ["Income:%"]
       },
       "non_debit_account": {
         "enabled": "yes",
-        "pattern": [
-          "Expenses:%"
-        ]
+        "pattern": ["Expenses:%"]
       },
       "exchange_price_missing": {
         "enabled": "yes",
@@ -70,9 +56,7 @@
       },
       "asset_allocation_missing": {
         "enabled": "yes",
-        "pattern": [
-          "Assets:%"
-        ]
+        "pattern": ["Assets:%"]
       }
     },
     "schedule_al": [],
@@ -92,9 +76,7 @@
     "disable_missing_price_logging": false,
     "credit_cards": [],
     "labs": {},
-    "checking_accounts": [
-      "Assets:Checking"
-    ],
+    "checking_accounts": ["Assets:Checking"],
     "inactive_accounts": []
   },
   "is_journal_dirty": false,
@@ -118,11 +100,7 @@
           "properties": {
             "expense_class": {
               "description": "Expense classification for 50/30/20 Needs/Wants & Emergency Runway",
-              "enum": [
-                "",
-                "essential",
-                "discretionary"
-              ],
+              "enum": ["", "essential", "discretionary"],
               "type": "string"
             },
             "icon": {
@@ -141,13 +119,7 @@
             },
             "liquidity": {
               "description": "Asset liquidity classification for Investable Net Worth & Emergency Fund Runway",
-              "enum": [
-                "",
-                "liquid",
-                "investable",
-                "illiquid",
-                "primary_residence"
-              ],
+              "enum": ["", "liquid", "investable", "illiquid", "primary_residence"],
               "type": "string"
             },
             "lock_in_until": {
@@ -170,24 +142,15 @@
             },
             "tax_wrapper": {
               "description": "Tax wrapper classification for Asset Location reporting",
-              "enum": [
-                "",
-                "taxable",
-                "tax_deferred",
-                "tax_exempt"
-              ],
+              "enum": ["", "taxable", "tax_deferred", "tax_exempt"],
               "type": "string"
             }
           },
-          "required": [
-            "name"
-          ],
+          "required": ["name"],
           "type": "object",
           "ui:header": "name"
         },
-        "itemsUniqueProperties": [
-          "name"
-        ],
+        "itemsUniqueProperties": ["name"],
         "type": "array",
         "ui:widget": "table"
       },
@@ -207,9 +170,7 @@
           },
           "properties": {
             "accounts": {
-              "default": [
-                "Assets:Debt:*"
-              ],
+              "default": ["Assets:Debt:*"],
               "description": "List of accounts to consider for this target",
               "items": {
                 "type": "string"
@@ -241,17 +202,11 @@
               "type": "number"
             }
           },
-          "required": [
-            "name",
-            "target",
-            "accounts"
-          ],
+          "required": ["name", "target", "accounts"],
           "type": "object",
           "ui:header": "name"
         },
-        "itemsUniqueProperties": [
-          "name"
-        ],
+        "itemsUniqueProperties": ["name"],
         "type": "array",
         "ui:widget": "table"
       },
@@ -271,17 +226,47 @@
         "description": "Automatically sync journal when journal files or included files change on disk.",
         "type": "boolean"
       },
+      "bucket_strategy": {
+        "additionalProperties": false,
+        "description": "3-Bucket retirement strategy targets, refill rules, and holding overrides.",
+        "properties": {
+          "annual_expenses": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "b1_target_years": {
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "b2_target_years": {
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "overrides": {
+            "additionalProperties": {
+              "enum": ["b1", "b2", "b3", "exclude"],
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "refill_rule": {
+            "enum": ["opportunistic", "annual", "threshold"],
+            "type": "string"
+          },
+          "scenario": {
+            "enum": ["normal", "crash", "inflation"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "budget": {
         "additionalProperties": false,
         "description": "Configure how your monthly budgets behave, such as whether to roll over unspent funds.",
         "properties": {
           "rollover": {
             "description": "Rollover unspent money to next month",
-            "enum": [
-              "",
-              "yes",
-              "no"
-            ],
+            "enum": ["", "yes", "no"],
             "type": "string",
             "ui:widget": "boolean"
           },
@@ -298,22 +283,14 @@
                   "type": "number"
                 },
                 "cadence": {
-                  "enum": [
-                    "",
-                    "monthly",
-                    "quarterly",
-                    "annual"
-                  ],
+                  "enum": ["", "monthly", "quarterly", "annual"],
                   "type": "string"
                 },
                 "sinking_fund": {
                   "type": "boolean"
                 }
               },
-              "required": [
-                "account",
-                "amount"
-              ],
+              "required": ["account", "amount"],
               "type": "object"
             },
             "type": "array"
@@ -322,9 +299,7 @@
         "type": "object"
       },
       "checking_accounts": {
-        "default": [
-          "Assets:Checking"
-        ],
+        "default": ["Assets:Checking"],
         "description": "List of accounts that should be treated as checking accounts for the dashboard widget. Supports wildcards (e.g. <code>Assets:Checking:*</code>).",
         "items": {
           "type": "string"
@@ -365,11 +340,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "id",
-            "name",
-            "accounts"
-          ],
+          "required": ["id", "name", "accounts"],
           "type": "object"
         },
         "type": "array"
@@ -418,17 +389,11 @@
             "price": {
               "properties": {
                 "code": {
-                  "type": [
-                    "string",
-                    "integer"
-                  ]
+                  "type": ["string", "integer"]
                 },
                 "fallback_code": {
                   "description": "Optional commodity code for the fallback provider (defaults to primary code)",
-                  "type": [
-                    "string",
-                    "integer"
-                  ]
+                  "type": ["string", "integer"]
                 },
                 "fallback_provider": {
                   "description": "Optional fallback price provider if the primary provider fails",
@@ -459,10 +424,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "provider",
-                "code"
-              ],
+              "required": ["provider", "code"],
               "type": "object",
               "ui:widget": "price"
             },
@@ -479,28 +441,15 @@
               "type": "string"
             },
             "type": {
-              "enum": [
-                "mutualfund",
-                "sif",
-                "stock",
-                "nps",
-                "metal",
-                "unknown"
-              ],
+              "enum": ["mutualfund", "sif", "stock", "nps", "metal", "unknown"],
               "type": "string"
             }
           },
-          "required": [
-            "name",
-            "type",
-            "price"
-          ],
+          "required": ["name", "type", "price"],
           "type": "object",
           "ui:header": "name"
         },
-        "itemsUniqueProperties": [
-          "name"
-        ],
+        "itemsUniqueProperties": ["name"],
         "type": "array",
         "ui:widget": "table"
       },
@@ -539,15 +488,7 @@
             },
             "network": {
               "description": "Network of the card",
-              "enum": [
-                "visa",
-                "mastercard",
-                "dinersclub",
-                "amex",
-                "rupay",
-                "jcb",
-                "discover"
-              ],
+              "enum": ["visa", "mastercard", "dinersclub", "amex", "rupay", "jcb", "discover"],
               "type": "string"
             },
             "number": {
@@ -576,9 +517,7 @@
           "type": "object",
           "ui:header": "account"
         },
-        "itemsUniqueProperties": [
-          "account"
-        ],
+        "itemsUniqueProperties": ["account"],
         "type": "array"
       },
       "currencies": {
@@ -622,11 +561,7 @@
             "properties": {
               "enabled": {
                 "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
+                "enum": ["", "yes", "no"],
                 "type": "string",
                 "ui:widget": "boolean"
               },
@@ -647,11 +582,7 @@
             "properties": {
               "enabled": {
                 "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
+                "enum": ["", "yes", "no"],
                 "type": "string",
                 "ui:widget": "boolean"
               },
@@ -660,10 +591,7 @@
                 "items": {
                   "type": "string"
                 },
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "ui:widget": "hidden"
               }
             },
@@ -675,11 +603,7 @@
             "properties": {
               "enabled": {
                 "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
+                "enum": ["", "yes", "no"],
                 "type": "string",
                 "ui:widget": "boolean"
               },
@@ -700,11 +624,7 @@
             "properties": {
               "enabled": {
                 "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
+                "enum": ["", "yes", "no"],
                 "type": "string",
                 "ui:widget": "boolean"
               },
@@ -725,11 +645,7 @@
             "properties": {
               "enabled": {
                 "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
+                "enum": ["", "yes", "no"],
                 "type": "string",
                 "ui:widget": "boolean"
               },
@@ -750,11 +666,7 @@
             "properties": {
               "enabled": {
                 "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
+                "enum": ["", "yes", "no"],
                 "type": "string",
                 "ui:widget": "boolean"
               },
@@ -763,10 +675,7 @@
                 "items": {
                   "type": "string"
                 },
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "ui:widget": "hidden"
               }
             },
@@ -925,10 +834,7 @@
                     }
                   },
                   "then": {
-                    "required": [
-                      "target_amount",
-                      "target_date"
-                    ]
+                    "required": ["target_amount", "target_date"]
                   }
                 },
                 {
@@ -940,12 +846,7 @@
                     }
                   },
                   "then": {
-                    "required": [
-                      "start_date",
-                      "end_date",
-                      "frequency",
-                      "monthly_allocation"
-                    ]
+                    "required": ["start_date", "end_date", "frequency", "monthly_allocation"]
                   }
                 }
               ],
@@ -958,12 +859,7 @@
                 },
                 "frequency": {
                   "description": "Recurring goal cadence",
-                  "enum": [
-                    "monthly",
-                    "quarterly",
-                    "yearly",
-                    ""
-                  ],
+                  "enum": ["monthly", "quarterly", "yearly", ""],
                   "type": "string"
                 },
                 "funded_by": {
@@ -984,10 +880,7 @@
                 "inflation_rate": {
                   "description": "Optional per-goal inflation override",
                   "minimum": 0,
-                  "type": [
-                    "number",
-                    "null"
-                  ]
+                  "type": ["number", "null"]
                 },
                 "monthly_allocation": {
                   "description": "Recurring outflow amount for each goal occurrence",
@@ -1019,36 +912,23 @@
                 },
                 "type": {
                   "description": "Life goal type",
-                  "enum": [
-                    "milestone",
-                    "recurring"
-                  ],
+                  "enum": ["milestone", "recurring"],
                   "type": "string"
                 }
               },
-              "required": [
-                "name",
-                "icon",
-                "type"
-              ],
+              "required": ["name", "icon", "type"],
               "type": "object",
               "ui:header": "name"
             },
-            "itemsUniqueProperties": [
-              "name"
-            ],
+            "itemsUniqueProperties": ["name"],
             "type": "array"
           },
           "retirement": {
             "default": [
               {
-                "expenses": [
-                  "Expenses:*"
-                ],
+                "expenses": ["Expenses:*"],
                 "name": "Retirement",
-                "savings": [
-                  "Assets:*"
-                ],
+                "savings": ["Assets:*"],
                 "swr": 4,
                 "yearly_expenses": 0
               }
@@ -1058,9 +938,7 @@
               "description": "Retirement Goal configuration",
               "properties": {
                 "expenses": {
-                  "default": [
-                    "Expenses:Utilities"
-                  ],
+                  "default": ["Expenses:Utilities"],
                   "description": "List of expense accounts",
                   "items": {
                     "type": "string"
@@ -1083,9 +961,7 @@
                   "type": "integer"
                 },
                 "savings": {
-                  "default": [
-                    "Assets:Equity"
-                  ],
+                  "default": ["Assets:Equity"],
                   "description": "List of accounts where you keep retirement savings",
                   "items": {
                     "type": "string"
@@ -1105,26 +981,17 @@
                   "type": "integer"
                 }
               },
-              "required": [
-                "name",
-                "icon",
-                "swr",
-                "savings"
-              ],
+              "required": ["name", "icon", "swr", "savings"],
               "type": "object",
               "ui:header": "name"
             },
-            "itemsUniqueProperties": [
-              "name"
-            ],
+            "itemsUniqueProperties": ["name"],
             "type": "array"
           },
           "savings": {
             "default": [
               {
-                "accounts": [
-                  "Assets:*"
-                ],
+                "accounts": ["Assets:*"],
                 "name": "Emergency Fund",
                 "target": 1000000
               }
@@ -1132,16 +999,12 @@
             "items": {
               "additionalProperties": false,
               "dependentRequired": {
-                "target_date": [
-                  "rate"
-                ]
+                "target_date": ["rate"]
               },
               "description": "Savings Goal configuration",
               "properties": {
                 "accounts": {
-                  "default": [
-                    "Assets:Equity"
-                  ],
+                  "default": ["Assets:Equity"],
                   "description": "List of savings accounts",
                   "items": {
                     "type": "string"
@@ -1184,27 +1047,18 @@
                       "format": "date"
                     },
                     {
-                      "enum": [
-                        ""
-                      ],
+                      "enum": [""],
                       "type": "string"
                     }
                   ],
                   "type": "string"
                 }
               },
-              "required": [
-                "name",
-                "icon",
-                "target",
-                "accounts"
-              ],
+              "required": ["name", "icon", "target", "accounts"],
               "type": "object",
               "ui:header": "name"
             },
-            "itemsUniqueProperties": [
-              "name"
-            ],
+            "itemsUniqueProperties": ["name"],
             "type": "array"
           }
         },
@@ -1230,15 +1084,11 @@
               "type": "string"
             }
           },
-          "required": [
-            "name"
-          ],
+          "required": ["name"],
           "type": "object",
           "ui:header": "name"
         },
-        "itemsUniqueProperties": [
-          "name"
-        ],
+        "itemsUniqueProperties": ["name"],
         "type": "array",
         "ui:widget": "table"
       },
@@ -1263,12 +1113,7 @@
       },
       "ledger_cli": {
         "description": "The ledger client to use",
-        "enum": [
-          "",
-          "ledger",
-          "hledger",
-          "beancount"
-        ],
+        "enum": ["", "ledger", "hledger", "beancount"],
         "type": "string"
       },
       "locale": {
@@ -1330,15 +1175,7 @@
       },
       "price_sync_interval": {
         "description": "Automatic background price refresh interval (\"\" = disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h).",
-        "enum": [
-          "",
-          "1h",
-          "2h",
-          "4h",
-          "6h",
-          "12h",
-          "24h"
-        ],
+        "enum": ["", "1h", "2h", "4h", "6h", "12h", "24h"],
         "type": "string"
       },
       "provider_debug_http": {
@@ -1366,9 +1203,7 @@
           },
           "properties": {
             "accounts": {
-              "default": [
-                "Assets:Checking"
-              ],
+              "default": ["Assets:Checking"],
               "items": {
                 "type": "string"
               },
@@ -1392,16 +1227,11 @@
               "type": "string"
             }
           },
-          "required": [
-            "code",
-            "accounts"
-          ],
+          "required": ["code", "accounts"],
           "type": "object",
           "ui:header": "code"
         },
-        "itemsUniqueProperties": [
-          "code"
-        ],
+        "itemsUniqueProperties": ["code"],
         "type": "array",
         "ui:widget": "table"
       },
@@ -1411,25 +1241,13 @@
       },
       "strict": {
         "description": "When strict mode is enabled, all the accounts and commodities should be defined before use.",
-        "enum": [
-          "",
-          "yes",
-          "no"
-        ],
+        "enum": ["", "yes", "no"],
         "type": "string",
         "ui:widget": "boolean"
       },
       "sync_interval": {
         "description": "Automatic background journal sync interval (\"\" = manual/disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h).",
-        "enum": [
-          "",
-          "1h",
-          "2h",
-          "4h",
-          "6h",
-          "12h",
-          "24h"
-        ],
+        "enum": ["", "1h", "2h", "4h", "6h", "12h", "24h"],
         "type": "string"
       },
       "tax": {
@@ -1439,10 +1257,7 @@
           "annual_ltcg_exemption": {
             "description": "Annual tax-free LTCG exemption limit (defaults to 125000 for India Sec 112A, 3000 for UK).",
             "minimum": 0,
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "buckets": {
             "default": [],
@@ -1474,10 +1289,7 @@
                   "type": "array"
                 }
               },
-              "required": [
-                "name",
-                "annual_limit"
-              ],
+              "required": ["name", "annual_limit"],
               "type": "object"
             },
             "type": "array"
@@ -1501,9 +1313,7 @@
                   "type": "number"
                 }
               },
-              "required": [
-                "fy"
-              ],
+              "required": ["fy"],
               "type": "object"
             },
             "type": "array"
@@ -1511,12 +1321,7 @@
           "jurisdiction": {
             "default": "IN",
             "description": "Default tax jurisdiction (IN, US, UK, AU) for Tax Center defaults, FY boundaries, and statutory schedules.",
-            "enum": [
-              "IN",
-              "US",
-              "UK",
-              "AU"
-            ],
+            "enum": ["IN", "US", "UK", "AU"],
             "type": "string"
           },
           "tax_paid_accounts": {
@@ -1530,10 +1335,7 @@
             "description": "Wash-sale / bed-and-breakfast window in days (defaults to 30 for US/UK, 0 for IN/AU).",
             "maximum": 365,
             "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           }
         },
         "type": "object"
@@ -2179,16 +1981,11 @@
               "ui:order": 1
             }
           },
-          "required": [
-            "username",
-            "password"
-          ],
+          "required": ["username", "password"],
           "type": "object",
           "ui:header": "username"
         },
-        "itemsUniqueProperties": [
-          "username"
-        ],
+        "itemsUniqueProperties": ["username"],
         "type": "array",
         "ui:widget": "table"
       },
@@ -2199,10 +1996,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "journal_path",
-      "db_path"
-    ],
+    "required": ["journal_path", "db_path"],
     "title": "Paisa",
     "type": "object"
   }
