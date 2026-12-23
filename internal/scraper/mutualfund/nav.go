@@ -16,8 +16,12 @@ import (
 )
 
 func GetNav(schemeCode string, commodityName string) ([]*price.Price, error) {
-	log.Info("Fetching Mutual Fund nav from mfapi.in")
 	url := fmt.Sprintf("https://api.mfapi.in/mf/%s", schemeCode)
+	return getNavFromURL(url, schemeCode, commodityName)
+}
+
+func getNavFromURL(url string, schemeCode string, commodityName string) ([]*price.Price, error) {
+	log.Info("Fetching Mutual Fund nav from mfapi.in")
 	resp, err := httpclient.Get(url)
 	if err != nil {
 		return nil, err

@@ -16,8 +16,12 @@ import (
 )
 
 func GetNav(schemeCode string, commodityName string) ([]*price.Price, error) {
-	log.Info("Fetching NPS Fund nav from Purified Bytes")
 	url := fmt.Sprintf("https://nps.finbodhi.com/api/schemes/%s/nav.json", schemeCode)
+	return getNavFromURL(url, schemeCode, commodityName)
+}
+
+func getNavFromURL(url string, schemeCode string, commodityName string) ([]*price.Price, error) {
+	log.Info("Fetching NPS Fund nav from Purified Bytes")
 	resp, err := httpclient.Get(url)
 	if err != nil {
 		return nil, err
