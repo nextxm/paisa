@@ -135,7 +135,7 @@
       id={`cfg-${fieldKey}-${depth}`}
       type="checkbox"
       disabled={readonly}
-      checked={Boolean(value)}
+      checked={Boolean(value ?? schema.default)}
       onchange={(e) => setVal((e.currentTarget as HTMLInputElement).checked)}
       class="mt-0.5 h-4 w-4 accent-[var(--accent)] cursor-pointer"
     />

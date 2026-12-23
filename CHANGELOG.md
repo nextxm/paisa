@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Fix Boolean Schema Default Rendering in Settings (`auto_sync_on_change`)**: Updated `ConfigSchemaField.svelte` to use `Boolean(value ?? schema.default)` for boolean checkboxes so settings with `"default": true` (like `auto_sync_on_change`) render checked when omitted from `paisa.yaml` instead of falsely appearing unchecked.
+
 - **Unique Icons Across Left Sidebar Navigation**: Differentiated duplicate icons in `pillarSubItems` (`frontend/src/routes/+layout.svelte`) so every parent pillar and sub-item has a distinct icon (`Inv. Timeline` → `Calendar`, `Investment Income` → `Briefcase`, `Projection` → `LineChart`, `Sheets` → `FileSpreadsheet`, `Market Prices` → `Globe`).
 
 - **Stamp Actual Price Provider Name Instead of `"provider"`**: Updated `syncCommodities` (`internal/model/model.go`) to stamp `fetched.activeProvider` (e.g. `com-yahoo`, `amfi`) on persisted price rows instead of generic `"provider"`, and backfill/deduplicate existing `"provider"` rows on sync.
