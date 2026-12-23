@@ -939,7 +939,7 @@
       {
         label: "Inv. Timeline",
         href: "/wealth?tab=inv_timeline",
-        icon: Landmark,
+        icon: Calendar,
         feature: ["wealth", "inv_timeline"]
       },
       {
@@ -951,7 +951,7 @@
       {
         label: "Investment Income",
         href: "/wealth?tab=income",
-        icon: Coins,
+        icon: Briefcase,
         feature: ["wealth", "income"]
       },
       { label: "Debt & Credit", href: "/wealth?tab=liabilities", icon: CreditCard }
@@ -961,7 +961,7 @@
       {
         label: "Projection",
         href: "/plan?tab=projection",
-        icon: BarChart2,
+        icon: LineChart,
         feature: ["planning", "projection"]
       },
       {
@@ -987,7 +987,7 @@
       {
         label: "Sheets",
         href: "/data?tab=sheets",
-        icon: FileText,
+        icon: FileSpreadsheet,
         feature: ["ledger", "sheets"]
       },
       {
@@ -1005,7 +1005,7 @@
       {
         label: "Market Prices",
         href: "/data?tab=prices",
-        icon: Coins,
+        icon: Globe,
         feature: ["market_data", "prices"]
       }
     ]

@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Unique Icons Across Left Sidebar Navigation**: Differentiated duplicate icons in `pillarSubItems` (`frontend/src/routes/+layout.svelte`) so every parent pillar and sub-item has a distinct icon (`Inv. Timeline` → `Calendar`, `Investment Income` → `Briefcase`, `Projection` → `LineChart`, `Sheets` → `FileSpreadsheet`, `Market Prices` → `Globe`).
+
 - **Stamp Actual Price Provider Name Instead of `"provider"`**: Updated `syncCommodities` (`internal/model/model.go`) to stamp `fetched.activeProvider` (e.g. `com-yahoo`, `amfi`) on persisted price rows instead of generic `"provider"`, and backfill/deduplicate existing `"provider"` rows on sync.
 
 - **Per-Commodity Missing FX Gap Logging (`Warn` vs `Info`)**: Updated `synthesizeDefaultCurrencyPrices` and `loadPriceCache` (`internal/service/market.go`, `market_test.go`) to track missing FX pairs (`fx_pair`, `commodity`, `missing_fx_count`, `earliest_missing`, `latest_missing`) and log `Warn` only when the commodity actually has postings between `[earliest_missing, latest_missing]`, downgrading pre-transaction historical gaps (e.g. 1980–2007 prices with 2011+ transactions) to `Info`.
