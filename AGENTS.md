@@ -6,6 +6,7 @@ Start with [.github/copilot-instructions.md](.github/copilot-instructions.md) fo
 
 - Prefer the owning package or route when making changes; avoid broad repo edits when a local fix is possible.
 - For important behavior changes, add or update the nearest focused regression or unit test before considering the task complete.
+- **Test Maintenance & Quality:** Always add, update, or remove tests when bugs are fixed or functionality is added, changed, or removed. Ensure every test verifies real behavior, edge cases, invariants, or failure modes—never write namesake or tautological tests.
 - Always review and update corresponding tests (e.g., `make regen` for fixtures) when features or UI are updated to prevent regression failures.
 - **Always run formatting and lint checks on all changed files before completing any task**:
   - **Go**: Always run `gofmt -w <file>` on touched `.go` files and verify with `gofmt -l .`.
