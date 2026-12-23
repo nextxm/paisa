@@ -97,7 +97,7 @@ func startJournalWatcherLocked(parentCtx context.Context, registry *worker.Regis
 		return
 	}
 
-	dirs := resolveJournalWatchDirs(journalPath)
+	dirs, watchedFiles := resolveJournalWatchTargets(journalPath)
 	if len(dirs) == 0 {
 		journalWatcherState.Lock()
 		journalWatcherState.status = JournalWatcherStatus{
@@ -110,7 +110,7 @@ func startJournalWatcherLocked(parentCtx context.Context, registry *worker.Regis
 	}
 
 	ctx, cancel := context.WithCancel(parentCtx)
-	w, err := newJournalWatcher(ctx, dirs, defaultJournalWatchDebounce, func() {
+	w, err := newJournalWatcher(ctx, dirs, watchedFiles, defaultJournalWatchDebounce, func() {
 		invalidateJournalDirtyCache()
 		if _, active := registry.FindActiveByType("sync"); active {
 			return
@@ -150,34 +150,42 @@ func startJournalWatcherLocked(parentCtx context.Context, registry *worker.Regis
 	log.WithField("dirs", w.watchedDirs).Info("Journal file watcher enabled")
 }
 
-func resolveJournalWatchDirs(journalPath string) []string {
+func resolveJournalWatchTargets(journalPath string) ([]string, map[string]struct{}) {
 	files, err := ledger.Cli().Files(journalPath)
 	if err != nil || len(files) == 0 {
 		files = []string{journalPath}
 	}
-	seen := make(map[string]struct{})
+	seenDirs := make(map[string]struct{})
+	watchedFiles := make(map[string]struct{}, len(files)+1)
 	dirs := make([]string, 0, len(files))
-	addDir := func(p string) {
-		dir := filepath.Clean(filepath.Dir(p))
+
+	addTarget := func(p string) {
+		cleaned := filepath.Clean(p)
+		if abs, absErr := filepath.Abs(cleaned); absErr == nil {
+			cleaned = abs
+		}
+		watchedFiles[cleaned] = struct{}{}
+
+		dir := filepath.Clean(filepath.Dir(cleaned))
 		if dir == "" || dir == "." {
 			dir = "."
 		}
-		if _, exists := seen[dir]; exists {
+		if _, exists := seenDirs[dir]; exists {
 			return
 		}
 		info, statErr := os.Stat(dir)
 		if statErr != nil || !info.IsDir() {
 			return
 		}
-		seen[dir] = struct{}{}
+		seenDirs[dir] = struct{}{}
 		dirs = append(dirs, dir)
 	}
-	addDir(journalPath)
+	addTarget(journalPath)
 	for _, f := range files {
-		addDir(f)
+		addTarget(f)
 	}
 	sort.Strings(dirs)
-	return dirs
+	return dirs, watchedFiles
 }
 
 func shouldIgnoreWatchEvent(path string) bool {
@@ -195,7 +203,12 @@ func shouldIgnoreWatchEvent(path string) bool {
 	if strings.HasPrefix(base, ".#") || strings.HasPrefix(base, "#") {
 		return true
 	}
-	for _, suffix := range []string{".swp", ".swo", ".swx", ".tmp", ".part", ".bak", "~"} {
+	for _, suffix := range []string{
+		".swp", ".swo", ".swx", ".tmp", ".part", ".bak", "~",
+		".db", ".db-wal", ".db-shm", ".db-journal",
+		".sqlite", ".sqlite-wal", ".sqlite-shm", ".sqlite3",
+		".log", ".lock",
+	} {
 		if strings.HasSuffix(lower, suffix) {
 			return true
 		}
@@ -203,12 +216,37 @@ func shouldIgnoreWatchEvent(path string) bool {
 	return false
 }
 
+func isWatchedJournalEvent(path string, watchedFiles map[string]struct{}) bool {
+	if shouldIgnoreWatchEvent(path) {
+		return false
+	}
+	cleaned := filepath.Clean(path)
+	if abs, err := filepath.Abs(cleaned); err == nil {
+		cleaned = abs
+	}
+	if _, ok := watchedFiles[cleaned]; ok {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(cleaned)) {
+	case ".journal", ".ledger", ".hledger", ".beancount", ".bean":
+		return true
+	default:
+		return false
+	}
+}
+
 type journalWatcher struct {
 	watcher     *fsnotify.Watcher
 	watchedDirs []string
 }
 
-func newJournalWatcher(ctx context.Context, dirs []string, debounce time.Duration, onTrigger func()) (*journalWatcher, error) {
+func newJournalWatcher(
+	ctx context.Context,
+	dirs []string,
+	watchedFiles map[string]struct{},
+	debounce time.Duration,
+	onTrigger func(),
+) (*journalWatcher, error) {
 	fw, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
@@ -282,7 +320,7 @@ func newJournalWatcher(ctx context.Context, dirs []string, debounce time.Duratio
 				if ev.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) == 0 {
 					continue
 				}
-				if shouldIgnoreWatchEvent(ev.Name) {
+				if !isWatchedJournalEvent(ev.Name, watchedFiles) {
 					continue
 				}
 				schedule()
