@@ -178,6 +178,8 @@
   let destinationFile = $state("");
   let savingToFile = $state(false);
   let newPresetName = $state("");
+  let formatOptionsOpen = $state(false);
+  let commitOptionsOpen = $state(false);
 
   const selectedTemplate = $derived(templates.find((t) => t.name === selectedTemplateName) ?? null);
   const selectedPreset = $derived(presets.find((p) => p.name === selectedPresetName) ?? null);
@@ -1032,10 +1034,14 @@
     rawFileContent = "";
     tableData = [];
     tableRows = [];
+    columnCount = 0;
+    columnMapping = null;
+    closingBalance = null;
+    parseError = null;
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(SMART_DRAFT_STORAGE_KEY);
     }
-    statusMessage = "Cleared staged transactions.";
+    statusMessage = "Unloaded statement.";
   }
 
   function handleWindowKeydown(e: KeyboardEvent) {
@@ -1444,23 +1450,54 @@
   {/if}
 
   {#if importMode === "smart"}
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <!-- Left Controls -->
-      <div class="lg:col-span-4 space-y-4">
+    {#if stagedTransactions.length === 0}
+      <!-- Clean Start: Focused Upload & Source Card -->
+      <div class="max-w-2xl mx-auto space-y-4">
         <div
-          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4 text-xs"
         >
-          <div class="font-semibold text-sm">1. Upload Statement</div>
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="font-semibold text-sm">Import Statement</div>
+              <p class="text-[11px] text-[var(--muted)] mt-0.5">
+                Auto-detects format, source account, duplicates, and category rules
+              </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              {#if uploadedFileName || tableData.length > 0}
+                <button
+                  type="button"
+                  onclick={clearStagedDraft}
+                  class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  Unload File
+                </button>
+              {/if}
+              {#if lastImportBatch && !runtime.readonly}
+                <button
+                  type="button"
+                  disabled={undoingImport}
+                  onclick={undoLastImport}
+                  class="px-2.5 py-1.5 rounded-lg border border-[var(--loss)]/40 text-[var(--loss)] hover:bg-[var(--loss)]/10 disabled:opacity-40 cursor-pointer"
+                >
+                  {undoingImport
+                    ? "Reverting…"
+                    : `Undo Last Import (${lastImportBatch.committed_count})`}
+                </button>
+              {/if}
+            </div>
+          </div>
+
           <label
-            class="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[var(--border)] hover:border-[var(--accent)] rounded-lg p-5 text-center cursor-pointer bg-[var(--surface-elevated)]/40"
+            class="flex flex-col items-center justify-center gap-2 border border-dashed border-[var(--border)] hover:border-[var(--accent)] rounded-xl p-8 text-center cursor-pointer bg-[var(--surface-elevated)]/40 transition-colors"
           >
-            <Upload class="w-5 h-5 text-[var(--muted)]" />
-            <span class="font-medium"
-              >{uploadedFileName || "Select CSV, TSV, TXT, Excel, PDF, OFX, or QFX"}</span
-            >
-            <span class="text-[11px] text-[var(--muted)]"
-              >Skips header metadata, auto-detects format &amp; source account</span
-            >
+            <Upload class="w-6 h-6 text-[var(--muted)]" />
+            <span class="font-medium text-sm">
+              {uploadedFileName || "Drop or select CSV, TSV, TXT, Excel, PDF, OFX, or QFX"}
+            </span>
+            <span class="text-[11px] text-[var(--muted)]">
+              Skips bank header rows automatically · Supports multiple files
+            </span>
             <input
               type="file"
               multiple
@@ -1469,757 +1506,907 @@
               class="hidden"
             />
           </label>
-          {#if uploadedFileName}
-            <div class="flex items-center justify-between text-[11px] text-[var(--muted)]">
-              <span>File: <strong class="text-[var(--text)]">{uploadedFileName}</strong></span>
-              <span class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] uppercase font-mono"
-                >{detectedFormat}</span
-              >
-            </div>
-          {/if}
-        </div>
 
-        <div
-          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
-        >
-          <div class="font-semibold text-sm">2. Statement Account &amp; Profile</div>
-          <div>
-            <label class="block text-[var(--muted)] mb-1" for="smart-preset"
-              >Bank / CC / Broker Profile</label
-            >
-            <select
-              id="smart-preset"
-              value={smartPresetName}
-              onchange={(e) =>
-                handleSmartPresetChange((e.currentTarget as HTMLSelectElement).value)}
-              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-            >
-              <option value="">Auto-detect format &amp; columns</option>
-              {#each presets as p}
-                <option value={p.name}>{p.name}</option>
-              {/each}
-            </select>
-          </div>
-          <div>
-            <label class="block text-[var(--muted)] mb-1" for="smart-base-acc"
-              >Source / Bank Account</label
-            >
-            <AutocompleteInput
-              id="smart-base-acc"
-              value={baseAccount}
-              suggestions={orderedBaseAccounts}
-              placeholder={topSuggestedBaseAccount
-                ? `Suggested: ${topSuggestedBaseAccount}`
-                : "e.g. Assets:Checking:ICICI"}
-              inputClass="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-              onChange={(next) => {
-                baseAccount = next;
-                baseAccountManuallyEdited = next.trim() !== "";
-              }}
-              onCommit={(next) => {
-                const trimmed = next.trim();
-                if (
-                  importMode === "smart" &&
-                  stagedTransactions.length > 0 &&
-                  trimmed !== "" &&
-                  trimmed !== lastIngestedBaseAccount
-                ) {
-                  void runSmartIngest();
-                }
-              }}
-            />
-            {#if topSuggestedBaseAccount && baseAccount !== topSuggestedBaseAccount}
-              <div
-                class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]"
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[var(--muted)] mb-1" for="smart-base-acc"
+                >Source / Bank Account</label
               >
-                <span class="truncate"
-                  >Best guess: <strong class="text-[var(--text)]">{topSuggestedBaseAccount}</strong
-                  ></span
+              <AutocompleteInput
+                id="smart-base-acc"
+                value={baseAccount}
+                suggestions={orderedBaseAccounts}
+                placeholder={topSuggestedBaseAccount
+                  ? `Suggested: ${topSuggestedBaseAccount}`
+                  : "e.g. Assets:Checking:ICICI"}
+                inputClass="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+                onChange={(next) => {
+                  baseAccount = next;
+                  baseAccountManuallyEdited = next.trim() !== "";
+                }}
+              />
+              {#if topSuggestedBaseAccount && baseAccount !== topSuggestedBaseAccount}
+                <div
+                  class="mt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]"
                 >
-                <button
-                  type="button"
-                  onclick={() => {
-                    baseAccount = topSuggestedBaseAccount;
-                    baseAccountManuallyEdited = false;
-                    if (
-                      importMode === "smart" &&
-                      stagedTransactions.length > 0 &&
-                      baseAccount.trim() !== lastIngestedBaseAccount
-                    ) {
-                      void runSmartIngest();
-                    }
-                  }}
-                  class="px-2 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium cursor-pointer shrink-0"
-                >
-                  Use
-                </button>
-              </div>
-            {/if}
-            {#if lastImportedDate}
-              <div
-                class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]"
-              >
-                <span class="truncate"
-                  >Last imported: <strong class="text-[var(--text)]">{lastImportedDate}</strong
-                  ></span
-                >
-                {#if stagedTransactions.some((t) => t.date <= lastImportedDate)}
+                  <span class="truncate">
+                    Best guess: <strong class="text-[var(--text)]">{topSuggestedBaseAccount}</strong
+                    >
+                  </span>
                   <button
                     type="button"
-                    onclick={skipBeforeWatermark}
-                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] text-[var(--text)] cursor-pointer shrink-0"
+                    onclick={() => {
+                      baseAccount = topSuggestedBaseAccount;
+                      baseAccountManuallyEdited = false;
+                    }}
+                    class="px-2 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium cursor-pointer shrink-0"
                   >
-                    Skip ≤ {lastImportedDate}
+                    Use
                   </button>
-                {/if}
-              </div>
-            {/if}
+                </div>
+              {/if}
+            </div>
+            <div>
+              <label class="block text-[var(--muted)] mb-1" for="smart-preset"
+                >Bank / CC / Broker Profile</label
+              >
+              <select
+                id="smart-preset"
+                value={smartPresetName}
+                onchange={(e) =>
+                  handleSmartPresetChange((e.currentTarget as HTMLSelectElement).value)}
+                class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+              >
+                <option value="">Auto-detect format &amp; columns</option>
+                {#each presets as p}
+                  <option value={p.name}>{p.name}</option>
+                {/each}
+              </select>
+            </div>
           </div>
 
-          <div class="flex items-end gap-2">
-            <div class="w-20">
-              <label class="block text-[var(--muted)] mb-1" for="smart-delim">Delimiter</label>
-              <input
-                id="smart-delim"
-                type="text"
-                maxlength="1"
-                bind:value={delimiter}
-                onblur={() => {
-                  if (rawFileContent && detectedFormat === "csv") {
-                    tableData = parseCSVText(rawFileContent, delimiter);
-                    columnCount = tableData[0]?.length || 0;
-                    tableRows = asRows(tableData);
-                    void runSmartIngest();
-                  }
-                }}
-                class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono outline-none"
-              />
-            </div>
-            {#if tableData.length > 0 && detectedFormat !== "ofx" && detectedFormat !== "qfx"}
+          <div
+            class="pt-1 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2"
+          >
+            <button
+              type="button"
+              onclick={() => (formatOptionsOpen = !formatOptionsOpen)}
+              class="text-[11px] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+            >
+              {formatOptionsOpen ? "▾" : "▸"} Format &amp; Delimiter Options
+            </button>
+            {#if detectedFormat !== "ofx" && detectedFormat !== "qfx"}
               <button
                 type="button"
+                disabled={tableData.length === 0}
+                title={tableData.length === 0
+                  ? "Upload a CSV/Excel/PDF statement to map columns"
+                  : "Map statement columns"}
                 onclick={() => {
                   syncMapperDraft(columnMapping);
                   showColumnMapper = true;
                 }}
-                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--accent)]/60 text-[var(--accent)] hover:bg-[var(--accent)]/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-medium"
               >
                 <Columns3 class="w-3.5 h-3.5" />
                 <span>Map Columns</span>
               </button>
             {/if}
-            <button
-              type="button"
-              disabled={smartLoading || (!rawFileContent && tableData.length === 0)}
-              onclick={runSmartIngest}
-              class="ml-auto px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer disabled:opacity-50"
-            >
-              {smartLoading ? "Parsing…" : "Re-analyze"}
-            </button>
           </div>
-        </div>
-
-        <div
-          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3 text-xs"
-        >
-          <div class="font-semibold text-sm">3. Review &amp; Append to Ledger</div>
-          <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
-            <input type="checkbox" bind:checked={groupByDate} />
-            <span>Create 1 entry per date (club entries)</span>
-          </label>
-          <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
-            <input type="checkbox" bind:checked={flagForReview} />
-            <span
-              >Mark transactions with <code class="font-mono text-[var(--text)]">!</code> for review later</span
-            >
-          </label>
-          {#if closingBalance}
-            <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
-              <input type="checkbox" bind:checked={includeClosingBalance} />
-              <span>
-                Append closing <code class="font-mono text-[var(--text)]">balance</code>
-                ({closingBalance.date}:
-                {formatMoney(closingBalance.amount)}
-                {closingBalance.currency})
-              </span>
-            </label>
-          {/if}
-          <div>
-            <label class="block text-[var(--muted)] mb-1" for="smart-target-file"
-              >Save to file</label
-            >
-            <input
-              id="smart-target-file"
-              type="text"
-              list="smart-target-files"
-              bind:value={targetFile}
-              placeholder="import.beancount"
-              class="w-full px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono outline-none"
-            />
-            <datalist id="smart-target-files">
-              <option value="import.beancount"></option>
-              {#each ledgerFiles as lf}
-                <option value={lf}></option>
-              {/each}
-            </datalist>
-          </div>
-          {#if !runtime.readonly}
-            <div class="grid grid-cols-1 gap-2">
-              <button
-                type="button"
-                disabled={selectedStagedCount === 0 || !baseAccount.trim()}
-                onclick={openReviewLedgerModal}
-                class="w-full px-3 py-2 rounded-lg border border-[var(--accent)] text-[var(--accent)] font-medium hover:bg-[var(--accent)]/10 disabled:opacity-40 cursor-pointer"
-              >
-                Review / Edit Ledger ({selectedStagedCount})
-              </button>
-              <button
-                type="button"
-                disabled={selectedStagedCount === 0 || !baseAccount.trim() || smartCommitting}
-                onclick={() => commitStaged(false)}
-                class="w-full px-3 py-2 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 disabled:opacity-40 cursor-pointer"
-              >
-                {smartCommitting ? "Committing…" : `Quick Commit (${selectedStagedCount})`}
-              </button>
-              {#if lastImportBatch}
+          {#if formatOptionsOpen}
+            <div class="flex flex-wrap items-end gap-2">
+              <div class="w-24">
+                <label class="block text-[var(--muted)] mb-1" for="smart-delim">Delimiter</label>
+                <input
+                  id="smart-delim"
+                  type="text"
+                  maxlength="1"
+                  bind:value={delimiter}
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] font-mono outline-none"
+                />
+              </div>
+              {#if rawFileContent || tableData.length > 0}
                 <button
                   type="button"
-                  disabled={undoingImport}
-                  onclick={undoLastImport}
-                  class="w-full px-3 py-1.5 rounded-lg border border-[var(--loss)]/40 text-[var(--loss)] hover:bg-[var(--loss)]/10 disabled:opacity-40 cursor-pointer"
+                  disabled={smartLoading}
+                  onclick={runSmartIngest}
+                  class="px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer disabled:opacity-50"
                 >
-                  {undoingImport
-                    ? "Reverting…"
-                    : `Undo Last Import (${lastImportBatch.committed_count})`}
+                  {smartLoading ? "Parsing…" : "Re-analyze"}
                 </button>
               {/if}
             </div>
           {/if}
         </div>
       </div>
+    {:else}
+      <!-- Full-Width Review Workspace -->
+      <div class="space-y-3">
+        <!-- Compact 1-Row Statement Context Bar -->
+        <div
+          class="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-3 text-xs space-y-2.5"
+        >
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+              <Upload class="w-4 h-4 text-[var(--accent)] shrink-0" />
+              <span class="font-semibold truncate max-w-[200px]" title={uploadedFileName}>
+                {uploadedFileName || "Statement"}
+              </span>
+              {#if detectedFormat}
+                <span
+                  class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] uppercase font-mono text-[10px]"
+                >
+                  {detectedFormat}
+                </span>
+              {/if}
+              <label
+                class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer text-[11px] shrink-0"
+              >
+                <span>Change File</span>
+                <input
+                  type="file"
+                  multiple
+                  accept=".csv,.tsv,.txt,.ofx,.qfx,.xlsx,.xls,.pdf"
+                  onchange={handleFileSelect}
+                  class="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onclick={clearStagedDraft}
+                class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted)] hover:text-[var(--loss)] hover:border-[var(--loss)]/50 cursor-pointer text-[11px] shrink-0"
+                title="Unload statement and clear staged rows"
+              >
+                Unload
+              </button>
+            </div>
 
-      <!-- Right Staging Table -->
-      <div class="lg:col-span-8">
-        {#if stagedTransactions.length === 0}
-          <div
-            class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-10 text-center space-y-2"
-          >
-            <Sparkles class="w-8 h-8 text-[var(--muted)] mx-auto" />
-            <p class="text-sm font-semibold">No Statement Staged</p>
-            <p class="text-xs text-[var(--muted)]">
-              Upload a bank statement (CSV, TXT, OFX, QFX) on the left to parse, detect duplicates,
-              and auto-categorize transactions.
-            </p>
+            <div class="flex-1 min-w-[210px]">
+              <AutocompleteInput
+                id="smart-base-acc"
+                value={baseAccount}
+                suggestions={orderedBaseAccounts}
+                placeholder={topSuggestedBaseAccount
+                  ? `Source: ${topSuggestedBaseAccount}`
+                  : "Source / Bank Account (e.g. Assets:Checking:ICICI)"}
+                inputClass="w-full px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+                onChange={(next) => {
+                  baseAccount = next;
+                  baseAccountManuallyEdited = next.trim() !== "";
+                }}
+                onCommit={(next) => {
+                  const trimmed = next.trim();
+                  if (
+                    importMode === "smart" &&
+                    stagedTransactions.length > 0 &&
+                    trimmed !== "" &&
+                    trimmed !== lastIngestedBaseAccount
+                  ) {
+                    void runSmartIngest();
+                  }
+                }}
+              />
+            </div>
+
+            <select
+              id="smart-preset"
+              aria-label="Bank / CC / Broker Profile"
+              value={smartPresetName}
+              onchange={(e) =>
+                handleSmartPresetChange((e.currentTarget as HTMLSelectElement).value)}
+              class="px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] outline-none max-w-[190px]"
+            >
+              <option value="">Auto-detect profile</option>
+              {#each presets as p}
+                <option value={p.name}>{p.name}</option>
+              {/each}
+            </select>
+
+            {#if detectedFormat !== "ofx" && detectedFormat !== "qfx"}
+              <button
+                type="button"
+                disabled={tableData.length === 0}
+                title={tableData.length === 0
+                  ? "Re-upload statement file to edit column mapping"
+                  : "Map statement columns"}
+                onclick={() => {
+                  syncMapperDraft(columnMapping);
+                  showColumnMapper = true;
+                }}
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer text-[11px] shrink-0"
+              >
+                <Columns3 class="w-3.5 h-3.5" />
+                <span>Map Columns</span>
+              </button>
+            {/if}
+
+            <button
+              type="button"
+              onclick={() => (formatOptionsOpen = !formatOptionsOpen)}
+              class="px-2.5 py-1 rounded-lg border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer text-[11px] shrink-0"
+            >
+              Format {formatOptionsOpen ? "▴" : "▾"}
+            </button>
           </div>
-        {:else}
-          <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
-            <div class="px-4 py-3 border-b border-[var(--border)] space-y-2 text-xs">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  {#each [{ id: "all", label: `All (${stageCounts.all})` }, { id: "ready", label: `Ready (${stageCounts.ready})` }, { id: "rule", label: `Rule (${stageCounts.rule})` }, { id: "suggested", label: `Suggested (${stageCounts.suggested})` }, { id: "unassigned", label: `Unassigned (${stageCounts.unassigned})` }, { id: "duplicate", label: `Duplicates (${stageCounts.duplicate})` }] as f}
+
+          {#if (topSuggestedBaseAccount && baseAccount !== topSuggestedBaseAccount) || lastImportedDate || formatOptionsOpen}
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]/70 text-[11px]"
+            >
+              <div class="flex flex-wrap items-center gap-3 text-[var(--muted)]">
+                {#if topSuggestedBaseAccount && baseAccount !== topSuggestedBaseAccount}
+                  <span>
+                    Best guess: <strong class="text-[var(--text)]">{topSuggestedBaseAccount}</strong
+                    >
                     <button
                       type="button"
                       onclick={() => {
-                        stageFilter = f.id as typeof stageFilter;
-                        focusedRowPos = -1;
-                      }}
-                      class="px-2.5 py-1 rounded-full border cursor-pointer {stageFilter === f.id
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] font-medium'
-                        : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}"
-                    >
-                      {f.label}
-                    </button>
-                  {/each}
-                </div>
-
-                <div class="flex items-center gap-1.5">
-                  <div class="w-44">
-                    <AutocompleteInput
-                      value={bulkAccount}
-                      suggestions={availableAccounts}
-                      placeholder="Bulk assign account…"
-                      inputClass="w-full px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-                      onChange={(next) => {
-                        bulkAccount = next;
-                      }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onclick={() => {
-                      applyBulkAccount(bulkAccount);
-                      touchDraft();
-                    }}
-                    disabled={!bulkAccount || selectedStagedCount === 0}
-                    class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer"
-                  >
-                    Apply
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onclick={acceptHighConfidenceSuggestions}
-                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
-                  >
-                    Accept ≥ 80%
-                  </button>
-                  <button
-                    type="button"
-                    onclick={acceptAllSuggestions}
-                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
-                  >
-                    Accept All Suggested
-                  </button>
-                  <button
-                    type="button"
-                    onclick={skipAllDuplicates}
-                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--warning)] cursor-pointer"
-                  >
-                    Skip All Dups
-                  </button>
-                  <button
-                    type="button"
-                    onclick={clearStagedDraft}
-                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--loss)] text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
-                  >
-                    Clear Staged
-                  </button>
-                </div>
-                <span class="text-[var(--muted)] hidden sm:inline">
-                  Keys: <code class="font-mono">j</code>/<code class="font-mono">k</code> move ·
-                  <code class="font-mono">Enter</code> accept · <code class="font-mono">s</code> skip
-                </span>
-              </div>
-
-              {#if rulePromptTx && rulePromptTx.selected_account && !runtime.readonly}
-                {@const pNote =
-                  extractShortNote(rulePromptTx.payee, rulePromptTx.memo) || rulePromptTx.payee}
-                <div
-                  class="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                >
-                  <span>
-                    Always map <strong>{pNote}</strong> →
-                    <code class="font-mono">{rulePromptTx.selected_account}</code>?
-                  </span>
-                  <div class="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onclick={async () => {
-                        if (rulePromptTx) {
-                          await quickSaveRule(rulePromptTx);
-                          rulePromptTx = null;
+                        baseAccount = topSuggestedBaseAccount;
+                        baseAccountManuallyEdited = false;
+                        if (
+                          importMode === "smart" &&
+                          stagedTransactions.length > 0 &&
+                          baseAccount.trim() !== lastIngestedBaseAccount
+                        ) {
+                          void runSmartIngest();
                         }
                       }}
-                      class="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                      class="ml-1 px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium cursor-pointer"
                     >
-                      Save Rule
+                      Use
                     </button>
-                    <button
-                      type="button"
-                      onclick={() => (rulePromptTx = null)}
-                      class="px-2 py-0.5 rounded border border-[var(--border)] cursor-pointer"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
+                  </span>
+                {/if}
+                {#if lastImportedDate}
+                  <span>
+                    Last imported: <strong class="text-[var(--text)]">{lastImportedDate}</strong>
+                    {#if stagedTransactions.some((t) => t.date <= lastImportedDate)}
+                      <button
+                        type="button"
+                        onclick={skipBeforeWatermark}
+                        class="ml-1 px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] text-[var(--text)] cursor-pointer"
+                      >
+                        Skip ≤ {lastImportedDate}
+                      </button>
+                    {/if}
+                  </span>
+                {/if}
+              </div>
+
+              {#if formatOptionsOpen}
+                <div class="flex flex-wrap items-center gap-2">
+                  <label
+                    class="inline-flex items-center gap-1 text-[var(--muted)]"
+                    for="smart-delim"
+                  >
+                    <span>Delimiter:</span>
+                    <input
+                      id="smart-delim"
+                      type="text"
+                      maxlength="1"
+                      bind:value={delimiter}
+                      onblur={() => {
+                        if (rawFileContent && detectedFormat === "csv") {
+                          tableData = parseCSVText(rawFileContent, delimiter);
+                          columnCount = tableData[0]?.length || 0;
+                          tableRows = asRows(tableData);
+                          void runSmartIngest();
+                        }
+                      }}
+                      class="w-10 px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] font-mono text-center outline-none"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={smartLoading || (!rawFileContent && tableData.length === 0)}
+                    onclick={runSmartIngest}
+                    class="px-2.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer disabled:opacity-50"
+                  >
+                    {smartLoading ? "Parsing…" : "Re-analyze"}
+                  </button>
                 </div>
               {/if}
             </div>
+          {/if}
+        </div>
 
-            <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
-              <table class="w-full text-xs text-left">
-                <thead
-                  class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)] sticky top-0 z-10"
+        <!-- Full-Width Staging Table -->
+        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--border)] space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                {#each [{ id: "all", label: `All (${stageCounts.all})` }, { id: "ready", label: `Ready (${stageCounts.ready})` }, { id: "rule", label: `Rule (${stageCounts.rule})` }, { id: "suggested", label: `Suggested (${stageCounts.suggested})` }, { id: "unassigned", label: `Unassigned (${stageCounts.unassigned})` }, { id: "duplicate", label: `Duplicates (${stageCounts.duplicate})` }] as f}
+                  <button
+                    type="button"
+                    onclick={() => {
+                      stageFilter = f.id as typeof stageFilter;
+                      focusedRowPos = -1;
+                    }}
+                    class="px-2.5 py-1 rounded-full border cursor-pointer {stageFilter === f.id
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] font-medium'
+                      : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}"
+                  >
+                    {f.label}
+                  </button>
+                {/each}
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <div class="w-44">
+                  <AutocompleteInput
+                    value={bulkAccount}
+                    suggestions={availableAccounts}
+                    placeholder="Bulk assign account…"
+                    inputClass="w-full px-2.5 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+                    onChange={(next) => {
+                      bulkAccount = next;
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onclick={() => {
+                    applyBulkAccount(bulkAccount);
+                    touchDraft();
+                  }}
+                  disabled={!bulkAccount || selectedStagedCount === 0}
+                  class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer"
                 >
-                  <tr>
-                    <th class="py-2 px-3">
-                      <input
-                        type="checkbox"
-                        checked={stagedTransactions.length > 0 && includedStaged.every(Boolean)}
-                        onchange={(e) => {
-                          const checked = (e.currentTarget as HTMLInputElement).checked;
-                          includedStaged = stagedTransactions.map(() => checked);
-                        }}
-                      />
-                    </th>
-                    <th class="py-2 px-3">Date</th>
-                    <th class="py-2 px-3">Duplicate</th>
-                    <th class="py-2 px-3">Payee / Memo</th>
-                    <th class="py-2 px-3">Category Account</th>
-                    <th class="py-2 px-3 text-right">Amount</th>
-                    <th class="py-2 px-3 text-right">Rule</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-[var(--border)] tabular-nums">
-                  {#each filteredStagedIndices as idx, pos}
-                    {@const tx = stagedTransactions[idx]}
-                    {@const confBadge = getConfidenceBadge(tx)}
-                    <tr
-                      onclick={() => (focusedRowPos = pos)}
-                      class="hover:bg-[var(--surface-elevated)]/40 {tx.is_duplicate
-                        ? 'opacity-65'
-                        : ''} {focusedRowPos === pos
-                        ? 'ring-1 ring-inset ring-[var(--accent)] bg-[var(--accent)]/5'
-                        : ''}"
-                    >
-                      <td class="py-2 px-3">
-                        <input type="checkbox" bind:checked={includedStaged[idx]} />
-                      </td>
-                      <td class="py-2 px-3 text-[var(--muted)] whitespace-nowrap">{tx.date}</td>
-                      <td class="py-2 px-3 whitespace-nowrap">
-                        {#if tx.is_duplicate}
-                          <div class="flex items-center gap-1.5">
-                            <span
-                              class="px-1.5 py-0.5 rounded text-[10px] font-semibold {tx.duplicate_status ===
-                              'exact'
-                                ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
-                                : tx.duplicate_status === 'transfer'
-                                  ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                                  : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
-                              title={tx.duplicate_reason || "Possible duplicate"}
-                            >
-                              {tx.duplicate_status === "exact"
-                                ? "Full Dup"
-                                : tx.duplicate_status === "in_batch"
-                                  ? "In-Batch"
-                                  : tx.duplicate_status === "transfer"
-                                    ? "Transfer"
-                                    : "Possible"}
-                            </span>
-                            {#if tx.duplicate_match}
-                              <button
-                                type="button"
-                                onclick={() =>
-                                  (comparingDuplicateIndex =
-                                    comparingDuplicateIndex === idx ? null : idx)}
-                                class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] text-[10px] cursor-pointer"
-                              >
-                                {comparingDuplicateIndex === idx ? "Hide" : "Compare"}
-                              </button>
-                            {/if}
-                          </div>
-                        {:else}
+                  Apply
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick={acceptHighConfidenceSuggestions}
+                  class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  Accept ≥ 80%
+                </button>
+                <button
+                  type="button"
+                  onclick={acceptAllSuggestions}
+                  class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  Accept All Suggested
+                </button>
+                <button
+                  type="button"
+                  onclick={skipAllDuplicates}
+                  class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--warning)] cursor-pointer"
+                >
+                  Skip All Dups
+                </button>
+                <button
+                  type="button"
+                  onclick={clearStagedDraft}
+                  class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--loss)] text-[var(--muted)] hover:text-[var(--loss)] cursor-pointer"
+                >
+                  Clear Staged
+                </button>
+              </div>
+              <span class="text-[var(--muted)] hidden sm:inline">
+                Keys: <code class="font-mono">j</code>/<code class="font-mono">k</code> move ·
+                <code class="font-mono">Enter</code> accept · <code class="font-mono">s</code> skip
+              </span>
+            </div>
+
+            {#if rulePromptTx && rulePromptTx.selected_account && !runtime.readonly}
+              {@const pNote =
+                extractShortNote(rulePromptTx.payee, rulePromptTx.memo) || rulePromptTx.payee}
+              <div
+                class="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+              >
+                <span>
+                  Always map <strong>{pNote}</strong> →
+                  <code class="font-mono">{rulePromptTx.selected_account}</code>?
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onclick={async () => {
+                      if (rulePromptTx) {
+                        await quickSaveRule(rulePromptTx);
+                        rulePromptTx = null;
+                      }
+                    }}
+                    class="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                  >
+                    Save Rule
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (rulePromptTx = null)}
+                    class="px-2 py-0.5 rounded border border-[var(--border)] cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+
+          <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
+            <table class="w-full text-xs text-left">
+              <thead
+                class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] bg-[var(--surface-elevated)] sticky top-0 z-10"
+              >
+                <tr>
+                  <th class="py-2 px-3">
+                    <input
+                      type="checkbox"
+                      checked={stagedTransactions.length > 0 && includedStaged.every(Boolean)}
+                      onchange={(e) => {
+                        const checked = (e.currentTarget as HTMLInputElement).checked;
+                        includedStaged = stagedTransactions.map(() => checked);
+                      }}
+                    />
+                  </th>
+                  <th class="py-2 px-3">Date</th>
+                  <th class="py-2 px-3">Duplicate</th>
+                  <th class="py-2 px-3">Payee / Memo</th>
+                  <th class="py-2 px-3">Category Account</th>
+                  <th class="py-2 px-3 text-right">Amount</th>
+                  <th class="py-2 px-3 text-right">Rule</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)] tabular-nums">
+                {#each filteredStagedIndices as idx, pos}
+                  {@const tx = stagedTransactions[idx]}
+                  {@const confBadge = getConfidenceBadge(tx)}
+                  <tr
+                    onclick={() => (focusedRowPos = pos)}
+                    class="hover:bg-[var(--surface-elevated)]/40 {tx.is_duplicate
+                      ? 'opacity-65'
+                      : ''} {focusedRowPos === pos
+                      ? 'ring-1 ring-inset ring-[var(--accent)] bg-[var(--accent)]/5'
+                      : ''}"
+                  >
+                    <td class="py-2 px-3">
+                      <input type="checkbox" bind:checked={includedStaged[idx]} />
+                    </td>
+                    <td class="py-2 px-3 text-[var(--muted)] whitespace-nowrap">{tx.date}</td>
+                    <td class="py-2 px-3 whitespace-nowrap">
+                      {#if tx.is_duplicate}
+                        <div class="flex items-center gap-1.5">
                           <span
-                            class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] text-[var(--muted)] text-[10px]"
+                            class="px-1.5 py-0.5 rounded text-[10px] font-semibold {tx.duplicate_status ===
+                            'exact'
+                              ? 'bg-[var(--loss)]/15 text-[var(--loss)]'
+                              : tx.duplicate_status === 'transfer'
+                                ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
+                            title={tx.duplicate_reason || "Possible duplicate"}
                           >
-                            New
+                            {tx.duplicate_status === "exact"
+                              ? "Full Dup"
+                              : tx.duplicate_status === "in_batch"
+                                ? "In-Batch"
+                                : tx.duplicate_status === "transfer"
+                                  ? "Transfer"
+                                  : "Possible"}
                           </span>
-                        {/if}
-                      </td>
-                      <td class="py-2 px-3 min-w-[200px] max-w-[280px]">
-                        <div class="font-medium flex items-center gap-1.5">
-                          <span class="truncate" title={tx.payee}>
-                            {extractShortNote(tx.payee, tx.memo) || tx.payee || "—"}
-                          </span>
-                        </div>
-                        {#if tx.memo || tx.payee}
-                          <div
-                            class="text-[11px] text-[var(--muted)] truncate"
-                            title={tx.memo || tx.payee}
-                          >
-                            {tx.memo || tx.payee}
-                          </div>
-                        {/if}
-                      </td>
-                      <td class="py-2 px-3 min-w-[220px]">
-                        <div class="flex items-center gap-1">
-                          <AutocompleteInput
-                            value={tx.selected_account}
-                            suggestions={availableAccounts}
-                            placeholder={tx.suggested_account || "Select account…"}
-                            inputClass="w-full px-2 py-1 rounded bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
-                            onChange={(next) => {
-                              tx.selected_account = next;
-                              touchDraft();
-                            }}
-                            onCommit={(next) => {
-                              if (next && !tx.matched_rule_id && tx.confidence !== "rule") {
-                                rulePromptTx = tx;
-                              }
-                            }}
-                          />
-                          {#if !tx.selected_account && tx.suggested_account}
+                          {#if tx.duplicate_match}
                             <button
                               type="button"
-                              title={`Accept suggestion: ${tx.suggested_account}`}
-                              onclick={() => {
-                                tx.selected_account = tx.suggested_account;
-                                includedStaged[idx] = !tx.is_duplicate;
-                                touchDraft();
-                              }}
-                              class="p-1 rounded bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)]/25 cursor-pointer shrink-0"
+                              onclick={() =>
+                                (comparingDuplicateIndex =
+                                  comparingDuplicateIndex === idx ? null : idx)}
+                              class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] text-[10px] cursor-pointer"
                             >
-                              <Check class="w-3.5 h-3.5" />
+                              {comparingDuplicateIndex === idx ? "Hide" : "Compare"}
                             </button>
                           {/if}
+                        </div>
+                      {:else}
+                        <span
+                          class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] text-[var(--muted)] text-[10px]"
+                        >
+                          New
+                        </span>
+                      {/if}
+                    </td>
+                    <td class="py-2 px-3 min-w-[200px] max-w-[280px]">
+                      <div class="font-medium flex items-center gap-1.5">
+                        <span class="truncate" title={tx.payee}>
+                          {extractShortNote(tx.payee, tx.memo) || tx.payee || "—"}
+                        </span>
+                      </div>
+                      {#if tx.memo || tx.payee}
+                        <div
+                          class="text-[11px] text-[var(--muted)] truncate"
+                          title={tx.memo || tx.payee}
+                        >
+                          {tx.memo || tx.payee}
+                        </div>
+                      {/if}
+                    </td>
+                    <td class="py-2 px-3 min-w-[220px]">
+                      <div class="flex items-center gap-1">
+                        <AutocompleteInput
+                          value={tx.selected_account}
+                          suggestions={availableAccounts}
+                          placeholder={tx.suggested_account || "Select account…"}
+                          inputClass="w-full px-2 py-1 rounded bg-[var(--surface-elevated)] border border-[var(--border)] outline-none"
+                          onChange={(next) => {
+                            tx.selected_account = next;
+                            touchDraft();
+                          }}
+                          onCommit={(next) => {
+                            if (next && !tx.matched_rule_id && tx.confidence !== "rule") {
+                              rulePromptTx = tx;
+                            }
+                          }}
+                        />
+                        {#if !tx.selected_account && tx.suggested_account}
                           <button
                             type="button"
-                            title="Split across multiple accounts"
+                            title={`Accept suggestion: ${tx.suggested_account}`}
                             onclick={() => {
-                              if (tx.splits && tx.splits.length > 0) {
-                                tx.splits = undefined;
-                              } else {
-                                const firstAmt = Number((tx.amount || 0).toFixed(2));
-                                tx.splits = [
-                                  {
-                                    account:
-                                      tx.selected_account ||
-                                      tx.suggested_account ||
-                                      "Expenses:Misc",
-                                    amount: firstAmt
-                                  },
-                                  { account: "Expenses:Misc", amount: 0 }
-                                ];
-                                includedStaged[idx] = !tx.is_duplicate;
-                              }
+                              tx.selected_account = tx.suggested_account;
+                              includedStaged[idx] = !tx.is_duplicate;
+                              touchDraft();
                             }}
-                            class="px-1.5 py-0.5 rounded border text-[10px] cursor-pointer shrink-0 {tx.splits &&
-                            tx.splits.length > 0
-                              ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
-                              : 'border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)]'}"
+                            class="p-1 rounded bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)]/25 cursor-pointer shrink-0"
                           >
-                            Split
+                            <Check class="w-3.5 h-3.5" />
                           </button>
-                        </div>
-                        {#if tx.splits && tx.splits.length > 0}
-                          {@const splitSum = tx.splits.reduce(
-                            (s, sp) => s + (Number(sp.amount) || 0),
-                            0
-                          )}
-                          {@const diff = (tx.amount || 0) - splitSum}
-                          <div class="mt-1.5 pl-2 border-l-2 border-[var(--accent)]/40 space-y-1">
-                            {#each tx.splits as sp, sIdx}
-                              <div class="flex items-center gap-1">
-                                <div class="flex-1 min-w-0">
-                                  <AutocompleteInput
-                                    value={sp.account}
-                                    suggestions={availableAccounts}
-                                    placeholder="Account…"
-                                    inputClass="w-full px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] outline-none"
-                                    onChange={(next) => {
-                                      sp.account = next;
-                                      touchDraft();
-                                    }}
-                                  />
-                                </div>
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  bind:value={sp.amount}
-                                  class="w-20 px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] text-right tabular-nums outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onclick={() => {
-                                    tx.splits = tx.splits?.filter((_, j) => j !== sIdx);
-                                    if (tx.splits && tx.splits.length === 0) tx.splits = undefined;
+                        {/if}
+                        <button
+                          type="button"
+                          title="Split across multiple accounts"
+                          onclick={() => {
+                            if (tx.splits && tx.splits.length > 0) {
+                              tx.splits = undefined;
+                            } else {
+                              const firstAmt = Number((tx.amount || 0).toFixed(2));
+                              tx.splits = [
+                                {
+                                  account:
+                                    tx.selected_account || tx.suggested_account || "Expenses:Misc",
+                                  amount: firstAmt
+                                },
+                                { account: "Expenses:Misc", amount: 0 }
+                              ];
+                              includedStaged[idx] = !tx.is_duplicate;
+                            }
+                          }}
+                          class="px-1.5 py-0.5 rounded border text-[10px] cursor-pointer shrink-0 {tx.splits &&
+                          tx.splits.length > 0
+                            ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
+                            : 'border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)]'}"
+                        >
+                          Split
+                        </button>
+                      </div>
+                      {#if tx.splits && tx.splits.length > 0}
+                        {@const splitSum = tx.splits.reduce(
+                          (s, sp) => s + (Number(sp.amount) || 0),
+                          0
+                        )}
+                        {@const diff = (tx.amount || 0) - splitSum}
+                        <div class="mt-1.5 pl-2 border-l-2 border-[var(--accent)]/40 space-y-1">
+                          {#each tx.splits as sp, sIdx}
+                            <div class="flex items-center gap-1">
+                              <div class="flex-1 min-w-0">
+                                <AutocompleteInput
+                                  value={sp.account}
+                                  suggestions={availableAccounts}
+                                  placeholder="Account…"
+                                  inputClass="w-full px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] outline-none"
+                                  onChange={(next) => {
+                                    sp.account = next;
+                                    touchDraft();
                                   }}
-                                  class="text-[var(--muted)] hover:text-[var(--loss)] px-1 cursor-pointer"
-                                  title="Remove split"
-                                >
-                                  ×
-                                </button>
+                                />
                               </div>
-                            {/each}
-                            <div class="flex items-center justify-between text-[10px]">
+                              <input
+                                type="number"
+                                step="0.01"
+                                bind:value={sp.amount}
+                                class="w-20 px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px] text-right tabular-nums outline-none"
+                              />
                               <button
                                 type="button"
                                 onclick={() => {
-                                  tx.splits = [
-                                    ...(tx.splits || []),
-                                    {
-                                      account: "Expenses:Misc",
-                                      amount: Math.max(0, Number(diff.toFixed(2)))
-                                    }
-                                  ];
+                                  tx.splits = tx.splits?.filter((_, j) => j !== sIdx);
+                                  if (tx.splits && tx.splits.length === 0) tx.splits = undefined;
                                 }}
-                                class="text-[var(--accent)] hover:underline cursor-pointer"
+                                class="text-[var(--muted)] hover:text-[var(--loss)] px-1 cursor-pointer"
+                                title="Remove split"
                               >
-                                + Add split
+                                ×
                               </button>
-                              <span
-                                class="tabular-nums {Math.abs(diff) < 0.01
-                                  ? 'text-[var(--gain)]'
-                                  : 'text-[var(--warning)]'}"
-                              >
-                                {Math.abs(diff) < 0.01
-                                  ? "Balanced"
-                                  : `Remaining: ${diff.toFixed(2)}`}
-                              </span>
                             </div>
-                          </div>
-                        {/if}
-                      </td>
-                      <td
-                        class="py-2 px-3 text-right font-semibold whitespace-nowrap {tx.is_debit
-                          ? 'text-[var(--loss)]'
-                          : 'text-[var(--gain)]'}"
-                      >
-                        <div>{tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}</div>
-                        {#if tx.units && tx.units > 0 && tx.commodity}
-                          <div class="text-[10px] font-normal text-[var(--muted)]">
-                            {tx.units.toFixed(4)}
-                            {tx.commodity}
-                            {#if tx.price && tx.price > 0}
-                              @ {tx.price.toFixed(2)}
-                            {/if}
-                          </div>
-                        {/if}
-                      </td>
-                      <td class="py-2 px-3 text-right whitespace-nowrap">
-                        <div class="inline-flex items-center justify-end gap-1.5">
-                          {#if tx.matched_rule_name || tx.confidence === "rule"}
+                          {/each}
+                          <div class="flex items-center justify-between text-[10px]">
                             <button
                               type="button"
-                              onclick={() => openRuleStudio(tx)}
-                              class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] font-medium max-w-[160px] truncate cursor-pointer hover:bg-[var(--gain)]/25"
-                              title={tx.matched_rule_name
-                                ? `Matched rule: ${tx.matched_rule_name} (click to edit)`
-                                : "Matched rule (click to edit)"}
+                              onclick={() => {
+                                tx.splits = [
+                                  ...(tx.splits || []),
+                                  {
+                                    account: "Expenses:Misc",
+                                    amount: Math.max(0, Number(diff.toFixed(2)))
+                                  }
+                                ];
+                              }}
+                              class="text-[var(--accent)] hover:underline cursor-pointer"
                             >
-                              {tx.matched_rule_name ? `rule: ${tx.matched_rule_name}` : "rule"}
+                              + Add split
                             </button>
-                          {:else if tx.confidence && tx.suggested_account}
                             <span
-                              class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] text-[var(--muted)] text-[10px]"
-                              title={`Suggested via ${tx.confidence}`}
+                              class="tabular-nums {Math.abs(diff) < 0.01
+                                ? 'text-[var(--gain)]'
+                                : 'text-[var(--warning)]'}"
                             >
-                              {tx.confidence === "ai_suggested" ? "tf-idf" : tx.confidence}
+                              {Math.abs(diff) < 0.01 ? "Balanced" : `Remaining: ${diff.toFixed(2)}`}
                             </span>
+                          </div>
+                        </div>
+                      {/if}
+                    </td>
+                    <td
+                      class="py-2 px-3 text-right font-semibold whitespace-nowrap {tx.is_debit
+                        ? 'text-[var(--loss)]'
+                        : 'text-[var(--gain)]'}"
+                    >
+                      <div>{tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}</div>
+                      {#if tx.units && tx.units > 0 && tx.commodity}
+                        <div class="text-[10px] font-normal text-[var(--muted)]">
+                          {tx.units.toFixed(4)}
+                          {tx.commodity}
+                          {#if tx.price && tx.price > 0}
+                            @ {tx.price.toFixed(2)}
                           {/if}
-                          {#if confBadge}
-                            <span
-                              class="px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums {confBadge.tone ===
-                              'high'
-                                ? 'bg-[var(--gain)]/15 text-[var(--gain)]'
-                                : confBadge.tone === 'med'
-                                  ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                                  : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
-                              title={`Confidence: ${confBadge.label}`}
-                            >
-                              {confBadge.label}
-                            </span>
-                          {/if}
-                          {#if tx.selected_account && !runtime.readonly && !tx.matched_rule_id && tx.confidence !== "rule"}
-                            <button
-                              type="button"
-                              title="Quick save rule"
-                              onclick={() => quickSaveRule(tx)}
-                              class="p-1 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
-                            >
-                              <Save class="w-3 h-3" />
-                            </button>
-                          {/if}
+                        </div>
+                      {/if}
+                    </td>
+                    <td class="py-2 px-3 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center justify-end gap-1.5">
+                        {#if tx.matched_rule_name || tx.confidence === "rule"}
                           <button
                             type="button"
-                            title={tx.matched_rule_name || tx.confidence === "rule"
-                              ? `Edit matched rule: ${tx.matched_rule_name || "rule"}`
-                              : "Create rule in Rule Studio"}
                             onclick={() => openRuleStudio(tx)}
+                            class="px-1.5 py-0.5 rounded bg-[var(--gain)]/15 text-[var(--gain)] text-[10px] font-medium max-w-[160px] truncate cursor-pointer hover:bg-[var(--gain)]/25"
+                            title={tx.matched_rule_name
+                              ? `Matched rule: ${tx.matched_rule_name} (click to edit)`
+                              : "Matched rule (click to edit)"}
+                          >
+                            {tx.matched_rule_name ? `rule: ${tx.matched_rule_name}` : "rule"}
+                          </button>
+                        {:else if tx.confidence && tx.suggested_account}
+                          <span
+                            class="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] text-[var(--muted)] text-[10px]"
+                            title={`Suggested via ${tx.confidence}`}
+                          >
+                            {tx.confidence === "ai_suggested" ? "tf-idf" : tx.confidence}
+                          </span>
+                        {/if}
+                        {#if confBadge}
+                          <span
+                            class="px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums {confBadge.tone ===
+                            'high'
+                              ? 'bg-[var(--gain)]/15 text-[var(--gain)]'
+                              : confBadge.tone === 'med'
+                                ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
+                            title={`Confidence: ${confBadge.label}`}
+                          >
+                            {confBadge.label}
+                          </span>
+                        {/if}
+                        {#if tx.selected_account && !runtime.readonly && !tx.matched_rule_id && tx.confidence !== "rule"}
+                          <button
+                            type="button"
+                            title="Quick save rule"
+                            onclick={() => quickSaveRule(tx)}
                             class="p-1 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
                           >
-                            <SlidersHorizontal class="w-3 h-3" />
+                            <Save class="w-3 h-3" />
+                          </button>
+                        {/if}
+                        <button
+                          type="button"
+                          title={tx.matched_rule_name || tx.confidence === "rule"
+                            ? `Edit matched rule: ${tx.matched_rule_name || "rule"}`
+                            : "Create rule in Rule Studio"}
+                          onclick={() => openRuleStudio(tx)}
+                          class="p-1 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+                        >
+                          <SlidersHorizontal class="w-3 h-3" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {#if tx.is_duplicate && tx.duplicate_match && comparingDuplicateIndex === idx}
+                    {@const match = tx.duplicate_match}
+                    <tr class="bg-[var(--surface-elevated)]/50">
+                      <td colspan="7" class="px-4 py-3">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+                          <div
+                            class="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 space-y-1"
+                          >
+                            <div class="font-semibold text-[var(--text)]">
+                              Incoming Statement Entry
+                            </div>
+                            <div><span class="text-[var(--muted)]">Date:</span> {tx.date}</div>
+                            <div>
+                              <span class="text-[var(--muted)]">Account:</span>
+                              {baseAccount || "—"}
+                            </div>
+                            <div>
+                              <span class="text-[var(--muted)]">Amount:</span>
+                              {tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}
+                              {tx.currency || ""}
+                            </div>
+                            <div>
+                              <span class="text-[var(--muted)]">Description:</span>
+                              {tx.payee}
+                            </div>
+                            <div>
+                              <span class="text-[var(--muted)]">Category:</span>
+                              {tx.selected_account || tx.suggested_account || "Unassigned"}
+                            </div>
+                          </div>
+                          <div
+                            class="rounded-lg border border-[var(--warning)]/40 bg-[var(--surface)] p-2.5 space-y-1"
+                          >
+                            <div class="flex items-center justify-between">
+                              <span class="font-semibold text-[var(--warning)]"
+                                >Existing Ledger Match</span
+                              >
+                              <span class="text-[10px] text-[var(--muted)]"
+                                >{tx.duplicate_reason || ""}</span
+                              >
+                            </div>
+                            <div><span class="text-[var(--muted)]">Date:</span> {match.date}</div>
+                            <div>
+                              <span class="text-[var(--muted)]">Account:</span>
+                              {match.account || "—"}
+                            </div>
+                            <div>
+                              <span class="text-[var(--muted)]">Amount:</span>
+                              {formatMoney(match.amount || 0)}
+                            </div>
+                            <div>
+                              <span class="text-[var(--muted)]">Description:</span>
+                              {match.description || "—"}
+                            </div>
+                            <div>
+                              <span class="text-[var(--muted)]">Category:</span>
+                              {match.category || "—"}
+                            </div>
+                          </div>
+                        </div>
+                        <div class="mt-2 flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onclick={() => {
+                              includedStaged[idx] = false;
+                              comparingDuplicateIndex = null;
+                            }}
+                            class="px-2.5 py-1 rounded border border-[var(--border)] hover:border-[var(--loss)] text-[var(--loss)] cursor-pointer"
+                          >
+                            Skip Duplicate
+                          </button>
+                          <button
+                            type="button"
+                            onclick={() => {
+                              includedStaged[idx] = true;
+                              comparingDuplicateIndex = null;
+                            }}
+                            class="px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                          >
+                            Import Anyway
                           </button>
                         </div>
                       </td>
                     </tr>
-                    {#if tx.is_duplicate && tx.duplicate_match && comparingDuplicateIndex === idx}
-                      {@const match = tx.duplicate_match}
-                      <tr class="bg-[var(--surface-elevated)]/50">
-                        <td colspan="7" class="px-4 py-3">
-                          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
-                            <div
-                              class="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 space-y-1"
-                            >
-                              <div class="font-semibold text-[var(--text)]">
-                                Incoming Statement Entry
-                              </div>
-                              <div><span class="text-[var(--muted)]">Date:</span> {tx.date}</div>
-                              <div>
-                                <span class="text-[var(--muted)]">Account:</span>
-                                {baseAccount || "—"}
-                              </div>
-                              <div>
-                                <span class="text-[var(--muted)]">Amount:</span>
-                                {tx.is_debit ? "-" : "+"}{formatMoney(tx.amount || 0)}
-                                {tx.currency || ""}
-                              </div>
-                              <div>
-                                <span class="text-[var(--muted)]">Description:</span>
-                                {tx.payee}
-                              </div>
-                              <div>
-                                <span class="text-[var(--muted)]">Category:</span>
-                                {tx.selected_account || tx.suggested_account || "Unassigned"}
-                              </div>
-                            </div>
-                            <div
-                              class="rounded-lg border border-[var(--warning)]/40 bg-[var(--surface)] p-2.5 space-y-1"
-                            >
-                              <div class="flex items-center justify-between">
-                                <span class="font-semibold text-[var(--warning)]"
-                                  >Existing Ledger Match</span
-                                >
-                                <span class="text-[10px] text-[var(--muted)]"
-                                  >{tx.duplicate_reason || ""}</span
-                                >
-                              </div>
-                              <div><span class="text-[var(--muted)]">Date:</span> {match.date}</div>
-                              <div>
-                                <span class="text-[var(--muted)]">Account:</span>
-                                {match.account || "—"}
-                              </div>
-                              <div>
-                                <span class="text-[var(--muted)]">Amount:</span>
-                                {formatMoney(match.amount || 0)}
-                              </div>
-                              <div>
-                                <span class="text-[var(--muted)]">Description:</span>
-                                {match.description || "—"}
-                              </div>
-                              <div>
-                                <span class="text-[var(--muted)]">Category:</span>
-                                {match.category || "—"}
-                              </div>
-                            </div>
-                          </div>
-                          <div class="mt-2 flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onclick={() => {
-                                includedStaged[idx] = false;
-                                comparingDuplicateIndex = null;
-                              }}
-                              class="px-2.5 py-1 rounded border border-[var(--border)] hover:border-[var(--loss)] text-[var(--loss)] cursor-pointer"
-                            >
-                              Skip Duplicate
-                            </button>
-                            <button
-                              type="button"
-                              onclick={() => {
-                                includedStaged[idx] = true;
-                                comparingDuplicateIndex = null;
-                              }}
-                              class="px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-                            >
-                              Import Anyway
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    {/if}
-                  {/each}
-                </tbody>
-              </table>
-            </div>
+                  {/if}
+                {/each}
+              </tbody>
+            </table>
           </div>
-        {/if}
+
+          <!-- Sticky Bottom Commit Bar -->
+          <div
+            class="px-4 py-3 border-t border-[var(--border)] bg-[var(--surface-elevated)]/40 flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-[var(--muted)]" for="smart-target-file">Save to:</label>
+              <input
+                id="smart-target-file"
+                type="text"
+                list="smart-target-files"
+                bind:value={targetFile}
+                placeholder="import.beancount"
+                class="w-44 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] font-mono outline-none"
+              />
+              <datalist id="smart-target-files">
+                <option value="import.beancount"></option>
+                {#each ledgerFiles as lf}
+                  <option value={lf}></option>
+                {/each}
+              </datalist>
+
+              <div class="relative">
+                <button
+                  type="button"
+                  onclick={() => (commitOptionsOpen = !commitOptionsOpen)}
+                  class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  Options {commitOptionsOpen ? "▴" : "▾"}
+                </button>
+                {#if commitOptionsOpen}
+                  <div
+                    class="absolute left-0 bottom-full mb-1.5 w-72 rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-lg p-3 space-y-2 z-20"
+                  >
+                    <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
+                      <input type="checkbox" bind:checked={groupByDate} />
+                      <span>Create 1 entry per date (club entries)</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
+                      <input type="checkbox" bind:checked={flagForReview} />
+                      <span>
+                        Mark transactions with <code class="font-mono text-[var(--text)]">!</code>
+                        for review
+                      </span>
+                    </label>
+                    {#if closingBalance}
+                      <label class="flex items-center gap-2 text-[var(--muted)] cursor-pointer">
+                        <input type="checkbox" bind:checked={includeClosingBalance} />
+                        <span>
+                          Append closing <code class="font-mono text-[var(--text)]">balance</code>
+                          ({closingBalance.date}: {formatMoney(closingBalance.amount)}
+                          {closingBalance.currency})
+                        </span>
+                      </label>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            </div>
+
+            {#if !runtime.readonly}
+              <div class="flex flex-wrap items-center gap-2">
+                {#if lastImportBatch}
+                  <button
+                    type="button"
+                    disabled={undoingImport}
+                    onclick={undoLastImport}
+                    class="px-3 py-1.5 rounded-lg border border-[var(--loss)]/40 text-[var(--loss)] hover:bg-[var(--loss)]/10 disabled:opacity-40 cursor-pointer"
+                  >
+                    {undoingImport
+                      ? "Reverting…"
+                      : `Undo Last Import (${lastImportBatch.committed_count})`}
+                  </button>
+                {/if}
+                <button
+                  type="button"
+                  disabled={selectedStagedCount === 0 || !baseAccount.trim()}
+                  onclick={openReviewLedgerModal}
+                  class="px-3 py-1.5 rounded-lg border border-[var(--accent)] text-[var(--accent)] font-medium hover:bg-[var(--accent)]/10 disabled:opacity-40 cursor-pointer"
+                >
+                  Review / Edit Ledger ({selectedStagedCount})
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedStagedCount === 0 || !baseAccount.trim() || smartCommitting}
+                  onclick={() => commitStaged(false)}
+                  class="px-4 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                >
+                  {smartCommitting ? "Committing…" : `Quick Commit (${selectedStagedCount})`}
+                </button>
+              </div>
+            {/if}
+          </div>
+        </div>
       </div>
-    </div>
+    {/if}
   {:else if importMode === "template"}
     <ClassicTemplateEditor
       {templates}

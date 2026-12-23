@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **Adaptive Full-Width Bank Import Workspace (Workstream 3)**: Redesigned `Smart Ingestion` in `frontend/src/lib/components/LedgerImportPanel.svelte` from a permanent 4/8 split into an adaptive 1-screen workspace—showing a focused centered upload & source card before a statement is loaded (with collapsible format/delimiter options and Undo Last Import), then collapsing the upload/account/profile controls into a compact 1-row context bar so the staging table uses 100% width with a bottom commit bar (`Save to`, `Options ▾`, `Undo Last Import`, `Review / Edit Ledger`, `Quick Commit`).
+
 - **Notification Bell Grouping & Persistent Snooze/Dismiss (Workstream 6)**: Added `GET /api/alerts/state` and `POST /api/alerts/state` (`internal/server/alert_state.go`, `alert_state_test.go`, `internal/server/server.go`) storing dismissed and snoozed alert states in SQLite `metadata` (`alert_states`) with automatic expiry pruning; upgraded the header Notification Bell popover (`frontend/src/routes/+layout.svelte`) to group alerts into **Action Needed** vs **Reminders**, added **Snooze 7d** and **Restore hidden** controls, synced state with the backend (with `localStorage` migration/fallback), and respected read-only mode.
 
 - **Align Settings → Features With Refined 5-Pillar Navigation**: Updated `getPillarFeatureGroups()` and `CORE_PILLAR_STATIC_MODULES` in `frontend/src/lib/features.ts` so `Inv. Timeline` sits under **Wealth** (not **Spend & Budget**), `Income` sits beside `Expenses`/`Budgets`/`Recurring`, `Wealth` uses `Overview`, `Inv. Timeline`, and `Investment Income`, `Plan & Tax` uses `Projection → ...` and `Goals` (not `FIRE & Goals`), `Data & Ledger` separates `Import` and `Sheets`, and `Today` is labeled `Dashboard`.
