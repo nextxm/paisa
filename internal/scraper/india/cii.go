@@ -12,8 +12,12 @@ import (
 )
 
 func GetCostInflationIndex() ([]*cii.CII, error) {
+	return getCostInflationIndexFromURL("https://india.finbodhi.com/api/cii/v2.json")
+}
+
+func getCostInflationIndexFromURL(url string) ([]*cii.CII, error) {
 	log.Info("Fetching Cost Inflation Index from Purified Bytes")
-	resp, err := httpclient.Get("https://india.finbodhi.com/api/cii/v2.json")
+	resp, err := httpclient.Get(url)
 	if err != nil {
 		return nil, err
 	}
