@@ -2,6 +2,8 @@
 
 ### Unreleased — Future changes
 
+- **3-Bucket Retirement Strategy Planner & Visualizer (`Plan & Tax → Projection → 3-Bucket Strategy`)**: Added `internal/projection/buckets` (`buckets.go`, `buckets_test.go`) and `POST /api/projection/buckets` (`internal/server/projection_buckets.go`, `routes_planning.go`, gated by `planning.buckets`) to auto-classify active `(Account, Commodity)` holdings into Cash (`b1`), Income (`b2`), Growth (`b3`), or Excluded using account liquidity, lock-in dates, maturity dates, and commodity metadata, compute setup transfers, and run 30-year withdrawal/refill simulations (including early bear-market stress tests). Added `BucketStrategyWorkspace.svelte`, `bucket_helpers.ts`, `bucket_helpers.test.ts`, and wired the `3-Bucket Strategy` sub-view into `PlanningWorkspace.svelte` with a right-hand slide-over Configure drawer featuring an account-grouped Visual Pill Picker, filter chips, and bulk assignment.
+
 - **Fix Boolean Schema Default Rendering in Settings (`auto_sync_on_change`)**: Updated `ConfigSchemaField.svelte` to use `Boolean(value ?? schema.default)` for boolean checkboxes so settings with `"default": true` (like `auto_sync_on_change`) render checked when omitted from `paisa.yaml` instead of falsely appearing unchecked.
 
 - **Unique Icons Across Left Sidebar Navigation**: Differentiated duplicate icons in `pillarSubItems` (`frontend/src/routes/+layout.svelte`) so every parent pillar and sub-item has a distinct icon (`Inv. Timeline` → `Calendar`, `Investment Income` → `Briefcase`, `Projection` → `LineChart`, `Sheets` → `FileSpreadsheet`, `Market Prices` → `Globe`).

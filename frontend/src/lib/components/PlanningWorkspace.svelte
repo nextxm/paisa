@@ -18,6 +18,7 @@
     type ProjectionPoint
   } from "$lib/components/ProjectionChart.svelte";
   import PlanningSubtools from "$lib/components/PlanningSubtools.svelte";
+  import BucketStrategyWorkspace from "$lib/components/BucketStrategyWorkspace.svelte";
   import MonthYearSelect from "$lib/components/MonthYearSelect.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
@@ -49,7 +50,7 @@
     type SavedProjectionSettings
   } from "$lib/projection_helpers";
 
-  type PlanningTab = "projection" | "goals" | "whatif" | "drawdown";
+  type PlanningTab = "projection" | "goals" | "whatif" | "drawdown" | "buckets";
   type ProjectionMode = "simple" | "montecarlo";
   type ScenarioKey = "expected" | "conservative" | "optimistic";
 
@@ -115,7 +116,13 @@
     targetDate: string;
   }
 
-  const planningTabs: readonly PlanningTab[] = ["projection", "goals", "whatif", "drawdown"];
+  const planningTabs: readonly PlanningTab[] = [
+    "projection",
+    "goals",
+    "whatif",
+    "drawdown",
+    "buckets"
+  ];
 
   let {
     embedded = false,
@@ -957,6 +964,17 @@
           onclick={() => selectTab("drawdown")}
         >
           Drawdown
+        </button>
+      {/if}
+      {#if isFeatureEnabled($featuresStore, "planning", "buckets")}
+        <button
+          type="button"
+          class="pb-2.5 border-b-2 cursor-pointer whitespace-nowrap {activeTab === 'buckets'
+            ? 'border-[var(--accent)] font-semibold text-[var(--text)]'
+            : 'border-transparent text-[var(--muted)]'}"
+          onclick={() => selectTab("buckets")}
+        >
+          3-Bucket Strategy
         </button>
       {/if}
     </div>
@@ -2025,6 +2043,8 @@
         {/if}
       </div>
     </div>
+  {:else if activeTab === "buckets"}
+    <BucketStrategyWorkspace />
   {:else}
     <PlanningSubtools tool={activeTab} />
   {/if}

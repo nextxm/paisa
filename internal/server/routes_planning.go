@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	projectionbuckets "github.com/ananthakumaran/paisa/internal/projection/buckets"
 	"github.com/ananthakumaran/paisa/internal/server/goal"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -67,6 +68,17 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		}
 		requestDB, telemetry := beginRequestTelemetry(db)
 		result := GetProjectionDrawdown(requestDB, req)
+		telemetry.writeHeaders(c)
+		c.JSON(200, result)
+	})
+
+	router.POST("/api/projection/buckets", FeatureMiddleware("planning", "buckets"), func(c *gin.Context) {
+		var req projectionbuckets.SimulationRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			req = projectionbuckets.SimulationRequest{}
+		}
+		requestDB, telemetry := beginRequestTelemetry(db)
+		result := GetProjectionBuckets(requestDB, req)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})

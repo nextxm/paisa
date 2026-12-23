@@ -255,6 +255,11 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
         id: "drawdown",
         label: "Drawdown",
         description: "Post-retirement withdrawal simulation"
+      },
+      {
+        id: "buckets",
+        label: "3-Bucket Strategy",
+        description: "Multi-year retirement cash, income, and growth buckets"
       }
     ]
   },
@@ -530,10 +535,11 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
           label: "Projection & Goals",
           description: "Projection (Simple / Monte Carlo, What-If, Drawdown) and Goals",
           moduleId: "planning",
-          items: pickTabs("planning", ["projection", "whatif", "drawdown", "goals"], {
+          items: pickTabs("planning", ["projection", "whatif", "drawdown", "buckets", "goals"], {
             projection: "Projection → Simple / Monte Carlo",
             whatif: "Projection → What-If",
             drawdown: "Projection → Drawdown",
+            buckets: "Projection → 3-Bucket Strategy",
             goals: "Goals"
           })
         },

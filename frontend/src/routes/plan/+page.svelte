@@ -32,7 +32,8 @@
       return (
         isFeatureEnabled($featuresStore, "planning", "projection") ||
         isFeatureEnabled($featuresStore, "planning", "whatif") ||
-        isFeatureEnabled($featuresStore, "planning", "drawdown")
+        isFeatureEnabled($featuresStore, "planning", "drawdown") ||
+        isFeatureEnabled($featuresStore, "planning", "buckets")
       );
     }
     if (tab === "goals") return isFeatureEnabled($featuresStore, "planning", "goals");

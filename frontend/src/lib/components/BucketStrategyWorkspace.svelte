@@ -1,0 +1,763 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { apiPost, formatMoney } from "$lib/api";
+  import TabLoading from "$lib/components/TabLoading.svelte";
+  import {
+    clearSavedBucketSettings,
+    groupHoldingsByAccount,
+    loadSavedBucketSettings,
+    saveBucketSettings,
+    type BucketHolding,
+    type BucketKey,
+    type BucketScenario,
+    type RefillRule
+  } from "$lib/bucket_helpers";
+
+  interface YearRow {
+    year: number;
+    market_regime: string;
+    equity_return_pct: number;
+    expense: number;
+    b1_end: number;
+    b2_end: number;
+    b3_end: number;
+    total_end: number;
+    refill_action: string;
+    shortfall: number;
+  }
+
+  interface SetupTransfer {
+    from: BucketKey;
+    to: BucketKey;
+    amount: number;
+  }
+
+  interface BucketSimulationResult {
+    total_corpus: number;
+    annual_expenses: number;
+    inflation_rate: number;
+    crash_buffer_years: number;
+    target_buffer_years: number;
+    survived_years: number;
+    end_corpus: number;
+    b1_current: number;
+    b2_current: number;
+    b3_current: number;
+    b1_target: number;
+    b2_target: number;
+    b3_target: number;
+    setup_transfers?: SetupTransfer[];
+    schedule: YearRow[];
+  }
+
+  interface BucketsApiResponse {
+    holdings: BucketHolding[];
+    simulation: BucketSimulationResult;
+  }
+
+  const saved = loadSavedBucketSettings();
+  let annualExpenses = $state<number>(saved.annualExpenses ?? 0);
+  let b1TargetYears = $state<number>(saved.b1TargetYears);
+  let b2TargetYears = $state<number>(saved.b2TargetYears);
+  let refillRule = $state<RefillRule>(saved.refillRule);
+  let scenario = $state<BucketScenario>(saved.scenario);
+  let overrides = $state<Record<string, BucketKey>>(saved.overrides);
+
+  let loading = $state(true);
+  let error = $state("");
+  let data = $state<BucketsApiResponse | null>(null);
+  let drawerOpen = $state(false);
+  let activeView = $state<"chart" | "table">("chart");
+  let holdingSearch = $state("");
+  let activeFilter = $state<"all" | "custom" | BucketKey>("all");
+  let expandedAccounts = $state<Record<string, boolean>>({});
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const pillOptions: Array<{ key: BucketKey; label: string; activeClass: string }> = [
+    { key: "b1", label: "B1 Cash", activeClass: "bg-sky-500 text-white border-transparent" },
+    { key: "b2", label: "B2 Income", activeClass: "bg-amber-500 text-white border-transparent" },
+    { key: "b3", label: "B3 Growth", activeClass: "bg-emerald-500 text-white border-transparent" },
+    {
+      key: "exclude",
+      label: "Exclude",
+      activeClass: "bg-[var(--muted)] text-[var(--surface)] border-transparent"
+    }
+  ];
+
+  const monthlyExpense = $derived(Math.round((annualExpenses || 0) / 12));
+  const holdings = $derived(data?.holdings ?? []);
+  const sim = $derived(data?.simulation ?? null);
+  const groupedAccounts = $derived(groupHoldingsByAccount(holdings, holdingSearch, activeFilter));
+  const customOverrideCount = $derived(holdings.filter((h) => h.bucket !== h.auto_bucket).length);
+
+  function persistSettings() {
+    saveBucketSettings({
+      annualExpenses: annualExpenses > 0 ? annualExpenses : undefined,
+      b1TargetYears,
+      b2TargetYears,
+      refillRule,
+      scenario,
+      overrides
+    });
+  }
+
+  async function runSimulation(background = false) {
+    if (!background) loading = true;
+    error = "";
+    try {
+      const res = await apiPost<BucketsApiResponse>(
+        "/api/projection/buckets",
+        {
+          annual_expenses: annualExpenses > 0 ? annualExpenses : 0,
+          b1_target_years: b1TargetYears,
+          b2_target_years: b2TargetYears,
+          refill_rule: refillRule,
+          scenario,
+          overrides
+        },
+        { background: true }
+      );
+      data = res;
+      if (annualExpenses <= 0 && res.simulation?.annual_expenses > 0) {
+        annualExpenses = Math.round(res.simulation.annual_expenses);
+      }
+      // Auto-expand mixed accounts on initial load
+      if (Object.keys(expandedAccounts).length === 0) {
+        const next: Record<string, boolean> = {};
+        for (const g of groupHoldingsByAccount(res.holdings || [])) {
+          if (g.uniformBucket === "mixed") next[g.account] = true;
+        }
+        expandedAccounts = next;
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Failed to load 3-bucket simulation";
+    } finally {
+      loading = false;
+    }
+  }
+
+  function scheduleRefresh() {
+    persistSettings();
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      void runSimulation(true);
+    }, 180);
+  }
+
+  function setItemBucket(id: string, bucket: BucketKey, autoBucket: BucketKey) {
+    const next = { ...overrides };
+    if (bucket === autoBucket) {
+      delete next[id];
+    } else {
+      next[id] = bucket;
+    }
+    overrides = next;
+    scheduleRefresh();
+  }
+
+  function setGroupBucket(items: BucketHolding[], bucket: BucketKey) {
+    const next = { ...overrides };
+    for (const item of items) {
+      if (bucket === item.auto_bucket) {
+        delete next[item.id];
+      } else {
+        next[item.id] = bucket;
+      }
+    }
+    overrides = next;
+    scheduleRefresh();
+  }
+
+  function bulkAssignFiltered(bucket: BucketKey) {
+    const next = { ...overrides };
+    for (const g of groupedAccounts) {
+      for (const item of g.items) {
+        if (bucket === item.auto_bucket) {
+          delete next[item.id];
+        } else {
+          next[item.id] = bucket;
+        }
+      }
+    }
+    overrides = next;
+    scheduleRefresh();
+  }
+
+  function resetDefaults() {
+    clearSavedBucketSettings();
+    b1TargetYears = 2.0;
+    b2TargetYears = 5.0;
+    refillRule = "opportunistic";
+    scenario = "normal";
+    overrides = {};
+    annualExpenses = 0;
+    void runSimulation(false);
+  }
+
+  function bucketLabel(b: BucketKey): string {
+    if (b === "b1") return "B1";
+    if (b === "b2") return "B2";
+    if (b === "b3") return "B3";
+    return "Excluded";
+  }
+
+  onMount(() => {
+    void runSimulation(false);
+  });
+</script>
+
+{#if loading && !sim}
+  <TabLoading label="Loading 3-bucket strategy..." />
+{:else if error && !sim}
+  <div
+    class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-6 text-sm text-[var(--loss)]"
+  >
+    {error}
+  </div>
+{:else if sim}
+  {@const safeExp = Math.max(1, sim.annual_expenses)}
+  {@const cards = [
+    {
+      title: "Bucket 1 · Cash",
+      sub: `0–${b1TargetYears} yrs · 4.0% p.a.`,
+      current: sim.b1_current,
+      target: sim.b1_target,
+      barColor: "#0ea5e9"
+    },
+    {
+      title: "Bucket 2 · Income",
+      sub: `${b1TargetYears}–${b1TargetYears + b2TargetYears} yrs · 7.0% p.a.`,
+      current: sim.b2_current,
+      target: sim.b2_target,
+      barColor: "#f59e0b"
+    },
+    {
+      title: "Bucket 3 · Growth",
+      sub: `${b1TargetYears + b2TargetYears}+ yrs · 11.5% p.a.`,
+      current: sim.b3_current,
+      target: sim.b3_target,
+      barColor: "#10b981"
+    }
+  ]}
+
+  <div class="space-y-5">
+    <!-- Compact Toolbar -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-base font-semibold tracking-tight">3-Bucket Retirement Strategy</h2>
+        <p class="text-xs text-[var(--muted)] mt-0.5 tabular-nums">
+          Included Corpus <strong class="text-[var(--text)]">{formatMoney(sim.total_corpus)}</strong
+          >
+          · Crash Buffer
+          <strong
+            class={sim.crash_buffer_years >= sim.target_buffer_years
+              ? "text-[var(--gain)]"
+              : "text-[var(--warning)]"}
+          >
+            {sim.crash_buffer_years.toFixed(1)} yrs
+          </strong>
+          · 30-Yr Survival
+          <strong class={sim.survived_years >= 30 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
+            {sim.survived_years >= 30
+              ? `30+ yrs (${formatMoney(sim.end_corpus)})`
+              : `${sim.survived_years} yrs`}
+          </strong>
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <label
+          class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)]"
+        >
+          <span class="text-[var(--muted)]">Expense/mo</span>
+          <input
+            type="number"
+            min="0"
+            step="5000"
+            value={monthlyExpense}
+            oninput={(e) => {
+              const v = Number((e.currentTarget as HTMLInputElement).value || 0);
+              annualExpenses = Math.max(0, v * 12);
+              scheduleRefresh();
+            }}
+            class="w-24 bg-transparent font-semibold tabular-nums focus:outline-none text-right"
+          />
+        </label>
+
+        <select
+          bind:value={scenario}
+          onchange={scheduleRefresh}
+          class="px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]"
+        >
+          <option value="normal">Steady Market</option>
+          <option value="crash">Early Bear Market (Yr 1–2)</option>
+          <option value="inflation">High Inflation (8.5%)</option>
+        </select>
+
+        <button
+          type="button"
+          onclick={() => (drawerOpen = true)}
+          class="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] font-medium cursor-pointer"
+        >
+          Configure ({holdings.length})
+        </button>
+      </div>
+    </div>
+
+    <!-- Hero: 3 Bucket Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {#each cards as c}
+        {@const delta = c.current - c.target}
+        {@const runway = c.current / safeExp}
+        {@const pct = c.target > 0 ? Math.min(100, Math.round((c.current / c.target) * 100)) : 100}
+        <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-semibold">{c.title}</div>
+              <div class="text-xs text-[var(--muted)]">{c.sub}</div>
+            </div>
+            <span
+              class="text-xs px-2 py-0.5 rounded-full font-medium tabular-nums {delta >= 0
+                ? 'bg-[var(--gain)]/15 text-[var(--gain)]'
+                : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
+            >
+              {delta >= 0 ? `+${formatMoney(delta)}` : formatMoney(delta)}
+            </span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span class="text-2xl font-semibold tabular-nums">{formatMoney(c.current)}</span>
+            <span class="text-xs text-[var(--muted)] tabular-nums"
+              >{runway.toFixed(1)} yrs runway</span
+            >
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--border)] overflow-hidden">
+            <div class="h-full rounded-full" style="width: {pct}%; background: {c.barColor};"></div>
+          </div>
+        </div>
+      {/each}
+    </div>
+
+    <!-- Subtle 1-Line Rebalance Banner -->
+    <div
+      class="rounded-lg bg-[var(--surface)] border border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+    >
+      {#if sim.setup_transfers && sim.setup_transfers.length > 0}
+        <span class="text-[var(--muted)]">
+          Suggested setup:
+          {#each sim.setup_transfers as t, idx}
+            {#if idx > 0}
+              ·
+            {/if}
+            Move <strong class="text-[var(--text)]">{formatMoney(t.amount)}</strong>
+            {bucketLabel(t.from)} → {bucketLabel(t.to)}
+          {/each}
+        </span>
+      {:else}
+        <span class="text-[var(--gain)] font-medium">
+          All safety buckets funded to target runway ({sim.target_buffer_years.toFixed(1)} yrs).
+        </span>
+      {/if}
+      <span class="text-[var(--muted)] font-medium">B3 → B2 → B1 → Expenses</span>
+    </div>
+
+    <!-- Tabbed Visualization Card -->
+    <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div
+          class="inline-flex items-center gap-1 p-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-xs"
+        >
+          <button
+            type="button"
+            onclick={() => (activeView = "chart")}
+            class="px-3 py-1 rounded-md cursor-pointer {activeView === 'chart'
+              ? 'bg-[var(--accent)] text-white font-medium'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            30-Yr Trajectory
+          </button>
+          <button
+            type="button"
+            onclick={() => (activeView = "table")}
+            class="px-3 py-1 rounded-md cursor-pointer {activeView === 'table'
+              ? 'bg-[var(--accent)] text-white font-medium'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            Refill Schedule
+          </button>
+        </div>
+
+        {#if activeView === "chart"}
+          <div class="flex items-center gap-4 text-xs text-[var(--muted)]">
+            <span class="inline-flex items-center gap-1.5"
+              ><span class="w-2.5 h-2.5 rounded-sm inline-block bg-sky-500"></span>B1 Cash</span
+            >
+            <span class="inline-flex items-center gap-1.5"
+              ><span class="w-2.5 h-2.5 rounded-sm inline-block bg-amber-500"></span>B2 Income</span
+            >
+            <span class="inline-flex items-center gap-1.5"
+              ><span class="w-2.5 h-2.5 rounded-sm inline-block bg-emerald-500"></span>B3 Growth</span
+            >
+          </div>
+        {/if}
+      </div>
+
+      {#if activeView === "chart"}
+        {@const maxTotal = Math.max(1, ...sim.schedule.map((r) => r.total_end))}
+        {@const chartW = 656}
+        {@const chartH = 200}
+        {@const padL = 52}
+        {@const barW = Math.max(4, chartW / Math.max(1, sim.schedule.length) - 3)}
+        <div class="w-full overflow-x-auto">
+          <svg viewBox="0 0 720 240" class="w-full min-w-[480px] h-60">
+            {#each [0, 1, 2, 3, 4] as step}
+              {@const val = (maxTotal * step) / 4}
+              {@const y = 12 + chartH - (chartH * step) / 4}
+              <line
+                x1={padL}
+                y1={y}
+                x2={padL + chartW}
+                y2={y}
+                stroke="var(--border)"
+                stroke-dasharray="3,3"
+              />
+              <text x={padL - 8} y={y + 4} text-anchor="end" font-size="11" fill="var(--muted)">
+                {formatMoney(val)}
+              </text>
+            {/each}
+            {#each sim.schedule as r, idx}
+              {@const x = padL + idx * (chartW / Math.max(1, sim.schedule.length)) + 1.5}
+              {@const h1 = (r.b1_end / maxTotal) * chartH}
+              {@const h2 = (r.b2_end / maxTotal) * chartH}
+              {@const h3 = (r.b3_end / maxTotal) * chartH}
+              {@const y1 = 12 + chartH - h1}
+              {@const y2 = y1 - h2}
+              {@const y3 = y2 - h3}
+              <rect {x} y={y1} width={barW} height={h1} fill="#0ea5e9" rx="1" />
+              <rect {x} y={y2} width={barW} height={h2} fill="#f59e0b" rx="1" />
+              <rect {x} y={y3} width={barW} height={h3} fill="#10b981" rx="1" />
+              {#if r.year === 1 || r.year % 5 === 0}
+                <text
+                  x={x + barW / 2}
+                  y={12 + chartH + 18}
+                  text-anchor="middle"
+                  font-size="11"
+                  fill="var(--muted)"
+                >
+                  Y{r.year}
+                </text>
+              {/if}
+            {/each}
+          </svg>
+        </div>
+      {:else}
+        <div class="overflow-x-auto max-h-96 overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead
+              class="uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)] sticky top-0 bg-[var(--surface)]"
+            >
+              <tr>
+                <th class="py-2 px-3 font-medium">Year</th>
+                <th class="py-2 px-3 font-medium">Market</th>
+                <th class="py-2 px-3 text-right font-medium">Expense</th>
+                <th class="py-2 px-3 text-right font-medium">B1 Cash</th>
+                <th class="py-2 px-3 text-right font-medium">B2 Income</th>
+                <th class="py-2 px-3 text-right font-medium">B3 Equity</th>
+                <th class="py-2 px-3 font-medium">Refill Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border)] tabular-nums">
+              {#each sim.schedule as r}
+                <tr>
+                  <td class="py-2 px-3 font-medium">Yr {r.year}</td>
+                  <td
+                    class="py-2 px-3 {r.equity_return_pct < 0
+                      ? 'text-[var(--loss)] font-medium'
+                      : 'text-[var(--muted)]'}"
+                  >
+                    {r.market_regime}
+                  </td>
+                  <td class="py-2 px-3 text-right">{formatMoney(r.expense)}</td>
+                  <td class="py-2 px-3 text-right">{formatMoney(r.b1_end)}</td>
+                  <td class="py-2 px-3 text-right">{formatMoney(r.b2_end)}</td>
+                  <td class="py-2 px-3 text-right font-semibold">{formatMoney(r.b3_end)}</td>
+                  <td class="py-2 px-3 text-[var(--muted)]">{r.refill_action}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  <!-- Right Slide-Over Configure Drawer -->
+  {#if drawerOpen}
+    <div
+      role="presentation"
+      onclick={() => (drawerOpen = false)}
+      class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
+    ></div>
+    <aside
+      class="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-[var(--surface)] border-l border-[var(--border)] shadow-2xl flex flex-col text-xs"
+    >
+      <div
+        class="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3 shrink-0"
+      >
+        <div>
+          <h3 class="text-sm font-semibold">Configure 3-Bucket Strategy</h3>
+          <p class="text-[11px] text-[var(--muted)]">
+            Changes update the dashboard live behind this drawer
+          </p>
+        </div>
+        <button
+          type="button"
+          onclick={() => (drawerOpen = false)}
+          class="px-2.5 py-1 rounded-md border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+        >
+          ✕ Close
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-5">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted)]"
+              >1 · Bucket Targets &amp; Refill Rule</span
+            >
+            <button
+              type="button"
+              onclick={resetDefaults}
+              class="text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              Reset Auto Defaults
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div
+              class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)]"
+            >
+              <div class="flex justify-between mb-1">
+                <label class="text-[var(--muted)]" for="b1-yrs">Bucket 1 Target (Cash)</label>
+                <span class="font-semibold tabular-nums">{b1TargetYears.toFixed(1)} yrs</span>
+              </div>
+              <input
+                id="b1-yrs"
+                type="range"
+                min="1"
+                max="4"
+                step="0.5"
+                bind:value={b1TargetYears}
+                oninput={scheduleRefresh}
+                class="w-full accent-sky-500"
+              />
+            </div>
+            <div
+              class="p-3 rounded-lg bg-[var(--surface-elevated)]/60 border border-[var(--border)]"
+            >
+              <div class="flex justify-between mb-1">
+                <label class="text-[var(--muted)]" for="b2-yrs">Bucket 2 Target (Income)</label>
+                <span class="font-semibold tabular-nums">{b2TargetYears.toFixed(1)} yrs</span>
+              </div>
+              <input
+                id="b2-yrs"
+                type="range"
+                min="2"
+                max="10"
+                step="0.5"
+                bind:value={b2TargetYears}
+                oninput={scheduleRefresh}
+                class="w-full accent-amber-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[var(--muted)] mb-1" for="refill-rule">Refill Rule</label>
+            <select
+              id="refill-rule"
+              bind:value={refillRule}
+              onchange={scheduleRefresh}
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)]"
+            >
+              <option value="opportunistic">Opportunistic (B3 → B2 when B3 &gt; +8%)</option>
+              <option value="annual">Annual Mechanical Rebalance</option>
+              <option value="threshold">Threshold (Refill B1 when &lt; 1 yr)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-3 pt-4 border-t border-[var(--border)]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-semibold uppercase tracking-wider text-[var(--muted)]">
+                2 · Account &amp; Asset Mapping ({holdings.length} Holdings)
+              </span>
+              <p class="text-[var(--muted)] mt-0.5">
+                Assign an account in 1 click, or expand mixed accounts.
+              </p>
+            </div>
+            <input
+              type="text"
+              bind:value={holdingSearch}
+              placeholder="Search account or ticker..."
+              class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)] w-48"
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              {#each [{ key: "all", label: `All (${holdings.length})` }, { key: "custom", label: `Overrides (${customOverrideCount})` }, { key: "b1", label: "B1" }, { key: "b2", label: "B2" }, { key: "b3", label: "B3" }, { key: "exclude", label: "Excluded" }] as chip}
+                <button
+                  type="button"
+                  onclick={() => (activeFilter = chip.key as typeof activeFilter)}
+                  class="px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer {activeFilter ===
+                  chip.key
+                    ? 'bg-[var(--accent)] text-white border-transparent'
+                    : 'bg-[var(--surface-elevated)] text-[var(--muted)] border-[var(--border)] hover:text-[var(--text)]'}"
+                >
+                  {chip.label}
+                </button>
+              {/each}
+            </div>
+
+            {#if holdingSearch.trim() !== ""}
+              <div class="flex items-center gap-1 text-[11px]">
+                <span class="text-[var(--muted)]">Bulk:</span>
+                {#each pillOptions as opt}
+                  <button
+                    type="button"
+                    onclick={() => bulkAssignFiltered(opt.key)}
+                    class="px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer"
+                  >
+                    → {opt.label.split(" ")[0]}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+
+          <div
+            class="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/30 overflow-hidden"
+          >
+            {#if groupedAccounts.length === 0}
+              <div class="p-4 text-center text-[var(--muted)]">No matching holdings.</div>
+            {:else}
+              {#each groupedAccounts as grp}
+                {@const isExpanded = Boolean(expandedAccounts[grp.account])}
+                <div>
+                  <div
+                    class="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-[var(--surface-elevated)]/50"
+                  >
+                    <button
+                      type="button"
+                      onclick={() =>
+                        (expandedAccounts = { ...expandedAccounts, [grp.account]: !isExpanded })}
+                      class="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer"
+                    >
+                      <span class="text-[var(--muted)] w-3">{isExpanded ? "▾" : "▸"}</span>
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-medium truncate">{grp.account}</span>
+                          <span class="text-[11px] text-[var(--muted)]">({grp.items.length})</span>
+                          {#if grp.uniformBucket === "mixed"}
+                            <span
+                              class="px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] text-[10px] font-medium"
+                            >
+                              Mixed
+                            </span>
+                          {/if}
+                        </div>
+                        <div class="text-[11px] text-[var(--muted)] tabular-nums">
+                          {formatMoney(grp.totalValue)}
+                        </div>
+                      </div>
+                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      {#each pillOptions as opt}
+                        <button
+                          type="button"
+                          onclick={() => setGroupBucket(grp.items, opt.key)}
+                          class="px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer {grp.uniformBucket ===
+                          opt.key
+                            ? opt.activeClass
+                            : 'bg-[var(--surface)] text-[var(--muted)] border-[var(--border)] hover:text-[var(--text)]'}"
+                        >
+                          {opt.label}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+
+                  {#if isExpanded}
+                    <div
+                      class="max-h-64 overflow-y-auto divide-y divide-[var(--border)]/60 border-t border-[var(--border)]/60"
+                    >
+                      {#each grp.items as it}
+                        <div
+                          class="pl-8 pr-3 py-2 bg-[var(--surface)]/50 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                              <span class="font-medium">{it.commodity}</span>
+                              {#if it.bucket !== it.auto_bucket}
+                                <span
+                                  class="px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] text-[10px]"
+                                >
+                                  Custom
+                                </span>
+                              {:else}
+                                <span
+                                  class="px-1.5 py-0.5 rounded bg-[var(--border)]/70 text-[var(--muted)] text-[10px]"
+                                >
+                                  Auto
+                                </span>
+                              {/if}
+                            </div>
+                            <div class="text-[11px] text-[var(--muted)]">
+                              {it.hint} ·
+                              <span class="tabular-nums font-medium text-[var(--text)]"
+                                >{formatMoney(it.value)}</span
+                              >
+                            </div>
+                          </div>
+                          <div class="flex items-center gap-1 shrink-0">
+                            {#each pillOptions as opt}
+                              <button
+                                type="button"
+                                onclick={() => setItemBucket(it.id, opt.key, it.auto_bucket)}
+                                class="px-2 py-0.5 rounded border text-[11px] cursor-pointer {it.bucket ===
+                                opt.key
+                                  ? opt.activeClass
+                                  : 'bg-[var(--surface)] text-[var(--muted)] border-[var(--border)] hover:text-[var(--text)]'}"
+                              >
+                                {opt.label}
+                              </button>
+                            {/each}
+                          </div>
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            {/if}
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3 border-t border-[var(--border)] flex items-center justify-between shrink-0 bg-[var(--surface)]"
+      >
+        <span class="text-[11px] text-[var(--muted)]">Settings saved locally in browser</span>
+        <button
+          type="button"
+          onclick={() => (drawerOpen = false)}
+          class="px-4 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium cursor-pointer"
+        >
+          Done
+        </button>
+      </div>
+    </aside>
+  {/if}
+{/if}

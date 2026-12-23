@@ -249,6 +249,32 @@ func TestIntegration_ProjectionDrawdownReturnsEnvelope(t *testing.T) {
 	assert.True(t, hasDelta)
 }
 
+func TestIntegration_ProjectionBucketsReturnsEnvelope(t *testing.T) {
+	loadTestConfig(t, false)
+	db := openTestDB(t)
+	router := Build(db, false)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/projection/buckets", strings.NewReader(`{
+		"annual_expenses": 1200000,
+		"b1_target_years": 2,
+		"b2_target_years": 5,
+		"scenario": "normal"
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var payload map[string]json.RawMessage
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&payload))
+	_, hasHoldings := payload["holdings"]
+	assert.True(t, hasHoldings, "response must contain holdings key")
+	_, hasSimulation := payload["simulation"]
+	assert.True(t, hasSimulation, "response must contain simulation key")
+	_, hasProfile := payload["profile"]
+	assert.True(t, hasProfile, "response must contain profile key")
+}
+
 // ---------------------------------------------------------------------------
 // Error envelope contract integration tests
 // ---------------------------------------------------------------------------
