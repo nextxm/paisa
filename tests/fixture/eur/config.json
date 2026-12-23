@@ -254,6 +254,11 @@
         "minimum": 40,
         "type": "integer"
       },
+      "auto_sync_on_change": {
+        "default": true,
+        "description": "Automatically sync journal when journal files or included files change on disk.",
+        "type": "boolean"
+      },
       "budget": {
         "additionalProperties": false,
         "description": "Configure how your monthly budgets behave, such as whether to roll over unspent funds.",

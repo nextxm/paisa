@@ -117,7 +117,9 @@ describe("regression", () => {
               "endLine",
               "transaction_end_line",
               "allow_legacy_auth",
-              "disable_multi_currency_prices"
+              "disable_multi_currency_prices",
+              "last_journal_sync",
+              "journal_watcher"
             ]
           });
 
