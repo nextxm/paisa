@@ -70,7 +70,7 @@ export const CORE_STATIC_MODULES: CoreStaticModuleMeta[] = [
 export const CORE_PILLAR_STATIC_MODULES: CoreStaticModuleMeta[] = [
   {
     id: "today",
-    label: "Today",
+    label: "Dashboard",
     route: "/",
     description: "Core financial overview and customizable widgets"
   },
@@ -454,27 +454,22 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
       "spend",
       "Spend & Budget",
       "/spend",
-      "Activity, Cash Flow, Expenses, Budgets, and Recurring",
+      "Cash Flow, Income, Expenses, Activity, Budgets, and Recurring",
       [
         {
           id: "spend_cashflow",
           label: "Cash Flow (Sub-views)",
-          items: [
-            ...pickTabs("cash_flow", ["cashflow", "statement", "sankey", "income"], {
-              cashflow: "Timeline & Liquidity",
-              statement: "P&L Statement",
-              sankey: "Money Flow",
-              income: "Income Timeline"
-            }),
-            ...pickTabs("wealth", ["inv_timeline"], {
-              inv_timeline: "Inv. Timeline"
-            })
-          ]
+          items: pickTabs("cash_flow", ["cashflow", "statement", "sankey"], {
+            cashflow: "Timeline & Liquidity",
+            statement: "P&L Statement",
+            sankey: "Money Flow"
+          })
         },
         {
           id: "spend_tabs",
-          label: "Expenses, Budgets & Recurring",
-          items: pickTabs("cash_flow", ["expenses", "budget", "recurring"], {
+          label: "Income, Expenses, Budgets & Recurring",
+          items: pickTabs("cash_flow", ["income", "expenses", "budget", "recurring"], {
+            income: "Income",
             expenses: "Expenses",
             budget: "Budgets",
             recurring: "Recurring"
@@ -492,7 +487,7 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
       "wealth",
       "Wealth",
       "/wealth",
-      "Overview & Assets, Investments, Allocation & Risk, Income & Maturity, and Debt & Credit",
+      "Overview, Investments, Inv. Timeline, Allocation & Risk, Investment Income, and Debt & Credit",
       [
         {
           id: "wealth_tabs",
@@ -503,18 +498,20 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
               "overview",
               "assets",
               "investments",
+              "inv_timeline",
               "allocation",
               "portfolio",
               "income",
               "liabilities"
             ],
             {
-              overview: "Overview & Assets → Net Worth",
-              assets: "Overview & Assets → Asset Register",
+              overview: "Overview → Net Worth",
+              assets: "Overview → Assets",
               investments: "Investments",
-              allocation: "Allocation & Risk → Targets & Rebalance",
-              portfolio: "Allocation & Risk → Portfolio Look-Through",
-              income: "Income & Maturity",
+              inv_timeline: "Inv. Timeline",
+              allocation: "Allocation & Risk → Targets",
+              portfolio: "Allocation & Risk → Portfolio",
+              income: "Investment Income",
               liabilities: "Debt & Credit"
             }
           )
@@ -526,18 +523,18 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
       "plan",
       "Plan & Tax",
       "/plan",
-      "Health & Review, FIRE & Goals, Tax & Lots, and Tax Schedules",
+      "Health & Review, Projection, Goals, Tax & Lots, and Tax Schedules",
       [
         {
-          id: "plan_fire",
-          label: "FIRE & Goals",
-          description: "Projection, Goals, What-If, and Drawdown",
+          id: "plan_projection",
+          label: "Projection & Goals",
+          description: "Projection (Simple / Monte Carlo, What-If, Drawdown) and Goals",
           moduleId: "planning",
-          items: pickTabs("planning", ["projection", "goals", "whatif", "drawdown"], {
-            projection: "Projection",
-            goals: "Goals",
-            whatif: "What-If",
-            drawdown: "Drawdown"
+          items: pickTabs("planning", ["projection", "whatif", "drawdown", "goals"], {
+            projection: "Projection → Simple / Monte Carlo",
+            whatif: "Projection → What-If",
+            drawdown: "Projection → Drawdown",
+            goals: "Goals"
           })
         },
         {
@@ -560,16 +557,16 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
       "data",
       "Data & Ledger",
       "/data",
-      "Import & Sheets, Journal Editor, Data Health, and Market Prices",
+      "Import, Sheets, Journal Editor, Data Health, and Market Prices",
       [
         {
           id: "data_ledger",
-          label: "Import & Sheets, Journal Editor, Data Health",
-          description: "Statement import, raw journal editor, sheets, and data health",
+          label: "Import, Sheets, Journal Editor & Data Health",
+          description: "Statement import, query sheets, raw journal editor, and data health",
           moduleId: "ledger",
           items: pickTabs("ledger", ["import", "sheets", "editor", "health"], {
-            import: "Import & Sheets → Import",
-            sheets: "Import & Sheets → Sheets",
+            import: "Import",
+            sheets: "Sheets",
             editor: "Journal Editor",
             health: "Data Health"
           })
