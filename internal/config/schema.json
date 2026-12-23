@@ -817,6 +817,31 @@
       "default": false,
       "description": "Set to true to disable warning logs for missing commodity prices and dates."
     },
+    "bucket_strategy": {
+      "description": "3-Bucket retirement strategy targets, refill rules, and holding overrides.",
+      "type": "object",
+      "properties": {
+        "annual_expenses": { "type": "number", "minimum": 0 },
+        "b1_target_years": { "type": "number", "minimum": 0.5 },
+        "b2_target_years": { "type": "number", "minimum": 0.5 },
+        "refill_rule": {
+          "type": "string",
+          "enum": ["opportunistic", "annual", "threshold"]
+        },
+        "scenario": {
+          "type": "string",
+          "enum": ["normal", "crash", "inflation"]
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["b1", "b2", "b3", "exclude"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "goals": {
       "description": "Track your progress towards financial milestones like retirement or specific savings targets.",
       "type": "object",

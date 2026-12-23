@@ -10,6 +10,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	projectionbuckets "github.com/ananthakumaran/paisa/internal/projection/buckets"
 	"github.com/ananthakumaran/paisa/internal/projection/dna"
+	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/server/assets"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -18,10 +19,8 @@ import (
 
 func collectBucketHoldings(db *gorm.DB) []projectionbuckets.Holding {
 	asOfDate := utils.ToDate(utils.Now())
-	var postings []posting.Posting
-	if err := db.Where("account LIKE ? AND date <= ?", "Assets:%", asOfDate).Order("date ASC, id ASC").Find(&postings).Error; err != nil {
-		return nil
-	}
+	postings := query.Init(db).UntilDate(asOfDate).AccountPrefix("Assets", "Income:CapitalGains").All()
+	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 
 	closedSet := make(map[string]bool)
 	for _, acc := range collectClosedAccounts(accounting.AllAccounts(db)) {
