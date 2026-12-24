@@ -36,6 +36,7 @@ import com.paisa.android.domain.AuthRepository
 import com.paisa.android.ui.screens.accounts.AccountsScreen
 import com.paisa.android.ui.screens.connect.ConnectScreen
 import com.paisa.android.ui.screens.dashboard.DashboardScreen
+import com.paisa.android.ui.screens.transactions.TransactionsScreen
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -141,8 +142,9 @@ private fun MainShell(
                 },
                 modifier = modifier,
             )
-            MainTab.TRANSACTIONS -> PlaceholderTab(
-                title = selectedAccountFilter?.let { "Transactions ($it)" } ?: "Transactions (Phase 3)",
+            MainTab.TRANSACTIONS -> TransactionsScreen(
+                accountFilter = selectedAccountFilter,
+                onClearAccountFilter = { selectedAccountFilter = null },
                 modifier = modifier,
             )
             MainTab.ADD -> PlaceholderTab(title = "Quick Add (Phase 4)", modifier = modifier)

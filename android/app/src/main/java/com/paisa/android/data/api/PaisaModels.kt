@@ -1,7 +1,26 @@
 package com.paisa.android.data.api
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.jsonPrimitive
+
+object FlexibleIdSerializer : KSerializer<String> {
+    override val descriptor = PrimitiveSerialDescriptor("FlexibleId", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+    override fun deserialize(decoder: Decoder): String {
+        return if (decoder is JsonDecoder) {
+            decoder.decodeJsonElement().jsonPrimitive.content
+        } else {
+            decoder.decodeString()
+        }
+    }
+}
 
 @Serializable
 data class SuccessResponse(
@@ -149,4 +168,39 @@ data class AccountTreeResponse(
 @Serializable
 data class ClosedAccountsResponse(
     @SerialName("closed_accounts") val closedAccounts: List<String> = emptyList(),
+)
+
+@Serializable
+data class PostingDto(
+    val id: Long = 0,
+    val date: String = "",
+    val account: String = "",
+    val amount: Double = 0.0,
+    @SerialName("original_amount") val originalAmount: Double = 0.0,
+    val commodity: String = "",
+    val payee: String = "",
+    val narration: String = "",
+    val status: String = "",
+    val tags: List<String> = emptyList(),
+    val note: String = "",
+)
+
+@Serializable
+data class TransactionDto(
+    @Serializable(with = FlexibleIdSerializer::class)
+    val id: String = "",
+    val date: String = "",
+    val payee: String = "",
+    val narration: String = "",
+    val note: String = "",
+    val status: String = "",
+    val tags: List<String> = emptyList(),
+    val postings: List<PostingDto> = emptyList(),
+)
+
+@Serializable
+data class TransactionsResponse(
+    val transactions: List<TransactionDto> = emptyList(),
+    @SerialName("total_count") val totalCount: Int = 0,
+    @SerialName("filtered_total") val filteredTotal: Double = 0.0,
 )

@@ -4,6 +4,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 interface PaisaApi {
     @GET("api/ping")
@@ -32,4 +33,14 @@ interface PaisaApi {
 
     @GET("api/account/closed")
     suspend fun getClosedAccounts(): Response<ClosedAccountsResponse>
+
+    @GET("api/transaction")
+    suspend fun getTransactions(
+        @Query("q") query: String? = null,
+        @Query("account") account: String? = null,
+        @Query("date_from") dateFrom: String? = null,
+        @Query("date_to") dateTo: String? = null,
+        @Query("limit") limit: Int? = 50,
+        @Query("offset") offset: Int? = 0,
+    ): Response<TransactionsResponse>
 }

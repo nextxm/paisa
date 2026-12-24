@@ -6,27 +6,48 @@ import com.paisa.android.data.api.AlertStateRequest
 import com.paisa.android.data.api.ConfigResponse
 import com.paisa.android.data.api.DashboardResponse
 import com.paisa.android.data.api.PaisaApi
+import com.paisa.android.data.api.TransactionDto
+import com.paisa.android.data.api.TransactionsResponse
+import com.paisa.android.data.local.CachedEntryEntity
+import com.paisa.android.data.local.PaisaDao
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@Serializable
 data class DashboardBundle(
     val dashboard: DashboardResponse,
     val alerts: List<AlertItem>,
     val currencyCode: String,
     val locale: String,
     val isJournalDirty: Boolean,
+    val isFromCache: Boolean = false,
 )
 
+@Serializable
 data class AccountsBundle(
     val tree: List<AccountNode>,
     val closedAccounts: Set<String>,
+    val isFromCache: Boolean = false,
+)
+
+data class TransactionsBundle(
+    val transactions: List<TransactionDto>,
+    val totalCount: Int,
+    val currencyCode: String,
+    val locale: String,
+    val isFromCache: Boolean = false,
 )
 
 @Singleton
 class FinanceRepository @Inject constructor(
     private val api: PaisaApi,
+    private val dao: PaisaDao,
+    private val json: Json,
 ) {
     private var cachedConfig: ConfigResponse? = null
 
@@ -39,7 +60,12 @@ class FinanceRepository @Inject constructor(
             if (!resp.isSuccessful || resp.body() == null) {
                 error("Failed to load config (HTTP ${resp.code()})")
             }
-            resp.body()!!.also { cachedConfig = it }
+            resp.body()!!.also {
+                cachedConfig = it
+                saveCache(KEY_CONFIG, it)
+            }
+        }.recoverCatching { err ->
+            loadCache<ConfigResponse>(KEY_CONFIG)?.also { cachedConfig = it } ?: throw err
         }
     }
 
@@ -63,8 +89,11 @@ class FinanceRepository @Inject constructor(
                 currencyCode = config.config.defaultCurrency,
                 locale = config.config.locale,
                 isJournalDirty = config.isJournalDirty,
-            )
+                isFromCache = false,
+            ).also { saveCache(KEY_DASHBOARD, it) }
         }
+    }.recoverCatching { err ->
+        loadCache<DashboardBundle>(KEY_DASHBOARD)?.copy(isFromCache = true) ?: throw err
     }
 
     suspend fun dismissAlert(alertId: String): Result<Unit> = runCatching {
@@ -93,7 +122,80 @@ class FinanceRepository @Inject constructor(
             AccountsBundle(
                 tree = treeResp.body()!!.accounts,
                 closedAccounts = closedSet,
+                isFromCache = false,
+            ).also { saveCache(KEY_ACCOUNTS, it) }
+        }
+    }.recoverCatching { err ->
+        loadCache<AccountsBundle>(KEY_ACCOUNTS)?.copy(isFromCache = true) ?: throw err
+    }
+
+    suspend fun loadTransactions(
+        query: String? = null,
+        account: String? = null,
+        offset: Int = 0,
+        limit: Int = 50,
+    ): Result<TransactionsBundle> = runCatching {
+        val config = getConfig().getOrElse { ConfigResponse() }
+        val resp = api.getTransactions(
+            query = query?.takeIf { it.isNotBlank() },
+            account = account?.takeIf { it.isNotBlank() },
+            limit = limit,
+            offset = offset,
+        )
+        if (!resp.isSuccessful || resp.body() == null) {
+            error("Failed to load transactions (HTTP ${resp.code()})")
+        }
+        val body = resp.body()!!
+        if (query.isNullOrBlank() && account.isNullOrBlank() && offset == 0) {
+            saveCache(KEY_TRANSACTIONS, body)
+        }
+        TransactionsBundle(
+            transactions = body.transactions,
+            totalCount = body.totalCount,
+            currencyCode = config.config.defaultCurrency,
+            locale = config.config.locale,
+            isFromCache = false,
+        )
+    }.recoverCatching { err ->
+        if (query.isNullOrBlank() && account.isNullOrBlank() && offset == 0) {
+            val cached = loadCache<TransactionsResponse>(KEY_TRANSACTIONS)
+            val cfg = loadCache<ConfigResponse>(KEY_CONFIG) ?: ConfigResponse()
+            if (cached != null) {
+                return@recoverCatching TransactionsBundle(
+                    transactions = cached.transactions,
+                    totalCount = cached.totalCount,
+                    currencyCode = cfg.config.defaultCurrency,
+                    locale = cfg.config.locale,
+                    isFromCache = true,
+                )
+            }
+        }
+        throw err
+    }
+
+    private suspend inline fun <reified T> saveCache(key: String, value: T) {
+        runCatching {
+            dao.putCached(
+                CachedEntryEntity(
+                    cacheKey = key,
+                    payloadJson = json.encodeToString(value),
+                    updatedAtMillis = System.currentTimeMillis(),
+                )
             )
         }
+    }
+
+    private suspend inline fun <reified T> loadCache(key: String): T? {
+        return runCatching {
+            val entry = dao.getCached(key) ?: return null
+            json.decodeFromString<T>(entry.payloadJson)
+        }.getOrNull()
+    }
+
+    private companion object {
+        const val KEY_CONFIG = "config"
+        const val KEY_DASHBOARD = "dashboard"
+        const val KEY_ACCOUNTS = "accounts"
+        const val KEY_TRANSACTIONS = "transactions_recent"
     }
 }
