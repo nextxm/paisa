@@ -40,6 +40,7 @@ import com.paisa.android.data.api.AlertItem
 import com.paisa.android.data.api.PostingDto
 import com.paisa.android.domain.CurrencyFormatter
 import com.paisa.android.domain.DashboardBundle
+import com.paisa.android.ui.theme.PaisaColors
 
 @Composable
 fun DashboardScreen(
@@ -160,6 +161,7 @@ private fun DashboardContent(
                             Text(
                                 text = "Gain: ${CurrencyFormatter.format(networth.networth.gainAmount, currency, locale)} (${CurrencyFormatter.formatPercent(networth.xirr)})",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = if (networth.networth.gainAmount >= 0) PaisaColors.GainDark else PaisaColors.LossDark,
                             )
                         }
                     }
