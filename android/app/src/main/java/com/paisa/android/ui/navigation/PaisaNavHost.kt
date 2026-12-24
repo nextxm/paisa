@@ -1,11 +1,12 @@
 package com.paisa.android.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Home
@@ -25,9 +26,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -35,6 +36,7 @@ import com.paisa.android.data.api.AuthInterceptor
 import com.paisa.android.domain.AuthRepository
 import com.paisa.android.ui.screens.accounts.AccountsScreen
 import com.paisa.android.ui.screens.add.QuickAddScreen
+import com.paisa.android.ui.screens.budgets.BudgetsScreen
 import com.paisa.android.ui.screens.connect.ConnectScreen
 import com.paisa.android.ui.screens.dashboard.DashboardScreen
 import com.paisa.android.ui.screens.transactions.TransactionsScreen
@@ -82,7 +84,14 @@ fun PaisaNavHost(
             )
         }
         composable(Routes.MAIN) {
+            val context = LocalContext.current
             MainShell(
+                onOpenWeb = {
+                    val url = authRepository.savedServerUrl()
+                    if (url.isNotBlank()) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+                },
                 onLogout = {
                     scope.launch {
                         authRepository.logout()
@@ -99,6 +108,7 @@ fun PaisaNavHost(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainShell(
+    onOpenWeb: () -> Unit,
     onLogout: () -> Unit,
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
@@ -109,6 +119,9 @@ private fun MainShell(
             TopAppBar(
                 title = { Text("Paisa") },
                 actions = {
+                    IconButton(onClick = onOpenWeb) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open Web UI")
+                    }
                     IconButton(onClick = onLogout) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Disconnect")
                     }
@@ -149,14 +162,7 @@ private fun MainShell(
                 modifier = modifier,
             )
             MainTab.ADD -> QuickAddScreen(modifier = modifier)
-            MainTab.BUDGETS -> PlaceholderTab(title = "Budgets (Phase 5)", modifier = modifier)
+            MainTab.BUDGETS -> BudgetsScreen(modifier = modifier)
         }
-    }
-}
-
-@Composable
-private fun PlaceholderTab(title: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = title)
     }
 }

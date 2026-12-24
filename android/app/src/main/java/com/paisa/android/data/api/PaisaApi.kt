@@ -52,4 +52,7 @@ interface PaisaApi {
 
     @POST("api/parser/create-transaction")
     suspend fun createParsedTransaction(@Body request: CreateParsedTransactionRequest): Response<AddTransactionResponse>
+
+    @GET("api/budget")
+    suspend fun getBudget(): Response<BudgetResponse>
 }

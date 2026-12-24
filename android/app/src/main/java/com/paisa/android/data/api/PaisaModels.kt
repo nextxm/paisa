@@ -265,3 +265,23 @@ data class CreateParsedTransactionRequest(
     val amount: String = "",
     val commodity: String = "",
 )
+
+@Serializable
+data class BudgetAccountEntry(
+    val account: String = "",
+    val forecast: Double = 0.0,
+    val actual: Double = 0.0,
+    val available: Double = 0.0,
+)
+
+@Serializable
+data class BudgetMonthData(
+    val accounts: List<BudgetAccountEntry> = emptyList(),
+)
+
+@Serializable
+data class BudgetResponse(
+    val budgetsByMonth: Map<String, BudgetMonthData> = emptyMap(),
+    val checkingBalance: Double = 0.0,
+    val availableForBudgeting: Double = 0.0,
+)

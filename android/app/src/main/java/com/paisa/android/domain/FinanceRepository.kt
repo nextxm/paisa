@@ -3,6 +3,7 @@ package com.paisa.android.domain
 import com.paisa.android.data.api.AccountNode
 import com.paisa.android.data.api.AlertItem
 import com.paisa.android.data.api.AlertStateRequest
+import com.paisa.android.data.api.BudgetResponse
 import com.paisa.android.data.api.ConfigResponse
 import com.paisa.android.data.api.DashboardResponse
 import com.paisa.android.data.api.PaisaApi
@@ -38,6 +39,14 @@ data class AccountsBundle(
 data class TransactionsBundle(
     val transactions: List<TransactionDto>,
     val totalCount: Int,
+    val currencyCode: String,
+    val locale: String,
+    val isFromCache: Boolean = false,
+)
+
+@Serializable
+data class BudgetsBundle(
+    val budget: BudgetResponse,
     val currencyCode: String,
     val locale: String,
     val isFromCache: Boolean = false,
@@ -173,6 +182,22 @@ class FinanceRepository @Inject constructor(
         throw err
     }
 
+    suspend fun loadBudgets(): Result<BudgetsBundle> = runCatching {
+        val config = getConfig().getOrElse { ConfigResponse() }
+        val resp = api.getBudget()
+        if (!resp.isSuccessful || resp.body() == null) {
+            error("Failed to load budgets (HTTP ${resp.code()})")
+        }
+        BudgetsBundle(
+            budget = resp.body()!!,
+            currencyCode = config.config.defaultCurrency,
+            locale = config.config.locale,
+            isFromCache = false,
+        ).also { saveCache(KEY_BUDGETS, it) }
+    }.recoverCatching { err ->
+        loadCache<BudgetsBundle>(KEY_BUDGETS)?.copy(isFromCache = true) ?: throw err
+    }
+
     private suspend inline fun <reified T> saveCache(key: String, value: T) {
         runCatching {
             dao.putCached(
@@ -197,5 +222,6 @@ class FinanceRepository @Inject constructor(
         const val KEY_DASHBOARD = "dashboard"
         const val KEY_ACCOUNTS = "accounts"
         const val KEY_TRANSACTIONS = "transactions_recent"
+        const val KEY_BUDGETS = "budgets"
     }
 }

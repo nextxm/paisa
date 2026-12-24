@@ -128,4 +128,20 @@ class FinanceRepositoryTest {
         assertTrue(offline.getOrThrow().isFromCache)
         assertEquals("Coffee Shop", offline.getOrThrow().transactions.first().payee)
     }
+
+    @Test
+    fun `loadBudgets fetches monthly budget entries`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}"""))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"budgetsByMonth":{"2026-12":{"accounts":[{"account":"Expenses:Dining","forecast":500,"actual":320,"available":180}]}},"checkingBalance":2500,"availableForBudgeting":2000}"""
+            )
+        )
+
+        val result = repository.loadBudgets()
+        assertTrue(result.isSuccess)
+        val bundle = result.getOrThrow()
+        assertEquals(2500.0, bundle.budget.checkingBalance, 0.01)
+        assertEquals(320.0, bundle.budget.budgetsByMonth["2026-12"]?.accounts?.first()?.actual ?: 0.0, 0.01)
+    }
 }
