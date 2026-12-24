@@ -17,7 +17,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
 
-interface DraftSyncScheduler {
+fun interface DraftSyncScheduler {
     fun scheduleSync()
 }
 

@@ -83,7 +83,7 @@ class FinanceRepositoryTest {
     @Test
     fun `loadDashboard combines config, dashboard, and alerts`() = runTest {
         server.enqueue(MockResponse().setBody("""{"config":{"default_currency":"INR","locale":"en-IN"},"accounts":["Assets:Bank"]}"""))
-        server.enqueue(MockResponse().setBody("""{"networth":{"xirr":0.12,"networth":{"balanceAmount":100000,"netInvestmentAmount":80000,"gainAmount":20000}}}"""))
+        server.enqueue(MockResponse().setBody("""{"networth":{"xirr":0.12,"networth":{"balanceAmount":100000,"netInvestmentAmount":80000,"gainAmount":20000}},"checkingBalances":{"asset_breakdowns":{"Assets:Checking":{"group":"Assets:Checking","marketAmount":25000,"inactive":false}}},"expenses":{"2026-12":[{"date":"2026-12-10","account":"Expenses:Dining","amount":1200}]}}"""))
         server.enqueue(MockResponse().setBody("""{"as_of_date":"2026-12-24","counts":{"critical":1,"warning":0,"info":0,"total":1},"alerts":[{"id":"a1","severity":"critical","category":"budget","title":"Over budget","detail":"Dining exceeded"}]}"""))
 
         val result = repository.loadDashboard()
@@ -91,20 +91,25 @@ class FinanceRepositoryTest {
         val bundle = result.getOrThrow()
         assertEquals("INR", bundle.currencyCode)
         assertEquals(100000.0, bundle.dashboard.networth?.networth?.balanceAmount ?: 0.0, 0.01)
+        assertEquals(25000.0, bundle.dashboard.checkingBalances?.assetBreakdowns?.get("Assets:Checking")?.marketAmount ?: 0.0, 0.01)
+        assertEquals(1, bundle.dashboard.expenses["2026-12"]?.size)
         assertEquals(1, bundle.alerts.size)
         assertFalse(bundle.isFromCache)
     }
 
     @Test
-    fun `loadAccounts fetches tree and closed accounts`() = runTest {
+    fun `loadAccounts fetches tree, closed accounts, and balances`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}"""))
         server.enqueue(MockResponse().setBody("""{"accounts":[{"name":"Assets","full_name":"Assets","is_leaf":false,"children":[{"name":"Checking","full_name":"Assets:Checking","is_leaf":true}]}]}"""))
         server.enqueue(MockResponse().setBody("""{"closed_accounts":["Assets:Old"]}"""))
+        server.enqueue(MockResponse().setBody("""{"asset_breakdowns":{"Assets:Checking":{"group":"Assets:Checking","marketAmount":4200}}}"""))
 
         val result = repository.loadAccounts()
         assertTrue(result.isSuccess)
         val bundle = result.getOrThrow()
         assertEquals(1, bundle.tree.size)
         assertTrue(bundle.closedAccounts.contains("Assets:Old"))
+        assertEquals(4200.0, bundle.balances["Assets:Checking"] ?: 0.0, 0.01)
     }
 
     @Test

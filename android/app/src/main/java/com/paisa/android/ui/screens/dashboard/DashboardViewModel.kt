@@ -16,6 +16,7 @@ data class DashboardUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val data: DashboardBundle? = null,
+    val selectedExpenseMonth: String? = null,
     val errorMessage: String? = null,
 )
 
@@ -33,6 +34,10 @@ class DashboardViewModel @Inject constructor(
 
     fun refresh() = load(isRefresh = true)
 
+    fun selectExpenseMonth(month: String) {
+        _uiState.update { it.copy(selectedExpenseMonth = month) }
+    }
+
     private fun load(isRefresh: Boolean) {
         viewModelScope.launch {
             _uiState.update {
@@ -44,11 +49,16 @@ class DashboardViewModel @Inject constructor(
             }
             repository.loadDashboard()
                 .onSuccess { bundle ->
-                    _uiState.update {
-                        it.copy(
+                    val months = bundle.dashboard.expenses.keys.sorted()
+                    _uiState.update { current ->
+                        val chosenMonth = current.selectedExpenseMonth
+                            ?.takeIf { months.contains(it) }
+                            ?: months.lastOrNull()
+                        current.copy(
                             isLoading = false,
                             isRefreshing = false,
                             data = bundle,
+                            selectedExpenseMonth = chosenMonth,
                             errorMessage = null,
                         )
                     }

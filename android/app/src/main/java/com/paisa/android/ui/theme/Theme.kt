@@ -31,7 +31,7 @@ private val PaisaDarkColors = darkColorScheme(
 
 @Composable
 fun PaisaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(

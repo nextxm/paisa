@@ -1,6 +1,7 @@
 package com.paisa.android.ui.screens.transactions
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
@@ -28,9 +33,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +61,7 @@ fun TransactionsScreen(
     viewModel: TransactionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showDatePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(accountFilter) {
         viewModel.setAccountFilter(accountFilter)
@@ -67,6 +78,33 @@ fun TransactionsScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DateRangePreset.entries.forEach { preset ->
+                val label = if (preset == DateRangePreset.CUSTOM && state.datePreset == DateRangePreset.CUSTOM && state.dateFrom != null) {
+                    "${state.dateFrom} → ${state.dateTo}"
+                } else {
+                    preset.label
+                }
+                FilterChip(
+                    selected = state.datePreset == preset,
+                    onClick = {
+                        if (preset == DateRangePreset.CUSTOM) {
+                            showDatePicker = true
+                        } else {
+                            viewModel.selectDatePreset(preset)
+                        }
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
 
         if (!state.accountFilter.isNullOrBlank()) {
             InputChip(
@@ -147,6 +185,33 @@ fun TransactionsScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val pickerState = rememberDateRangePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.setCustomDateRange(
+                            pickerState.selectedStartDateMillis,
+                            pickerState.selectedEndDateMillis,
+                        )
+                        showDatePicker = false
+                    },
+                    enabled = pickerState.selectedStartDateMillis != null && pickerState.selectedEndDateMillis != null,
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DateRangePicker(
+                state = pickerState,
+                modifier = Modifier.height(420.dp),
+            )
         }
     }
 

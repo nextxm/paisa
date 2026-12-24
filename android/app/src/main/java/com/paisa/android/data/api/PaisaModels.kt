@@ -74,9 +74,9 @@ data class NetworthWrapper(
 
 @Serializable
 data class AssetBreakdown(
-    val name: String = "",
-    val balanceAmount: Double = 0.0,
-    val netInvestmentAmount: Double = 0.0,
+    val group: String = "",
+    val marketAmount: Double = 0.0,
+    val investmentAmount: Double = 0.0,
     val gainAmount: Double = 0.0,
     val xirr: Double = 0.0,
     val inactive: Boolean = false,
@@ -107,9 +107,17 @@ data class GoalSummary(
 )
 
 @Serializable
+data class InvestmentIncomeSummary(
+    @SerialName("ttm_dividend") val ttmDividend: Double = 0.0,
+    @SerialName("ttm_interest") val ttmInterest: Double = 0.0,
+)
+
+@Serializable
 data class DashboardResponse(
     val networth: NetworthWrapper? = null,
     val checkingBalances: CheckingBalancesWrapper? = null,
+    val investmentIncome: InvestmentIncomeSummary? = null,
+    val expenses: Map<String, List<PostingDto>> = emptyMap(),
     val cashFlows: List<CashFlowPeriod> = emptyList(),
     val goalSummaries: List<GoalSummary> = emptyList(),
 )
@@ -243,8 +251,10 @@ data class ParsedTransactionData(
     val narration: String = "",
     @SerialName("from_account") val fromAccount: String = "",
     @SerialName("to_account") val toAccount: String = "",
+    @Serializable(with = FlexibleIdSerializer::class)
     val amount: String = "",
-    val commodity: String = "",
+    val currency: String = "",
+    val direction: String = "",
 )
 
 @Serializable

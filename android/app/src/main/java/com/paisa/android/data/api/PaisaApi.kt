@@ -34,6 +34,9 @@ interface PaisaApi {
     @GET("api/account/closed")
     suspend fun getClosedAccounts(): Response<ClosedAccountsResponse>
 
+    @GET("api/assets/balance")
+    suspend fun getAssetsBalance(@Query("flat") flat: Boolean = true): Response<CheckingBalancesWrapper>
+
     @GET("api/transaction")
     suspend fun getTransactions(
         @Query("q") query: String? = null,

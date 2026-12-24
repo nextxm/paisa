@@ -12,13 +12,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import javax.inject.Inject
+
+enum class DateRangePreset(val label: String) {
+    ALL("All"),
+    THIS_MONTH("This Month"),
+    LAST_MONTH("Last Month"),
+    LAST_3_MONTHS("Last 3M"),
+    LAST_6_MONTHS("Last 6M"),
+    THIS_YEAR("This Year"),
+    CUSTOM("Custom"),
+}
 
 data class TransactionsUiState(
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
     val searchQuery: String = "",
     val accountFilter: String? = null,
+    val datePreset: DateRangePreset = DateRangePreset.ALL,
+    val dateFrom: String? = null,
+    val dateTo: String? = null,
     val transactions: List<TransactionDto> = emptyList(),
     val totalCount: Int = 0,
     val currencyCode: String = "USD",
@@ -45,6 +61,38 @@ class TransactionsViewModel @Inject constructor(
     fun setAccountFilter(account: String?) {
         if (_uiState.value.accountFilter == account) return
         _uiState.update { it.copy(accountFilter = account) }
+        load(reset = true)
+    }
+
+    fun selectDatePreset(preset: DateRangePreset) {
+        val today = LocalDate.now()
+        val (from, to) = when (preset) {
+            DateRangePreset.ALL -> null to null
+            DateRangePreset.THIS_MONTH -> today.withDayOfMonth(1).toString() to today.toString()
+            DateRangePreset.LAST_MONTH -> {
+                val prev = today.minusMonths(1)
+                prev.withDayOfMonth(1).toString() to prev.withDayOfMonth(prev.lengthOfMonth()).toString()
+            }
+            DateRangePreset.LAST_3_MONTHS -> today.minusMonths(3).toString() to today.toString()
+            DateRangePreset.LAST_6_MONTHS -> today.minusMonths(6).toString() to today.toString()
+            DateRangePreset.THIS_YEAR -> today.withDayOfYear(1).toString() to today.toString()
+            DateRangePreset.CUSTOM -> return
+        }
+        _uiState.update { it.copy(datePreset = preset, dateFrom = from, dateTo = to) }
+        load(reset = true)
+    }
+
+    fun setCustomDateRange(startMillis: Long?, endMillis: Long?) {
+        if (startMillis == null || endMillis == null) return
+        val from = Instant.ofEpochMilli(startMillis).atZone(ZoneOffset.UTC).toLocalDate().toString()
+        val to = Instant.ofEpochMilli(endMillis).atZone(ZoneOffset.UTC).toLocalDate().toString()
+        _uiState.update {
+            it.copy(
+                datePreset = DateRangePreset.CUSTOM,
+                dateFrom = from,
+                dateTo = to,
+            )
+        }
         load(reset = true)
     }
 
@@ -84,6 +132,8 @@ class TransactionsViewModel @Inject constructor(
             repository.loadTransactions(
                 query = state.searchQuery,
                 account = state.accountFilter,
+                dateFrom = state.dateFrom,
+                dateTo = state.dateTo,
                 offset = offset,
                 limit = 50,
             ).onSuccess { bundle ->

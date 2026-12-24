@@ -89,10 +89,10 @@ class QuickAddViewModel @Inject constructor(
                         it.copy(
                             isSubmitting = false,
                             mode = QuickAddMode.FORM,
-                            date = r.date.ifBlank { it.date },
+                            date = r.date.take(10).ifBlank { it.date },
                             payee = r.payee.ifBlank { it.payee },
-                            amount = r.amount.ifBlank { it.amount },
-                            commodity = r.commodity.ifBlank { it.commodity },
+                            amount = r.amount.takeIf { amt -> amt.isNotBlank() && amt != "0" } ?: it.amount,
+                            commodity = r.currency.ifBlank { it.commodity },
                             fromAccount = r.fromAccount.ifBlank { it.fromAccount },
                             toAccount = r.toAccount.ifBlank { it.toAccount },
                             narration = r.narration.ifBlank { it.narration },

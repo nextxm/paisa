@@ -33,6 +33,9 @@ data class DashboardBundle(
 data class AccountsBundle(
     val tree: List<AccountNode>,
     val closedAccounts: Set<String>,
+    val balances: Map<String, Double> = emptyMap(),
+    val currencyCode: String = "USD",
+    val locale: String = "en-US",
     val isFromCache: Boolean = false,
 )
 
@@ -114,9 +117,12 @@ class FinanceRepository @Inject constructor(
 
     suspend fun loadAccounts(): Result<AccountsBundle> = runCatching {
         coroutineScope {
+            val configDeferred = async { getConfig() }
             val treeDeferred = async { api.getAccountTree() }
             val closedDeferred = async { api.getClosedAccounts() }
+            val balanceDeferred = async { runCatching { api.getAssetsBalance(flat = true) }.getOrNull() }
 
+            val config = configDeferred.await().getOrElse { ConfigResponse() }
             val treeResp = treeDeferred.await()
             if (!treeResp.isSuccessful || treeResp.body() == null) {
                 error("Failed to load accounts (HTTP ${treeResp.code()})")
@@ -127,10 +133,22 @@ class FinanceRepository @Inject constructor(
             } else {
                 emptySet()
             }
+            val balanceResp = balanceDeferred.await()
+            val balances = if (balanceResp != null && balanceResp.isSuccessful) {
+                balanceResp.body()?.assetBreakdowns
+                    ?.entries
+                    ?.associate { (k, v) -> v.group.ifBlank { k } to v.marketAmount }
+                    .orEmpty()
+            } else {
+                emptyMap()
+            }
 
             AccountsBundle(
                 tree = treeResp.body()!!.accounts,
                 closedAccounts = closedSet,
+                balances = balances,
+                currencyCode = config.config.defaultCurrency,
+                locale = config.config.locale,
                 isFromCache = false,
             ).also { saveCache(KEY_ACCOUNTS, it) }
         }
@@ -141,6 +159,8 @@ class FinanceRepository @Inject constructor(
     suspend fun loadTransactions(
         query: String? = null,
         account: String? = null,
+        dateFrom: String? = null,
+        dateTo: String? = null,
         offset: Int = 0,
         limit: Int = 50,
     ): Result<TransactionsBundle> = runCatching {
@@ -148,6 +168,8 @@ class FinanceRepository @Inject constructor(
         val resp = api.getTransactions(
             query = query?.takeIf { it.isNotBlank() },
             account = account?.takeIf { it.isNotBlank() },
+            dateFrom = dateFrom?.takeIf { it.isNotBlank() },
+            dateTo = dateTo?.takeIf { it.isNotBlank() },
             limit = limit,
             offset = offset,
         )
@@ -155,7 +177,7 @@ class FinanceRepository @Inject constructor(
             error("Failed to load transactions (HTTP ${resp.code()})")
         }
         val body = resp.body()!!
-        if (query.isNullOrBlank() && account.isNullOrBlank() && offset == 0) {
+        if (query.isNullOrBlank() && account.isNullOrBlank() && dateFrom.isNullOrBlank() && dateTo.isNullOrBlank() && offset == 0) {
             saveCache(KEY_TRANSACTIONS, body)
         }
         TransactionsBundle(
@@ -166,7 +188,7 @@ class FinanceRepository @Inject constructor(
             isFromCache = false,
         )
     }.recoverCatching { err ->
-        if (query.isNullOrBlank() && account.isNullOrBlank() && offset == 0) {
+        if (query.isNullOrBlank() && account.isNullOrBlank() && dateFrom.isNullOrBlank() && dateTo.isNullOrBlank() && offset == 0) {
             val cached = loadCache<TransactionsResponse>(KEY_TRANSACTIONS)
             val cfg = loadCache<ConfigResponse>(KEY_CONFIG) ?: ConfigResponse()
             if (cached != null) {

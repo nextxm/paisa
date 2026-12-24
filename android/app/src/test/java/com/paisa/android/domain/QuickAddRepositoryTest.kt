@@ -137,4 +137,21 @@ class QuickAddRepositoryTest {
         assertEquals(0, dao.getPendingDrafts().size)
         newServer.shutdown()
     }
+
+    @Test
+    fun `parseText decodes Go ParseResult with numeric amount and currency`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"result":{"date":"2026-12-24T00:00:00Z","amount":150,"currency":"INR","payee":"BlueTokai","from_account":"Assets:Checking","to_account":"Expenses:Dining","direction":"expense"},"auto_create":false,"requires_confirmation":true}"""
+            )
+        )
+
+        val result = repository.parseText("150 coffee at BlueTokai")
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow().result
+        assertEquals("150", data.amount)
+        assertEquals("INR", data.currency)
+        assertEquals("BlueTokai", data.payee)
+        assertEquals("2026-12-24T00:00:00Z", data.date)
+    }
 }

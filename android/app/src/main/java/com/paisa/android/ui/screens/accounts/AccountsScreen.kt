@@ -1,6 +1,7 @@
 package com.paisa.android.ui.screens.accounts
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,9 +32,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.paisa.android.domain.CurrencyFormatter
 
 @Composable
 fun AccountsScreen(
@@ -40,6 +45,7 @@ fun AccountsScreen(
     viewModel: AccountsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isFlatMode = state.flatten || state.searchQuery.isNotBlank()
 
     Column(modifier = modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -50,8 +56,32 @@ fun AccountsScreen(
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = state.hideClosed,
+                onClick = viewModel::toggleHideClosed,
+                label = { Text("Hide Closed") },
+            )
+            FilterChip(
+                selected = state.hideZeroBalance,
+                onClick = viewModel::toggleHideZeroBalance,
+                label = { Text("Hide 0 Balance") },
+            )
+            FilterChip(
+                selected = state.flatten,
+                onClick = viewModel::toggleFlatten,
+                label = { Text("Flatten") },
+            )
+        }
 
         when {
             state.isLoading -> {
@@ -80,7 +110,7 @@ fun AccountsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    if (hasChildren && state.searchQuery.isBlank()) {
+                                    if (hasChildren && !isFlatMode) {
                                         viewModel.toggleExpanded(row.node.fullName)
                                     } else {
                                         onAccountClick(row.node.fullName)
@@ -94,24 +124,35 @@ fun AccountsScreen(
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (hasChildren && state.searchQuery.isBlank()) {
+                            if (hasChildren && !isFlatMode) {
                                 Icon(
                                     imageVector = if (row.isExpanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
                                     contentDescription = null,
                                     modifier = Modifier.padding(end = 8.dp),
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
-                                    text = if (state.searchQuery.isNotBlank()) row.node.fullName else row.node.name,
+                                    text = if (isFlatMode) row.node.fullName else row.node.name,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (hasChildren) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (hasChildren && !isFlatMode) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (row.balance != null) {
+                                Text(
+                                    text = CurrencyFormatter.format(row.balance, state.currencyCode, state.locale),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             if (row.isClosed) {
                                 AssistChip(
                                     onClick = { onAccountClick(row.node.fullName) },
                                     label = { Text("Closed") },
+                                    modifier = Modifier.padding(start = 8.dp),
                                 )
                             }
                         }

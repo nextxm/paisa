@@ -1,8 +1,10 @@
 package com.paisa.android.data.api
 
 import com.paisa.android.data.prefs.SessionStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -64,6 +66,7 @@ class AuthInterceptorTest {
         assertEquals("tok_123", recorded.getHeader("X-Auth"))
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `clears session and emits unauthorized event on 401`() = runTest {
         server.enqueue(MockResponse().setResponseCode(401))
@@ -77,7 +80,7 @@ class AuthInterceptorTest {
             .build()
 
         var emitted = false
-        val job = launch {
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
             interceptor.unauthorizedEvents.first()
             emitted = true
         }
