@@ -190,6 +190,134 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TransactionsResponse"
+  /api/ping:
+    get:
+      operationId: ping
+      summary: Health and reachability check
+      responses:
+        "200":
+          description: Server reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+  /api/auth/login:
+    post:
+      operationId: login
+      summary: Authenticate user and issue session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Session token and expiry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+  /api/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke current session token
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+  /api/transaction/add:
+    post:
+      operationId: addTransaction
+      summary: Append a new transaction to the add journal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddTransactionRequest"
+      responses:
+        "200":
+          description: Formatted entry and any validation errors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddTransactionResponse"
+  /api/parser/parse:
+    post:
+      operationId: parseTransaction
+      summary: Parse natural-language transaction text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParseTransactionRequest"
+      responses:
+        "200":
+          description: Parsed transaction preview and confidence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseTransactionResponse"
+  /api/parser/create-transaction:
+    post:
+      operationId: createParsedTransaction
+      summary: Parse text with optional overrides and append transaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateParsedTransactionRequest"
+      responses:
+        "200":
+          description: Created transaction entry and parser metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateParsedTransactionResponse"
+  /api/budget:
+    get:
+      operationId: getBudget
+      summary: Fetch monthly budgets and available checking balance
+      responses:
+        "200":
+          description: Budget summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetResponse"
+  /api/alerts/state:
+    get:
+      operationId: getAlertStates
+      summary: Fetch dismissed and snoozed alert states
+      responses:
+        "200":
+          description: Alert states map
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertStatesResponse"
+    post:
+      operationId: updateAlertStates
+      summary: Dismiss, snooze, or restore alerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertStateRequest"
+      responses:
+        "200":
+          description: Updated alert states map
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertStatesResponse"
 components:
   schemas:
     SuccessResponse:
@@ -752,3 +880,216 @@ components:
           type: integer
         filtered_total:
           type: number
+    LoginRequest:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    LoginResponse:
+      type: object
+      required:
+        - token
+        - expires_at
+        - username
+      properties:
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        username:
+          type: string
+    AddPostingRequest:
+      type: object
+      properties:
+        account:
+          type: string
+        amount:
+          type: string
+        commodity:
+          type: string
+        to_amount:
+          type: string
+        to_commodity:
+          type: string
+        exchange_rate:
+          type: string
+    AddTransactionRequest:
+      type: object
+      required:
+        - date
+      properties:
+        date:
+          type: string
+        payee:
+          type: string
+        narration:
+          type: string
+        from_account:
+          type: string
+        to_account:
+          type: string
+        amount:
+          type: string
+        commodity:
+          type: string
+        to_amount:
+          type: string
+        to_commodity:
+          type: string
+        exchange_rate:
+          type: string
+        postings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AddPostingRequest"
+    AddTransactionResponse:
+      type: object
+      required:
+        - success
+        - entry
+        - errors
+      properties:
+        success:
+          type: boolean
+        entry:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    ParseTransactionRequest:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+    ParseTransactionResponse:
+      type: object
+      required:
+        - result
+        - auto_create
+        - requires_confirmation
+      properties:
+        result:
+          type: object
+          additionalProperties: true
+        auto_create:
+          type: boolean
+        requires_confirmation:
+          type: boolean
+    CreateParsedTransactionRequest:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+        date:
+          type: string
+        payee:
+          type: string
+        narration:
+          type: string
+        from_account:
+          type: string
+        to_account:
+          type: string
+        amount:
+          type: string
+        commodity:
+          type: string
+        to_amount:
+          type: string
+        to_commodity:
+          type: string
+        exchange_rate:
+          type: string
+        suggestion_used:
+          type: integer
+        time_to_confirm_ms:
+          type: integer
+    CreateParsedTransactionResponse:
+      type: object
+      required:
+        - success
+        - entry
+        - errors
+      properties:
+        success:
+          type: boolean
+        entry:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        final_transaction:
+          $ref: "#/components/schemas/AddTransactionRequest"
+        parser_confidence:
+          type: object
+          additionalProperties: true
+        parser_suggestions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    BudgetResponse:
+      type: object
+      required:
+        - budgetsByMonth
+        - checkingBalance
+        - availableForBudgeting
+      properties:
+        budgetsByMonth:
+          type: object
+          additionalProperties: true
+        checkingBalance:
+          type: number
+        availableForBudgeting:
+          type: number
+        targets:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    AlertState:
+      type: object
+      properties:
+        dismissed:
+          type: boolean
+        snoozed_until:
+          type: string
+    AlertStatesResponse:
+      type: object
+      additionalProperties:
+        $ref: "#/components/schemas/AlertState"
+    AlertStateRequest:
+      type: object
+      required:
+        - action
+      properties:
+        action:
+          type: string
+          enum:
+            - dismiss
+            - snooze
+            - restore
+            - dismiss_all
+            - clear_all
+        id:
+          type: string
+        ids:
+          type: array
+          items:
+            type: string
+        days:
+          type: integer

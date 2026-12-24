@@ -158,6 +158,143 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/ping": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Health and reachability check */
+    get: operations["ping"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Authenticate user and issue session token */
+    post: operations["login"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/logout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revoke current session token */
+    post: operations["logout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/transaction/add": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Append a new transaction to the add journal */
+    post: operations["addTransaction"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/parser/parse": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Parse natural-language transaction text */
+    post: operations["parseTransaction"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/parser/create-transaction": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Parse text with optional overrides and append transaction */
+    post: operations["createParsedTransaction"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/budget": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Fetch monthly budgets and available checking balance */
+    get: operations["getBudget"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/alerts/state": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Fetch dismissed and snoozed alert states */
+    get: operations["getAlertStates"];
+    put?: never;
+    /** Dismiss, snooze, or restore alerts */
+    post: operations["updateAlertStates"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -394,6 +531,107 @@ export interface components {
       total_count?: number;
       filtered_total?: number;
     };
+    LoginRequest: {
+      username: string;
+      password: string;
+    };
+    LoginResponse: {
+      token: string;
+      /** Format: date-time */
+      expires_at: string;
+      username: string;
+    };
+    AddPostingRequest: {
+      account?: string;
+      amount?: string;
+      commodity?: string;
+      to_amount?: string;
+      to_commodity?: string;
+      exchange_rate?: string;
+    };
+    AddTransactionRequest: {
+      date: string;
+      payee?: string;
+      narration?: string;
+      from_account?: string;
+      to_account?: string;
+      amount?: string;
+      commodity?: string;
+      to_amount?: string;
+      to_commodity?: string;
+      exchange_rate?: string;
+      postings?: components["schemas"]["AddPostingRequest"][];
+    };
+    AddTransactionResponse: {
+      success: boolean;
+      entry: string;
+      errors: {
+        [key: string]: unknown;
+      }[];
+    };
+    ParseTransactionRequest: {
+      text: string;
+    };
+    ParseTransactionResponse: {
+      result: {
+        [key: string]: unknown;
+      };
+      auto_create: boolean;
+      requires_confirmation: boolean;
+    };
+    CreateParsedTransactionRequest: {
+      text: string;
+      date?: string;
+      payee?: string;
+      narration?: string;
+      from_account?: string;
+      to_account?: string;
+      amount?: string;
+      commodity?: string;
+      to_amount?: string;
+      to_commodity?: string;
+      exchange_rate?: string;
+      suggestion_used?: number;
+      time_to_confirm_ms?: number;
+    };
+    CreateParsedTransactionResponse: {
+      success: boolean;
+      entry: string;
+      errors: {
+        [key: string]: unknown;
+      }[];
+      final_transaction?: components["schemas"]["AddTransactionRequest"];
+      parser_confidence?: {
+        [key: string]: unknown;
+      };
+      parser_suggestions?: {
+        [key: string]: unknown;
+      }[];
+    };
+    BudgetResponse: {
+      budgetsByMonth: {
+        [key: string]: unknown;
+      };
+      checkingBalance: number;
+      availableForBudgeting: number;
+      targets?: {
+        [key: string]: unknown;
+      }[];
+    };
+    AlertState: {
+      dismissed?: boolean;
+      snoozed_until?: string;
+    };
+    AlertStatesResponse: {
+      [key: string]: components["schemas"]["AlertState"];
+    };
+    AlertStateRequest: {
+      /** @enum {string} */
+      action: "dismiss" | "snooze" | "restore" | "dismiss_all" | "clear_all";
+      id?: string;
+      ids?: string[];
+      days?: number;
+    };
   };
   responses: never;
   parameters: never;
@@ -625,6 +863,206 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TransactionsResponse"];
+        };
+      };
+    };
+  };
+  ping: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Server reachable */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SuccessResponse"];
+        };
+      };
+    };
+  };
+  login: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginRequest"];
+      };
+    };
+    responses: {
+      /** @description Session token and expiry */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LoginResponse"];
+        };
+      };
+    };
+  };
+  logout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Logged out */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SuccessResponse"];
+        };
+      };
+    };
+  };
+  addTransaction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AddTransactionRequest"];
+      };
+    };
+    responses: {
+      /** @description Formatted entry and any validation errors */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AddTransactionResponse"];
+        };
+      };
+    };
+  };
+  parseTransaction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ParseTransactionRequest"];
+      };
+    };
+    responses: {
+      /** @description Parsed transaction preview and confidence */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ParseTransactionResponse"];
+        };
+      };
+    };
+  };
+  createParsedTransaction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateParsedTransactionRequest"];
+      };
+    };
+    responses: {
+      /** @description Created transaction entry and parser metadata */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CreateParsedTransactionResponse"];
+        };
+      };
+    };
+  };
+  getBudget: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Budget summary */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BudgetResponse"];
+        };
+      };
+    };
+  };
+  getAlertStates: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Alert states map */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AlertStatesResponse"];
+        };
+      };
+    };
+  };
+  updateAlertStates: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AlertStateRequest"];
+      };
+    };
+    responses: {
+      /** @description Updated alert states map */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AlertStatesResponse"];
         };
       };
     };

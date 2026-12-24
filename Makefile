@@ -88,3 +88,12 @@ node2nix:
 	--node-env ./flake/node-env.nix \
 	--composition ./flake/default.nix \
 	--output ./flake/node-package.nix
+
+android-test:
+	cd android && ./gradlew testDebugUnitTest
+
+android-debug:
+	cd android && ./gradlew assembleDebug
+
+android-release:
+	cd android && ./gradlew assembleRelease
