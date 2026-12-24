@@ -13,6 +13,11 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.abs
 
+enum class AccountSortOrder(val label: String) {
+    VALUE_DESC("Sort: Value ↓"),
+    NAME_ASC("Sort: Name A–Z"),
+}
+
 data class FlatAccountRow(
     val node: AccountNode,
     val depth: Int,
@@ -24,9 +29,10 @@ data class FlatAccountRow(
 data class AccountsUiState(
     val isLoading: Boolean = true,
     val searchQuery: String = "",
-    val hideClosed: Boolean = false,
-    val hideZeroBalance: Boolean = false,
-    val flatten: Boolean = false,
+    val hideClosed: Boolean = true,
+    val hideZeroBalance: Boolean = true,
+    val flatten: Boolean = true,
+    val sortOrder: AccountSortOrder = AccountSortOrder.VALUE_DESC,
     val currencyCode: String = "USD",
     val locale: String = "en-US",
     val rows: List<FlatAccountRow> = emptyList(),
@@ -100,6 +106,18 @@ class AccountsViewModel @Inject constructor(
         rebuildRows()
     }
 
+    fun toggleSortOrder() {
+        _uiState.update {
+            val next = if (it.sortOrder == AccountSortOrder.VALUE_DESC) {
+                AccountSortOrder.NAME_ASC
+            } else {
+                AccountSortOrder.VALUE_DESC
+            }
+            it.copy(sortOrder = next)
+        }
+        rebuildRows()
+    }
+
     fun toggleExpanded(fullName: String) {
         if (!expandedNodes.add(fullName)) {
             expandedNodes.remove(fullName)
@@ -113,12 +131,20 @@ class AccountsViewModel @Inject constructor(
         val showFlat = state.flatten || query.isNotBlank()
         val result = mutableListOf<FlatAccountRow>()
 
+        fun isAllowedAccountRoot(fullName: String): Boolean =
+            fullName == "Assets" ||
+                fullName.startsWith("Assets:") ||
+                fullName == "Liabilities" ||
+                fullName.startsWith("Liabilities:")
+
         fun isNodeVisible(node: AccountNode): Boolean {
+            if (!isAllowedAccountRoot(node.fullName)) return false
+
             val isClosed = closedAccounts.contains(node.fullName)
             if (state.hideClosed && isClosed) return false
 
             val bal = balances[node.fullName]
-            if (state.hideZeroBalance && node.isLeaf && bal != null && abs(bal) < 0.005) {
+            if (state.hideZeroBalance && node.isLeaf && balances.isNotEmpty() && (bal == null || abs(bal) < 0.005)) {
                 return false
             }
 
@@ -129,8 +155,18 @@ class AccountsViewModel @Inject constructor(
             return true
         }
 
+        fun sortNodes(nodes: List<AccountNode>): List<AccountNode> {
+            return when (state.sortOrder) {
+                AccountSortOrder.NAME_ASC -> nodes.sortedBy { it.fullName.lowercase() }
+                AccountSortOrder.VALUE_DESC -> nodes.sortedWith(
+                    compareByDescending<AccountNode> { abs(balances[it.fullName] ?: 0.0) }
+                        .thenBy { it.fullName.lowercase() }
+                )
+            }
+        }
+
         fun traverse(nodes: List<AccountNode>, depth: Int) {
-            for (node in nodes) {
+            for (node in sortNodes(nodes)) {
                 if (!isNodeVisible(node)) continue
                 val isClosed = closedAccounts.contains(node.fullName)
                 val bal = balances[node.fullName]
@@ -169,6 +205,17 @@ class AccountsViewModel @Inject constructor(
         }
 
         traverse(rawTree, 0)
-        _uiState.update { it.copy(isLoading = false, rows = result, errorMessage = null) }
+        val finalRows = if (showFlat) {
+            when (state.sortOrder) {
+                AccountSortOrder.NAME_ASC -> result.sortedBy { it.node.fullName.lowercase() }
+                AccountSortOrder.VALUE_DESC -> result.sortedWith(
+                    compareByDescending<FlatAccountRow> { abs(it.balance ?: 0.0) }
+                        .thenBy { it.node.fullName.lowercase() }
+                )
+            }
+        } else {
+            result
+        }
+        _uiState.update { it.copy(isLoading = false, rows = finalRows, errorMessage = null) }
     }
 }

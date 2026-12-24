@@ -120,7 +120,8 @@ class FinanceRepository @Inject constructor(
             val configDeferred = async { getConfig() }
             val treeDeferred = async { api.getAccountTree() }
             val closedDeferred = async { api.getClosedAccounts() }
-            val balanceDeferred = async { runCatching { api.getAssetsBalance(flat = true) }.getOrNull() }
+            val assetBalanceDeferred = async { runCatching { api.getAssetsBalance(flat = true) }.getOrNull() }
+            val liabilityBalanceDeferred = async { runCatching { api.getLiabilitiesBalance() }.getOrNull() }
 
             val config = configDeferred.await().getOrElse { ConfigResponse() }
             val treeResp = treeDeferred.await()
@@ -133,14 +134,19 @@ class FinanceRepository @Inject constructor(
             } else {
                 emptySet()
             }
-            val balanceResp = balanceDeferred.await()
-            val balances = if (balanceResp != null && balanceResp.isSuccessful) {
-                balanceResp.body()?.assetBreakdowns
-                    ?.entries
-                    ?.associate { (k, v) -> v.group.ifBlank { k } to v.marketAmount }
-                    .orEmpty()
-            } else {
-                emptyMap()
+            val balances = buildMap<String, Double> {
+                val assetResp = assetBalanceDeferred.await()
+                if (assetResp != null && assetResp.isSuccessful) {
+                    assetResp.body()?.assetBreakdowns?.forEach { (k, v) ->
+                        put(v.group.ifBlank { k }, v.marketAmount)
+                    }
+                }
+                val liabResp = liabilityBalanceDeferred.await()
+                if (liabResp != null && liabResp.isSuccessful) {
+                    liabResp.body()?.liabilityBreakdowns?.forEach { (k, v) ->
+                        put(v.group.ifBlank { k }, v.balanceAmount)
+                    }
+                }
             }
 
             AccountsBundle(

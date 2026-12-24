@@ -88,6 +88,17 @@ data class CheckingBalancesWrapper(
 )
 
 @Serializable
+data class LiabilityBreakdown(
+    val group: String = "",
+    @SerialName("balance_amount") val balanceAmount: Double = 0.0,
+)
+
+@Serializable
+data class LiabilityBalancesWrapper(
+    @SerialName("liability_breakdowns") val liabilityBreakdowns: Map<String, LiabilityBreakdown> = emptyMap(),
+)
+
+@Serializable
 data class CashFlowPeriod(
     val date: String = "",
     val income: Double = 0.0,

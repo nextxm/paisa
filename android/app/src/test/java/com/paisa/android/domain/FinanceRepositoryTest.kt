@@ -103,6 +103,7 @@ class FinanceRepositoryTest {
         server.enqueue(MockResponse().setBody("""{"accounts":[{"name":"Assets","full_name":"Assets","is_leaf":false,"children":[{"name":"Checking","full_name":"Assets:Checking","is_leaf":true}]}]}"""))
         server.enqueue(MockResponse().setBody("""{"closed_accounts":["Assets:Old"]}"""))
         server.enqueue(MockResponse().setBody("""{"asset_breakdowns":{"Assets:Checking":{"group":"Assets:Checking","marketAmount":4200}}}"""))
+        server.enqueue(MockResponse().setBody("""{"liability_breakdowns":{"Liabilities:Card":{"group":"Liabilities:Card","balance_amount":-350}}}"""))
 
         val result = repository.loadAccounts()
         assertTrue(result.isSuccess)
@@ -110,6 +111,7 @@ class FinanceRepositoryTest {
         assertEquals(1, bundle.tree.size)
         assertTrue(bundle.closedAccounts.contains("Assets:Old"))
         assertEquals(4200.0, bundle.balances["Assets:Checking"] ?: 0.0, 0.01)
+        assertEquals(-350.0, bundle.balances["Liabilities:Card"] ?: 0.0, 0.01)
     }
 
     @Test

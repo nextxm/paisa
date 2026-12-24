@@ -81,6 +81,10 @@ fun AccountsScreen(
                 onClick = viewModel::toggleFlatten,
                 label = { Text("Flatten") },
             )
+            AssistChip(
+                onClick = viewModel::toggleSortOrder,
+                label = { Text(state.sortOrder.label) },
+            )
         }
 
         when {

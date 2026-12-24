@@ -37,6 +37,9 @@ interface PaisaApi {
     @GET("api/assets/balance")
     suspend fun getAssetsBalance(@Query("flat") flat: Boolean = true): Response<CheckingBalancesWrapper>
 
+    @GET("api/liabilities/balance")
+    suspend fun getLiabilitiesBalance(): Response<LiabilityBalancesWrapper>
+
     @GET("api/transaction")
     suspend fun getTransactions(
         @Query("q") query: String? = null,
