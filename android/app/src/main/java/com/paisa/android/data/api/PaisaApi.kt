@@ -43,4 +43,13 @@ interface PaisaApi {
         @Query("limit") limit: Int? = 50,
         @Query("offset") offset: Int? = 0,
     ): Response<TransactionsResponse>
+
+    @POST("api/transaction/add")
+    suspend fun addTransaction(@Body request: AddTransactionRequest): Response<AddTransactionResponse>
+
+    @POST("api/parser/parse")
+    suspend fun parseTransaction(@Body request: ParseTransactionRequest): Response<ParseTransactionResponse>
+
+    @POST("api/parser/create-transaction")
+    suspend fun createParsedTransaction(@Body request: CreateParsedTransactionRequest): Response<AddTransactionResponse>
 }

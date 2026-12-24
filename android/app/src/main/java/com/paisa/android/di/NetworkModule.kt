@@ -5,6 +5,8 @@ import com.paisa.android.data.api.AuthInterceptor
 import com.paisa.android.data.api.PaisaApi
 import com.paisa.android.data.prefs.EncryptedSessionStore
 import com.paisa.android.data.prefs.SessionStore
+import com.paisa.android.worker.DraftSyncScheduler
+import com.paisa.android.worker.WorkManagerDraftSyncScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -25,6 +27,10 @@ abstract class StorageModule {
     @Binds
     @Singleton
     abstract fun bindSessionStore(impl: EncryptedSessionStore): SessionStore
+
+    @Binds
+    @Singleton
+    abstract fun bindDraftSyncScheduler(impl: WorkManagerDraftSyncScheduler): DraftSyncScheduler
 }
 
 @Module

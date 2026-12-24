@@ -204,3 +204,64 @@ data class TransactionsResponse(
     @SerialName("total_count") val totalCount: Int = 0,
     @SerialName("filtered_total") val filteredTotal: Double = 0.0,
 )
+
+@Serializable
+data class AddTransactionRequest(
+    val date: String,
+    val payee: String = "",
+    val narration: String = "",
+    @SerialName("from_account") val fromAccount: String = "",
+    @SerialName("to_account") val toAccount: String = "",
+    val amount: String = "",
+    val commodity: String = "",
+)
+
+@Serializable
+data class LedgerFileErrorDto(
+    @SerialName("file_name") val fileName: String = "",
+    @SerialName("line_from") val lineFrom: Long = 0,
+    @SerialName("line_to") val lineTo: Long = 0,
+    val message: String = "",
+)
+
+@Serializable
+data class AddTransactionResponse(
+    val success: Boolean = false,
+    val entry: String = "",
+    val errors: List<LedgerFileErrorDto> = emptyList(),
+)
+
+@Serializable
+data class ParseTransactionRequest(
+    val text: String,
+)
+
+@Serializable
+data class ParsedTransactionData(
+    val date: String = "",
+    val payee: String = "",
+    val narration: String = "",
+    @SerialName("from_account") val fromAccount: String = "",
+    @SerialName("to_account") val toAccount: String = "",
+    val amount: String = "",
+    val commodity: String = "",
+)
+
+@Serializable
+data class ParseTransactionResponse(
+    val result: ParsedTransactionData = ParsedTransactionData(),
+    @SerialName("auto_create") val autoCreate: Boolean = false,
+    @SerialName("requires_confirmation") val requiresConfirmation: Boolean = true,
+)
+
+@Serializable
+data class CreateParsedTransactionRequest(
+    val text: String,
+    val date: String = "",
+    val payee: String = "",
+    val narration: String = "",
+    @SerialName("from_account") val fromAccount: String = "",
+    @SerialName("to_account") val toAccount: String = "",
+    val amount: String = "",
+    val commodity: String = "",
+)

@@ -34,6 +34,7 @@ import androidx.navigation.compose.rememberNavController
 import com.paisa.android.data.api.AuthInterceptor
 import com.paisa.android.domain.AuthRepository
 import com.paisa.android.ui.screens.accounts.AccountsScreen
+import com.paisa.android.ui.screens.add.QuickAddScreen
 import com.paisa.android.ui.screens.connect.ConnectScreen
 import com.paisa.android.ui.screens.dashboard.DashboardScreen
 import com.paisa.android.ui.screens.transactions.TransactionsScreen
@@ -147,7 +148,7 @@ private fun MainShell(
                 onClearAccountFilter = { selectedAccountFilter = null },
                 modifier = modifier,
             )
-            MainTab.ADD -> PlaceholderTab(title = "Quick Add (Phase 4)", modifier = modifier)
+            MainTab.ADD -> QuickAddScreen(modifier = modifier)
             MainTab.BUDGETS -> PlaceholderTab(title = "Budgets (Phase 5)", modifier = modifier)
         }
     }
