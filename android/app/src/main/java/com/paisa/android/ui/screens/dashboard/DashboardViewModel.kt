@@ -1,0 +1,83 @@
+package com.paisa.android.ui.screens.dashboard
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.paisa.android.domain.DashboardBundle
+import com.paisa.android.domain.FinanceRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class DashboardUiState(
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val data: DashboardBundle? = null,
+    val errorMessage: String? = null,
+)
+
+@HiltViewModel
+class DashboardViewModel @Inject constructor(
+    private val repository: FinanceRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(DashboardUiState())
+    val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
+
+    init {
+        load(isRefresh = false)
+    }
+
+    fun refresh() = load(isRefresh = true)
+
+    private fun load(isRefresh: Boolean) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = !isRefresh && it.data == null,
+                    isRefreshing = isRefresh,
+                    errorMessage = null,
+                )
+            }
+            repository.loadDashboard()
+                .onSuccess { bundle ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            data = bundle,
+                            errorMessage = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = err.message ?: "Unable to load dashboard",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissAlert(alertId: String) {
+        viewModelScope.launch {
+            repository.dismissAlert(alertId)
+                .onSuccess {
+                    _uiState.update { state ->
+                        val current = state.data ?: return@update state
+                        state.copy(
+                            data = current.copy(
+                                alerts = current.alerts.filterNot { it.id == alertId }
+                            )
+                        )
+                    }
+                }
+        }
+    }
+}

@@ -1,0 +1,152 @@
+package com.paisa.android.data.api
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class SuccessResponse(
+    val success: Boolean,
+)
+
+@Serializable
+data class LoginRequest(
+    val username: String,
+    val password: String,
+)
+
+@Serializable
+data class LoginResponse(
+    val token: String,
+    @SerialName("expires_at") val expiresAt: String,
+    val username: String,
+)
+
+@Serializable
+data class RuntimeConfigPayload(
+    @SerialName("default_currency") val defaultCurrency: String = "USD",
+    val locale: String = "en-US",
+    @SerialName("ledger_cli") val ledgerCli: String = "ledger",
+    val readonly: Boolean = false,
+)
+
+@Serializable
+data class ConfigResponse(
+    val config: RuntimeConfigPayload = RuntimeConfigPayload(),
+    val accounts: List<String> = emptyList(),
+    val commodities: List<String> = emptyList(),
+    @SerialName("last_price_update") val lastPriceUpdate: String? = null,
+    @SerialName("last_journal_sync") val lastJournalSync: String? = null,
+    @SerialName("is_journal_dirty") val isJournalDirty: Boolean = false,
+    @SerialName("closed_accounts") val closedAccounts: List<String> = emptyList(),
+)
+
+@Serializable
+data class NetworthSummary(
+    val balanceAmount: Double = 0.0,
+    val netInvestmentAmount: Double = 0.0,
+    val gainAmount: Double = 0.0,
+)
+
+@Serializable
+data class NetworthWrapper(
+    val xirr: Double = 0.0,
+    val networth: NetworthSummary = NetworthSummary(),
+)
+
+@Serializable
+data class AssetBreakdown(
+    val name: String = "",
+    val balanceAmount: Double = 0.0,
+    val netInvestmentAmount: Double = 0.0,
+    val gainAmount: Double = 0.0,
+    val xirr: Double = 0.0,
+    val inactive: Boolean = false,
+)
+
+@Serializable
+data class CheckingBalancesWrapper(
+    @SerialName("asset_breakdowns") val assetBreakdowns: Map<String, AssetBreakdown> = emptyMap(),
+)
+
+@Serializable
+data class CashFlowPeriod(
+    val date: String = "",
+    val income: Double = 0.0,
+    val expenses: Double = 0.0,
+    val investment: Double = 0.0,
+    val balance: Double = 0.0,
+)
+
+@Serializable
+data class GoalSummary(
+    val id: String = "",
+    val name: String = "",
+    val type: String = "",
+    val current: Double = 0.0,
+    val target: Double = 0.0,
+    val targetDate: String = "",
+)
+
+@Serializable
+data class DashboardResponse(
+    val networth: NetworthWrapper? = null,
+    val checkingBalances: CheckingBalancesWrapper? = null,
+    val cashFlows: List<CashFlowPeriod> = emptyList(),
+    val goalSummaries: List<GoalSummary> = emptyList(),
+)
+
+@Serializable
+data class AlertItem(
+    val id: String,
+    val severity: String,
+    val category: String,
+    val title: String,
+    val detail: String,
+    val href: String = "",
+)
+
+@Serializable
+data class AlertCounts(
+    val critical: Int = 0,
+    val warning: Int = 0,
+    val info: Int = 0,
+    val total: Int = 0,
+)
+
+@Serializable
+data class AlertsResponse(
+    @SerialName("as_of_date") val asOfDate: String = "",
+    val counts: AlertCounts = AlertCounts(),
+    val alerts: List<AlertItem> = emptyList(),
+)
+
+@Serializable
+data class AlertStateRequest(
+    val action: String,
+    val id: String? = null,
+    val days: Int? = null,
+)
+
+@Serializable
+data class AlertState(
+    val dismissed: Boolean = false,
+    @SerialName("snoozed_until") val snoozedUntil: String? = null,
+)
+
+@Serializable
+data class AccountNode(
+    val name: String,
+    @SerialName("full_name") val fullName: String,
+    @SerialName("is_leaf") val isLeaf: Boolean,
+    val children: List<AccountNode> = emptyList(),
+)
+
+@Serializable
+data class AccountTreeResponse(
+    val accounts: List<AccountNode> = emptyList(),
+)
+
+@Serializable
+data class ClosedAccountsResponse(
+    @SerialName("closed_accounts") val closedAccounts: List<String> = emptyList(),
+)

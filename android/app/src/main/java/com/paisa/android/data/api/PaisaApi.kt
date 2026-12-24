@@ -1,37 +1,9 @@
 package com.paisa.android.data.api
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
-
-@Serializable
-data class SuccessResponse(
-    val success: Boolean,
-)
-
-@Serializable
-data class LoginRequest(
-    val username: String,
-    val password: String,
-)
-
-@Serializable
-data class LoginResponse(
-    val token: String,
-    @SerialName("expires_at") val expiresAt: String,
-    val username: String,
-)
-
-@Serializable
-data class ConfigResponse(
-    val accounts: List<String> = emptyList(),
-    @SerialName("last_price_update") val lastPriceUpdate: String? = null,
-    @SerialName("last_journal_sync") val lastJournalSync: String? = null,
-    @SerialName("is_journal_dirty") val isJournalDirty: Boolean = false,
-)
 
 interface PaisaApi {
     @GET("api/ping")
@@ -45,4 +17,19 @@ interface PaisaApi {
 
     @GET("api/config")
     suspend fun getConfig(): Response<ConfigResponse>
+
+    @GET("api/dashboard")
+    suspend fun getDashboard(): Response<DashboardResponse>
+
+    @GET("api/alerts")
+    suspend fun getAlerts(): Response<AlertsResponse>
+
+    @POST("api/alerts/state")
+    suspend fun updateAlertState(@Body request: AlertStateRequest): Response<Map<String, AlertState>>
+
+    @GET("api/account/tree")
+    suspend fun getAccountTree(): Response<AccountTreeResponse>
+
+    @GET("api/account/closed")
+    suspend fun getClosedAccounts(): Response<ClosedAccountsResponse>
 }
