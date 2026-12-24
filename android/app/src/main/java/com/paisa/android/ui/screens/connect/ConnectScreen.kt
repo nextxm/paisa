@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.paisa.android.ui.components.PaisaLogo
 
 @Composable
 fun ConnectScreen(
@@ -45,6 +46,8 @@ fun ConnectScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
+            PaisaLogo(size = 56.dp)
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "Connect to Paisa",
                 style = MaterialTheme.typography.headlineMedium,

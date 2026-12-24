@@ -1,5 +1,7 @@
 package com.paisa.android.ui.navigation
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import android.content.Intent
@@ -26,14 +28,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.paisa.android.data.api.AuthInterceptor
 import com.paisa.android.domain.AuthRepository
+import com.paisa.android.ui.components.PaisaLogo
 import com.paisa.android.ui.screens.accounts.AccountsScreen
 import com.paisa.android.ui.screens.add.QuickAddScreen
 import com.paisa.android.ui.screens.budgets.BudgetsScreen
@@ -117,7 +122,15 @@ private fun MainShell(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Paisa") },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PaisaLogo(size = 26.dp)
+                        Text("Paisa")
+                    }
+                },
                 actions = {
                     IconButton(onClick = onOpenWeb) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open Web UI")
