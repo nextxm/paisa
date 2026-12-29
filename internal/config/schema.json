@@ -822,6 +822,7 @@
       "type": "object",
       "properties": {
         "annual_expenses": { "type": "number", "minimum": 0 },
+        "inflation_rate": { "type": "number", "minimum": 0, "maximum": 30 },
         "b1_target_years": { "type": "number", "minimum": 0.5 },
         "b2_target_years": { "type": "number", "minimum": 0.5 },
         "refill_rule": {

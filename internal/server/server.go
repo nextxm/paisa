@@ -308,7 +308,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	})
 
 	registerWealthRoutes(router, writeGroup, db)
-	registerPlanningRoutes(router, db)
+	registerPlanningRoutes(router, writeGroup, db)
 	registerImportRoutes(router, writeGroup, db)
 
 	router.GET("/api/income", FeatureMiddleware("cash_flow", "income"), func(c *gin.Context) {

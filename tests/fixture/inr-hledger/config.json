@@ -248,6 +248,11 @@
             "minimum": 0.5,
             "type": "number"
           },
+          "inflation_rate": {
+            "maximum": 30,
+            "minimum": 0,
+            "type": "number"
+          },
           "overrides": {
             "additionalProperties": {
               "enum": ["b1", "b2", "b3", "exclude"],

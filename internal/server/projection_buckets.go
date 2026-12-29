@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/utils"
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
@@ -88,6 +90,9 @@ func GetProjectionBuckets(db *gorm.DB, req projectionbuckets.SimulationRequest) 
 	if req.AnnualExpenses <= 0 && saved.AnnualExpenses > 0 {
 		req.AnnualExpenses = saved.AnnualExpenses
 	}
+	if req.InflationRate <= 0 && saved.InflationRate > 0 {
+		req.InflationRate = saved.InflationRate
+	}
 	if req.B1TargetYears <= 0 && saved.B1TargetYears > 0 {
 		req.B1TargetYears = saved.B1TargetYears
 	}
@@ -120,5 +125,40 @@ func GetProjectionBuckets(db *gorm.DB, req projectionbuckets.SimulationRequest) 
 		"profile":    profile,
 		"holdings":   resolved,
 		"simulation": result,
+	}
+}
+
+// UpdateBucketStrategyConfig atomically persists only the bucket_strategy section of paisa.yaml.
+func UpdateBucketStrategyConfig() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var bs config.BucketStrategyConfig
+		if !BindJSONOrError(c, &bs) {
+			return
+		}
+		if len(bs.Overrides) == 0 {
+			bs.Overrides = nil
+		}
+		if err := config.UpdateConfig(func(cfg *config.Config) error {
+			cfg.BucketStrategy = bs
+			return nil
+		}); err != nil {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "bucket_strategy": bs})
+	}
+}
+
+// DeleteBucketStrategyConfig clears the persisted bucket_strategy section of paisa.yaml.
+func DeleteBucketStrategyConfig() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if err := config.UpdateConfig(func(cfg *config.Config) error {
+			cfg.BucketStrategy = config.BucketStrategyConfig{}
+			return nil
+		}); err != nil {
+			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, err.Error())
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true})
 	}
 }

@@ -10,7 +10,7 @@ import (
 )
 
 // registerPlanningRoutes mounts projection, simulation, tax, and goal routes.
-func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
+func registerPlanningRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *gorm.DB) {
 	router.GET("/api/networth/projection", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "whatif"}, [2]string{"planning", "drawdown"}), func(c *gin.Context) {
 		req, ok := parseNetworthProjectionRequest(c)
 		if !ok {
@@ -82,6 +82,8 @@ func registerPlanningRoutes(router *gin.Engine, db *gorm.DB) {
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})
+	writeGroup.PUT("/api/projection/buckets/config", FeatureMiddleware("planning", "buckets"), UpdateBucketStrategyConfig())
+	writeGroup.DELETE("/api/projection/buckets/config", FeatureMiddleware("planning", "buckets"), DeleteBucketStrategyConfig())
 
 	router.GET("/api/harvest", FeatureMiddleware("tax", "harvest"), func(c *gin.Context) {
 		asOfDate, ok := parseAsOfDate(c)

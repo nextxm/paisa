@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -54,6 +56,8 @@ var writeEndpoints = []struct {
 	{http.MethodPost, "/api/templates/upsert", `{"name":"t","content":""}`},
 	{http.MethodPost, "/api/templates/delete", `{"name":"t"}`},
 	{http.MethodPost, "/api/diagnosis/duplicates/suppress", `{"posting_id_1":1,"posting_id_2":2}`},
+	{http.MethodPut, "/api/projection/buckets/config", `{"inflation_rate":7.5}`},
+	{http.MethodDelete, "/api/projection/buckets/config", ``},
 }
 
 // ---------------------------------------------------------------------------
@@ -273,6 +277,67 @@ func TestIntegration_ProjectionBucketsReturnsEnvelope(t *testing.T) {
 	assert.True(t, hasSimulation, "response must contain simulation key")
 	_, hasProfile := payload["profile"]
 	assert.True(t, hasProfile, "response must contain profile key")
+}
+
+func TestIntegration_BucketStrategyConfigPutAndDelete(t *testing.T) {
+	orig := config.GetConfig()
+	tmpPath := filepath.Join(t.TempDir(), "paisa.yaml")
+	initialYAML := "journal_path: main.ledger\ndb_path: paisa.db\ntime_zone: UTC\ndefault_currency: EUR\n"
+	require.NoError(t, os.WriteFile(tmpPath, []byte(initialYAML), 0600))
+	require.NoError(t, config.LoadConfig([]byte(initialYAML), tmpPath))
+	t.Cleanup(func() {
+		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ndb_path: "+orig.DBPath), "")
+	})
+
+	db := openTestDB(t)
+	router := Build(db, false)
+
+	putReq := httptest.NewRequest(http.MethodPut, "/api/projection/buckets/config", strings.NewReader(`{
+		"annual_expenses": 900000,
+		"inflation_rate": 7.5,
+		"b1_target_years": 2.5,
+		"b2_target_years": 6,
+		"refill_rule": "annual",
+		"scenario": "crash",
+		"overrides": {"Assets:Bank:HDFC::INR": "b2"}
+	}`))
+	putReq.Header.Set("Content-Type", "application/json")
+	putRec := httptest.NewRecorder()
+	router.ServeHTTP(putRec, putReq)
+	require.Equal(t, http.StatusOK, putRec.Code)
+
+	// Unrelated config keys must remain intact while bucket_strategy persists.
+	cfg := config.GetConfig()
+	assert.Equal(t, "EUR", cfg.DefaultCurrency)
+	assert.Equal(t, 7.5, cfg.BucketStrategy.InflationRate)
+	assert.Equal(t, "annual", cfg.BucketStrategy.RefillRule)
+	assert.Equal(t, "b2", cfg.BucketStrategy.Overrides["Assets:Bank:HDFC::INR"])
+
+	// Subsequent simulation with empty request hydrates saved inflation_rate.
+	simReq := httptest.NewRequest(http.MethodPost, "/api/projection/buckets", strings.NewReader(`{}`))
+	simReq.Header.Set("Content-Type", "application/json")
+	simRec := httptest.NewRecorder()
+	router.ServeHTTP(simRec, simReq)
+	require.Equal(t, http.StatusOK, simRec.Code)
+	var simBody struct {
+		Simulation struct {
+			InflationRate  float64 `json:"inflation_rate"`
+			AnnualExpenses float64 `json:"annual_expenses"`
+		} `json:"simulation"`
+	}
+	require.NoError(t, json.NewDecoder(simRec.Body).Decode(&simBody))
+	assert.Equal(t, 7.5, simBody.Simulation.InflationRate)
+	assert.Equal(t, 900000.0, simBody.Simulation.AnnualExpenses)
+
+	// DELETE clears bucket_strategy without touching default_currency.
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/projection/buckets/config", nil)
+	delRec := httptest.NewRecorder()
+	router.ServeHTTP(delRec, delReq)
+	require.Equal(t, http.StatusOK, delRec.Code)
+	cfgAfter := config.GetConfig()
+	assert.Equal(t, "EUR", cfgAfter.DefaultCurrency)
+	assert.Equal(t, 0.0, cfgAfter.BucketStrategy.InflationRate)
+	assert.Empty(t, cfgAfter.BucketStrategy.Overrides)
 }
 
 // ---------------------------------------------------------------------------

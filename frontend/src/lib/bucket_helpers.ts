@@ -21,6 +21,7 @@ export interface BucketAccountGroup {
 
 export interface SavedBucketSettings {
   annualExpenses?: number;
+  inflationRate?: number;
   b1TargetYears: number;
   b2TargetYears: number;
   refillRule: RefillRule;
@@ -32,6 +33,7 @@ const STORAGE_KEY = "paisa:bucket_strategy_settings:v1";
 
 export function loadSavedBucketSettings(): SavedBucketSettings {
   const defaults: SavedBucketSettings = {
+    inflationRate: 6.0,
     b1TargetYears: 2.0,
     b2TargetYears: 5.0,
     refillRule: "opportunistic",
@@ -46,6 +48,10 @@ export function loadSavedBucketSettings(): SavedBucketSettings {
     return {
       ...defaults,
       ...parsed,
+      inflationRate:
+        typeof parsed.inflationRate === "number" && parsed.inflationRate > 0
+          ? parsed.inflationRate
+          : defaults.inflationRate,
       overrides: parsed.overrides && typeof parsed.overrides === "object" ? parsed.overrides : {}
     };
   } catch {

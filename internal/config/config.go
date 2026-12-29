@@ -229,6 +229,7 @@ type Labs struct {
 
 type BucketStrategyConfig struct {
 	AnnualExpenses float64           `json:"annual_expenses,omitempty" yaml:"annual_expenses,omitempty"`
+	InflationRate  float64           `json:"inflation_rate,omitempty" yaml:"inflation_rate,omitempty"`
 	B1TargetYears  float64           `json:"b1_target_years,omitempty" yaml:"b1_target_years,omitempty"`
 	B2TargetYears  float64           `json:"b2_target_years,omitempty" yaml:"b2_target_years,omitempty"`
 	RefillRule     string            `json:"refill_rule,omitempty" yaml:"refill_rule,omitempty"`

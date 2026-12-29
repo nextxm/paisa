@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { apiPost, formatMoney, getFullConfig, runtime, updateConfig } from "$lib/api";
+  import { onDestroy, onMount } from "svelte";
+  import { apiDelete, apiPost, apiPut, formatMoney, getFullConfig, runtime } from "$lib/api";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import {
     clearSavedBucketSettings,
@@ -22,6 +22,7 @@
 
   const saved = loadSavedBucketSettings();
   let annualExpenses = $state<number>(saved.annualExpenses ?? 0);
+  let baseInflationRate = $state<number>(saved.inflationRate ?? 6.0);
   let b1TargetYears = $state<number>(saved.b1TargetYears);
   let b2TargetYears = $state<number>(saved.b2TargetYears);
   let refillRule = $state<RefillRule>(saved.refillRule);
@@ -36,12 +37,12 @@
   let holdingSearch = $state("");
   let activeFilter = $state<"all" | "custom" | BucketKey>("all");
   let expandedAccounts = $state<Record<string, boolean>>({});
-  let rawConfig = $state<Record<string, unknown> | null>(null);
-  let baseInflationRate = $state<number>(6.0);
+  let configHydrated = $state(false);
   let saveStatus = $state(
     runtime.readonly ? "Read-only mode (saved locally)" : "Saved to paisa.yaml"
   );
   let configSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let unmounted = false;
 
   const pillOptions: Array<{ key: BucketKey; label: string; activeClass: string }> = [
     { key: "b1", label: "B1 Cash", activeClass: "bg-sky-500 text-white border-transparent" },
@@ -63,6 +64,7 @@
   function buildBucketStrategyConfig() {
     return {
       annual_expenses: annualExpenses > 0 ? annualExpenses : undefined,
+      inflation_rate: baseInflationRate,
       b1_target_years: b1TargetYears,
       b2_target_years: b2TargetYears,
       refill_rule: refillRule,
@@ -71,34 +73,43 @@
     };
   }
 
+  function cancelPendingSave() {
+    if (configSaveTimer) {
+      clearTimeout(configSaveTimer);
+      configSaveTimer = null;
+    }
+  }
+
   async function saveToConfigYaml() {
-    if (runtime.readonly || !rawConfig) return;
-    saveStatus = "Saving to paisa.yaml...";
-    const nextConfig: Record<string, unknown> = {
-      ...rawConfig,
-      bucket_strategy: buildBucketStrategyConfig()
-    };
-    const res = await updateConfig(nextConfig);
-    if (res.success) {
-      rawConfig = nextConfig;
-      saveStatus = "Saved to paisa.yaml";
-    } else {
-      saveStatus = res.error ? `Save failed: ${res.error}` : "Save failed (kept locally)";
+    if (runtime.readonly || !configHydrated) return;
+    if (!unmounted) saveStatus = "Saving to paisa.yaml...";
+    try {
+      await apiPut("/api/projection/buckets/config", buildBucketStrategyConfig(), {
+        background: true
+      });
+      if (!unmounted) saveStatus = "Saved to paisa.yaml";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (!unmounted) {
+        saveStatus = msg ? `Save failed: ${msg}` : "Save failed (kept locally)";
+      }
     }
   }
 
   function persistSettings() {
     saveBucketSettings({
       annualExpenses: annualExpenses > 0 ? annualExpenses : undefined,
+      inflationRate: baseInflationRate,
       b1TargetYears,
       b2TargetYears,
       refillRule,
       scenario,
       overrides
     });
-    if (!runtime.readonly && rawConfig) {
-      if (configSaveTimer) clearTimeout(configSaveTimer);
+    if (!runtime.readonly && configHydrated) {
+      cancelPendingSave();
       configSaveTimer = setTimeout(() => {
+        configSaveTimer = null;
         void saveToConfigYaml();
       }, 500);
     }
@@ -112,6 +123,7 @@
         "/api/projection/buckets",
         {
           annual_expenses: annualExpenses > 0 ? annualExpenses : 0,
+          inflation_rate: baseInflationRate,
           b1_target_years: b1TargetYears,
           b2_target_years: b2TargetYears,
           refill_rule: refillRule,
@@ -194,25 +206,29 @@
     scheduleRefresh();
   }
 
-  function resetDefaults() {
+  async function resetDefaults() {
+    cancelPendingSave();
     clearSavedBucketSettings();
+    baseInflationRate = 6.0;
     b1TargetYears = 2.0;
     b2TargetYears = 5.0;
     refillRule = "opportunistic";
     scenario = "normal";
     overrides = {};
     annualExpenses = 0;
-    if (!runtime.readonly && rawConfig) {
-      const nextConfig: Record<string, unknown> = { ...rawConfig };
-      delete nextConfig.bucket_strategy;
-      void updateConfig(nextConfig).then((res) => {
-        if (res.success) {
-          rawConfig = nextConfig;
-          saveStatus = "Saved to paisa.yaml";
+    if (!runtime.readonly) {
+      saveStatus = "Resetting paisa.yaml...";
+      try {
+        await apiDelete("/api/projection/buckets/config", undefined, { background: true });
+        if (!unmounted) saveStatus = "Saved to paisa.yaml";
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "";
+        if (!unmounted) {
+          saveStatus = msg ? `Reset failed: ${msg}` : "Reset failed (kept locally)";
         }
-      });
+      }
     }
-    void runSimulation(false);
+    await runSimulation(false);
   }
 
   function bucketLabel(b: BucketKey): string {
@@ -222,37 +238,70 @@
     return "Excluded";
   }
 
+  onDestroy(() => {
+    unmounted = true;
+    if (configSaveTimer) {
+      clearTimeout(configSaveTimer);
+      configSaveTimer = null;
+      void saveToConfigYaml();
+    }
+  });
+
   onMount(async () => {
     try {
       const cfg = await getFullConfig({ background: true });
-      rawConfig = cfg;
       const bs = (cfg.bucket_strategy as Record<string, unknown> | undefined) || undefined;
       if (bs) {
-        if (typeof bs.annual_expenses === "number" && bs.annual_expenses > 0) {
-          annualExpenses = bs.annual_expenses;
-        }
-        if (typeof bs.b1_target_years === "number" && bs.b1_target_years > 0) {
-          b1TargetYears = bs.b1_target_years;
-        }
-        if (typeof bs.b2_target_years === "number" && bs.b2_target_years > 0) {
-          b2TargetYears = bs.b2_target_years;
-        }
-        if (
+        annualExpenses =
+          typeof bs.annual_expenses === "number" && bs.annual_expenses > 0 ? bs.annual_expenses : 0;
+        baseInflationRate =
+          typeof bs.inflation_rate === "number" && bs.inflation_rate > 0 ? bs.inflation_rate : 6.0;
+        b1TargetYears =
+          typeof bs.b1_target_years === "number" && bs.b1_target_years > 0
+            ? bs.b1_target_years
+            : 2.0;
+        b2TargetYears =
+          typeof bs.b2_target_years === "number" && bs.b2_target_years > 0
+            ? bs.b2_target_years
+            : 5.0;
+        refillRule =
           bs.refill_rule === "opportunistic" ||
           bs.refill_rule === "annual" ||
           bs.refill_rule === "threshold"
-        ) {
-          refillRule = bs.refill_rule;
-        }
-        if (bs.scenario === "normal" || bs.scenario === "crash" || bs.scenario === "inflation") {
-          scenario = bs.scenario;
-        }
-        if (bs.overrides && typeof bs.overrides === "object") {
-          overrides = { ...(bs.overrides as Record<string, BucketKey>) };
-        }
+            ? bs.refill_rule
+            : "opportunistic";
+        scenario =
+          bs.scenario === "normal" || bs.scenario === "crash" || bs.scenario === "inflation"
+            ? bs.scenario
+            : "normal";
+        overrides =
+          bs.overrides && typeof bs.overrides === "object"
+            ? { ...(bs.overrides as Record<string, BucketKey>) }
+            : {};
+        saveBucketSettings({
+          annualExpenses: annualExpenses > 0 ? annualExpenses : undefined,
+          inflationRate: baseInflationRate,
+          b1TargetYears,
+          b2TargetYears,
+          refillRule,
+          scenario,
+          overrides
+        });
+      } else if (!runtime.readonly) {
+        // paisa.yaml has no saved bucket_strategy in writable mode; clear stale localStorage state.
+        clearSavedBucketSettings();
+        annualExpenses = 0;
+        baseInflationRate = 6.0;
+        b1TargetYears = 2.0;
+        b2TargetYears = 5.0;
+        refillRule = "opportunistic";
+        scenario = "normal";
+        overrides = {};
       }
+      configHydrated = true;
     } catch {
       // Fall back to localStorage settings
+      configHydrated = true;
     }
     await runSimulation(false);
   });
