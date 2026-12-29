@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { groupHoldingsByAccount, simulateBucketsLocal, type BucketHolding } from "./bucket_helpers";
+import {
+  formatCompactBucketMoney,
+  groupHoldingsByAccount,
+  simulateBucketsLocal,
+  type BucketHolding
+} from "./bucket_helpers";
 
 const sampleHoldings: BucketHolding[] = [
   {
@@ -226,5 +231,19 @@ describe("simulateBucketsLocal", () => {
       defaultCurrency: "USD"
     });
     expect(res.simulation.annual_expenses).toBe(60000);
+  });
+});
+
+describe("formatCompactBucketMoney", () => {
+  test("formats INR with Cr/L/K suffixes and respects obscure mode", () => {
+    expect(formatCompactBucketMoney(38400000, "INR")).toBe("₹3.8Cr");
+    expect(formatCompactBucketMoney(2400000, "INR")).toBe("₹24L");
+    expect(formatCompactBucketMoney(650000, "INR")).toBe("₹6.5L");
+    expect(formatCompactBucketMoney(50000, "INR")).toBe("₹50K");
+    expect(formatCompactBucketMoney(38400000, "INR", "en-IN", true)).toBe("••••");
+  });
+
+  test("formats USD compactly via Intl.NumberFormat", () => {
+    expect(formatCompactBucketMoney(1250000, "USD", "en-US")).toBe("$1.3M");
   });
 });

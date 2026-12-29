@@ -4,6 +4,7 @@
   import TabLoading from "$lib/components/TabLoading.svelte";
   import {
     clearSavedBucketSettings,
+    formatCompactBucketMoney,
     groupHoldingsByAccount,
     loadSavedBucketSettings,
     saveBucketSettings,
@@ -56,10 +57,17 @@
   ];
 
   const monthlyExpense = $derived(Math.round((annualExpenses || 0) / 12));
+  const expenseStep = $derived(
+    (runtime.defaultCurrency || "INR").trim().toUpperCase() === "INR" ? 5000 : 500
+  );
   const holdings = $derived(data?.holdings ?? []);
   const sim = $derived(data?.simulation ?? null);
   const groupedAccounts = $derived(groupHoldingsByAccount(holdings, holdingSearch, activeFilter));
   const customOverrideCount = $derived(holdings.filter((h) => h.bucket !== h.auto_bucket).length);
+
+  function formatAxisMoney(val: number): string {
+    return formatCompactBucketMoney(val, runtime.defaultCurrency, runtime.locale, runtime.obscure);
+  }
 
   function buildBucketStrategyConfig() {
     return {
@@ -307,6 +315,14 @@
   });
 </script>
 
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === "Escape" && drawerOpen) {
+      drawerOpen = false;
+    }
+  }}
+/>
+
 {#if loading && !sim}
   <TabLoading label="Loading 3-bucket strategy..." />
 {:else if error && !sim}
@@ -317,27 +333,33 @@
   </div>
 {:else if sim}
   {@const safeExp = Math.max(1, sim.annual_expenses)}
+  {@const horizonYrs = sim.schedule.length || 30}
+  {@const safetyUnderfunded =
+    sim.b1_current < sim.b1_target - 1 || sim.b2_current < sim.b2_target - 1}
   {@const cards = [
     {
       title: "Bucket 1 · Cash",
       sub: `0–${b1TargetYears} yrs · 4.0% p.a.`,
       current: sim.b1_current,
       target: sim.b1_target,
-      barColor: "#0ea5e9"
+      barColor: "#0ea5e9",
+      isGrowth: false
     },
     {
       title: "Bucket 2 · Income",
       sub: `${b1TargetYears}–${b1TargetYears + b2TargetYears} yrs · 7.0% p.a.`,
       current: sim.b2_current,
       target: sim.b2_target,
-      barColor: "#f59e0b"
+      barColor: "#f59e0b",
+      isGrowth: false
     },
     {
       title: "Bucket 3 · Growth",
       sub: `${b1TargetYears + b2TargetYears}+ yrs · 11.5% p.a.`,
       current: sim.b3_current,
       target: sim.b3_target,
-      barColor: "#10b981"
+      barColor: "#10b981",
+      isGrowth: true
     }
   ]}
 
@@ -358,10 +380,12 @@
             {sim.crash_buffer_years.toFixed(1)} yrs
           </strong>
           · Inflation <strong class="text-[var(--text)]">{sim.inflation_rate.toFixed(1)}%</strong>
-          · 30-Yr Survival
-          <strong class={sim.survived_years >= 30 ? "text-[var(--gain)]" : "text-[var(--loss)]"}>
-            {sim.survived_years >= 30
-              ? `30+ yrs (${formatMoney(sim.end_corpus)})`
+          · {horizonYrs}-Yr Survival
+          <strong
+            class={sim.survived_years >= horizonYrs ? "text-[var(--gain)]" : "text-[var(--loss)]"}
+          >
+            {sim.survived_years >= horizonYrs
+              ? `${horizonYrs}+ yrs (${formatMoney(sim.end_corpus)})`
               : `${sim.survived_years} yrs`}
           </strong>
         </p>
@@ -374,13 +398,23 @@
           <span class="text-[var(--muted)]">Expense/mo</span>
           <input
             type="number"
-            min="0"
-            step="5000"
+            min="1"
+            step={expenseStep}
             value={monthlyExpense}
             oninput={(e) => {
-              const v = Number((e.currentTarget as HTMLInputElement).value || 0);
-              annualExpenses = Math.max(0, v * 12);
+              const raw = (e.currentTarget as HTMLInputElement).value.trim();
+              if (raw === "") return;
+              const v = Number(raw);
+              if (!Number.isFinite(v) || v <= 0) return;
+              annualExpenses = v * 12;
               scheduleRefresh();
+            }}
+            onblur={(e) => {
+              const el = e.currentTarget as HTMLInputElement;
+              const v = Number(el.value);
+              if (!Number.isFinite(v) || v <= 0) {
+                el.value = String(monthlyExpense);
+              }
             }}
             class="w-24 bg-transparent font-semibold tabular-nums focus:outline-none text-right"
           />
@@ -393,7 +427,7 @@
         >
           <option value="normal">Steady Market</option>
           <option value="crash">Early Bear Market (Yr 1–2)</option>
-          <option value="inflation">High Inflation (8.5%)</option>
+          <option value="inflation">High Inflation (8.5%+)</option>
         </select>
 
         <button
@@ -412,6 +446,7 @@
         {@const delta = c.current - c.target}
         {@const runway = c.current / safeExp}
         {@const pct = c.target > 0 ? Math.min(100, Math.round((c.current / c.target) * 100)) : 100}
+        {@const neutralGrowthExcess = c.isGrowth && delta > 0 && safetyUnderfunded}
         <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div>
@@ -419,9 +454,14 @@
               <div class="text-xs text-[var(--muted)]">{c.sub}</div>
             </div>
             <span
-              class="text-xs px-2 py-0.5 rounded-full font-medium tabular-nums {delta >= 0
-                ? 'bg-[var(--gain)]/15 text-[var(--gain)]'
-                : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
+              title={neutralGrowthExcess
+                ? "Above residual target because safety buckets (B1/B2) are underfunded"
+                : undefined}
+              class="text-xs px-2 py-0.5 rounded-full font-medium tabular-nums {neutralGrowthExcess
+                ? 'bg-[var(--surface-elevated)] text-[var(--muted)] border border-[var(--border)]'
+                : delta >= 0
+                  ? 'bg-[var(--gain)]/15 text-[var(--gain)]'
+                  : 'bg-[var(--warning)]/15 text-[var(--warning)]'}"
             >
               {delta >= 0 ? `+${formatMoney(delta)}` : formatMoney(delta)}
             </span>
@@ -481,7 +521,7 @@
               ? 'bg-[var(--accent)] text-white font-medium'
               : 'text-[var(--muted)] hover:text-[var(--text)]'}"
           >
-            30-Yr Trajectory
+            {horizonYrs}-Yr Trajectory
           </button>
           <button
             type="button"
@@ -511,10 +551,11 @@
 
       {#if activeView === "chart"}
         {@const maxTotal = Math.max(1, ...sim.schedule.map((r) => r.total_end))}
-        {@const chartW = 656}
+        {@const padL = 64}
+        {@const chartW = 644}
         {@const chartH = 200}
-        {@const padL = 52}
-        {@const barW = Math.max(4, chartW / Math.max(1, sim.schedule.length) - 3)}
+        {@const slotW = chartW / Math.max(1, sim.schedule.length)}
+        {@const barW = Math.max(4, slotW - 3)}
         <div class="w-full overflow-x-auto">
           <svg viewBox="0 0 720 240" class="w-full min-w-[480px] h-60">
             {#each [0, 1, 2, 3, 4] as step}
@@ -529,27 +570,47 @@
                 stroke-dasharray="3,3"
               />
               <text x={padL - 8} y={y + 4} text-anchor="end" font-size="11" fill="var(--muted)">
-                {formatMoney(val)}
+                {formatAxisMoney(val)}
               </text>
             {/each}
             {#each sim.schedule as r, idx}
-              {@const x = padL + idx * (chartW / Math.max(1, sim.schedule.length)) + 1.5}
+              {@const slotX = padL + idx * slotW}
+              {@const x = slotX + 1.5}
               {@const h1 = (r.b1_end / maxTotal) * chartH}
               {@const h2 = (r.b2_end / maxTotal) * chartH}
               {@const h3 = (r.b3_end / maxTotal) * chartH}
               {@const y1 = 12 + chartH - h1}
               {@const y2 = y1 - h2}
               {@const y3 = y2 - h3}
-              <rect {x} y={y1} width={barW} height={h1} fill="#0ea5e9" rx="1" />
-              <rect {x} y={y2} width={barW} height={h2} fill="#f59e0b" rx="1" />
-              <rect {x} y={y3} width={barW} height={h3} fill="#10b981" rx="1" />
+              <g>
+                <title>
+                  {`Year ${r.year} · ${r.market_regime}\nExpense: ${formatMoney(r.expense)}\nB1: ${formatMoney(r.b1_end)} | B2: ${formatMoney(r.b2_end)} | B3: ${formatMoney(r.b3_end)}\nTotal: ${formatMoney(r.total_end)}\nAction: ${r.refill_action}${r.shortfall > 1 ? `\nShortfall: ${formatMoney(r.shortfall)}` : ""}`}
+                </title>
+                {#if r.equity_return_pct < 0}
+                  <rect
+                    x={slotX}
+                    y={12}
+                    width={slotW}
+                    height={chartH}
+                    fill="var(--loss)"
+                    fill-opacity="0.08"
+                  />
+                {/if}
+                <rect x={slotX} y={12} width={slotW} height={chartH} fill="transparent" />
+                <rect {x} y={y1} width={barW} height={h1} fill="#0ea5e9" rx="1" />
+                <rect {x} y={y2} width={barW} height={h2} fill="#f59e0b" rx="1" />
+                <rect {x} y={y3} width={barW} height={h3} fill="#10b981" rx="1" />
+                {#if r.shortfall > 1}
+                  <rect {x} y={12 + chartH - 3} width={barW} height={3} fill="var(--loss)" rx="1" />
+                {/if}
+              </g>
               {#if r.year === 1 || r.year % 5 === 0}
                 <text
                   x={x + barW / 2}
                   y={12 + chartH + 18}
                   text-anchor="middle"
                   font-size="11"
-                  fill="var(--muted)"
+                  fill={r.shortfall > 1 ? "var(--loss)" : "var(--muted)"}
                 >
                   Y{r.year}
                 </text>
@@ -570,12 +631,13 @@
                 <th class="py-2 px-3 text-right font-medium">B1 Cash</th>
                 <th class="py-2 px-3 text-right font-medium">B2 Income</th>
                 <th class="py-2 px-3 text-right font-medium">B3 Equity</th>
+                <th class="py-2 px-3 text-right font-medium">Shortfall</th>
                 <th class="py-2 px-3 font-medium">Refill Action</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
               {#each sim.schedule as r}
-                <tr>
+                <tr class={r.shortfall > 1 ? "bg-[var(--loss)]/5" : ""}>
                   <td class="py-2 px-3 font-medium">Yr {r.year}</td>
                   <td
                     class="py-2 px-3 {r.equity_return_pct < 0
@@ -588,6 +650,13 @@
                   <td class="py-2 px-3 text-right">{formatMoney(r.b1_end)}</td>
                   <td class="py-2 px-3 text-right">{formatMoney(r.b2_end)}</td>
                   <td class="py-2 px-3 text-right font-semibold">{formatMoney(r.b3_end)}</td>
+                  <td
+                    class="py-2 px-3 text-right {r.shortfall > 1
+                      ? 'text-[var(--loss)] font-semibold'
+                      : 'text-[var(--muted)]'}"
+                  >
+                    {r.shortfall > 1 ? formatMoney(r.shortfall) : "—"}
+                  </td>
                   <td class="py-2 px-3 text-[var(--muted)]">{r.refill_action}</td>
                 </tr>
               {/each}
@@ -606,13 +675,18 @@
       class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
     ></div>
     <aside
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="bucket-drawer-title"
       class="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-[var(--surface)] border-l border-[var(--border)] shadow-2xl flex flex-col text-xs"
     >
       <div
         class="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3 shrink-0"
       >
         <div>
-          <h3 class="text-sm font-semibold">Configure 3-Bucket Strategy</h3>
+          <h3 id="bucket-drawer-title" class="text-sm font-semibold">
+            Configure 3-Bucket Strategy
+          </h3>
           <p class="text-[11px] text-[var(--muted)]">
             Changes update the dashboard live behind this drawer
           </p>
@@ -709,6 +783,11 @@
               oninput={scheduleRefresh}
               class="w-full accent-[var(--accent)]"
             />
+            {#if scenario === "inflation" && baseInflationRate < 8.5}
+              <p class="text-[11px] text-[var(--warning)] mt-1">
+                High Inflation scenario floors effective inflation at 8.5%.
+              </p>
+            {/if}
           </div>
         </div>
 

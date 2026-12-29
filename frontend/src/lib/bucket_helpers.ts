@@ -175,6 +175,34 @@ function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
+export function formatCompactBucketMoney(
+  amount: number,
+  currency = "INR",
+  locale?: string,
+  obscure = false
+): string {
+  if (obscure) return "••••";
+  const curr = (currency || "INR").trim().toUpperCase();
+  const abs = Math.abs(amount || 0);
+  const sign = amount < 0 ? "-" : "";
+  if (curr === "INR") {
+    if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(abs >= 1e8 ? 0 : 1)}Cr`;
+    if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(abs >= 1e6 ? 0 : 1)}L`;
+    if (abs >= 1e3) return `${sign}₹${(abs / 1e3).toFixed(0)}K`;
+    return `${sign}₹${Math.round(abs)}`;
+  }
+  try {
+    return new Intl.NumberFormat(locale || "en-US", {
+      style: "currency",
+      currency: curr,
+      notation: "compact",
+      maximumFractionDigits: 1
+    }).format(amount || 0);
+  } catch {
+    return `${sign}${Math.round(abs).toLocaleString()} ${curr}`;
+  }
+}
+
 function defaultAnnualExpenses(defaultCurrency?: string): number {
   const curr = (defaultCurrency || "INR").trim().toUpperCase();
   return curr === "" || curr === "INR" ? 1200000 : 60000;
