@@ -189,6 +189,20 @@ goals:
       funded_by:
         - Assets:Equity:*
 
+## 3-Bucket Retirement Strategy (Plan & Tax -> Projection -> 3-Bucket Strategy)
+# OPTIONAL, DEFAULT: {}
+bucket_strategy:
+  annual_expenses: 1200000 # Optional annual retirement expense target
+  inflation_rate: 6.0 # Optional annual inflation % (0–30, default: 6.0)
+  b1_target_years: 2.0 # Bucket 1 (Cash) runway target in years (min: 0.5, default: 2.0)
+  b2_target_years: 5.0 # Bucket 2 (Income) runway target in years (min: 0.5, default: 5.0)
+  refill_rule: opportunistic # ENUM: opportunistic, annual, threshold
+  scenario: normal # ENUM: normal, crash, inflation
+  # Per-holding ("Account::Commodity") or per-account bucket overrides
+  # Values ENUM: b1, b2, b3, exclude
+  overrides:
+    Assets:Brokerage:Zerodha::LIQUIDBEES: b1
+
 ## Schedule AL (India Income Tax reporting)
 # OPTIONAL, DEFAULT: []
 schedule_al:

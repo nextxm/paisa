@@ -281,12 +281,13 @@ func TestIntegration_ProjectionBucketsReturnsEnvelope(t *testing.T) {
 
 func TestIntegration_BucketStrategyConfigPutAndDelete(t *testing.T) {
 	orig := config.GetConfig()
+	origPath := config.GetConfigPath()
 	tmpPath := filepath.Join(t.TempDir(), "paisa.yaml")
 	initialYAML := "journal_path: main.ledger\ndb_path: paisa.db\ntime_zone: UTC\ndefault_currency: EUR\n"
 	require.NoError(t, os.WriteFile(tmpPath, []byte(initialYAML), 0600))
 	require.NoError(t, config.LoadConfig([]byte(initialYAML), tmpPath))
 	t.Cleanup(func() {
-		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ndb_path: "+orig.DBPath), "")
+		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ndb_path: "+orig.DBPath), origPath)
 	})
 
 	db := openTestDB(t)
@@ -304,7 +305,7 @@ func TestIntegration_BucketStrategyConfigPutAndDelete(t *testing.T) {
 	putReq.Header.Set("Content-Type", "application/json")
 	putRec := httptest.NewRecorder()
 	router.ServeHTTP(putRec, putReq)
-	require.Equal(t, http.StatusOK, putRec.Code)
+	require.Equal(t, http.StatusOK, putRec.Code, "body: %s", putRec.Body.String())
 
 	// Unrelated config keys must remain intact while bucket_strategy persists.
 	cfg := config.GetConfig()

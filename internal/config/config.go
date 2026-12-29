@@ -696,9 +696,7 @@ func LoadConfig(content []byte, cp string) error {
 
 	if cp != "" {
 		deprecatedConfigKeys = foundDeprecated
-		if configPath == "" {
-			configPath = cp
-		}
+		configPath = cp
 	}
 	config = newCfg
 	location = loc
