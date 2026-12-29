@@ -147,6 +147,11 @@
     if (embedded) {
       if (forcedTab && isPlanningTabEnabled(forcedTab)) {
         activeTab = forcedTab;
+      } else {
+        const candidates = hideGoalsTab
+          ? planningTabs.filter((t) => t !== "goals")
+          : [...planningTabs];
+        activeTab = candidates.find((t) => isPlanningTabEnabled(t)) ?? "projection";
       }
       return;
     }
@@ -384,6 +389,9 @@
     const initialTab = activeTab;
     if (initialTab === "goals") {
       projectionLoading = true;
+    } else if (initialTab === "buckets") {
+      projectionLoading = true;
+      goalsLoading = true;
     } else {
       goalsLoading = true;
     }
@@ -391,7 +399,7 @@
     try {
       if (initialTab === "goals") {
         await runGoals(false);
-      } else {
+      } else if (initialTab !== "buckets") {
         await runProjection(false);
       }
     } catch (e) {
@@ -404,6 +412,9 @@
     const backgroundLoads: Array<Promise<void>> = [loadDna(true)];
     if (initialTab === "goals") {
       backgroundLoads.push(runProjection(true));
+    } else if (initialTab === "buckets") {
+      if (isPlanningTabEnabled("projection")) backgroundLoads.push(runProjection(true));
+      if (isPlanningTabEnabled("goals")) backgroundLoads.push(runGoals(true));
     } else {
       backgroundLoads.push(runGoals(true));
     }
@@ -980,7 +991,9 @@
     </div>
   {/if}
 
-  {#if loading || (activeTab === "goals" ? goalsLoading : activeTab === "projection" && projectionLoading)}
+  {#if activeTab === "buckets"}
+    <BucketStrategyWorkspace />
+  {:else if loading || (activeTab === "goals" ? goalsLoading : activeTab === "projection" && projectionLoading)}
     <TabLoading />
   {:else if error}
     <div class="rounded-xl border border-[var(--loss)]/30 bg-[var(--loss)]/10 p-4 text-sm">
@@ -2043,8 +2056,6 @@
         {/if}
       </div>
     </div>
-  {:else if activeTab === "buckets"}
-    <BucketStrategyWorkspace />
   {:else}
     <PlanningSubtools tool={activeTab} />
   {/if}

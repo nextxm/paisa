@@ -11,7 +11,7 @@ import (
 
 // registerPlanningRoutes mounts projection, simulation, tax, and goal routes.
 func registerPlanningRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *gorm.DB) {
-	router.GET("/api/networth/projection", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "whatif"}, [2]string{"planning", "drawdown"}), func(c *gin.Context) {
+	router.GET("/api/networth/projection", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "whatif"}, [2]string{"planning", "drawdown"}, [2]string{"planning", "buckets"}), func(c *gin.Context) {
 		req, ok := parseNetworthProjectionRequest(c)
 		if !ok {
 			return
@@ -22,7 +22,7 @@ func registerPlanningRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db 
 		c.JSON(200, result)
 	})
 
-	router.GET("/api/projection/dna", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "whatif"}, [2]string{"planning", "drawdown"}), func(c *gin.Context) {
+	router.GET("/api/projection/dna", FeatureAnyMiddleware([2]string{"planning", "projection"}, [2]string{"planning", "whatif"}, [2]string{"planning", "drawdown"}, [2]string{"planning", "buckets"}), func(c *gin.Context) {
 		requestDB, telemetry := beginRequestTelemetry(db)
 		result := GetFinancialDNA(requestDB)
 		telemetry.writeHeaders(c)

@@ -536,6 +536,14 @@
       feature: ["planning", "drawdown"]
     },
     {
+      label: "3-Bucket Strategy",
+      parent: "Planning",
+      href: "/planning?tab=buckets",
+      icon: Compass,
+      keywords: "retirement cash income growth bucket",
+      feature: ["planning", "buckets"]
+    },
+    {
       label: "Quick Capture",
       parent: "Transactions",
       href: "/capture",
@@ -892,6 +900,7 @@
     href: string;
     icon: typeof Home;
     feature?: [FeatureModuleId, string];
+    anyFeature?: Array<[FeatureModuleId, string]>;
   }
 
   const pillarSubItems: Partial<Record<PillarId, SidebarSubItem[]>> = {
@@ -968,7 +977,12 @@
         label: "Projection",
         href: "/plan?tab=projection",
         icon: LineChart,
-        feature: ["planning", "projection"]
+        anyFeature: [
+          ["planning", "projection"],
+          ["planning", "whatif"],
+          ["planning", "drawdown"],
+          ["planning", "buckets"]
+        ]
       },
       {
         label: "Goals",
@@ -1019,9 +1033,12 @@
 
   function visibleSubItems(items: SidebarSubItem[] | undefined): SidebarSubItem[] {
     if (!items) return [];
-    return items.filter(
-      (sub) => !sub.feature || isFeatureEnabled($featuresStore, sub.feature[0], sub.feature[1])
-    );
+    return items.filter((sub) => {
+      if (sub.anyFeature) {
+        return sub.anyFeature.some(([mod, tab]) => isFeatureEnabled($featuresStore, mod, tab));
+      }
+      return !sub.feature || isFeatureEnabled($featuresStore, sub.feature[0], sub.feature[1]);
+    });
   }
 
   const defaultSubTabs: Record<string, string> = {

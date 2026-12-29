@@ -71,11 +71,7 @@
   let allocationSubView = $state<"targets" | "portfolio">("targets");
   $effect(() => {
     const viewParam = $page.url.searchParams.get("view");
-    if (viewParam === "assets") {
-      if (isFeatureEnabled($featuresStore, "wealth", "assets")) {
-        activeTab = "assets";
-      }
-    } else if (viewParam === "portfolio" || viewParam === "targets") {
+    if (viewParam === "portfolio" || viewParam === "targets") {
       allocationSubView = viewParam;
     }
   });
@@ -229,7 +225,9 @@
 
   let activeTab = $state<WealthTab>(readTabParam($page.url, wealthTabs, "overview"));
   $effect(() => {
-    const requested = readTabParam($page.url, wealthTabs, "overview");
+    const viewParam = $page.url.searchParams.get("view");
+    const requested =
+      viewParam === "assets" ? "assets" : readTabParam($page.url, wealthTabs, "overview");
     activeTab = isFeatureEnabled($featuresStore, "wealth", requested) ? requested : "overview";
   });
 

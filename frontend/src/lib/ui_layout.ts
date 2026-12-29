@@ -96,7 +96,7 @@ export function resolveLayoutHref(href: string): string {
   }
   if (pathPart === "/planning") {
     if (tab === "goals") return "/plan?tab=goals";
-    if (tab === "whatif" || tab === "drawdown") {
+    if (tab === "whatif" || tab === "drawdown" || tab === "buckets") {
       return `/plan?tab=projection&view=${tab}`;
     }
     return "/plan?tab=projection";

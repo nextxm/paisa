@@ -340,6 +340,47 @@ func TestIntegration_BucketStrategyConfigPutAndDelete(t *testing.T) {
 	assert.Empty(t, cfgAfter.BucketStrategy.Overrides)
 }
 
+func TestIntegration_PlanningBucketsOnlyFeatureFlag(t *testing.T) {
+	orig := config.GetConfig()
+	yaml := `journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+features:
+  planning:
+    enabled: true
+    tabs:
+      projection: false
+      whatif: false
+      drawdown: false
+      buckets: true
+`
+	require.NoError(t, config.LoadConfig([]byte(yaml), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ndb_path: "+orig.DBPath), "")
+	})
+
+	db := openTestDB(t)
+	router := Build(db, false)
+
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/api/projection/buckets", `{}`},
+		{http.MethodGet, "/api/networth/projection", ``},
+		{http.MethodGet, "/api/projection/dna", ``},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		if tc.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code, "%s %s should succeed when planning.buckets is enabled", tc.method, tc.path)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Error envelope contract integration tests
 // ---------------------------------------------------------------------------
