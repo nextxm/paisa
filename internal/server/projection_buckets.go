@@ -11,15 +11,26 @@ import (
 	projectionbuckets "github.com/ananthakumaran/paisa/internal/projection/buckets"
 	"github.com/ananthakumaran/paisa/internal/projection/dna"
 	"github.com/ananthakumaran/paisa/internal/query"
-	"github.com/ananthakumaran/paisa/internal/server/assets"
 	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/ananthakumaran/paisa/internal/utils"
 	"gorm.io/gorm"
 )
 
+func isInactiveBucketAccount(cfg config.Config, account string) bool {
+	if utils.IsInactiveAccount(account) {
+		return true
+	}
+	for _, a := range cfg.Accounts {
+		if (a.Name == account || strings.HasPrefix(account, a.Name+":")) && a.Inactive {
+			return true
+		}
+	}
+	return false
+}
+
 func collectBucketHoldings(db *gorm.DB) []projectionbuckets.Holding {
 	asOfDate := utils.ToDate(utils.Now())
-	postings := query.Init(db).UntilDate(asOfDate).AccountPrefix("Assets", "Income:CapitalGains").All()
+	postings := query.Init(db).UntilDate(asOfDate).AccountPrefix("Assets").All()
 	postings = service.PopulateMarketPriceAt(db, postings, asOfDate)
 
 	closedSet := make(map[string]bool)
@@ -27,6 +38,7 @@ func collectBucketHoldings(db *gorm.DB) []projectionbuckets.Holding {
 		closedSet[acc] = true
 	}
 
+	cfg := config.GetConfig()
 	type accComm struct {
 		account   string
 		commodity string
@@ -34,36 +46,22 @@ func collectBucketHoldings(db *gorm.DB) []projectionbuckets.Holding {
 	grouped := make(map[accComm][]posting.Posting)
 	for _, pos := range postings {
 		acc := pos.Account
-		if service.IsCapitalGains(pos) {
-			acc = service.CapitalGainsSourceAccount(pos.Account)
-		}
-		if !strings.HasPrefix(acc, "Assets:") || closedSet[acc] {
+		if !strings.HasPrefix(acc, "Assets:") || closedSet[acc] || isInactiveBucketAccount(cfg, acc) {
 			continue
 		}
 		key := accComm{account: acc, commodity: pos.Commodity}
 		grouped[key] = append(grouped[key], pos)
 	}
 
-	cfg := config.GetConfig()
 	holdings := make([]projectionbuckets.Holding, 0, len(grouped))
 	for key, ps := range grouped {
-		bd := assets.ComputeBreakdownAt(db, ps, true, key.account, asOfDate)
-		if bd.Inactive || !bd.MarketAmount.IsPositive() {
-			continue
-		}
-		isInactive := false
-		for _, a := range cfg.Accounts {
-			if (a.Name == key.account || strings.HasPrefix(key.account, a.Name+":")) && a.Inactive {
-				isInactive = true
-				break
-			}
-		}
-		if isInactive {
+		marketAmount := accounting.CurrentBalance(ps)
+		if !marketAmount.IsPositive() {
 			continue
 		}
 
 		autoBucket, hint := projectionbuckets.ClassifyHolding(key.account, key.commodity, asOfDate)
-		val, _ := bd.MarketAmount.Float64()
+		val, _ := marketAmount.Float64()
 		holdings = append(holdings, projectionbuckets.Holding{
 			ID:         fmt.Sprintf("%s::%s", key.account, key.commodity),
 			Account:    key.account,

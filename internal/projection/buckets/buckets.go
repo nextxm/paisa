@@ -121,21 +121,82 @@ func findCommodity(commodities []config.Commodity, name string) *config.Commodit
 	return nil
 }
 
+func findAccountAttr(accounts []config.Account, account string, getter func(config.Account) string) string {
+	bestLen := -1
+	bestVal := ""
+	for _, a := range accounts {
+		val := strings.TrimSpace(getter(a))
+		if val == "" {
+			continue
+		}
+		if a.Name == account || strings.HasPrefix(account, a.Name+":") {
+			if len(a.Name) > bestLen {
+				bestLen = len(a.Name)
+				bestVal = val
+			}
+		}
+	}
+	return bestVal
+}
+
+func tokenizeForHeuristics(raw string) []string {
+	var tokens []string
+	var buf []rune
+	flush := func() {
+		if len(buf) > 0 {
+			tokens = append(tokens, strings.ToLower(string(buf)))
+			buf = buf[:0]
+		}
+	}
+	runes := []rune(raw)
+	for i, r := range runes {
+		isAlphaNum := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+		if !isAlphaNum {
+			flush()
+			continue
+		}
+		if len(buf) > 0 {
+			prev := runes[i-1]
+			prevLower := prev >= 'a' && prev <= 'z'
+			currUpper := r >= 'A' && r <= 'Z'
+			if prevLower && currUpper {
+				flush()
+			}
+		}
+		buf = append(buf, r)
+	}
+	flush()
+	return tokens
+}
+
+func matchesHeuristic(account, commodity string, exactTokens, containsWords []string) bool {
+	tokens := tokenizeForHeuristics(account + " " + commodity)
+	for _, tok := range tokens {
+		for _, exact := range exactTokens {
+			if tok == exact {
+				return true
+			}
+		}
+		for _, sub := range containsWords {
+			if strings.Contains(tok, sub) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ClassifyHolding determines the default 3-bucket assignment for an (account, commodity) holding
 // using Paisa's account liquidity, lock-in dates, commodity metadata, and name heuristics.
 func ClassifyHolding(account, commodity string, asOf time.Time) (BucketKey, string) {
 	cfg := config.GetConfig()
 	liq := config.ClassifyAccountLiquidity(account)
-	if liq == "illiquid" {
-		return BucketExclude, "Liquidity: illiquid"
+	if liq == "illiquid" || liq == "primary_residence" {
+		return BucketExclude, "Liquidity: " + liq
 	}
 
-	for _, a := range cfg.Accounts {
-		if a.Name == account || strings.HasPrefix(account, a.Name+":") {
-			if isFutureDateStr(a.LockInUntil, asOf) {
-				return BucketExclude, "LockInUntil: " + a.LockInUntil
-			}
-		}
+	if accLockIn := findAccountAttr(cfg.Accounts, account, func(a config.Account) string { return a.LockInUntil }); isFutureDateStr(accLockIn, asOf) {
+		return BucketExclude, "LockInUntil: " + accLockIn
 	}
 
 	comm := findCommodity(cfg.Commodities, commodity)
@@ -149,38 +210,44 @@ func ClassifyHolding(account, commodity string, asOf time.Time) (BucketKey, stri
 
 	if comm != nil {
 		taxCat := strings.ToLower(string(comm.TaxCategory))
-		if taxCat == "debt" {
-			return Bucket2, "TaxCategory: debt"
+		if taxCat == string(config.Debt) || taxCat == string(config.ListedDebt) {
+			return Bucket2, "TaxCategory: " + taxCat
 		}
 		if comm.MaturityDate != "" {
 			return Bucket2, "MaturityDate: " + comm.MaturityDate
 		}
-		if taxCat == "equity" {
-			return Bucket3, "TaxCategory: equity"
-		}
-		if comm.Type != "" && comm.Type != config.Unknown {
-			return Bucket3, "Type: " + string(comm.Type)
+		if taxCat == string(config.Equity) || taxCat == string(config.Equity65) || taxCat == string(config.UnlistedEquity) {
+			return Bucket3, "TaxCategory: " + taxCat
 		}
 	}
 
-	for _, a := range cfg.Accounts {
-		if a.Name == account || strings.HasPrefix(account, a.Name+":") {
-			if a.MaturityDate != "" {
-				return Bucket2, "MaturityDate: " + a.MaturityDate
-			}
-		}
+	if accMaturity := findAccountAttr(cfg.Accounts, account, func(a config.Account) string { return a.MaturityDate }); accMaturity != "" {
+		return Bucket2, "MaturityDate: " + accMaturity
 	}
 
-	lower := strings.ToLower(account + " " + commodity)
-	for _, kw := range []string{"liquid", "cash", "checking", "savings", "bank", "mmf"} {
-		if strings.Contains(lower, kw) {
-			return Bucket1, "Name heuristic: liquid"
-		}
+	if comm != nil && comm.Type == config.Stock {
+		return Bucket3, "Type: " + string(comm.Type)
 	}
-	for _, kw := range []string{"debt", "bond", "gilt", "fd", "deposit", "fixed"} {
-		if strings.Contains(lower, kw) {
-			return Bucket2, "Name heuristic: debt"
-		}
+
+	if matchesHeuristic(
+		account,
+		commodity,
+		[]string{"liquid", "cash", "checking", "savings", "bank", "mmf", "overnight", "moneymarket"},
+		[]string{"liquid", "overnight", "moneymarket"},
+	) {
+		return Bucket1, "Name heuristic: liquid"
+	}
+	if matchesHeuristic(
+		account,
+		commodity,
+		[]string{"debt", "bond", "bonds", "gilt", "gilts", "fd", "deposit", "deposits", "fixed", "treasury", "tbill"},
+		[]string{"debt", "bond", "gilt", "treasury", "fixeddeposit"},
+	) {
+		return Bucket2, "Name heuristic: debt"
+	}
+
+	if comm != nil && comm.Type != "" && comm.Type != config.Unknown {
+		return Bucket3, "Type: " + string(comm.Type)
 	}
 	return Bucket3, "Default: growth"
 }

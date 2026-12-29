@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,4 +72,78 @@ func TestClassifyHolding_NameHeuristics(t *testing.T) {
 
 	b3, _ := ClassifyHolding("Assets:Equity:VTI", "VTI", now)
 	assert.Equal(t, Bucket3, b3)
+}
+
+func TestClassifyHolding_PrimaryResidenceListedDebtAndHeuristics(t *testing.T) {
+	orig := config.GetConfig()
+	yaml := `journal_path: main.ledger
+db_path: paisa.db
+accounts:
+  - name: Assets:LockedParent
+    lock_in_until: "2035-01-01"
+  - name: Assets:LockedParent:UnlockedChild
+    lock_in_until: "2020-01-01"
+commodities:
+  - name: NCD2028
+    type: unknown
+    tax_category: listed_debt
+    price:
+      provider: com-yahoo
+      code: NCD2028
+  - name: LIQUIDBEES
+    type: mutualfund
+    price:
+      provider: com-yahoo
+      code: LIQUIDBEES.NS
+  - name: GILT5YBEES
+    type: mutualfund
+    price:
+      provider: com-yahoo
+      code: GILT5YBEES.NS
+  - name: HDFC_BANK
+    type: stock
+    price:
+      provider: com-yahoo
+      code: HDFCBANK.NS
+`
+	require.NoError(t, config.LoadConfig([]byte(yaml), ""))
+	t.Cleanup(func() {
+		_ = config.LoadConfig([]byte("journal_path: "+orig.JournalPath+"\ndb_path: "+orig.DBPath), "")
+	})
+
+	now := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+
+	homeBucket, homeHint := ClassifyHolding("Assets:RealEstate:Home", "HOME", now)
+	assert.Equal(t, BucketExclude, homeBucket)
+	assert.Equal(t, "Liquidity: primary_residence", homeHint)
+
+	ncdBucket, ncdHint := ClassifyHolding("Assets:Brokerage:Zerodha", "NCD2028", now)
+	assert.Equal(t, Bucket2, ncdBucket)
+	assert.Equal(t, "TaxCategory: listed_debt", ncdHint)
+
+	liquidMfBucket, _ := ClassifyHolding("Assets:Brokerage:Zerodha", "LIQUIDBEES", now)
+	assert.Equal(t, Bucket1, liquidMfBucket)
+
+	giltMfBucket, _ := ClassifyHolding("Assets:Brokerage:Zerodha", "GILT5YBEES", now)
+	assert.Equal(t, Bucket2, giltMfBucket)
+
+	// Ticker false positives must stay Bucket3
+	hdfcStock, _ := ClassifyHolding("Assets:Brokerage:Zerodha", "HDFC_BANK", now)
+	assert.Equal(t, Bucket3, hdfcStock)
+
+	hdfcUnconfigured, _ := ClassifyHolding("Assets:Brokerage:Zerodha", "HDFCBANK", now)
+	assert.Equal(t, Bucket3, hdfcUnconfigured)
+
+	bankBees, _ := ClassifyHolding("Assets:Brokerage:Zerodha", "BANKBEES", now)
+	assert.Equal(t, Bucket3, bankBees)
+
+	fdx, _ := ClassifyHolding("Assets:Brokerage:US", "FDX", now)
+	assert.Equal(t, Bucket3, fdx)
+
+	// Longest-prefix account config wins over parent
+	lockedParent, _ := ClassifyHolding("Assets:LockedParent:FundA", "NIFTY", now)
+	assert.Equal(t, BucketExclude, lockedParent)
+
+	unlockedChild, _ := ClassifyHolding("Assets:LockedParent:UnlockedChild", "NIFTY", now)
+	assert.Equal(t, Bucket3, unlockedChild)
 }
