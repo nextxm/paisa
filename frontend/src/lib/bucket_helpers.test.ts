@@ -72,6 +72,159 @@ describe("simulateBucketsLocal", () => {
     expect(res.simulation.b2_current).toBe(600000);
     expect(res.simulation.b3_current).toBe(8500000);
     expect(res.simulation.schedule.length).toBe(30);
-    expect(res.simulation.schedule[0].refill_action).toBe("B3 Protected");
+    expect(res.simulation.schedule[0].refill_action).toBe("B2→B1, B3 Protected");
+  });
+
+  test("computes cascading balance-aware setup transfers and ignores phantom transfers", () => {
+    const res = simulateBucketsLocal(
+      [
+        {
+          id: "h1",
+          account: "Assets:Bank:HDFC",
+          commodity: "INR",
+          value: 1500000,
+          auto_bucket: "b1",
+          bucket: "b1",
+          hint: ""
+        },
+        {
+          id: "h2",
+          account: "Assets:Debt:FD",
+          commodity: "INR",
+          value: 4000000,
+          auto_bucket: "b2",
+          bucket: "b2",
+          hint: ""
+        },
+        {
+          id: "h3",
+          account: "Assets:Equity:Nifty",
+          commodity: "NIFTY",
+          value: 15000000,
+          auto_bucket: "b3",
+          bucket: "b3",
+          hint: ""
+        }
+      ],
+      {
+        annualExpenses: 1200000,
+        inflationRate: 6,
+        b1TargetYears: 2,
+        b2TargetYears: 5,
+        refillRule: "opportunistic",
+        scenario: "normal",
+        overrides: {}
+      }
+    );
+    expect(res.simulation.setup_transfers).toEqual([
+      { from: "b2", to: "b1", amount: 900000 },
+      { from: "b3", to: "b2", amount: 2900000 }
+    ]);
+
+    const emptyRes = simulateBucketsLocal([], {
+      annualExpenses: 1200000,
+      inflationRate: 6,
+      b1TargetYears: 2,
+      b2TargetYears: 5,
+      refillRule: "opportunistic",
+      scenario: "normal",
+      overrides: {}
+    });
+    expect(emptyRes.simulation.setup_transfers).toEqual([]);
+    expect(emptyRes.simulation.survived_years).toBe(0);
+  });
+
+  test("diverges annual vs opportunistic in crash and labels forced B3 drawdown", () => {
+    const fundedHoldings: BucketHolding[] = [
+      {
+        id: "h1",
+        account: "Assets:Bank",
+        commodity: "INR",
+        value: 2400000,
+        auto_bucket: "b1",
+        bucket: "b1",
+        hint: ""
+      },
+      {
+        id: "h2",
+        account: "Assets:Debt",
+        commodity: "INR",
+        value: 6000000,
+        auto_bucket: "b2",
+        bucket: "b2",
+        hint: ""
+      },
+      {
+        id: "h3",
+        account: "Assets:Equity",
+        commodity: "NIFTY",
+        value: 30000000,
+        auto_bucket: "b3",
+        bucket: "b3",
+        hint: ""
+      }
+    ];
+    const opp = simulateBucketsLocal(fundedHoldings, {
+      annualExpenses: 1200000,
+      inflationRate: 6,
+      b1TargetYears: 2,
+      b2TargetYears: 5,
+      refillRule: "opportunistic",
+      scenario: "crash",
+      overrides: {}
+    });
+    const ann = simulateBucketsLocal(fundedHoldings, {
+      annualExpenses: 1200000,
+      inflationRate: 6,
+      b1TargetYears: 2,
+      b2TargetYears: 5,
+      refillRule: "annual",
+      scenario: "crash",
+      overrides: {}
+    });
+    expect(opp.simulation.schedule[0].refill_action).toBe("B2→B1, B3 Protected");
+    expect(ann.simulation.schedule[0].refill_action).toBe("B2→B1, B3→B2");
+    expect(opp.simulation.end_corpus).toBeGreaterThan(ann.simulation.end_corpus);
+
+    const zeroSafety = simulateBucketsLocal(
+      [
+        {
+          id: "h3",
+          account: "Assets:Equity",
+          commodity: "NIFTY",
+          value: 10000000,
+          auto_bucket: "b3",
+          bucket: "b3",
+          hint: ""
+        }
+      ],
+      {
+        annualExpenses: 1200000,
+        inflationRate: 6,
+        horizonYears: 0,
+        b1TargetYears: 2,
+        b2TargetYears: 5,
+        refillRule: "opportunistic",
+        scenario: "crash",
+        overrides: { h3: "invalid" as unknown as "b3" }
+      }
+    );
+    expect(zeroSafety.simulation.schedule.length).toBe(30);
+    expect(zeroSafety.simulation.schedule[0].refill_action).toBe("B3 Drawdown");
+    expect(zeroSafety.simulation.schedule[0].b3_end).toBe(6300000);
+  });
+
+  test("uses non-INR fallback annual expense when annualExpenses is 0", () => {
+    const res = simulateBucketsLocal(sampleHoldings, {
+      annualExpenses: 0,
+      inflationRate: 6,
+      b1TargetYears: 2,
+      b2TargetYears: 5,
+      refillRule: "opportunistic",
+      scenario: "normal",
+      overrides: {},
+      defaultCurrency: "USD"
+    });
+    expect(res.simulation.annual_expenses).toBe(60000);
   });
 });

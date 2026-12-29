@@ -156,20 +156,96 @@ export interface LocalSimulationParams {
   refillRule: RefillRule;
   scenario: BucketScenario;
   overrides: Record<string, BucketKey>;
+  defaultCurrency?: string;
+}
+
+const VALID_BUCKETS = new Set<string>(["b1", "b2", "b3", "exclude"]);
+
+function isValidBucket(value: unknown): value is BucketKey {
+  return typeof value === "string" && VALID_BUCKETS.has(value);
 }
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
+function defaultAnnualExpenses(defaultCurrency?: string): number {
+  const curr = (defaultCurrency || "INR").trim().toUpperCase();
+  return curr === "" || curr === "INR" ? 1200000 : 60000;
+}
+
 export function applyHoldingOverrides(
   holdings: BucketHolding[],
   overrides: Record<string, BucketKey>
 ): BucketHolding[] {
-  return holdings.map((h) => ({
-    ...h,
-    bucket: overrides[h.id] ?? overrides[h.account] ?? h.auto_bucket
-  }));
+  return holdings.map((h) => {
+    const byId = overrides?.[h.id];
+    if (isValidBucket(byId)) return { ...h, bucket: byId };
+    const byAcc = overrides?.[h.account];
+    if (isValidBucket(byAcc)) return { ...h, bucket: byAcc };
+    return { ...h, bucket: isValidBucket(h.auto_bucket) ? h.auto_bucket : "b3" };
+  });
+}
+
+function computeSetupTransfers(
+  b1Init: number,
+  b2Init: number,
+  b3Init: number,
+  b1Target: number,
+  b2Target: number
+): SetupTransfer[] {
+  let curB1 = b1Init;
+  let curB2 = b2Init;
+  let curB3 = b3Init;
+  const transfers: SetupTransfer[] = [];
+  const addTransfer = (from: BucketKey, to: BucketKey, amt: number) => {
+    if (amt > 1) {
+      transfers.push({ from, to, amount: round2(amt) });
+    }
+  };
+
+  if (curB1 < b1Target) {
+    let need = b1Target - curB1;
+    const fromB2 = Math.min(curB2, need);
+    if (fromB2 > 1) {
+      curB2 -= fromB2;
+      curB1 += fromB2;
+      need -= fromB2;
+      addTransfer("b2", "b1", fromB2);
+    }
+    if (need > 1 && curB3 > 0) {
+      const fromB3 = Math.min(curB3, need);
+      if (fromB3 > 1) {
+        curB3 -= fromB3;
+        curB1 += fromB3;
+        addTransfer("b3", "b1", fromB3);
+      }
+    }
+  }
+
+  if (curB2 < b2Target) {
+    let need = b2Target - curB2;
+    const b1Surplus = Math.max(0, curB1 - b1Target);
+    if (b1Surplus > 1) {
+      const fromB1 = Math.min(b1Surplus, need);
+      if (fromB1 > 1) {
+        curB1 -= fromB1;
+        curB2 += fromB1;
+        need -= fromB1;
+        addTransfer("b1", "b2", fromB1);
+      }
+    }
+    if (need > 1 && curB3 > 0) {
+      const fromB3 = Math.min(curB3, need);
+      if (fromB3 > 1) {
+        curB3 -= fromB3;
+        curB2 += fromB3;
+        addTransfer("b3", "b2", fromB3);
+      }
+    }
+  }
+
+  return transfers;
 }
 
 export function simulateBucketsLocal(
@@ -188,13 +264,23 @@ export function simulateBucketsLocal(
   }
   const totalCorpus = b1Init + b2Init + b3Init;
 
-  const annualExp0 = params.annualExpenses > 0 ? params.annualExpenses : 1200000;
-  const horizonYears = Math.min(60, Math.max(5, params.horizonYears ?? 30));
+  const annualExp0 =
+    params.annualExpenses > 0
+      ? params.annualExpenses
+      : defaultAnnualExpenses(params.defaultCurrency);
+  const rawHorizon = params.horizonYears ?? 30;
+  const horizonYears = rawHorizon <= 0 ? 30 : Math.min(60, Math.round(rawHorizon));
   const b1TargetYears = params.b1TargetYears > 0 ? params.b1TargetYears : 2.0;
   const b2TargetYears = params.b2TargetYears > 0 ? params.b2TargetYears : 5.0;
 
   let inflationPct = params.inflationRate > 0 ? params.inflationRate : 6.0;
-  if (params.scenario === "inflation" && inflationPct < 8.5) {
+  const scenario: BucketScenario =
+    params.scenario === "crash" || params.scenario === "inflation" ? params.scenario : "normal";
+  const refillRule: RefillRule =
+    params.refillRule === "annual" || params.refillRule === "threshold"
+      ? params.refillRule
+      : "opportunistic";
+  if (scenario === "inflation" && inflationPct < 8.5) {
     inflationPct = 8.5;
   }
 
@@ -206,25 +292,21 @@ export function simulateBucketsLocal(
   const b1Target = annualExp0 * b1TargetYears;
   const b2Target = annualExp0 * b2TargetYears;
   const b3Target = Math.max(0, totalCorpus - b1Target - b2Target);
-
-  const transfers: SetupTransfer[] = [];
-  const b1Need = Math.max(0, b1Target - b1Init);
-  const b2Need = Math.max(0, b2Target - b2Init);
-  if (b1Need > 1) transfers.push({ from: "b2", to: "b1", amount: round2(b1Need) });
-  if (b2Need > 1) transfers.push({ from: "b3", to: "b2", amount: round2(b2Need) });
+  const transfers = computeSetupTransfers(b1Init, b2Init, b3Init, b1Target, b2Target);
 
   let b1 = b1Init;
   let b2 = b2Init;
   let b3 = b3Init;
   const schedule: YearRow[] = [];
   let survivedYears = 0;
+  let depleted = false;
 
   for (let yr = 1; yr <= horizonYears; yr++) {
     const exp = annualExp0 * Math.pow(1 + inflation, yr - 1);
     let eqRet = b3BaseRet;
     let regime = `Normal (${eqRet >= 0 ? "+" : ""}${(eqRet * 100).toFixed(1)}%)`;
 
-    if (params.scenario === "crash") {
+    if (scenario === "crash") {
       if (yr === 1) {
         eqRet = -0.25;
         regime = "Crash (-25.0%)";
@@ -250,38 +332,50 @@ export function simulateBucketsLocal(
       b2 -= fromB2;
       rem -= fromB2;
     }
+    let fromB3 = 0;
     if (rem > 0) {
-      const fromB3 = Math.min(b3, rem);
+      fromB3 = Math.min(b3, rem);
       b3 -= fromB3;
       rem -= fromB3;
     }
-    if (rem <= 1) survivedYears = yr;
+    if (!depleted) {
+      if (rem <= 1) {
+        survivedYears = yr;
+      } else {
+        depleted = true;
+      }
+    }
 
-    let action = "Hold";
+    const actions: string[] = [];
     const b1TargetYr = exp * b1TargetYears;
     const b2TargetYr = exp * b2TargetYears;
 
-    const shouldRefillB1 = params.refillRule === "threshold" ? b1 < exp : b1 < b1TargetYr;
+    const shouldRefillB1 = refillRule === "threshold" ? b1 < exp : b1 < b1TargetYr;
     if (shouldRefillB1 && b2 > 0) {
       const xfer = Math.min(b2, b1TargetYr - b1);
       if (xfer > 1) {
         b2 -= xfer;
         b1 += xfer;
-        action = "B2→B1";
+        actions.push("B2→B1");
       }
     }
 
-    const allowB3Sell = params.refillRule === "annual" ? eqRet > 0 : eqRet >= 0.08;
+    const allowB3Sell = refillRule === "annual" ? true : eqRet >= 0.08;
     if (allowB3Sell && b2 < b2TargetYr && b3 > 0) {
       const xfer2 = Math.min(b3, b2TargetYr - b2);
       if (xfer2 > 1) {
         b3 -= xfer2;
         b2 += xfer2;
-        action = action === "Hold" ? "B3→B2" : `${action}, B3→B2`;
+        actions.push("B3→B2");
       }
-    } else if (eqRet < 0) {
-      action = "B3 Protected";
+    } else if (eqRet < 0 && b3 > 0 && fromB3 <= 1) {
+      actions.push("B3 Protected");
     }
+    if (fromB3 > 1) {
+      actions.push("B3 Drawdown");
+    }
+
+    const action = actions.length > 0 ? actions.join(", ") : "Hold";
 
     schedule.push({
       year: yr,

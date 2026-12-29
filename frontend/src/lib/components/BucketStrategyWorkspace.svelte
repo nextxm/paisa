@@ -148,7 +148,8 @@
         b2TargetYears,
         refillRule,
         scenario,
-        overrides
+        overrides,
+        defaultCurrency: runtime.defaultCurrency
       });
     }
     persistSettings();
@@ -404,9 +405,15 @@
             {bucketLabel(t.from)} → {bucketLabel(t.to)}
           {/each}
         </span>
-      {:else}
+      {:else if sim.b1_current + sim.b2_current >= sim.b1_target + sim.b2_target - 1}
         <span class="text-[var(--gain)] font-medium">
           All safety buckets funded to target runway ({sim.target_buffer_years.toFixed(1)} yrs).
+        </span>
+      {:else}
+        <span class="text-[var(--warning)] font-medium">
+          Included corpus ({formatMoney(sim.total_corpus)}) is below target safety buffer ({formatMoney(
+            sim.b1_target + sim.b2_target
+          )}).
         </span>
       {/if}
       <span class="text-[var(--muted)] font-medium">B3 → B2 → B1 → Expenses</span>
@@ -632,8 +639,8 @@
               onchange={scheduleRefresh}
               class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)]"
             >
-              <option value="opportunistic">Opportunistic (B3 → B2 when B3 &gt; +8%)</option>
-              <option value="annual">Annual Mechanical Rebalance</option>
+              <option value="opportunistic">Opportunistic (B3 → B2 when B3 ≥ +8%)</option>
+              <option value="annual">Annual Mechanical Rebalance (B3 → B2 every year)</option>
               <option value="threshold">Threshold (Refill B1 when &lt; 1 yr)</option>
             </select>
           </div>

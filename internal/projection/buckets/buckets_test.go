@@ -30,8 +30,8 @@ func TestSimulate_CrashProtectionPreservesB3(t *testing.T) {
 	assert.Equal(t, 7.0, res.CrashBufferYears)
 	assert.Equal(t, 30, res.SurvivedYears)
 	require.Len(t, res.Schedule, 30)
-	assert.Equal(t, "B3 Protected", res.Schedule[0].RefillAction)
-	assert.Equal(t, "B3 Protected", res.Schedule[1].RefillAction)
+	assert.Equal(t, "B2→B1, B3 Protected", res.Schedule[0].RefillAction)
+	assert.Equal(t, "B2→B1, B3 Protected", res.Schedule[1].RefillAction)
 	// Year 1 B3 only drops by -25% market return (30M -> 22.5M), no forced selling
 	assert.Equal(t, 22500000.0, res.Schedule[0].B3End)
 }
@@ -57,8 +57,104 @@ func TestSimulate_OverridesAndSetupTransfers(t *testing.T) {
 	assert.Equal(t, 4000000.0, res.B2Current)
 	assert.Equal(t, 15000000.0, res.B3Current)
 	require.Len(t, res.SetupTransfers, 2)
+	// B1 needs 9L from B2 (leaving B2 at 31L); B2 then needs 29L from B3 to reach 60L target.
 	assert.Equal(t, SetupTransfer{From: Bucket2, To: Bucket1, Amount: 900000}, res.SetupTransfers[0])
-	assert.Equal(t, SetupTransfer{From: Bucket3, To: Bucket2, Amount: 2000000}, res.SetupTransfers[1])
+	assert.Equal(t, SetupTransfer{From: Bucket3, To: Bucket2, Amount: 2900000}, res.SetupTransfers[1])
+}
+
+func TestSimulate_SetupTransfersRespectAvailableBalances(t *testing.T) {
+	// Zero safety buckets: must transfer directly from B3, never from empty B2.
+	onlyB3 := []Holding{
+		{ID: "h3", Account: "Assets:Equity:Nifty", Commodity: "NIFTY", Value: 10000000, AutoBucket: Bucket3, Bucket: Bucket3},
+	}
+	res := Simulate(onlyB3, SimulationRequest{
+		AnnualExpenses: 1200000,
+		B1TargetYears:  2,
+		B2TargetYears:  5,
+	})
+	require.Len(t, res.SetupTransfers, 2)
+	assert.Equal(t, SetupTransfer{From: Bucket3, To: Bucket1, Amount: 2400000}, res.SetupTransfers[0])
+	assert.Equal(t, SetupTransfer{From: Bucket3, To: Bucket2, Amount: 6000000}, res.SetupTransfers[1])
+
+	// Excess cash in B1 should fund B2 before touching B3.
+	excessB1 := []Holding{
+		{ID: "h1", Account: "Assets:Bank:HDFC", Commodity: "INR", Value: 10000000, AutoBucket: Bucket1, Bucket: Bucket1},
+		{ID: "h3", Account: "Assets:Equity:Nifty", Commodity: "NIFTY", Value: 5000000, AutoBucket: Bucket3, Bucket: Bucket3},
+	}
+	res2 := Simulate(excessB1, SimulationRequest{
+		AnnualExpenses: 1200000,
+		B1TargetYears:  2,
+		B2TargetYears:  5,
+	})
+	require.Len(t, res2.SetupTransfers, 1)
+	assert.Equal(t, SetupTransfer{From: Bucket1, To: Bucket2, Amount: 6000000}, res2.SetupTransfers[0])
+
+	// Empty portfolio: no phantom transfers.
+	resEmpty := Simulate(nil, SimulationRequest{AnnualExpenses: 1200000, B1TargetYears: 2, B2TargetYears: 5})
+	assert.Empty(t, resEmpty.SetupTransfers)
+	assert.Equal(t, 0, resEmpty.SurvivedYears)
+}
+
+func TestSimulate_AnnualDivergesFromOpportunisticAndLabelsB3Drawdown(t *testing.T) {
+	holdings := []Holding{
+		{ID: "h1", Account: "Assets:Bank:Checking", Commodity: "INR", Value: 2400000, AutoBucket: Bucket1, Bucket: Bucket1},
+		{ID: "h2", Account: "Assets:Debt:Bonds", Commodity: "INR", Value: 6000000, AutoBucket: Bucket2, Bucket: Bucket2},
+		{ID: "h3", Account: "Assets:Equity:Index", Commodity: "NIFTY", Value: 30000000, AutoBucket: Bucket3, Bucket: Bucket3},
+	}
+
+	opp := Simulate(holdings, SimulationRequest{
+		AnnualExpenses: 1200000,
+		HorizonYears:   30,
+		B1TargetYears:  2,
+		B2TargetYears:  5,
+		RefillRule:     RefillOpportunistic,
+		Scenario:       ScenarioCrash,
+	})
+	ann := Simulate(holdings, SimulationRequest{
+		AnnualExpenses: 1200000,
+		HorizonYears:   30,
+		B1TargetYears:  2,
+		B2TargetYears:  5,
+		RefillRule:     RefillAnnual,
+		Scenario:       ScenarioCrash,
+	})
+
+	assert.Equal(t, "B2→B1, B3 Protected", opp.Schedule[0].RefillAction)
+	assert.Equal(t, "B2→B1, B3→B2", ann.Schedule[0].RefillAction)
+	assert.Greater(t, opp.Schedule[0].B3End, ann.Schedule[0].B3End)
+	assert.Greater(t, opp.EndCorpus, ann.EndCorpus)
+
+	// Forced B3 sale during crash must say B3 Drawdown, never B3 Protected.
+	zeroSafety := []Holding{
+		{ID: "h3", Account: "Assets:Equity:Index", Commodity: "NIFTY", Value: 10000000, AutoBucket: Bucket3, Bucket: Bucket3},
+	}
+	forced := Simulate(zeroSafety, SimulationRequest{
+		AnnualExpenses: 1200000,
+		HorizonYears:   10,
+		B1TargetYears:  2,
+		B2TargetYears:  5,
+		RefillRule:     RefillOpportunistic,
+		Scenario:       ScenarioCrash,
+	})
+	assert.Equal(t, "B3 Drawdown", forced.Schedule[0].RefillAction)
+	assert.Equal(t, 6300000.0, forced.Schedule[0].B3End)
+}
+
+func TestSimulate_ZeroReturnIsHonored(t *testing.T) {
+	zero := 0.0
+	holdings := []Holding{
+		{ID: "h1", Account: "Assets:Bank:Checking", Commodity: "INR", Value: 2400000, AutoBucket: Bucket1, Bucket: Bucket1},
+	}
+	res := Simulate(holdings, SimulationRequest{
+		AnnualExpenses: 1200000,
+		HorizonYears:   5,
+		B1Return:       &zero,
+		B2Return:       &zero,
+		B3Return:       &zero,
+	})
+	require.Len(t, res.Schedule, 5)
+	// With 0% return, Year 1 leaves exactly 24L - 12L = 12L.
+	assert.Equal(t, 1200000.0, res.Schedule[0].B1End)
 }
 
 func TestClassifyHolding_NameHeuristics(t *testing.T) {

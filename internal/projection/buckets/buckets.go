@@ -50,9 +50,9 @@ type SimulationRequest struct {
 	HorizonYears   int                  `json:"horizon_years"`
 	B1TargetYears  float64              `json:"b1_target_years"`
 	B2TargetYears  float64              `json:"b2_target_years"`
-	B1Return       float64              `json:"b1_return"`
-	B2Return       float64              `json:"b2_return"`
-	B3Return       float64              `json:"b3_return"`
+	B1Return       *float64             `json:"b1_return,omitempty"`
+	B2Return       *float64             `json:"b2_return,omitempty"`
+	B3Return       *float64             `json:"b3_return,omitempty"`
 	RefillRule     RefillRule           `json:"refill_rule"`
 	Scenario       Scenario             `json:"scenario"`
 	Overrides      map[string]BucketKey `json:"overrides,omitempty"`
@@ -274,6 +274,23 @@ func ApplyOverrides(holdings []Holding, overrides map[string]BucketKey) []Holdin
 	return out
 }
 
+func defaultReturnPtr(p *float64, fallback float64) *float64 {
+	if p != nil {
+		v := *p
+		return &v
+	}
+	v := fallback
+	return &v
+}
+
+func defaultAnnualExpenses() float64 {
+	curr := strings.ToUpper(strings.TrimSpace(config.DefaultCurrency()))
+	if curr == "" || curr == "INR" {
+		return 1200000
+	}
+	return 60000
+}
+
 func normalizeRequest(req SimulationRequest) SimulationRequest {
 	if req.HorizonYears <= 0 {
 		req.HorizonYears = 30
@@ -286,25 +303,19 @@ func normalizeRequest(req SimulationRequest) SimulationRequest {
 	if req.B2TargetYears <= 0 {
 		req.B2TargetYears = 5.0
 	}
-	if req.B1Return == 0 {
-		req.B1Return = 4.0
-	}
-	if req.B2Return == 0 {
-		req.B2Return = 7.0
-	}
-	if req.B3Return == 0 {
-		req.B3Return = 11.5
-	}
+	req.B1Return = defaultReturnPtr(req.B1Return, 4.0)
+	req.B2Return = defaultReturnPtr(req.B2Return, 7.0)
+	req.B3Return = defaultReturnPtr(req.B3Return, 11.5)
 	if req.InflationRate <= 0 {
 		req.InflationRate = 6.0
 	}
 	if req.Scenario == ScenarioInflation && req.InflationRate < 8.5 {
 		req.InflationRate = 8.5
 	}
-	if req.RefillRule == "" {
+	if req.RefillRule != RefillOpportunistic && req.RefillRule != RefillAnnual && req.RefillRule != RefillThreshold {
 		req.RefillRule = RefillOpportunistic
 	}
-	if req.Scenario == "" {
+	if req.Scenario != ScenarioNormal && req.Scenario != ScenarioCrash && req.Scenario != ScenarioInflation {
 		req.Scenario = ScenarioNormal
 	}
 	return req
@@ -312,6 +323,61 @@ func normalizeRequest(req SimulationRequest) SimulationRequest {
 
 func round2(v float64) float64 {
 	return math.Round(v*100) / 100
+}
+
+func computeSetupTransfers(b1Init, b2Init, b3Init, b1Target, b2Target float64) []SetupTransfer {
+	curB1, curB2, curB3 := b1Init, b2Init, b3Init
+	var transfers []SetupTransfer
+	addTransfer := func(from, to BucketKey, amt float64) {
+		if amt > 1 {
+			transfers = append(transfers, SetupTransfer{From: from, To: to, Amount: round2(amt)})
+		}
+	}
+
+	// Fund B1 deficit from available B2 first, then remaining deficit from available B3.
+	if curB1 < b1Target {
+		need := b1Target - curB1
+		fromB2 := math.Min(curB2, need)
+		if fromB2 > 1 {
+			curB2 -= fromB2
+			curB1 += fromB2
+			need -= fromB2
+			addTransfer(Bucket2, Bucket1, fromB2)
+		}
+		if need > 1 && curB3 > 0 {
+			fromB3 := math.Min(curB3, need)
+			if fromB3 > 1 {
+				curB3 -= fromB3
+				curB1 += fromB3
+				addTransfer(Bucket3, Bucket1, fromB3)
+			}
+		}
+	}
+
+	// Fund B2 deficit (including replenishment after B2->B1 outflow) from B1 surplus first, then B3.
+	if curB2 < b2Target {
+		need := b2Target - curB2
+		b1Surplus := math.Max(0, curB1-b1Target)
+		if b1Surplus > 1 {
+			fromB1 := math.Min(b1Surplus, need)
+			if fromB1 > 1 {
+				curB1 -= fromB1
+				curB2 += fromB1
+				need -= fromB1
+				addTransfer(Bucket1, Bucket2, fromB1)
+			}
+		}
+		if need > 1 && curB3 > 0 {
+			fromB3 := math.Min(curB3, need)
+			if fromB3 > 1 {
+				curB3 -= fromB3
+				curB2 += fromB3
+				addTransfer(Bucket3, Bucket2, fromB3)
+			}
+		}
+	}
+
+	return transfers
 }
 
 // Simulate runs the multi-year 3-bucket withdrawal and refill simulation.
@@ -334,31 +400,23 @@ func Simulate(holdings []Holding, rawReq SimulationRequest) SimulationResult {
 
 	annualExp0 := req.AnnualExpenses
 	if annualExp0 <= 0 {
-		annualExp0 = 1200000
+		annualExp0 = defaultAnnualExpenses()
 	}
 
 	b1Target := annualExp0 * req.B1TargetYears
 	b2Target := annualExp0 * req.B2TargetYears
 	b3Target := math.Max(0, totalCorpus-b1Target-b2Target)
-
-	var transfers []SetupTransfer
-	b1Need := math.Max(0, b1Target-b1Init)
-	b2Need := math.Max(0, b2Target-b2Init)
-	if b1Need > 1 {
-		transfers = append(transfers, SetupTransfer{From: Bucket2, To: Bucket1, Amount: round2(b1Need)})
-	}
-	if b2Need > 1 {
-		transfers = append(transfers, SetupTransfer{From: Bucket3, To: Bucket2, Amount: round2(b2Need)})
-	}
+	transfers := computeSetupTransfers(b1Init, b2Init, b3Init, b1Target, b2Target)
 
 	inflation := req.InflationRate / 100.0
-	b1Ret := req.B1Return / 100.0
-	b2Ret := req.B2Return / 100.0
-	b3BaseRet := req.B3Return / 100.0
+	b1Ret := *req.B1Return / 100.0
+	b2Ret := *req.B2Return / 100.0
+	b3BaseRet := *req.B3Return / 100.0
 
 	b1, b2, b3 := b1Init, b2Init, b3Init
 	schedule := make([]YearRow, 0, req.HorizonYears)
 	survivedYears := 0
+	depleted := false
 
 	for yr := 1; yr <= req.HorizonYears; yr++ {
 		exp := annualExp0 * math.Pow(1+inflation, float64(yr-1))
@@ -392,16 +450,21 @@ func Simulate(holdings []Holding, rawReq SimulationRequest) SimulationResult {
 			b2 -= fromB2
 			rem -= fromB2
 		}
+		fromB3 := 0.0
 		if rem > 0 {
-			fromB3 := math.Min(b3, rem)
+			fromB3 = math.Min(b3, rem)
 			b3 -= fromB3
 			rem -= fromB3
 		}
-		if rem <= 1 {
-			survivedYears = yr
+		if !depleted {
+			if rem <= 1 {
+				survivedYears = yr
+			} else {
+				depleted = true
+			}
 		}
 
-		action := "Hold"
+		var actions []string
 		b1TargetYr := exp * req.B1TargetYears
 		b2TargetYr := exp * req.B2TargetYears
 
@@ -414,27 +477,31 @@ func Simulate(holdings []Holding, rawReq SimulationRequest) SimulationResult {
 			if xfer > 1 {
 				b2 -= xfer
 				b1 += xfer
-				action = "B2→B1"
+				actions = append(actions, "B2→B1")
 			}
 		}
 
 		allowB3Sell := eqRet >= 0.08
 		if req.RefillRule == RefillAnnual {
-			allowB3Sell = eqRet > 0
+			allowB3Sell = true
 		}
 		if allowB3Sell && b2 < b2TargetYr && b3 > 0 {
 			xfer2 := math.Min(b3, b2TargetYr-b2)
 			if xfer2 > 1 {
 				b3 -= xfer2
 				b2 += xfer2
-				if action == "Hold" {
-					action = "B3→B2"
-				} else {
-					action += ", B3→B2"
-				}
+				actions = append(actions, "B3→B2")
 			}
-		} else if eqRet < 0 {
-			action = "B3 Protected"
+		} else if eqRet < 0 && b3 > 0 && fromB3 <= 1 {
+			actions = append(actions, "B3 Protected")
+		}
+		if fromB3 > 1 {
+			actions = append(actions, "B3 Drawdown")
+		}
+
+		action := "Hold"
+		if len(actions) > 0 {
+			action = strings.Join(actions, ", ")
 		}
 
 		schedule = append(schedule, YearRow{
