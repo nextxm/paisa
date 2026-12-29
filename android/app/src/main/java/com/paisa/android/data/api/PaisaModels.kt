@@ -306,3 +306,24 @@ data class BudgetResponse(
     val checkingBalance: Double = 0.0,
     val availableForBudgeting: Double = 0.0,
 )
+
+@Serializable
+data class SyncRequest(
+    val journal: Boolean = true,
+    val prices: Boolean = true,
+    @SerialName("force_prices") val forcePrices: Boolean = false,
+    val portfolios: Boolean = true,
+)
+
+@Serializable
+data class SyncAcceptedResponse(
+    @SerialName("job_id") val jobId: String = "",
+    val deduplicated: Boolean = false,
+)
+
+@Serializable
+data class JobStatusResponse(
+    val id: String = "",
+    val status: String = "",
+    val error: String = "",
+)

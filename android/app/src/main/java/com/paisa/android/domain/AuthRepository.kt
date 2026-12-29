@@ -25,7 +25,7 @@ class AuthRepository @Inject constructor(
     fun savedServerUrl(): String = sessionStore.getServerUrl()
 
     fun hasActiveSession(): Boolean =
-        sessionStore.getServerUrl().isNotBlank() && !sessionStore.getAuthToken().isNullOrBlank()
+        sessionStore.getServerUrl().isNotBlank() && sessionStore.isConnected()
 
     suspend fun probeServer(rawUrl: String): ServerProbeResult {
         val normalized = normalizeUrl(rawUrl)
@@ -44,7 +44,10 @@ class AuthRepository @Inject constructor(
             // Probe /api/config to see if TokenAuthMiddleware requires authentication.
             val cfgResp = api.getConfig()
             when {
-                cfgResp.isSuccessful -> ServerProbeResult.ReadyNoAuth
+                cfgResp.isSuccessful -> {
+                    sessionStore.setConnected(true)
+                    ServerProbeResult.ReadyNoAuth
+                }
                 cfgResp.code() == 401 -> ServerProbeResult.AuthRequired
                 else -> ServerProbeResult.Error("Config check failed (HTTP ${cfgResp.code()})")
             }
@@ -65,6 +68,7 @@ class AuthRepository @Inject constructor(
             if (response.isSuccessful && body != null) {
                 sessionStore.setAuthToken(body.token)
                 sessionStore.setUsername(body.username)
+                sessionStore.setConnected(true)
                 LoginResult.Success
             } else if (response.code() == 401) {
                 LoginResult.Error("Invalid username or password")

@@ -12,8 +12,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +36,8 @@ private class StubSessionStore(
     override fun setUsername(username: String?) {}
     override fun isBiometricEnabled(): Boolean = false
     override fun setBiometricEnabled(enabled: Boolean) {}
+    override fun isConnected(): Boolean = true
+    override fun setConnected(connected: Boolean) {}
     override fun clearSession() {}
 }
 
@@ -61,7 +65,7 @@ class FinanceRepositoryTest {
         server = MockWebServer()
         server.start()
         dao = FakePaisaDao()
-        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
         val store = StubSessionStore(server.url("/").toString())
         val client = OkHttpClient.Builder()
             .addInterceptor(AuthInterceptor(store))
@@ -82,14 +86,22 @@ class FinanceRepositoryTest {
 
     @Test
     fun `loadDashboard combines config, dashboard, and alerts`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"config":{"default_currency":"INR","locale":"en-IN"},"accounts":["Assets:Bank"]}"""))
-        server.enqueue(MockResponse().setBody("""{"networth":{"xirr":0.12,"networth":{"balanceAmount":100000,"netInvestmentAmount":80000,"gainAmount":20000}},"checkingBalances":{"asset_breakdowns":{"Assets:Checking":{"group":"Assets:Checking","marketAmount":25000,"inactive":false}}},"expenses":{"2026-12":[{"date":"2026-12-10","account":"Expenses:Dining","amount":1200}]}}"""))
-        server.enqueue(MockResponse().setBody("""{"as_of_date":"2026-12-24","counts":{"critical":1,"warning":0,"info":0,"total":1},"alerts":[{"id":"a1","severity":"critical","category":"budget","title":"Over budget","detail":"Dining exceeded"}]}"""))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path) {
+                    "/api/config" -> MockResponse().setBody("""{"config":{"default_currency":"INR","locale":"en-IN"},"accounts":["Assets:Bank"],"last_price_update":"2026-12-29T21:50:00Z"}""")
+                    "/api/dashboard" -> MockResponse().setBody("""{"networth":{"xirr":0.12,"networth":{"balanceAmount":100000,"netInvestmentAmount":80000,"gainAmount":20000}},"checkingBalances":{"asset_breakdowns":{"Assets:Checking":{"group":"Assets:Checking","marketAmount":25000,"inactive":false}}},"expenses":{"2026-12":[{"date":"2026-12-10","account":"Expenses:Dining","amount":1200}]}}""")
+                    "/api/alerts" -> MockResponse().setBody("""{"as_of_date":"2026-12-24","counts":{"critical":1,"warning":0,"info":0,"total":1},"alerts":[{"id":"a1","severity":"critical","category":"budget","title":"Over budget","detail":"Dining exceeded"}]}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
 
-        val result = repository.loadDashboard()
+        val result = repository.loadDashboard(forceConfigRefresh = true)
         assertTrue(result.isSuccess)
         val bundle = result.getOrThrow()
         assertEquals("INR", bundle.currencyCode)
+        assertEquals("2026-12-29T21:50:00Z", bundle.lastPriceUpdate)
         assertEquals(100000.0, bundle.dashboard.networth?.networth?.balanceAmount ?: 0.0, 0.01)
         assertEquals(25000.0, bundle.dashboard.checkingBalances?.assetBreakdowns?.get("Assets:Checking")?.marketAmount ?: 0.0, 0.01)
         assertEquals(1, bundle.dashboard.expenses["2026-12"]?.size)
@@ -99,11 +111,18 @@ class FinanceRepositoryTest {
 
     @Test
     fun `loadAccounts fetches tree, closed accounts, and balances`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}"""))
-        server.enqueue(MockResponse().setBody("""{"accounts":[{"name":"Assets","full_name":"Assets","is_leaf":false,"children":[{"name":"Checking","full_name":"Assets:Checking","is_leaf":true}]}]}"""))
-        server.enqueue(MockResponse().setBody("""{"closed_accounts":["Assets:Old"]}"""))
-        server.enqueue(MockResponse().setBody("""{"asset_breakdowns":{"Assets:Checking":{"group":"Assets:Checking","marketAmount":4200}}}"""))
-        server.enqueue(MockResponse().setBody("""{"liability_breakdowns":{"Liabilities:Card":{"group":"Liabilities:Card","balance_amount":-350}}}"""))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when {
+                    request.path == "/api/config" -> MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}""")
+                    request.path == "/api/account/tree" -> MockResponse().setBody("""{"accounts":[{"name":"Assets","full_name":"Assets","is_leaf":false,"children":[{"name":"Checking","full_name":"Assets:Checking","is_leaf":true}]}]}""")
+                    request.path == "/api/account/closed" -> MockResponse().setBody("""{"closed_accounts":["Assets:Old"]}""")
+                    request.path?.startsWith("/api/assets/balance") == true -> MockResponse().setBody("""{"asset_breakdowns":{"Assets:Checking":{"group":"Assets:Checking","marketAmount":4200}}}""")
+                    request.path == "/api/liabilities/balance" -> MockResponse().setBody("""{"liability_breakdowns":{"Liabilities:Card":{"group":"Liabilities:Card","balance_amount":-350}}}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
 
         val result = repository.loadAccounts()
         assertTrue(result.isSuccess)
@@ -116,12 +135,17 @@ class FinanceRepositoryTest {
 
     @Test
     fun `loadTransactions caches response and falls back when offline`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}"""))
-        server.enqueue(
-            MockResponse().setBody(
-                """{"transactions":[{"id":42,"date":"2026-12-24","payee":"Coffee Shop","postings":[{"account":"Expenses:Dining","amount":5.5,"commodity":"USD"}]}],"total_count":1}"""
-            )
-        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when {
+                    request.path == "/api/config" -> MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}""")
+                    request.path?.startsWith("/api/transaction") == true -> MockResponse().setBody(
+                        """{"transactions":[{"id":42,"date":"2026-12-24","payee":"Coffee Shop","postings":[{"account":"Expenses:Dining","amount":5.5,"commodity":"USD"}]}],"total_count":1}"""
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
 
         val live = repository.loadTransactions()
         assertTrue(live.isSuccess)
@@ -138,17 +162,36 @@ class FinanceRepositoryTest {
 
     @Test
     fun `loadBudgets fetches monthly budget entries`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}"""))
-        server.enqueue(
-            MockResponse().setBody(
-                """{"budgetsByMonth":{"2026-12":{"accounts":[{"account":"Expenses:Dining","forecast":500,"actual":320,"available":180}]}},"checkingBalance":2500,"availableForBudgeting":2000}"""
-            )
-        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path) {
+                    "/api/config" -> MockResponse().setBody("""{"config":{"default_currency":"USD","locale":"en-US"},"accounts":[]}""")
+                    "/api/budget" -> MockResponse().setBody(
+                        """{"budgetsByMonth":{"2026-12":{"accounts":[{"account":"Expenses:Dining","forecast":500,"actual":320,"available":180}]}},"checkingBalance":2500,"availableForBudgeting":2000}"""
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
 
         val result = repository.loadBudgets()
         assertTrue(result.isSuccess)
         val bundle = result.getOrThrow()
         assertEquals(2500.0, bundle.budget.checkingBalance, 0.01)
         assertEquals(320.0, bundle.budget.budgetsByMonth["2026-12"]?.accounts?.first()?.actual ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun `syncPricesAndJournal triggers sync with force_prices and polls job completion`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"job_id":"job-1"}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"job-1","status":"completed"}"""))
+
+        val result = repository.syncPricesAndJournal()
+        assertTrue(result.isSuccess)
+        val syncReq = server.takeRequest()
+        val body = syncReq.body.readUtf8()
+        assertTrue(body.contains("\"prices\":true"))
+        assertTrue(body.contains("\"journal\":true"))
+        assertTrue(body.contains("\"force_prices\":true"))
     }
 }

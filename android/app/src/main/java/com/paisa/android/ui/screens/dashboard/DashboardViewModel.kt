@@ -47,7 +47,11 @@ class DashboardViewModel @Inject constructor(
                     errorMessage = null,
                 )
             }
-            repository.loadDashboard()
+            if (isRefresh) {
+                // Run server price & journal sync on pull-to-refresh before reloading dashboard.
+                repository.syncPricesAndJournal()
+            }
+            repository.loadDashboard(forceConfigRefresh = isRefresh)
                 .onSuccess { bundle ->
                     val months = bundle.dashboard.expenses.keys.sorted()
                     _uiState.update { current ->

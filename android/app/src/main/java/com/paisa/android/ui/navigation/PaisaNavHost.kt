@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,7 +38,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.paisa.android.data.api.AuthInterceptor
+import com.paisa.android.data.prefs.SessionStore
 import com.paisa.android.domain.AuthRepository
+import com.paisa.android.ui.auth.BiometricLockScreen
+import com.paisa.android.ui.auth.canAuthenticateBiometric
 import com.paisa.android.ui.components.PaisaLogo
 import com.paisa.android.ui.screens.accounts.AccountsScreen
 import com.paisa.android.ui.screens.add.QuickAddScreen
@@ -65,10 +69,20 @@ enum class MainTab(val label: String, val icon: ImageVector) {
 fun PaisaNavHost(
     authRepository: AuthRepository,
     authInterceptor: AuthInterceptor,
+    sessionStore: SessionStore,
 ) {
     val navController = rememberNavController()
+    val context = LocalContext.current
     val startDestination = if (authRepository.hasActiveSession()) Routes.MAIN else Routes.CONNECT
     val scope = rememberCoroutineScope()
+    var biometricEnabled by remember { mutableStateOf(sessionStore.isBiometricEnabled()) }
+    var isUnlocked by remember {
+        mutableStateOf(
+            !authRepository.hasActiveSession() ||
+                !biometricEnabled ||
+                !canAuthenticateBiometric(context)
+        )
+    }
 
     LaunchedEffect(authInterceptor) {
         authInterceptor.unauthorizedEvents.collectLatest {
@@ -78,10 +92,16 @@ fun PaisaNavHost(
         }
     }
 
+    if (!isUnlocked) {
+        BiometricLockScreen(onUnlocked = { isUnlocked = true })
+        return
+    }
+
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Routes.CONNECT) {
             ConnectScreen(
                 onConnected = {
+                    isUnlocked = true
                     navController.navigate(Routes.MAIN) {
                         popUpTo(Routes.CONNECT) { inclusive = true }
                     }
@@ -89,8 +109,13 @@ fun PaisaNavHost(
             )
         }
         composable(Routes.MAIN) {
-            val context = LocalContext.current
             MainShell(
+                biometricEnabled = biometricEnabled,
+                onToggleBiometric = {
+                    val next = !biometricEnabled
+                    biometricEnabled = next
+                    sessionStore.setBiometricEnabled(next)
+                },
                 onOpenWeb = {
                     val url = authRepository.savedServerUrl()
                     if (url.isNotBlank()) {
@@ -100,6 +125,7 @@ fun PaisaNavHost(
                 onLogout = {
                     scope.launch {
                         authRepository.logout()
+                        isUnlocked = true
                         navController.navigate(Routes.CONNECT) {
                             popUpTo(Routes.MAIN) { inclusive = true }
                         }
@@ -113,6 +139,8 @@ fun PaisaNavHost(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainShell(
+    biometricEnabled: Boolean,
+    onToggleBiometric: () -> Unit,
     onOpenWeb: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -132,6 +160,17 @@ private fun MainShell(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onToggleBiometric) {
+                        Icon(
+                            imageVector = Icons.Default.Fingerprint,
+                            contentDescription = if (biometricEnabled) "Fingerprint lock enabled" else "Fingerprint lock disabled",
+                            tint = if (biometricEnabled) {
+                                androidx.compose.material3.MaterialTheme.colorScheme.primary
+                            } else {
+                                androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     IconButton(onClick = onOpenWeb) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open Web UI")
                     }

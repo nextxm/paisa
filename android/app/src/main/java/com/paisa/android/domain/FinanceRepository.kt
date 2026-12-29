@@ -7,12 +7,14 @@ import com.paisa.android.data.api.BudgetResponse
 import com.paisa.android.data.api.ConfigResponse
 import com.paisa.android.data.api.DashboardResponse
 import com.paisa.android.data.api.PaisaApi
+import com.paisa.android.data.api.SyncRequest
 import com.paisa.android.data.api.TransactionDto
 import com.paisa.android.data.api.TransactionsResponse
 import com.paisa.android.data.local.CachedEntryEntity
 import com.paisa.android.data.local.PaisaDao
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -26,6 +28,7 @@ data class DashboardBundle(
     val currencyCode: String,
     val locale: String,
     val isJournalDirty: Boolean,
+    val lastPriceUpdate: String? = null,
     val isFromCache: Boolean = false,
 )
 
@@ -81,9 +84,37 @@ class FinanceRepository @Inject constructor(
         }
     }
 
-    suspend fun loadDashboard(): Result<DashboardBundle> = runCatching {
+    suspend fun syncPricesAndJournal(): Result<Unit> = runCatching {
+        val syncResp = api.triggerSync(
+            SyncRequest(
+                journal = true,
+                prices = true,
+                forcePrices = true,
+                portfolios = true,
+            )
+        )
+        if (!syncResp.isSuccessful || syncResp.body() == null) {
+            error("Sync failed (HTTP ${syncResp.code()})")
+        }
+        val jobId = syncResp.body()!!.jobId
+        if (jobId.isNotBlank()) {
+            repeat(160) {
+                delay(750)
+                val jobResp = api.getJobStatus(jobId)
+                val job = jobResp.body()
+                if (jobResp.isSuccessful && job != null) {
+                    when (job.status.lowercase()) {
+                        "completed", "succeeded", "done" -> return@runCatching
+                        "failed" -> error(job.error.ifBlank { "Price sync failed" })
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun loadDashboard(forceConfigRefresh: Boolean = false): Result<DashboardBundle> = runCatching {
         coroutineScope {
-            val configDeferred = async { getConfig() }
+            val configDeferred = async { getConfig(forceRefresh = forceConfigRefresh) }
             val dashDeferred = async { api.getDashboard() }
             val alertsDeferred = async { api.getAlerts() }
 
@@ -101,6 +132,7 @@ class FinanceRepository @Inject constructor(
                 currencyCode = config.config.defaultCurrency,
                 locale = config.config.locale,
                 isJournalDirty = config.isJournalDirty,
+                lastPriceUpdate = config.lastPriceUpdate,
                 isFromCache = false,
             ).also { saveCache(KEY_DASHBOARD, it) }
         }

@@ -33,6 +33,8 @@ private class QuickAddSessionStore(private var url: String) : SessionStore {
     override fun setUsername(username: String?) {}
     override fun isBiometricEnabled(): Boolean = false
     override fun setBiometricEnabled(enabled: Boolean) {}
+    override fun isConnected(): Boolean = true
+    override fun setConnected(connected: Boolean) {}
     override fun clearSession() {}
 }
 

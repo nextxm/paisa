@@ -17,6 +17,8 @@ interface SessionStore {
     fun setUsername(username: String?)
     fun isBiometricEnabled(): Boolean
     fun setBiometricEnabled(enabled: Boolean)
+    fun isConnected(): Boolean
+    fun setConnected(connected: Boolean)
     fun clearSession()
 }
 
@@ -60,16 +62,24 @@ class EncryptedSessionStore @Inject constructor(
     }
 
     override fun isBiometricEnabled(): Boolean =
-        prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+        prefs.getBoolean(KEY_BIOMETRIC_ENABLED, true)
 
     override fun setBiometricEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
+    }
+
+    override fun isConnected(): Boolean =
+        prefs.getBoolean(KEY_CONNECTED, false)
+
+    override fun setConnected(connected: Boolean) {
+        prefs.edit().putBoolean(KEY_CONNECTED, connected).apply()
     }
 
     override fun clearSession() {
         prefs.edit()
             .remove(KEY_AUTH_TOKEN)
             .remove(KEY_USERNAME)
+            .putBoolean(KEY_CONNECTED, false)
             .apply()
     }
 
@@ -79,5 +89,6 @@ class EncryptedSessionStore @Inject constructor(
         const val KEY_AUTH_TOKEN = "auth_token"
         const val KEY_USERNAME = "username"
         const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
+        const val KEY_CONNECTED = "connected"
     }
 }

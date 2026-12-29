@@ -22,6 +22,7 @@ private class FakeSessionStore : SessionStore {
     private var token: String? = null
     private var username: String? = null
     private var bio = false
+    private var connected = false
 
     override fun getServerUrl(): String = serverUrl
     override fun setServerUrl(url: String) { serverUrl = url.trimEnd('/') }
@@ -31,7 +32,9 @@ private class FakeSessionStore : SessionStore {
     override fun setUsername(username: String?) { this.username = username }
     override fun isBiometricEnabled(): Boolean = bio
     override fun setBiometricEnabled(enabled: Boolean) { bio = enabled }
-    override fun clearSession() { token = null; username = null }
+    override fun isConnected(): Boolean = connected
+    override fun setConnected(connected: Boolean) { this.connected = connected }
+    override fun clearSession() { token = null; username = null; connected = false }
 }
 
 class AuthRepositoryTest {
@@ -84,5 +87,20 @@ class AuthRepositoryTest {
         assertTrue(result is LoginResult.Success)
         assertEquals("abc123", store.getAuthToken())
         assertEquals("alice", store.getUsername())
+        assertTrue(repo.hasActiveSession())
+    }
+
+    @Test
+    fun `probeServer ReadyNoAuth remembers session until explicit logout`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"config":{"default_currency":"USD"},"accounts":[]}"""))
+
+        val result = repo.probeServer(server.url("/").toString())
+        assertTrue(result is ServerProbeResult.ReadyNoAuth)
+        assertTrue(repo.hasActiveSession())
+
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true}"""))
+        repo.logout()
+        assertEquals(false, repo.hasActiveSession())
     }
 }

@@ -4,6 +4,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface PaisaApi {
@@ -61,4 +62,10 @@ interface PaisaApi {
 
     @GET("api/budget")
     suspend fun getBudget(): Response<BudgetResponse>
+
+    @POST("api/sync")
+    suspend fun triggerSync(@Body request: SyncRequest): Response<SyncAcceptedResponse>
+
+    @GET("api/jobs/{id}")
+    suspend fun getJobStatus(@Path("id") jobId: String): Response<JobStatusResponse>
 }
