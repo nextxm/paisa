@@ -219,6 +219,11 @@ export const FEATURE_MODULES: FeatureModuleMeta[] = [
         description: "Target drift tracking and rebalance calculator"
       },
       {
+        id: "taxonomy",
+        label: "Taxonomies",
+        description: "Hierarchical portfolio classification lenses and split weights"
+      },
+      {
         id: "portfolio",
         label: "Portfolio & FX Exposure",
         description: "Underlying securities, sectors, and currency exposure"
@@ -506,6 +511,7 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
               "inv_timeline",
               "allocation",
               "portfolio",
+              "taxonomy",
               "income",
               "liabilities"
             ],
@@ -516,6 +522,7 @@ export function getPillarFeatureGroups(): PillarFeatureGroup[] {
               inv_timeline: "Inv. Timeline",
               allocation: "Allocation & Risk → Targets",
               portfolio: "Allocation & Risk → Portfolio",
+              taxonomy: "Taxonomies",
               income: "Investment Income",
               liabilities: "Debt & Credit"
             }

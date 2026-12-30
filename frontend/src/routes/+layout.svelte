@@ -510,6 +510,14 @@
       feature: ["wealth", "allocation"]
     },
     {
+      label: "Taxonomies",
+      parent: "Wealth",
+      href: "/wealth?tab=taxonomy",
+      icon: Layers,
+      keywords: "taxonomy classification split asset class",
+      feature: ["wealth", "taxonomy"]
+    },
+    {
       label: "Portfolio",
       parent: "Wealth",
       href: "/wealth?tab=portfolio",
@@ -1020,6 +1028,12 @@
         href: "/wealth?tab=allocation",
         icon: PieChart,
         feature: ["wealth", "allocation"]
+      },
+      {
+        label: "Taxonomies",
+        href: "/wealth?tab=taxonomy",
+        icon: Layers,
+        feature: ["wealth", "taxonomy"]
       },
       {
         label: "Investment Income",

@@ -22,6 +22,7 @@
     type AssetLocationSummary,
     type ConcentrationWarning
   } from "$lib/components/wealth/PortfolioTab.svelte";
+  import TaxonomyTab from "$lib/components/wealth/taxonomy/TaxonomyTab.svelte";
   import {
     formatRebalanceMode,
     normalizeRebalancePlan,
@@ -83,6 +84,7 @@
     | "inv_timeline"
     | "allocation"
     | "portfolio"
+    | "taxonomy"
     | "income"
     | "liabilities";
 
@@ -354,6 +356,7 @@
     inv_timeline: false,
     allocation: false,
     portfolio: false,
+    taxonomy: false,
     income: false,
     liabilities: false
   });
@@ -757,6 +760,7 @@
       inv_timeline: loadInvTimeline,
       allocation: loadAllocation,
       portfolio: loadPortfolio,
+      taxonomy: async () => {},
       income: loadIncome,
       liabilities: loadLiabilities
     };
@@ -1167,7 +1171,7 @@
 
   <!-- Underline Tabs -->
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Asset Register" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation & Risk" }, { id: "income", label: "Investment Income" }, { id: "liabilities", label: "Debt & Credit" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
+    {#each [{ id: "overview", label: "Overview" }, { id: "assets", label: "Asset Register" }, { id: "investments", label: "Investments" }, { id: "inv_timeline", label: "Inv. Timeline" }, { id: "allocation", label: "Allocation & Risk" }, { id: "taxonomy", label: "Taxonomies" }, { id: "income", label: "Investment Income" }, { id: "liabilities", label: "Debt & Credit" }].filter( (t) => isFeatureEnabled($featuresStore, "wealth", t.id) ) as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer {activeTab ===
@@ -2594,6 +2598,8 @@
       bind:selectedPortfolioCommodities
       palette={invPalette}
     />
+  {:else if activeTab === "taxonomy"}
+    <TaxonomyTab asOfDate={$globalAsOfDate} includeClosed={$includeClosedAccounts} />
   {:else if activeTab === "income"}
     <IncomeTab
       {investmentIncomeTotal}

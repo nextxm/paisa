@@ -2,6 +2,11 @@
 
 ### Unreleased — Future changes
 
+- **Taxonomy Feature (Phase 3 — Wealth → Taxonomies Tab, Tree & Split Assignment UI)**:
+  - Added [`taxonomy_helpers.ts`](frontend/src/lib/taxonomy_helpers.ts) and [`taxonomy_helpers.test.ts`](frontend/src/lib/taxonomy_helpers.test.ts) with TypeScript contracts, tree flattening, split-weight validation, drift badge formatting, and unclassified filtering.
+  - Added [`TaxonomyTab.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyTab.svelte), [`TaxonomyTreeTable.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyTreeTable.svelte), [`WithoutClassificationPanel.svelte`](frontend/src/lib/components/wealth/taxonomy/WithoutClassificationPanel.svelte), and [`AssignmentSplitModal.svelte`](frontend/src/lib/components/wealth/taxonomy/AssignmentSplitModal.svelte) supporting multi-lens switching, template/import creation, collapsible category hierarchies, *Without Classification* discovery, and live split-weight assignment.
+  - Wired **Taxonomies** as a top-level tab under **Wealth** (`wealth?tab=taxonomy`, gated by `wealth.taxonomy` in [`features.ts`](frontend/src/lib/features.ts), [`+layout.svelte`](frontend/src/routes/+layout.svelte), [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte), and [`config_sections.ts`](frontend/src/lib/config_sections.ts)).
+
 - **Taxonomy Feature (Phase 2 — Evaluation, Unclassified Detection & Rebalance Engine)**:
   - Added [`taxonomy_eval.go`](internal/service/taxonomy_eval.go) and [`taxonomy_eval_test.go`](internal/service/taxonomy_eval_test.go) to evaluate `paisa.yaml` taxonomies against `Assets:%` postings as of any date (with inactive-account filtering), resolving assignments by specificity (`holding > commodity > longest account prefix`), distributing split weights, flagging over-assigned (`>100%`) and sibling target-sum mismatches, listing *Without Classification* (`<100%`) items, and computing 12-month historical category timelines.
   - Added `GET /api/taxonomies/:id/evaluate` and `POST /api/taxonomies/:id/rebalance` in [`taxonomy.go`](internal/server/taxonomy.go) and [`routes_wealth.go`](internal/server/routes_wealth.go), reusing `ComputeRebalancePlan` and `EnrichRebalancePlanWithTax` for tax-aware hierarchical rebalancing, with handler tests in [`taxonomy_test.go`](internal/server/taxonomy_test.go).

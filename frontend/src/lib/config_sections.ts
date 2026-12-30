@@ -76,6 +76,12 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
         description: "Define your target asset allocation to track portfolio drift"
       },
       {
+        id: "taxonomies",
+        label: "Taxonomies",
+        schemaKeys: ["taxonomies"],
+        description: "Hierarchical portfolio classification lenses and split-weight assignments"
+      },
+      {
         id: "goals",
         label: "Goals",
         schemaKeys: ["goals"],
