@@ -44,7 +44,8 @@ class AuthInterceptor @Inject constructor(
         }
 
         val response = chain.proceed(requestBuilder.build())
-        if (response.code == 401 && !original.url.encodedPath.endsWith("/api/auth/login")) {
+        val path = original.url.encodedPath
+        if (response.code == 401 && !path.endsWith("/api/auth/login") && !path.endsWith("/api/auth/verify-token")) {
             sessionStore.clearSession()
             _unauthorizedEvents.tryEmit(Unit)
         }

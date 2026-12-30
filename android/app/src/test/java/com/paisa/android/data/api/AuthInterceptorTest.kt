@@ -96,4 +96,24 @@ class AuthInterceptorTest {
         job.join()
         assertEquals(true, emitted)
     }
+
+    @Test
+    fun `does not emit unauthorized event on verify-token 401`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+        val store = InMemorySessionStore(
+            serverUrl = server.url("/").toString(),
+            token = "bad_tok",
+        )
+        val interceptor = AuthInterceptor(store)
+        val client = OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .build()
+
+        val response = client.newCall(
+            Request.Builder().url("http://localhost/api/auth/verify-token").build()
+        ).execute()
+
+        assertEquals(401, response.code)
+        assertEquals("bad_tok", store.getAuthToken())
+    }
 }
