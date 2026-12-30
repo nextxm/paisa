@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Taxonomy Feature (Phase 5 — Documentation & Verification)**:
+  - Documented `taxonomies` configuration syntax, category tree, and split-weight assignment specificity rules in [`docs/reference/config.md`](docs/reference/config.md).
+  - Removed duplicate handler definitions in [`taxonomy.go`](internal/server/taxonomy.go) and verified all affected Go packages (`internal/config`, `internal/taxonomy`, `internal/service`, `internal/server`) and frontend unit tests (`18 pass`).
+
 - **Taxonomy Feature (Phase 4 — Charts & Tax-Aware Rebalancing UI)**:
   - Added [`TaxonomyCharts.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyCharts.svelte) with an SVG Allocation Donut chart, proportional Leaf Treemap, and 12-month Historical Stacked Area chart driven by `evaluation.timeline`.
   - Added [`TaxonomyRebalancePanel.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyRebalancePanel.svelte) supporting Full Rebalance and Cash Injection modes with estimated tax drag via `POST /api/taxonomies/:id/rebalance` and [`rebalance_helpers.ts`](frontend/src/lib/rebalance_helpers.ts).

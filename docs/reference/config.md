@@ -243,6 +243,45 @@ allocation_targets:
       - Assets:Gold
       - Assets:RealEstate
 
+## Taxonomies
+# OPTIONAL, DEFAULT: []
+# Hierarchical portfolio classification lenses (Wealth -> Taxonomies) with split-weight assignments.
+# Assignments resolve by specificity: holding (account + commodity) > commodity > longest account prefix.
+taxonomies:
+  - id: asset_classes
+    name: Asset Classes
+    description: Core portfolio breakdown by asset class
+    categories:
+      - id: equities
+        name: Equities
+        color: "#3b82f6"
+        target: 70
+        children:
+          - id: eq_domestic
+            name: Domestic Equities
+            color: "#60a5fa"
+            target: 75
+            assignments:
+              - commodity: NIFTYBEES
+                weight: 100
+              - account: Assets:MutualFunds:Kuvera
+                commodity: HDFC_HYBRID
+                weight: 65
+          - id: eq_intl
+            name: International Equities
+            color: "#2563eb"
+            target: 25
+      - id: debt
+        name: Debt & Fixed Income
+        color: "#10b981"
+        target: 30
+        assignments:
+          - account: Assets:Retirement:*
+            weight: 100
+          - account: Assets:MutualFunds:Kuvera
+            commodity: HDFC_HYBRID
+            weight: 35
+
 ## Commodities
 # OPTIONAL, DEFAULT: []
 commodities:
