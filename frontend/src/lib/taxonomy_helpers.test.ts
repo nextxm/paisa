@@ -4,6 +4,7 @@ import {
   filterUnclassifiedItems,
   flattenCategoryOptions,
   formatDriftBadge,
+  getPerformanceTileStyle,
   slugifyCategoryId,
   validateSplitWeights,
   type EvaluatedCategory
@@ -125,5 +126,28 @@ describe("taxonomy_helpers", () => {
 
   test("slugifyCategoryId normalizes names", () => {
     expect(slugifyCategoryId("Domestic Large & Mid")).toBe("domestic_large_mid");
+  });
+
+  test("getPerformanceTileStyle maps gains, losses, flat, and missing returns", () => {
+    const missing = getPerformanceTileStyle(null);
+    expect(missing.label).toBe("—");
+    expect(missing.border).toBe("#94a3b8");
+
+    const gain = getPerformanceTileStyle(15);
+    expect(gain.label).toBe("+15.0%");
+    expect(gain.border).toBe("#10b981");
+    expect(gain.bg).toBe("rgba(16, 185, 129, 0.28)");
+
+    const cappedGain = getPerformanceTileStyle(60);
+    expect(cappedGain.bg).toBe("rgba(16, 185, 129, 0.42)");
+
+    const loss = getPerformanceTileStyle(-15);
+    expect(loss.label).toBe("-15.0%");
+    expect(loss.border).toBe("#ef4444");
+    expect(loss.bg).toBe("rgba(239, 68, 68, 0.28)");
+
+    const flat = getPerformanceTileStyle(0);
+    expect(flat.label).toBe("0.0%");
+    expect(flat.border).toBe("#94a3b8");
   });
 });

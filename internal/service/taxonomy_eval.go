@@ -20,16 +20,19 @@ type TaxonomyHolding struct {
 	Account      string          `json:"account"`
 	Commodity    string          `json:"commodity"`
 	Units        decimal.Decimal `json:"units"`
+	CostAmount   decimal.Decimal `json:"cost_amount"`
 	MarketAmount decimal.Decimal `json:"market_amount"`
 }
 
 // TaxonomyAssignedHolding describes a holding's weighted contribution to a category.
 type TaxonomyAssignedHolding struct {
-	Account         string          `json:"account"`
-	Commodity       string          `json:"commodity"`
-	MarketAmount    decimal.Decimal `json:"market_amount"`
-	WeightPct       float64         `json:"weight_pct"`
-	AllocatedAmount decimal.Decimal `json:"allocated_amount"`
+	Account             string          `json:"account"`
+	Commodity           string          `json:"commodity"`
+	CostAmount          decimal.Decimal `json:"cost_amount"`
+	MarketAmount        decimal.Decimal `json:"market_amount"`
+	WeightPct           float64         `json:"weight_pct"`
+	AllocatedCostAmount decimal.Decimal `json:"allocated_cost_amount"`
+	AllocatedAmount     decimal.Decimal `json:"allocated_amount"`
 }
 
 // TaxonomyUnclassifiedItem represents a holding that is unassigned or <100% classified.
@@ -61,6 +64,10 @@ type EvaluatedCategory struct {
 	EffectiveTargetPct float64                   `json:"effective_target_pct"`
 	DirectAmount       decimal.Decimal           `json:"direct_amount"`
 	TotalAmount        decimal.Decimal           `json:"total_amount"`
+	DirectCostAmount   decimal.Decimal           `json:"direct_cost_amount"`
+	TotalCostAmount    decimal.Decimal           `json:"total_cost_amount"`
+	GainAmount         decimal.Decimal           `json:"gain_amount"`
+	ReturnPct          *float64                  `json:"return_pct,omitempty"`
 	ActualPctTotal     float64                   `json:"actual_pct_total"`
 	ActualPctParent    float64                   `json:"actual_pct_parent"`
 	DriftPct           float64                   `json:"drift_pct"`
@@ -142,6 +149,7 @@ func EvaluateTaxonomyFromHoldings(
 	}
 
 	directAmounts := make(map[string]decimal.Decimal)
+	directCostAmounts := make(map[string]decimal.Decimal)
 	assignedByCat := make(map[string][]TaxonomyAssignedHolding)
 	unclassified := make([]TaxonomyUnclassifiedItem, 0)
 	warnings := make([]TaxonomyWarning, 0)
@@ -160,13 +168,17 @@ func EvaluateTaxonomyFromHoldings(
 			totalWeight += m.Assignment.Weight
 			wDec := decimal.NewFromFloat(m.Assignment.Weight)
 			alloc := h.MarketAmount.Mul(wDec).Div(hundred)
+			allocCost := h.CostAmount.Mul(wDec).Div(hundred)
 			directAmounts[m.CategoryID] = directAmounts[m.CategoryID].Add(alloc)
+			directCostAmounts[m.CategoryID] = directCostAmounts[m.CategoryID].Add(allocCost)
 			assignedByCat[m.CategoryID] = append(assignedByCat[m.CategoryID], TaxonomyAssignedHolding{
-				Account:         h.Account,
-				Commodity:       h.Commodity,
-				MarketAmount:    h.MarketAmount,
-				WeightPct:       m.Assignment.Weight,
-				AllocatedAmount: alloc,
+				Account:             h.Account,
+				Commodity:           h.Commodity,
+				CostAmount:          h.CostAmount,
+				MarketAmount:        h.MarketAmount,
+				WeightPct:           m.Assignment.Weight,
+				AllocatedCostAmount: allocCost,
+				AllocatedAmount:     alloc,
 			})
 		}
 
@@ -205,7 +217,7 @@ func EvaluateTaxonomyFromHoldings(
 		return unclassified[i].UnassignedAmount.GreaterThan(unclassified[j].UnassignedAmount)
 	})
 
-	evalCats := buildEvaluatedTree(tax.Categories, directAmounts, assignedByCat, totalPortfolio, decimal.Zero, 1.0, &warnings, "")
+	evalCats := buildEvaluatedTree(tax.Categories, directAmounts, directCostAmounts, assignedByCat, totalPortfolio, decimal.Zero, 1.0, &warnings, "")
 
 	// Recompute parent-relative percentages now that root totals are known.
 	for i := range evalCats {
@@ -258,6 +270,7 @@ func aggregateTaxonomyHoldings(postings []posting.Posting) []TaxonomyHolding {
 			Account:      k.account,
 			Commodity:    k.commodity,
 			Units:        units,
+			CostAmount:   computeHoldingCostBasis(ps),
 			MarketAmount: mkt,
 		})
 	}
@@ -268,6 +281,65 @@ func aggregateTaxonomyHoldings(postings []posting.Posting) []TaxonomyHolding {
 		return holdings[i].Commodity < holdings[j].Commodity
 	})
 	return holdings
+}
+
+func computeHoldingCostBasis(postings []posting.Posting) decimal.Decimal {
+	if len(postings) == 0 {
+		return decimal.Zero
+	}
+	sorted := make([]posting.Posting, len(postings))
+	copy(sorted, postings)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if !sorted[i].Date.Equal(sorted[j].Date) {
+			return sorted[i].Date.Before(sorted[j].Date)
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+
+	var available []posting.Posting
+	for _, p := range sorted {
+		if utils.IsCurrency(p.Commodity) {
+			if p.Amount.GreaterThan(decimal.Zero) {
+				available = append(available, p)
+			} else {
+				amount := p.Amount.Neg()
+				for amount.GreaterThan(decimal.Zero) && len(available) > 0 {
+					first := available[0]
+					if first.Amount.GreaterThan(amount) {
+						first.AddAmount(amount.Neg())
+						available[0] = first
+						amount = decimal.Zero
+					} else {
+						amount = amount.Sub(first.Amount)
+						available = available[1:]
+					}
+				}
+			}
+		} else {
+			if p.Quantity.GreaterThan(decimal.Zero) {
+				available = append(available, p)
+			} else {
+				quantity := p.Quantity.Neg()
+				for quantity.GreaterThan(decimal.Zero) && len(available) > 0 {
+					first := available[0]
+					if first.Quantity.GreaterThan(quantity) {
+						first.AddQuantity(quantity.Neg())
+						available[0] = first
+						quantity = decimal.Zero
+					} else {
+						quantity = quantity.Sub(first.Quantity)
+						available = available[1:]
+					}
+				}
+			}
+		}
+	}
+
+	cost := decimal.Zero
+	for _, p := range available {
+		cost = cost.Add(p.Amount)
+	}
+	return cost
 }
 
 func collectAssignmentRefs(cats []config.TaxonomyCategoryConfig) []categoryAssignmentRef {
@@ -326,6 +398,7 @@ func resolveHoldingAssignments(h TaxonomyHolding, refs []categoryAssignmentRef) 
 func buildEvaluatedTree(
 	cats []config.TaxonomyCategoryConfig,
 	directAmounts map[string]decimal.Decimal,
+	directCostAmounts map[string]decimal.Decimal,
 	assignedByCat map[string][]TaxonomyAssignedHolding,
 	totalPortfolio decimal.Decimal,
 	_ decimal.Decimal,
@@ -358,15 +431,25 @@ func buildEvaluatedTree(
 		if c.Target != nil {
 			effTarget = parentTargetFrac * (*c.Target)
 		}
-		children := buildEvaluatedTree(c.Children, directAmounts, assignedByCat, totalPortfolio, decimal.Zero, effTarget/100.0, warnings, c.ID)
+		children := buildEvaluatedTree(c.Children, directAmounts, directCostAmounts, assignedByCat, totalPortfolio, decimal.Zero, effTarget/100.0, warnings, c.ID)
 		direct := directAmounts[c.ID]
 		total := direct
+		directCost := directCostAmounts[c.ID]
+		totalCost := directCost
 		for _, ch := range children {
 			total = total.Add(ch.TotalAmount)
+			totalCost = totalCost.Add(ch.TotalCostAmount)
 		}
 		var actualPctTotal float64
 		if totalPortfolio.GreaterThan(decimal.Zero) {
 			actualPctTotal, _ = total.Mul(hundred).Div(totalPortfolio).Float64()
+		}
+		gainAmount := decimal.Zero
+		var returnPct *float64
+		if totalCost.GreaterThan(decimal.Zero) {
+			gainAmount = total.Sub(totalCost)
+			rp, _ := gainAmount.Mul(hundred).Div(totalCost).Float64()
+			returnPct = &rp
 		}
 
 		out = append(out, EvaluatedCategory{
@@ -377,6 +460,10 @@ func buildEvaluatedTree(
 			EffectiveTargetPct: effTarget,
 			DirectAmount:       direct,
 			TotalAmount:        total,
+			DirectCostAmount:   directCost,
+			TotalCostAmount:    totalCost,
+			GainAmount:         gainAmount,
+			ReturnPct:          returnPct,
 			ActualPctTotal:     actualPctTotal,
 			DriftPct:           actualPctTotal - effTarget,
 			AssignedHoldings:   assignedByCat[c.ID],

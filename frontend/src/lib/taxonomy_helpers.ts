@@ -30,8 +30,10 @@ export interface TaxonomyTemplateMeta {
 export interface TaxonomyAssignedHolding {
   account: string;
   commodity: string;
+  cost_amount?: string | number;
   market_amount: string | number;
   weight_pct: number;
+  allocated_cost_amount?: string | number;
   allocated_amount: string | number;
 }
 
@@ -61,6 +63,10 @@ export interface EvaluatedCategory {
   effective_target_pct: number;
   direct_amount: string | number;
   total_amount: string | number;
+  direct_cost_amount?: string | number;
+  total_cost_amount?: string | number;
+  gain_amount?: string | number;
+  return_pct?: number | null;
   actual_pct_total: number;
   actual_pct_parent: number;
   drift_pct: number;
@@ -195,4 +201,48 @@ export function slugifyCategoryId(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
+}
+
+export interface PerformanceTileStyle {
+  bg: string;
+  border: string;
+  textClass: string;
+  label: string;
+}
+
+export function getPerformanceTileStyle(
+  returnPct: number | null | undefined
+): PerformanceTileStyle {
+  if (returnPct == null || !Number.isFinite(returnPct)) {
+    return {
+      bg: "rgba(148, 163, 184, 0.14)",
+      border: "#94a3b8",
+      textClass: "text-[var(--muted)]",
+      label: "—"
+    };
+  }
+  const intensity = Math.min(1, Math.abs(returnPct) / 30);
+  const alpha = (0.14 + intensity * 0.28).toFixed(2);
+  if (returnPct > 0.005) {
+    return {
+      bg: `rgba(16, 185, 129, ${alpha})`,
+      border: "#10b981",
+      textClass: "text-emerald-600 dark:text-emerald-400",
+      label: `+${returnPct.toFixed(1)}%`
+    };
+  }
+  if (returnPct < -0.005) {
+    return {
+      bg: `rgba(239, 68, 68, ${alpha})`,
+      border: "#ef4444",
+      textClass: "text-rose-600 dark:text-rose-400",
+      label: `${returnPct.toFixed(1)}%`
+    };
+  }
+  return {
+    bg: "rgba(148, 163, 184, 0.14)",
+    border: "#94a3b8",
+    textClass: "text-[var(--muted)]",
+    label: "0.0%"
+  };
 }

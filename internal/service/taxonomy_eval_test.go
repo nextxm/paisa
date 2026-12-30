@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
+	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -136,4 +137,128 @@ func TestEvaluateTaxonomyFromHoldings_OverAssignedAndTargetMismatchWarnings(t *t
 	assert.Equal(t, "target_sum_mismatch", eval.Warnings[1].Kind)
 	assert.Equal(t, "1000", eval.ClassifiedAmount.String())
 	assert.Equal(t, "0", eval.UnclassifiedAmount.String())
+}
+
+func TestEvaluateTaxonomyFromHoldings_PerformanceMetricsAndFIFO(t *testing.T) {
+	tax := config.TaxonomyConfig{
+		ID:   "perf_test",
+		Name: "Performance",
+		Categories: []config.TaxonomyCategoryConfig{
+			{
+				ID:   "equities",
+				Name: "Equities",
+				Children: []config.TaxonomyCategoryConfig{
+					{
+						ID:   "winners",
+						Name: "Winners",
+						Assignments: []config.TaxonomyAssignmentConfig{
+							{Commodity: "WIN", Weight: 60},
+						},
+					},
+					{
+						ID:   "mixed",
+						Name: "Mixed",
+						Assignments: []config.TaxonomyAssignmentConfig{
+							{Commodity: "WIN", Weight: 40},
+							{Commodity: "LOSE", Weight: 100},
+						},
+					},
+				},
+			},
+			{
+				ID:   "zerocost",
+				Name: "Zero Cost",
+				Assignments: []config.TaxonomyAssignmentConfig{
+					{Commodity: "GIFT", Weight: 100},
+				},
+			},
+		},
+	}
+
+	holdings := []TaxonomyHolding{
+		{
+			Account:      "Assets:Brokerage",
+			Commodity:    "WIN",
+			Units:        decimal.NewFromInt(10),
+			CostAmount:   decimal.NewFromInt(800),
+			MarketAmount: decimal.NewFromInt(1000),
+		},
+		{
+			Account:      "Assets:Brokerage",
+			Commodity:    "LOSE",
+			Units:        decimal.NewFromInt(10),
+			CostAmount:   decimal.NewFromInt(1200),
+			MarketAmount: decimal.NewFromInt(1000),
+		},
+		{
+			Account:      "Assets:Brokerage",
+			Commodity:    "GIFT",
+			Units:        decimal.NewFromInt(5),
+			CostAmount:   decimal.Zero,
+			MarketAmount: decimal.NewFromInt(500),
+		},
+	}
+
+	eval := EvaluateTaxonomyFromHoldings(nil, tax, holdings, nil, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC))
+	require.Len(t, eval.Categories, 2)
+
+	eq := eval.Categories[0]
+	// Equities total cost = 800 + 1200 = 2000; market = 1000 + 1000 = 2000 -> 0% return
+	assert.Equal(t, "2000", eq.TotalCostAmount.String())
+	assert.Equal(t, "0", eq.GainAmount.String())
+	require.NotNil(t, eq.ReturnPct)
+	assert.InDelta(t, 0.0, *eq.ReturnPct, 0.01)
+
+	winners := eq.Children[0]
+	// 60% of WIN: cost = 480, market = 600 -> gain = 120 (+25%)
+	assert.Equal(t, "480", winners.TotalCostAmount.String())
+	assert.Equal(t, "120", winners.GainAmount.String())
+	require.NotNil(t, winners.ReturnPct)
+	assert.InDelta(t, 25.0, *winners.ReturnPct, 0.01)
+
+	mixed := eq.Children[1]
+	// 40% of WIN (cost 320, mkt 400) + 100% of LOSE (cost 1200, mkt 1000) -> cost 1520, mkt 1400, gain -120 (-7.89%)
+	assert.Equal(t, "1520", mixed.TotalCostAmount.String())
+	assert.Equal(t, "-120", mixed.GainAmount.String())
+	require.NotNil(t, mixed.ReturnPct)
+	assert.InDelta(t, -7.89, *mixed.ReturnPct, 0.05)
+
+	zeroCost := eval.Categories[1]
+	assert.Nil(t, zeroCost.ReturnPct)
+
+	// Verify FIFO cost basis on partial sell
+	postings := []posting.Posting{
+		{
+			ID:           1,
+			Date:         time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+			Account:      "Assets:Brokerage",
+			Commodity:    "ABC",
+			Quantity:     decimal.NewFromInt(10),
+			Amount:       decimal.NewFromInt(1000),
+			MarketAmount: decimal.NewFromInt(1500),
+		},
+		{
+			ID:           2,
+			Date:         time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC),
+			Account:      "Assets:Brokerage",
+			Commodity:    "ABC",
+			Quantity:     decimal.NewFromInt(10),
+			Amount:       decimal.NewFromInt(1200),
+			MarketAmount: decimal.NewFromInt(1500),
+		},
+		{
+			ID:           3,
+			Date:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			Account:      "Assets:Brokerage",
+			Commodity:    "ABC",
+			Quantity:     decimal.NewFromInt(-10),
+			Amount:       decimal.NewFromInt(-1500),
+			MarketAmount: decimal.NewFromInt(-1500),
+		},
+	}
+	agg := aggregateTaxonomyHoldings(postings)
+	require.Len(t, agg, 1)
+	assert.Equal(t, "10", agg[0].Units.String())
+	assert.Equal(t, "1200", agg[0].CostAmount.String())
+	assert.Equal(t, "1500", agg[0].MarketAmount.String())
 }

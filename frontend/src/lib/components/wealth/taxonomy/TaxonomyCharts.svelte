@@ -1,8 +1,14 @@
 <script lang="ts">
   import { formatMoney } from "$lib/api";
-  import { collectLeafCategories, toNum, type TaxonomyEvaluation } from "$lib/taxonomy_helpers";
+  import {
+    collectLeafCategories,
+    getPerformanceTileStyle,
+    toNum,
+    type TaxonomyEvaluation
+  } from "$lib/taxonomy_helpers";
 
   let { evaluation }: { evaluation: TaxonomyEvaluation } = $props();
+  let treemapColorMode = $state<"category" | "performance">("category");
 
   let totalPortfolio = $derived(toNum(evaluation.total_portfolio));
   let unclassifiedAmount = $derived(toNum(evaluation.unclassified_amount));
@@ -192,11 +198,41 @@
     <div
       class="lg:col-span-7 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col"
     >
-      <div class="mb-3">
-        <h3 class="text-sm font-semibold text-[var(--text)]">Portfolio Treemap</h3>
-        <p class="text-xs text-[var(--muted)]">
-          Tile area proportional to market value across leaf categories
-        </p>
+      <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-sm font-semibold text-[var(--text)]">Portfolio Treemap</h3>
+          <p class="text-xs text-[var(--muted)]">
+            {treemapColorMode === "performance"
+              ? "Tile area by market value; color by unrealized return %"
+              : "Tile area proportional to market value across leaf categories"}
+          </p>
+        </div>
+        <div
+          class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5 text-xs"
+          role="group"
+          aria-label="Treemap color mode"
+        >
+          <button
+            type="button"
+            onclick={() => (treemapColorMode = "category")}
+            class="px-2.5 py-1 rounded-md cursor-pointer transition-colors {treemapColorMode ===
+            'category'
+              ? 'bg-[var(--surface)] text-[var(--text)] font-medium shadow-xs'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            Category
+          </button>
+          <button
+            type="button"
+            onclick={() => (treemapColorMode = "performance")}
+            class="px-2.5 py-1 rounded-md cursor-pointer transition-colors {treemapColorMode ===
+            'performance'
+              ? 'bg-[var(--surface)] text-[var(--text)] font-medium shadow-xs'
+              : 'text-[var(--muted)] hover:text-[var(--text)]'}"
+          >
+            Performance
+          </button>
+        </div>
       </div>
       {#if leafNodes.length === 0}
         <p class="text-xs text-[var(--muted)] py-8 text-center">No classified leaf holdings yet.</p>
@@ -204,26 +240,66 @@
         <div class="flex-1 min-h-[210px] flex flex-wrap gap-1.5">
           {#each leafNodes as leaf (leaf.id)}
             {@const val = toNum(leaf.total_amount)}
+            {@const gain = toNum(leaf.gain_amount)}
             {@const pct = totalPortfolio > 0 ? (val / totalPortfolio) * 100 : 0}
+            {@const perf = getPerformanceTileStyle(leaf.return_pct)}
+            {@const tileBg =
+              treemapColorMode === "performance" ? perf.bg : `${leaf.color || "#64748b"}22`}
+            {@const tileBorder =
+              treemapColorMode === "performance" ? perf.border : leaf.color || "#64748b"}
             <div
-              style="flex: {Math.max(pct, 8)} 1 120px; background-color: {leaf.color ||
-                '#64748b'}22; border: 1px solid {leaf.color || '#64748b'};"
+              style="flex: {Math.max(
+                pct,
+                8
+              )} 1 120px; background-color: {tileBg}; border: 1px solid {tileBorder};"
+              title="{leaf.name}: {formatMoney(val)} ({pct.toFixed(1)}%){leaf.return_pct != null
+                ? ` • Return ${perf.label} (${formatMoney(gain)})`
+                : ''}"
               class="rounded-lg p-2.5 flex flex-col justify-between min-h-[86px]"
             >
               <div class="flex items-center justify-between gap-1">
                 <span class="text-xs font-semibold truncate text-[var(--text)]">{leaf.name}</span>
-                <span
-                  class="w-2 h-2 rounded-full shrink-0"
-                  style="background-color: {leaf.color || '#64748b'}"
-                ></span>
+                {#if treemapColorMode === "performance"}
+                  <span class="text-[11px] font-semibold tabular-nums shrink-0 {perf.textClass}">
+                    {perf.label}
+                  </span>
+                {:else}
+                  <span
+                    class="w-2 h-2 rounded-full shrink-0"
+                    style="background-color: {leaf.color || '#64748b'}"
+                  ></span>
+                {/if}
               </div>
               <div class="text-xs tabular-nums">
                 <div class="font-bold text-[var(--text)]">{pct.toFixed(1)}%</div>
-                <div class="text-[var(--muted)]">{formatMoney(val)}</div>
+                <div class="text-[var(--muted)]">
+                  {#if treemapColorMode === "performance" && leaf.return_pct != null}
+                    {formatMoney(val)} · {gain >= 0 ? "+" : ""}{formatMoney(gain)}
+                  {:else}
+                    {formatMoney(val)}
+                  {/if}
+                </div>
               </div>
             </div>
           {/each}
         </div>
+        {#if treemapColorMode === "performance"}
+          <div class="mt-2.5 flex items-center justify-end gap-3 text-[11px] text-[var(--muted)]">
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-rose-500/40 border border-rose-500"></span>
+              Loss
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-slate-400/20 border border-slate-400"></span>
+              Flat / N/A
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-emerald-500/40 border border-emerald-500"
+              ></span>
+              Gain (+30% max)
+            </span>
+          </div>
+        {/if}
       {/if}
     </div>
   </div>

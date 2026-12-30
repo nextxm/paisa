@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Taxonomy Treemap "Color by Performance" Mode**:
+  - Added FIFO cost basis (`CostAmount` / `DirectCostAmount` / `TotalCostAmount`), `GainAmount`, and `ReturnPct` rollup to [`taxonomy_eval.go`](internal/service/taxonomy_eval.go) (with unit tests in [`taxonomy_eval_test.go`](internal/service/taxonomy_eval_test.go)).
+  - Added `getPerformanceTileStyle` and performance fields to [`taxonomy_helpers.ts`](frontend/src/lib/taxonomy_helpers.ts) (with unit tests in [`taxonomy_helpers.test.ts`](frontend/src/lib/taxonomy_helpers.test.ts)) and a **Category | Performance** toggle + color legend to the Portfolio Treemap in [`TaxonomyCharts.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyCharts.svelte).
+
 - **Taxonomy Feature (Phase 5 — Documentation & Verification)**:
   - Documented `taxonomies` configuration syntax, category tree, and split-weight assignment specificity rules in [`docs/reference/config.md`](docs/reference/config.md).
   - Removed duplicate handler definitions in [`taxonomy.go`](internal/server/taxonomy.go) and verified all affected Go packages (`internal/config`, `internal/taxonomy`, `internal/service`, `internal/server`) and frontend unit tests (`18 pass`).
