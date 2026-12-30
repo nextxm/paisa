@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"github.com/ananthakumaran/paisa/internal/model/price"
+	"github.com/ananthakumaran/paisa/internal/scraper/generic"
 	"github.com/ananthakumaran/paisa/internal/scraper/local"
 	"github.com/ananthakumaran/paisa/internal/scraper/metal"
 	"github.com/ananthakumaran/paisa/internal/scraper/mutualfund"
@@ -22,6 +23,8 @@ func GetAllProviders() []price.PriceProvider {
 		&sif.PriceProvider{},
 		&metal.PriceProvider{},
 		&local.PriceProvider{},
+		&generic.JSONURLPriceProvider{},
+		&generic.HTMLTablePriceProvider{},
 	}
 
 }
@@ -46,6 +49,10 @@ func GetProviderByCode(code string) price.PriceProvider {
 		return &stock.AlphaVantagePriceProvider{}
 	case "local-json":
 		return &local.PriceProvider{}
+	case "json-url":
+		return &generic.JSONURLPriceProvider{}
+	case "html-table":
+		return &generic.HTMLTablePriceProvider{}
 	}
 	log.Errorf("Unknown price provider: %s", code)
 	return nil
