@@ -98,19 +98,25 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	})
 
 	router.GET("/manifest.webmanifest", func(c *gin.Context) {
+		c.Header("Content-Type", "application/manifest+json; charset=utf-8")
 		c.FileFromFS("/static/manifest.webmanifest", http.FS(web.Static))
 	})
 
 	router.GET("/site.webmanifest", func(c *gin.Context) {
+		c.Header("Content-Type", "application/manifest+json; charset=utf-8")
 		c.FileFromFS("/static/site.webmanifest", http.FS(web.Static))
 	})
 
 	router.GET("/sw.js", func(c *gin.Context) {
+		c.Header("Content-Type", "application/javascript; charset=utf-8")
+		c.Header("Service-Worker-Allowed", "/")
 		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 		c.FileFromFS("/static/sw.js", http.FS(web.Static))
 	})
 
 	router.GET("/service-worker.js", func(c *gin.Context) {
+		c.Header("Content-Type", "application/javascript; charset=utf-8")
+		c.Header("Service-Worker-Allowed", "/")
 		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 		c.FileFromFS("/static/service-worker.js", http.FS(web.Static))
 	})

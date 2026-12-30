@@ -33,4 +33,13 @@ func TestUIRoutingPrimary(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.NotContains(t, w.Header().Get("Content-Type"), "text/html")
+	require.Contains(t, w.Header().Get("Content-Type"), "application/javascript")
+	require.Equal(t, "/", w.Header().Get("Service-Worker-Allowed"))
+
+	// /manifest.webmanifest must be served with manifest+json Content-Type.
+	mReq := httptest.NewRequest(http.MethodGet, "/manifest.webmanifest", nil)
+	mW := httptest.NewRecorder()
+	router.ServeHTTP(mW, mReq)
+	require.Equal(t, http.StatusOK, mW.Code)
+	require.Contains(t, mW.Header().Get("Content-Type"), "application/manifest+json")
 }

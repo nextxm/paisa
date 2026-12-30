@@ -18,6 +18,7 @@
     Coins,
     Compass,
     CreditCard,
+    Download,
     Eye,
     EyeOff,
     FileCheck,
@@ -108,6 +109,34 @@
   let cmdListEl = $state<HTMLDivElement | null>(null);
   let quickAddOpen = $state(false);
   let mobileMoreOpen = $state(false);
+  let mobileMoreWrap = $state<HTMLDivElement | null>(null);
+
+  interface BeforeInstallPromptEvent extends Event {
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+  }
+
+  const PWA_INSTALL_DISMISSED_KEY = "paisa-pwa-install-dismissed";
+  let deferredInstallPrompt = $state<BeforeInstallPromptEvent | null>(null);
+  let pwaInstallDismissed = $state(false);
+
+  async function triggerPwaInstall() {
+    mobileMoreOpen = false;
+    const promptEvent = deferredInstallPrompt;
+    if (!promptEvent) return;
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice.catch(() => ({ outcome: "dismissed" as const }));
+    if (choice.outcome === "accepted") {
+      deferredInstallPrompt = null;
+    }
+  }
+
+  function dismissPwaInstall() {
+    pwaInstallDismissed = true;
+    try {
+      localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, "1");
+    } catch {}
+  }
   let theme = $state<"light" | "dark">("light");
   let obscure = $state(false);
   let syncing = $state(false);
@@ -752,6 +781,31 @@
   }
 
   onMount(() => {
+    try {
+      pwaInstallDismissed = localStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === "1";
+    } catch {}
+    const isStandalone =
+      typeof window !== "undefined" &&
+      (window.matchMedia("(display-mode: standalone)").matches ||
+        Boolean((navigator as { standalone?: boolean }).standalone));
+    const onBeforeInstallPrompt = (e: Event) => {
+      if (isStandalone) return;
+      e.preventDefault();
+      deferredInstallPrompt = e as BeforeInstallPromptEvent;
+    };
+    const onAppInstalled = () => {
+      deferredInstallPrompt = null;
+      pwaInstallDismissed = true;
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  });
+
+  onMount(() => {
     theme = getTheme();
     alertStates = readAlertStatesFromStorage();
     try {
@@ -839,6 +893,7 @@
       if (jobsMenuOpen) jobsMenuOpen = false;
       if (alertsMenuOpen) alertsMenuOpen = false;
       if (collectionMenuOpen) collectionMenuOpen = false;
+      if (mobileMoreOpen) mobileMoreOpen = false;
     }
   }
 
@@ -859,6 +914,9 @@
       (!target || !collectionMenuWrap.contains(target))
     ) {
       collectionMenuOpen = false;
+    }
+    if (mobileMoreOpen && mobileMoreWrap && (!target || !mobileMoreWrap.contains(target))) {
+      mobileMoreOpen = false;
     }
   }
 
@@ -1101,7 +1159,7 @@
 <svelte:window onkeydown={handleKeydown} onclick={handleWindowClick} />
 
 {#snippet headerControls()}
-  <div class="flex items-center gap-1.5 shrink-0">
+  <div class="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
     <!-- Collections Scope Selector -->
     {#if !isLoginRoute}
       <div class="relative hidden sm:block" bind:this={collectionMenuWrap}>
@@ -1321,7 +1379,7 @@
     {#if isFeatureEnabled($featuresStore, "global_ui", "obscure_mode")}
       <button
         type="button"
-        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+        class="hidden sm:inline-flex p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
         onclick={handleObscure}
         aria-label="Toggle privacy mode"
         title={obscure ? "Show numbers" : "Hide numbers"}
@@ -1336,7 +1394,7 @@
 
     <button
       type="button"
-      class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+      class="hidden sm:inline-flex p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
       onclick={() => (theme = toggleTheme())}
       aria-label="Toggle theme"
     >
@@ -1495,7 +1553,7 @@
     {/if}
 
     <!-- Jobs Monitor -->
-    <div class="relative" bind:this={jobsMenuWrap}>
+    <div class="relative hidden sm:block" bind:this={jobsMenuWrap}>
       <button
         type="button"
         class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer relative"
@@ -1604,23 +1662,37 @@
       </div>
     {/if}
 
-    {#if !useLeftSidebar}
-      <a
-        href={appPath("/settings")}
-        class="p-2 rounded-lg transition-colors {isActive('/settings', pathname)
-          ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
-          : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
-        aria-label="Settings"
-        title="Settings"
+    <a
+      href={appPath("/settings")}
+      class="p-2 rounded-lg transition-colors {useLeftSidebar ? 'md:hidden' : ''} {isActive(
+        '/settings',
+        pathname
+      )
+        ? 'bg-[var(--surface-elevated)] text-[var(--text)]'
+        : 'text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]'}"
+      aria-label="Settings"
+      title="Settings"
+    >
+      <Settings class="w-4 h-4" />
+    </a>
+
+    {#if deferredInstallPrompt}
+      <button
+        type="button"
+        class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/18 cursor-pointer"
+        onclick={() => void triggerPwaInstall()}
+        aria-label="Install app"
+        title="Install Paisa app"
       >
-        <Settings class="w-4 h-4" />
-      </a>
+        <Download class="w-3.5 h-3.5" />
+        <span class="hidden lg:inline">Install</span>
+      </button>
     {/if}
 
     {#if hasToken}
       <button
         type="button"
-        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--loss)] cursor-pointer"
+        class="hidden sm:inline-flex p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--loss)] cursor-pointer"
         onclick={() => void logout()}
         aria-label="Sign out"
         title="Sign out"
@@ -1628,6 +1700,100 @@
         <LogOut class="w-4 h-4" />
       </button>
     {/if}
+
+    <!-- Mobile Overflow Menu -->
+    <div class="relative sm:hidden" bind:this={mobileMoreWrap}>
+      <button
+        type="button"
+        class="p-2 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)] cursor-pointer"
+        onclick={() => {
+          mobileMoreOpen = !mobileMoreOpen;
+          if (mobileMoreOpen) {
+            syncMenuOpen = false;
+            jobsMenuOpen = false;
+            alertsMenuOpen = false;
+            collectionMenuOpen = false;
+          }
+        }}
+        aria-label="More options"
+        aria-expanded={mobileMoreOpen}
+        title="More options"
+      >
+        <MoreHorizontal class="w-4 h-4" />
+      </button>
+      {#if mobileMoreOpen}
+        <div
+          class="absolute right-0 mt-1 w-52 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg p-1.5 z-40 text-xs space-y-0.5"
+        >
+          {#if isFeatureEnabled($featuresStore, "global_ui", "obscure_mode")}
+            <button
+              type="button"
+              class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-elevated)] cursor-pointer"
+              onclick={() => {
+                mobileMoreOpen = false;
+                handleObscure();
+              }}
+            >
+              {#if obscure}
+                <EyeOff class="w-4 h-4 text-[var(--muted)]" />
+                <span>Show numbers</span>
+              {:else}
+                <Eye class="w-4 h-4 text-[var(--muted)]" />
+                <span>Hide numbers</span>
+              {/if}
+            </button>
+          {/if}
+          <button
+            type="button"
+            class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-elevated)] cursor-pointer"
+            onclick={() => {
+              mobileMoreOpen = false;
+              theme = toggleTheme();
+            }}
+          >
+            {#if theme === "dark"}
+              <Sun class="w-4 h-4 text-[var(--muted)]" />
+              <span>Light theme</span>
+            {:else}
+              <Moon class="w-4 h-4 text-[var(--muted)]" />
+              <span>Dark theme</span>
+            {/if}
+          </button>
+          <a
+            href={appPath("/settings")}
+            onclick={() => (mobileMoreOpen = false)}
+            class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-elevated)]"
+          >
+            <Settings class="w-4 h-4 text-[var(--muted)]" />
+            <span>Settings</span>
+          </a>
+          {#if deferredInstallPrompt}
+            <button
+              type="button"
+              class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--accent)] font-medium hover:bg-[var(--surface-elevated)] cursor-pointer"
+              onclick={() => void triggerPwaInstall()}
+            >
+              <Download class="w-4 h-4" />
+              <span>Install App</span>
+            </button>
+          {/if}
+          {#if hasToken}
+            <div class="border-t border-[var(--border)] my-1"></div>
+            <button
+              type="button"
+              class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--loss)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+              onclick={() => {
+                mobileMoreOpen = false;
+                void logout();
+              }}
+            >
+              <LogOut class="w-4 h-4" />
+              <span>Sign out</span>
+            </button>
+          {/if}
+        </div>
+      {/if}
+    </div>
   </div>
 {/snippet}
 
@@ -1816,7 +1982,9 @@
     <header
       class="print:hidden sticky top-0 z-20 bg-[var(--surface)] border-b border-[var(--border)]"
     >
-      <div class="w-full h-13 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      <div
+        class="w-full h-13 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3"
+      >
         <div class="flex items-center gap-2 min-w-0">
           <a
             href={appPath("/")}
@@ -2165,6 +2333,40 @@
           {/each}
         {/if}
       </div>
+    </div>
+  </div>
+{/if}
+
+{#if deferredInstallPrompt && !pwaInstallDismissed && !isLoginRoute}
+  <div
+    class="print:hidden fixed left-3 right-3 sm:left-auto sm:right-4 sm:w-80 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4 z-30 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg p-3 flex items-center justify-between gap-3"
+    role="region"
+    aria-label="Install Paisa app"
+  >
+    <div class="flex items-center gap-2.5 min-w-0">
+      <Logo size={24} />
+      <div class="min-w-0">
+        <p class="text-xs font-semibold truncate">Install Paisa</p>
+        <p class="text-[11px] text-[var(--muted)] truncate">Add to home screen for quick access</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        type="button"
+        onclick={() => void triggerPwaInstall()}
+        class="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+      >
+        Install
+      </button>
+      <button
+        type="button"
+        onclick={dismissPwaInstall}
+        class="p-1 rounded-lg text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+        aria-label="Dismiss install prompt"
+        title="Dismiss"
+      >
+        <X class="w-3.5 h-3.5" />
+      </button>
     </div>
   </div>
 {/if}

@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Fix Mobile Settings Access & PWA Install Prompting**:
+  - Updated [`+layout.svelte`](frontend/src/routes/+layout.svelte) so the **Settings** link remains visible in the mobile header even when desktop navigation is set to Left Sidebar (`useLeftSidebar`), and grouped secondary header actions into a mobile overflow menu (`MoreHorizontal`) to prevent header overflow on narrow viewports.
+  - Fixed [`server.go`](internal/server/server.go) to serve `/manifest.webmanifest` and `/site.webmanifest` with `Content-Type: application/manifest+json; charset=utf-8` and `/service-worker.js` / `/sw.js` with `Content-Type: application/javascript; charset=utf-8` and `Service-Worker-Allowed: /`; restored PWA meta tags in [`app.html`](frontend/src/app.html); and wired `beforeinstallprompt` / `appinstalled` handling in [`+layout.svelte`](frontend/src/routes/+layout.svelte) with a dismissible **Install Paisa** banner and mobile menu action.
+
 - **Android App: Separate Pull-to-Reload from Explicit Server Sync**:
   - Changed pull-to-refresh on [`DashboardScreen`](android/app/src/main/java/com/paisa/android/ui/screens/dashboard/DashboardScreen.kt) to perform a fast read-only API reload instead of triggering `/api/sync`, and added consistent pull-to-refresh reload across `AccountsScreen`, `TransactionsScreen`, and `BudgetsScreen` (removing the one-off refresh icon in Budgets).
   - Added a global top-bar **Sync** dropdown menu (`MainShellViewModel`, `PaisaNavHost`) showing relative last journal/price sync timestamps, dirty-journal badge, and explicit actions for **Reload Data**, **Sync All**, **Sync Journal**, and **Sync Prices** (respecting read-only servers and using incremental price sync `force_prices: false` instead of full historical scrapes), with automatic cross-tab reload and Snackbar feedback; tucked Fingerprint Lock, Open Web UI, and Disconnect into an overflow menu.

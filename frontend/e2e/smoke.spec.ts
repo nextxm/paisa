@@ -112,4 +112,13 @@ test("5-Pillar layout navigates /spend, /plan, /data, and mobile bottom nav", as
   await expect(mobileNav).toBeVisible();
   await expect(mobileNav.getByRole("link", { name: "Spend" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Quick Capture" })).toBeVisible();
+  const settingsLink = page.getByRole("link", { name: "Settings" });
+  await expect(settingsLink).toBeVisible();
+  await expect(settingsLink).toBeInViewport();
+
+  // Verify Settings remains accessible on mobile even when desktop navPosition is set to "left".
+  await page.evaluate(() => localStorage.setItem("paisa-nav-position", "left"));
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings" })).toBeInViewport();
 });
