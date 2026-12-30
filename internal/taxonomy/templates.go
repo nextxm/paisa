@@ -74,8 +74,8 @@ func NewFromTemplate(templateKey, id, name string) (config.TaxonomyConfig, error
 				Color:  "#3b82f6",
 				Target: floatPtr(60),
 				Children: []config.TaxonomyCategoryConfig{
-					{ID: "eq_domestic", Name: "Domestic Equities", Color: "#60a5fa", Target: floatPtr(75)},
-					{ID: "eq_international", Name: "International Equities", Color: "#2563eb", Target: floatPtr(25)},
+					{ID: "eq_domestic", Name: "Domestic Equities", Color: "#60a5fa", Target: floatPtr(45)},
+					{ID: "eq_international", Name: "International Equities", Color: "#2563eb", Target: floatPtr(15)},
 				},
 			},
 			{ID: "debt", Name: "Debt & Fixed Income", Color: "#10b981", Target: floatPtr(25)},

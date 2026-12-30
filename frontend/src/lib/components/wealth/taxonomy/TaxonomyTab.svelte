@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiDelete, apiGet, apiPost, apiPut, formatMoney } from "$lib/api";
+  import { apiDelete, apiGet, apiPatch, apiPost, apiPut, formatMoney } from "$lib/api";
   import {
     flattenCategoryOptions,
     slugifyCategoryId,
@@ -9,11 +9,12 @@
     type TaxonomyTemplateMeta
   } from "$lib/taxonomy_helpers";
   import AssignmentSplitModal from "./AssignmentSplitModal.svelte";
+  import EditTaxonomyModal, { type EditableCategoryDraft } from "./EditTaxonomyModal.svelte";
   import TaxonomyCharts from "./TaxonomyCharts.svelte";
   import TaxonomyRebalancePanel from "./TaxonomyRebalancePanel.svelte";
   import TaxonomyTreeTable from "./TaxonomyTreeTable.svelte";
   import WithoutClassificationPanel from "./WithoutClassificationPanel.svelte";
-  import { AlertTriangle, Plus, Trash2, X } from "lucide-svelte";
+  import { AlertTriangle, Pencil, Plus, Trash2, X } from "lucide-svelte";
 
   let {
     asOfDate,
@@ -37,6 +38,7 @@
 
   // Modals
   let showNewTaxModal = $state(false);
+  let showEditTaxModal = $state(false);
   let newTaxName = $state("");
   let newTaxTemplate = $state("asset_classes");
   let importAllocTargets = $state(false);
@@ -45,7 +47,7 @@
   let addCatParent = $state("");
   let addCatName = $state("");
   let addCatColor = $state("#3b82f6");
-  let addCatTarget = $state<string>("");
+  let addCatTarget = $state<string | number | null>("");
 
   let splitModalOpen = $state(false);
   let splitAccount = $state("");
@@ -158,7 +160,8 @@
     saving = true;
     errorMsg = null;
     try {
-      const targetNum = addCatTarget.trim() === "" ? null : Number(addCatTarget);
+      const rawTarget = String(addCatTarget ?? "").trim();
+      const targetNum = rawTarget === "" ? null : Number(rawTarget);
       await apiPost(`/api/taxonomies/${encodeURIComponent(activeTaxonomyId)}/categories`, {
         parent_id: addCatParent,
         id: slugifyCategoryId(addCatName) || `cat_${Date.now()}`,
@@ -238,6 +241,50 @@
   let flatCategoryOptions = $derived(
     evaluation ? flattenCategoryOptions(evaluation.categories) : []
   );
+  let activeTaxonomy = $derived(taxonomies.find((t) => t.id === activeTaxonomyId) ?? null);
+
+  async function handleSaveEditTaxonomy(payload: {
+    name: string;
+    description: string;
+    categories: EditableCategoryDraft[];
+  }) {
+    if (!activeTaxonomy) return;
+    saving = true;
+    errorMsg = null;
+    try {
+      if (
+        payload.name !== activeTaxonomy.name ||
+        payload.description !== (activeTaxonomy.description ?? "")
+      ) {
+        await apiPatch(`/api/taxonomies/${encodeURIComponent(activeTaxonomy.id)}`, {
+          name: payload.name,
+          description: payload.description
+        });
+      }
+      for (const cat of payload.categories) {
+        const rawTarget = String(cat.targetStr ?? "").trim();
+        const nextTarget = rawTarget === "" ? null : Number(rawTarget);
+        const targetChanged = nextTarget !== cat.origTarget;
+        if (cat.name.trim() !== cat.origName || cat.color !== cat.origColor || targetChanged) {
+          await apiPatch(
+            `/api/taxonomies/${encodeURIComponent(activeTaxonomy.id)}/categories/${encodeURIComponent(cat.id)}`,
+            {
+              name: cat.name.trim(),
+              color: cat.color,
+              target: nextTarget,
+              clear_target: targetChanged && nextTarget === null
+            }
+          );
+        }
+      }
+      showEditTaxModal = false;
+      await loadTaxonomies();
+    } catch (err: any) {
+      errorMsg = err?.message || "Failed to update taxonomy";
+    } finally {
+      saving = false;
+    }
+  }
 </script>
 
 <div class="space-y-4">
@@ -288,6 +335,14 @@
         >
           <Plus class="w-3.5 h-3.5" />
           Add Category
+        </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface)] text-[var(--text)] font-medium cursor-pointer"
+          onclick={() => (showEditTaxModal = true)}
+        >
+          <Pencil class="w-3.5 h-3.5" />
+          Edit Taxonomy
         </button>
         <button
           type="button"
@@ -634,4 +689,12 @@
   {saving}
   onClose={() => (splitModalOpen = false)}
   onSave={handleSaveSplits}
+/>
+
+<EditTaxonomyModal
+  open={showEditTaxModal}
+  taxonomy={activeTaxonomy}
+  {saving}
+  onClose={() => (showEditTaxModal = false)}
+  onSave={handleSaveEditTaxonomy}
 />

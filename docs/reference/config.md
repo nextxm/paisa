@@ -260,7 +260,7 @@ taxonomies:
           - id: eq_domestic
             name: Domestic Equities
             color: "#60a5fa"
-            target: 75
+            target: 45
             assignments:
               - commodity: NIFTYBEES
                 weight: 100

@@ -217,7 +217,7 @@ func EvaluateTaxonomyFromHoldings(
 		return unclassified[i].UnassignedAmount.GreaterThan(unclassified[j].UnassignedAmount)
 	})
 
-	evalCats := buildEvaluatedTree(tax.Categories, directAmounts, directCostAmounts, assignedByCat, totalPortfolio, decimal.Zero, 1.0, &warnings, "")
+	evalCats := buildEvaluatedTree(tax.Categories, directAmounts, directCostAmounts, assignedByCat, totalPortfolio, nil, &warnings, "")
 
 	// Recompute parent-relative percentages now that root totals are known.
 	for i := range evalCats {
@@ -401,8 +401,7 @@ func buildEvaluatedTree(
 	directCostAmounts map[string]decimal.Decimal,
 	assignedByCat map[string][]TaxonomyAssignedHolding,
 	totalPortfolio decimal.Decimal,
-	_ decimal.Decimal,
-	parentTargetFrac float64,
+	parentTargetPct *float64,
 	warnings *[]TaxonomyWarning,
 	parentID string,
 ) []EvaluatedCategory {
@@ -417,10 +416,14 @@ func buildEvaluatedTree(
 			siblingTargetSum += *c.Target
 		}
 	}
-	if hasAnyTarget && (siblingTargetSum < 99.9 || siblingTargetSum > 100.1) {
+	expectedSum := 100.0
+	if parentID != "" && parentTargetPct != nil {
+		expectedSum = *parentTargetPct
+	}
+	if hasAnyTarget && (parentID == "" || parentTargetPct != nil) && (siblingTargetSum < expectedSum-0.1 || siblingTargetSum > expectedSum+0.1) {
 		*warnings = append(*warnings, TaxonomyWarning{
 			Kind:       "target_sum_mismatch",
-			Message:    fmt.Sprintf("Sibling targets sum to %.1f%% instead of 100%%", siblingTargetSum),
+			Message:    fmt.Sprintf("Targets sum to %.1f%% instead of %.1f%%", siblingTargetSum, expectedSum),
 			CategoryID: parentID,
 			TotalPct:   siblingTargetSum,
 		})
@@ -429,9 +432,9 @@ func buildEvaluatedTree(
 	for _, c := range cats {
 		effTarget := 0.0
 		if c.Target != nil {
-			effTarget = parentTargetFrac * (*c.Target)
+			effTarget = *c.Target
 		}
-		children := buildEvaluatedTree(c.Children, directAmounts, directCostAmounts, assignedByCat, totalPortfolio, decimal.Zero, effTarget/100.0, warnings, c.ID)
+		children := buildEvaluatedTree(c.Children, directAmounts, directCostAmounts, assignedByCat, totalPortfolio, c.Target, warnings, c.ID)
 		direct := directAmounts[c.ID]
 		total := direct
 		directCost := directCostAmounts[c.ID]

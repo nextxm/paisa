@@ -30,7 +30,7 @@ func TestEvaluateTaxonomyFromHoldings_SpecificitySplitsAndWarnings(t *testing.T)
 						ID:     "eq_dom",
 						Name:   "Domestic",
 						Color:  "#60a5fa",
-						Target: fPtr(75),
+						Target: fPtr(52.5),
 						Assignments: []config.TaxonomyAssignmentConfig{
 							// Commodity-level rule: NIFTYBEES -> 100% Domestic
 							{Commodity: "NIFTYBEES", Weight: 100},
@@ -44,7 +44,7 @@ func TestEvaluateTaxonomyFromHoldings_SpecificitySplitsAndWarnings(t *testing.T)
 						ID:     "eq_intl",
 						Name:   "International",
 						Color:  "#2563eb",
-						Target: fPtr(25),
+						Target: fPtr(17.5),
 						Assignments: []config.TaxonomyAssignmentConfig{
 							{Account: "Assets:MF:Kuvera", Commodity: "NIFTYBEES", Weight: 40},
 						},
