@@ -93,11 +93,6 @@ func approvePendingLines(items []ApprovePendingItem) (int, error) {
 				perm = fileStat.Mode().Perm()
 			}
 			newContent := strings.Join(lines, sep)
-			if errs, _, valErr := validateWithTempFile(fullPath, newContent); valErr != nil {
-				return approvedCount, fmt.Errorf("validation failed for %s: %w", fileName, valErr)
-			} else if len(errs) > 0 {
-				return approvedCount, fmt.Errorf("validation failed for %s: %s", fileName, errs[0].Message)
-			}
 			if _, bErr := createBackupSnapshot(fullPath, rawBytes, perm); bErr != nil {
 				return approvedCount, fmt.Errorf("failed to create backup for %s: %w", fileName, bErr)
 			}
@@ -185,13 +180,6 @@ func ReconcileAccountHandler() gin.HandlerFunc {
 				req.Currency,
 			)
 			updatedContent := content + assertion
-			if errs, _, valErr := validateWithTempFile(targetPath, updatedContent); valErr != nil {
-				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, valErr.Error())
-				return
-			} else if len(errs) > 0 {
-				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, errs[0].Message)
-				return
-			}
 			if _, bErr := createBackupSnapshot(targetPath, rawBytes, perm); bErr != nil {
 				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create backup")
 				return

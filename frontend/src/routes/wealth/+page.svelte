@@ -1406,9 +1406,7 @@
               title="Show Alpha calculation"
             >
               <span class="text-[var(--muted)]">Portfolio Alpha:</span>
-              <strong
-                class="ml-0.5 {alphaNum >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}"
-              >
+              <strong class="ml-0.5 {alphaNum >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}">
                 {alphaNum >= 0 ? "+" : ""}{alphaNum.toFixed(2)}%
               </strong>
               <Info class="w-3 h-3 text-[var(--muted)]" />

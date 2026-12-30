@@ -312,4 +312,3 @@ describe("import_helpers", () => {
     expect(txt).toContain("-50.00 INR");
   });
 });
-

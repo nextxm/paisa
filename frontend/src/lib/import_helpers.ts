@@ -355,7 +355,9 @@ export function renderTemplatePreview(
     const n = parseNumericAmount(v);
     if (n === null) return "";
     const rawPrecision = Number(opts?.hash?.precision ?? 0);
-    const p = Number.isFinite(rawPrecision) ? Math.min(Math.max(Math.trunc(rawPrecision), 0), 20) : 0;
+    const p = Number.isFinite(rawPrecision)
+      ? Math.min(Math.max(Math.trunc(rawPrecision), 0), 20)
+      : 0;
     return n.toFixed(p);
   });
   hb.registerHelper("and", (...args: unknown[]) => args.slice(0, -1).every(Boolean));
@@ -600,8 +602,12 @@ export function generateLedgerText(
         continue;
       }
       const [date, curr] = key.split("__");
-      const allDebits = txs.every((t) => (Number(t.amount || 0) < 0 ? !t.is_debit : Boolean(t.is_debit)));
-      const allCredits = txs.every((t) => (Number(t.amount || 0) < 0 ? Boolean(t.is_debit) : !t.is_debit));
+      const allDebits = txs.every((t) =>
+        Number(t.amount || 0) < 0 ? !t.is_debit : Boolean(t.is_debit)
+      );
+      const allCredits = txs.every((t) =>
+        Number(t.amount || 0) < 0 ? Boolean(t.is_debit) : !t.is_debit
+      );
       const anyFlagged = flagForReview || txs.some((t) => Boolean(t.flag_for_review));
       const flag = anyFlagged ? "!" : "*";
       const desc = allDebits

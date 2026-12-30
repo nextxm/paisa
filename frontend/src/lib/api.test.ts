@@ -199,4 +199,3 @@ describe("frontend api helpers", () => {
     expect(formatShortDate("2026-01-15T00:00:00Z")).toBe("15 Jan 2026");
   });
 });
-
