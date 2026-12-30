@@ -9,6 +9,8 @@
     type TaxonomyTemplateMeta
   } from "$lib/taxonomy_helpers";
   import AssignmentSplitModal from "./AssignmentSplitModal.svelte";
+  import TaxonomyCharts from "./TaxonomyCharts.svelte";
+  import TaxonomyRebalancePanel from "./TaxonomyRebalancePanel.svelte";
   import TaxonomyTreeTable from "./TaxonomyTreeTable.svelte";
   import WithoutClassificationPanel from "./WithoutClassificationPanel.svelte";
   import { AlertTriangle, Plus, Trash2, X } from "lucide-svelte";
@@ -31,6 +33,7 @@
 
   let expandedIds = $state<Set<string>>(new Set());
   let selectedCategoryId = $state<string | null>(null);
+  let subView = $state<"tree" | "charts" | "rebalance">("tree");
 
   // Modals
   let showNewTaxModal = $state(false);
@@ -367,25 +370,81 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div class="lg:col-span-8 min-w-0">
-        <TaxonomyTreeTable
-          categories={evaluation.categories}
-          bind:expandedIds
-          bind:selectedCategoryId
-          onAddChild={openAddCategory}
-          onDeleteCategory={(id) => handleDeleteCategory(id)}
-          onEditSplit={openSplitModal}
-        />
+    <div
+      class="flex items-center justify-between gap-2 border-b border-[var(--border)] overflow-x-auto whitespace-nowrap"
+    >
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          class="px-3.5 py-2 text-xs font-semibold border-b-2 transition cursor-pointer {subView ===
+          'tree'
+            ? 'border-[var(--accent)] text-[var(--accent)]'
+            : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
+          onclick={() => (subView = "tree")}
+        >
+          Tree &amp; Classification
+        </button>
+        <button
+          type="button"
+          class="px-3.5 py-2 text-xs font-semibold border-b-2 transition cursor-pointer {subView ===
+          'charts'
+            ? 'border-[var(--accent)] text-[var(--accent)]'
+            : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
+          onclick={() => (subView = "charts")}
+        >
+          Charts
+        </button>
+        <button
+          type="button"
+          class="px-3.5 py-2 text-xs font-semibold border-b-2 transition cursor-pointer {subView ===
+          'rebalance'
+            ? 'border-[var(--accent)] text-[var(--accent)]'
+            : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}"
+          onclick={() => (subView = "rebalance")}
+        >
+          Rebalance &amp; Drift
+        </button>
       </div>
-      <div class="lg:col-span-4 min-w-0">
-        <WithoutClassificationPanel
-          items={evaluation.unclassified ?? []}
-          unclassifiedAmount={toNum(evaluation.unclassified_amount)}
-          onAssign={openSplitModal}
-        />
-      </div>
+      {#if (evaluation.unclassified?.length ?? 0) > 0}
+        <span
+          class="text-xs px-2.5 py-0.5 mb-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-medium"
+        >
+          {evaluation.unclassified.length} Unclassified
+        </span>
+      {:else}
+        <span
+          class="text-xs px-2.5 py-0.5 mb-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-medium"
+        >
+          100% Classified
+        </span>
+      {/if}
     </div>
+
+    {#if subView === "tree"}
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8 min-w-0">
+          <TaxonomyTreeTable
+            categories={evaluation.categories}
+            bind:expandedIds
+            bind:selectedCategoryId
+            onAddChild={openAddCategory}
+            onDeleteCategory={(id) => handleDeleteCategory(id)}
+            onEditSplit={openSplitModal}
+          />
+        </div>
+        <div class="lg:col-span-4 min-w-0">
+          <WithoutClassificationPanel
+            items={evaluation.unclassified ?? []}
+            unclassifiedAmount={toNum(evaluation.unclassified_amount)}
+            onAssign={openSplitModal}
+          />
+        </div>
+      </div>
+    {:else if subView === "charts"}
+      <TaxonomyCharts {evaluation} />
+    {:else}
+      <TaxonomyRebalancePanel taxonomyId={activeTaxonomyId} {asOfDate} {includeClosed} />
+    {/if}
   {/if}
 </div>
 

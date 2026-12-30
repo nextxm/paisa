@@ -2,6 +2,11 @@
 
 ### Unreleased — Future changes
 
+- **Taxonomy Feature (Phase 4 — Charts & Tax-Aware Rebalancing UI)**:
+  - Added [`TaxonomyCharts.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyCharts.svelte) with an SVG Allocation Donut chart, proportional Leaf Treemap, and 12-month Historical Stacked Area chart driven by `evaluation.timeline`.
+  - Added [`TaxonomyRebalancePanel.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyRebalancePanel.svelte) supporting Full Rebalance and Cash Injection modes with estimated tax drag via `POST /api/taxonomies/:id/rebalance` and [`rebalance_helpers.ts`](frontend/src/lib/rebalance_helpers.ts).
+  - Wired **Tree & Classification**, **Charts**, and **Rebalance & Drift** sub-views into [`TaxonomyTab.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyTab.svelte).
+
 - **Taxonomy Feature (Phase 3 — Wealth → Taxonomies Tab, Tree & Split Assignment UI)**:
   - Added [`taxonomy_helpers.ts`](frontend/src/lib/taxonomy_helpers.ts) and [`taxonomy_helpers.test.ts`](frontend/src/lib/taxonomy_helpers.test.ts) with TypeScript contracts, tree flattening, split-weight validation, drift badge formatting, and unclassified filtering.
   - Added [`TaxonomyTab.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyTab.svelte), [`TaxonomyTreeTable.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyTreeTable.svelte), [`WithoutClassificationPanel.svelte`](frontend/src/lib/components/wealth/taxonomy/WithoutClassificationPanel.svelte), and [`AssignmentSplitModal.svelte`](frontend/src/lib/components/wealth/taxonomy/AssignmentSplitModal.svelte) supporting multi-lens switching, template/import creation, collapsible category hierarchies, *Without Classification* discovery, and live split-weight assignment.
