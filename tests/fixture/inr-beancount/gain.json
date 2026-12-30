@@ -357,46 +357,46 @@
       "period": "1M",
       "start_date": "2022-01-07",
       "end_date": "2022-02-07",
-      "starting_value": 40000,
-      "contributions": 58829.7718938024,
+      "starting_value": 80000,
+      "contributions": 18829.77189380237,
       "withdrawals": 10027.3,
-      "net_flows": 48802.4718938024,
+      "net_flows": 8802.47189380237,
       "market_gain": 245.7,
       "fx_gain": 0,
       "price_gain": 245.7,
       "income": 0,
       "total_return": 245.7,
-      "ending_value": 89048.1718938024
+      "ending_value": 89048.17189380237
     },
     {
       "period": "YTD",
       "start_date": "2022-01-07",
       "end_date": "2022-02-07",
       "starting_value": 0,
-      "contributions": 98829.7718938024,
+      "contributions": 98829.77189380238,
       "withdrawals": 10027.3,
-      "net_flows": 88802.4718938024,
+      "net_flows": 88802.47189380237,
       "market_gain": 245.7,
       "fx_gain": 0,
       "price_gain": 245.7,
       "income": 0,
       "total_return": 245.7,
-      "ending_value": 89048.1718938024
+      "ending_value": 89048.17189380237
     },
     {
       "period": "ALL",
       "start_date": "2022-01-07",
       "end_date": "2022-02-07",
       "starting_value": 0,
-      "contributions": 98829.7718938024,
+      "contributions": 98829.77189380238,
       "withdrawals": 10027.3,
-      "net_flows": 88802.4718938024,
+      "net_flows": 88802.47189380237,
       "market_gain": 245.7,
       "fx_gain": 0,
       "price_gain": 245.7,
       "income": 0,
       "total_return": 245.7,
-      "ending_value": 89048.1718938024
+      "ending_value": 89048.17189380237
     }
   ]
 }
