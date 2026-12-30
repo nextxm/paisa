@@ -230,6 +230,7 @@
     "inv_timeline",
     "allocation",
     "portfolio",
+    "taxonomy",
     "income",
     "liabilities"
   ];
