@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildBenchmarkChartPaths,
+  buildWaterfallBars,
   filterNormalizedGains,
   getHeatmapCellStyle,
   hasNonZeroAssetBalance,
@@ -275,5 +276,30 @@ describe("gain_helpers", () => {
 
     const flat = getHeatmapCellStyle(0);
     expect(flat.label).toBe("0.0%");
+  });
+
+  test("buildWaterfallBars builds bridge with FX split when FX is non-zero", () => {
+    const bars = buildWaterfallBars({
+      period: "YTD",
+      start_date: "2025-12-31",
+      end_date: "2026-02-15",
+      starting_value: 1250,
+      contributions: 500,
+      withdrawals: 100,
+      net_flows: 400,
+      market_gain: 100,
+      fx_gain: 20,
+      price_gain: 120,
+      income: 20,
+      total_return: 140,
+      ending_value: 1770
+    });
+    expect(bars.map((b) => [b.id, b.from, b.to, b.kind])).toEqual([
+      ["start", 0, 1250, "total"],
+      ["flows", 1250, 1650, "positive"],
+      ["market", 1650, 1750, "positive"],
+      ["fx", 1750, 1770, "positive"],
+      ["end", 0, 1770, "total"]
+    ]);
   });
 });

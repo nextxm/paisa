@@ -50,6 +50,165 @@ type MonthlyReturnYear struct {
 	YTD    float64         `json:"ytd"`
 }
 
+// PerformanceWaterfallPeriod represents a portfolio valuation bridge over a reporting period:
+// StartingValue + NetFlows + PriceGain = EndingValue, with FX and Cash Income attribution.
+type PerformanceWaterfallPeriod struct {
+	Period        string          `json:"period"`
+	StartDate     string          `json:"start_date"`
+	EndDate       string          `json:"end_date"`
+	StartingValue decimal.Decimal `json:"starting_value"`
+	Contributions decimal.Decimal `json:"contributions"`
+	Withdrawals   decimal.Decimal `json:"withdrawals"`
+	NetFlows      decimal.Decimal `json:"net_flows"`
+	MarketGain    decimal.Decimal `json:"market_gain"`
+	FXGain        decimal.Decimal `json:"fx_gain"`
+	PriceGain     decimal.Decimal `json:"price_gain"`
+	Income        decimal.Decimal `json:"income"`
+	TotalReturn   decimal.Decimal `json:"total_return"`
+	EndingValue   decimal.Decimal `json:"ending_value"`
+}
+
+type waterfallIncomeItem struct {
+	Date   time.Time
+	Amount decimal.Decimal
+}
+
+// computePerformanceWaterfalls computes valuation-bridge waterfalls for standard reporting periods
+// up to asOfDate from a daily portfolio Networth timeline and non-reinvested income postings.
+func computePerformanceWaterfalls(
+	timeline []Networth,
+	incomeItems []waterfallIncomeItem,
+	asOfDate time.Time,
+) []PerformanceWaterfallPeriod {
+	if len(timeline) == 0 {
+		return nil
+	}
+
+	firstPt := timeline[0]
+	endPt := timeline[len(timeline)-1]
+	endDate := utils.ToDate(endPt.Date)
+	firstDate := utils.ToDate(firstPt.Date)
+
+	sumIncomeAfter := func(afterDate *time.Time) decimal.Decimal {
+		total := decimal.Zero
+		for _, item := range incomeItems {
+			d := utils.ToDate(item.Date)
+			if d.After(endDate) {
+				continue
+			}
+			if afterDate != nil && !d.After(*afterDate) {
+				continue
+			}
+			total = total.Add(item.Amount)
+		}
+		return total
+	}
+
+	findPointOnOrBefore := func(target time.Time) *Networth {
+		var best *Networth
+		for i := range timeline {
+			d := utils.ToDate(timeline[i].Date)
+			if d.After(target) {
+				break
+			}
+			best = &timeline[i]
+		}
+		return best
+	}
+
+	type periodSpec struct {
+		label  string
+		cutoff time.Time
+		isAll  bool
+	}
+
+	specs := []periodSpec{
+		{label: "1M", cutoff: endDate.AddDate(0, -1, 0)},
+		{label: "3M", cutoff: endDate.AddDate(0, -3, 0)},
+		{label: "6M", cutoff: endDate.AddDate(0, -6, 0)},
+		{label: "YTD", cutoff: time.Date(endDate.Year(), 1, 1, 0, 0, 0, 0, endDate.Location()).AddDate(0, 0, -1)},
+		{label: "1Y", cutoff: endDate.AddDate(-1, 0, 0)},
+		{label: "3Y", cutoff: endDate.AddDate(-3, 0, 0)},
+		{label: "5Y", cutoff: endDate.AddDate(-5, 0, 0)},
+		{label: "ALL", isAll: true},
+	}
+
+	out := make([]PerformanceWaterfallPeriod, 0, len(specs))
+	for _, spec := range specs {
+		if spec.isAll {
+			netFlows := endPt.NetInvestmentAmount
+			priceGain := endPt.BalanceAmount.Sub(netFlows)
+			income := sumIncomeAfter(nil)
+			out = append(out, PerformanceWaterfallPeriod{
+				Period:        "ALL",
+				StartDate:     firstDate.Format("2006-01-02"),
+				EndDate:       endDate.Format("2006-01-02"),
+				StartingValue: decimal.Zero,
+				Contributions: endPt.InvestmentAmount,
+				Withdrawals:   endPt.WithdrawalAmount,
+				NetFlows:      netFlows,
+				MarketGain:    endPt.InvestmentReturn,
+				FXGain:        endPt.FXImpact,
+				PriceGain:     priceGain,
+				Income:        income,
+				TotalReturn:   priceGain.Add(income),
+				EndingValue:   endPt.BalanceAmount,
+			})
+			continue
+		}
+
+		// Skip lookback presets that predate the portfolio (except YTD, which always makes sense).
+		if spec.label != "YTD" && firstDate.After(spec.cutoff) {
+			continue
+		}
+
+		startPt := findPointOnOrBefore(spec.cutoff)
+		if startPt == nil {
+			// Portfolio started within this YTD year -> start from 0 on firstDate.
+			netFlows := endPt.NetInvestmentAmount
+			priceGain := endPt.BalanceAmount.Sub(netFlows)
+			income := sumIncomeAfter(nil)
+			out = append(out, PerformanceWaterfallPeriod{
+				Period:        spec.label,
+				StartDate:     firstDate.Format("2006-01-02"),
+				EndDate:       endDate.Format("2006-01-02"),
+				StartingValue: decimal.Zero,
+				Contributions: endPt.InvestmentAmount,
+				Withdrawals:   endPt.WithdrawalAmount,
+				NetFlows:      netFlows,
+				MarketGain:    endPt.InvestmentReturn,
+				FXGain:        endPt.FXImpact,
+				PriceGain:     priceGain,
+				Income:        income,
+				TotalReturn:   priceGain.Add(income),
+				EndingValue:   endPt.BalanceAmount,
+			})
+			continue
+		}
+
+		startDate := utils.ToDate(startPt.Date)
+		netFlows := endPt.NetInvestmentAmount.Sub(startPt.NetInvestmentAmount)
+		priceGain := endPt.BalanceAmount.Sub(startPt.BalanceAmount).Sub(netFlows)
+		income := sumIncomeAfter(&startDate)
+		out = append(out, PerformanceWaterfallPeriod{
+			Period:        spec.label,
+			StartDate:     startDate.Format("2006-01-02"),
+			EndDate:       endDate.Format("2006-01-02"),
+			StartingValue: startPt.BalanceAmount,
+			Contributions: endPt.InvestmentAmount.Sub(startPt.InvestmentAmount),
+			Withdrawals:   endPt.WithdrawalAmount.Sub(startPt.WithdrawalAmount),
+			NetFlows:      netFlows,
+			MarketGain:    endPt.InvestmentReturn.Sub(startPt.InvestmentReturn),
+			FXGain:        endPt.FXImpact.Sub(startPt.FXImpact),
+			PriceGain:     priceGain,
+			Income:        income,
+			TotalReturn:   priceGain.Add(income),
+			EndingValue:   endPt.BalanceAmount,
+		})
+	}
+	return out
+}
+
 // computeMonthlyReturnsHeatmap aggregates daily cashflow-adjusted TWR sub-returns
 // into a Year x Month (1..12) + YTD matrix, sorted descending by year.
 func computeMonthlyReturnsHeatmap(timeline []Networth) []MonthlyReturnYear {

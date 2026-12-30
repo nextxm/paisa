@@ -25,6 +25,88 @@ export interface MonthlyReturnYear {
   ytd: number;
 }
 
+export interface PerformanceWaterfallPeriod {
+  period: string;
+  start_date: string;
+  end_date: string;
+  starting_value: number | string;
+  contributions: number | string;
+  withdrawals: number | string;
+  net_flows: number | string;
+  market_gain: number | string;
+  fx_gain: number | string;
+  price_gain: number | string;
+  income: number | string;
+  total_return: number | string;
+  ending_value: number | string;
+}
+
+export interface WaterfallBar {
+  id: string;
+  label: string;
+  amount: number;
+  from: number;
+  to: number;
+  kind: "total" | "positive" | "negative";
+}
+
+export function buildWaterfallBars(w: PerformanceWaterfallPeriod): WaterfallBar[] {
+  const start = Number(w.starting_value) || 0;
+  const netFlows = Number(w.net_flows) || 0;
+  const priceGain = Number(w.price_gain) || 0;
+  const marketGain = Number(w.market_gain) || 0;
+  const fxGain = Number(w.fx_gain) || 0;
+  const end = Number(w.ending_value) || 0;
+
+  const afterFlows = start + netFlows;
+  const bars: WaterfallBar[] = [
+    { id: "start", label: "Start", amount: start, from: 0, to: start, kind: "total" },
+    {
+      id: "flows",
+      label: "Net Flows",
+      amount: netFlows,
+      from: start,
+      to: afterFlows,
+      kind: netFlows >= 0 ? "positive" : "negative"
+    }
+  ];
+
+  const hasFxSplit = Math.abs(fxGain) > 0.01 && Math.abs(marketGain + fxGain - priceGain) < 1.0;
+  if (hasFxSplit) {
+    const afterMarket = afterFlows + marketGain;
+    bars.push(
+      {
+        id: "market",
+        label: "Market",
+        amount: marketGain,
+        from: afterFlows,
+        to: afterMarket,
+        kind: marketGain >= 0 ? "positive" : "negative"
+      },
+      {
+        id: "fx",
+        label: "FX",
+        amount: fxGain,
+        from: afterMarket,
+        to: end,
+        kind: fxGain >= 0 ? "positive" : "negative"
+      }
+    );
+  } else {
+    bars.push({
+      id: "gain",
+      label: "Price Gain",
+      amount: priceGain,
+      from: afterFlows,
+      to: end,
+      kind: priceGain >= 0 ? "positive" : "negative"
+    });
+  }
+
+  bars.push({ id: "end", label: "End", amount: end, from: 0, to: end, kind: "total" });
+  return bars;
+}
+
 export interface HeatmapCellStyle {
   bg: string;
   textClass: string;

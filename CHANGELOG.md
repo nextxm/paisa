@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Period Performance Waterfall ("Calculation" Bridge)**:
+  - Added `PerformanceWaterfallPeriod` and `computePerformanceWaterfalls` in [`gain_analytics.go`](internal/server/gain_analytics.go) (exposed as `portfolio_waterfalls` in `GetGainAsOf` in [`gain.go`](internal/server/gain.go)) covering `1M`, `3M`, `6M`, `YTD`, `1Y`, `3Y`, `5Y`, and `ALL` with `Starting Value + Net Flows + Price Gain (Market + FX) = Ending Value` plus cash income attribution, tested in [`gain_analytics_test.go`](internal/server/gain_analytics_test.go).
+  - Added `PerformanceWaterfallPeriod` and `buildWaterfallBars` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), created [`PerformanceWaterfallPanel.svelte`](frontend/src/lib/components/wealth/PerformanceWaterfallPanel.svelte), and wired it into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).
+
 - **Monthly & Yearly Returns Heatmap (TWR)**:
   - Added `MonthlyReturnYear` and `computeMonthlyReturnsHeatmap` in [`gain_analytics.go`](internal/server/gain_analytics.go) (exposed as `portfolio_monthly_returns` in `GetGainAsOf` in [`gain.go`](internal/server/gain.go)), aggregating daily cashflow-adjusted TWR sub-returns into a `Year × Month (Jan–Dec) + YTD` matrix with unit tests in [`gain_analytics_test.go`](internal/server/gain_analytics_test.go).
   - Added `getHeatmapCellStyle` and `MonthlyReturnYear` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), created [`ReturnsHeatmapPanel.svelte`](frontend/src/lib/components/wealth/ReturnsHeatmapPanel.svelte), and wired it into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).

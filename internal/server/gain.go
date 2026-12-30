@@ -175,6 +175,7 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		return incomeByAccount
 	}
 	incomeByAccount := resolveAllIncome(byAccount)
+	var waterfallIncome []waterfallIncomeItem
 
 	for _, account := range utils.SortedKeys(byAccount) {
 		if utils.IsCheckingAccount(account) || utils.IsInactiveAccount(account) {
@@ -191,6 +192,16 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		}
 		sums := incomeByAccount[account]
 		incomeReceived, ttmIncome, reinvestedIncome := sums.total, sums.ttm, sums.reinvested
+		reinvestedTxs := interestTxSet(db, ps)
+		for _, ip := range sums.postings {
+			if ip.TransactionID != "" && reinvestedTxs[ip.TransactionID] {
+				continue
+			}
+			waterfallIncome = append(waterfallIncome, waterfallIncomeItem{
+				Date:   ip.Date,
+				Amount: ip.Amount.Neg(),
+			})
+		}
 		ttmYield := decimal.Zero
 		if networth.BalanceAmount.GreaterThan(decimal.Zero) {
 			ttmYield = ttmIncome.Div(networth.BalanceAmount).Mul(decimal.NewFromInt(100))
@@ -249,6 +260,9 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		}
 		if monthlyReturns := computeMonthlyReturnsHeatmap(portfolioTimeline); len(monthlyReturns) > 0 {
 			res["portfolio_monthly_returns"] = monthlyReturns
+		}
+		if waterfalls := computePerformanceWaterfalls(portfolioTimeline, waterfallIncome, asOfDate); len(waterfalls) > 0 {
+			res["portfolio_waterfalls"] = waterfalls
 		}
 		if benchmark != "" {
 			portfolioXIRR := service.XIRRAsOf(db, includedPostings, asOfDate)

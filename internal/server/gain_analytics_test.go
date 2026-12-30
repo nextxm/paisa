@@ -455,3 +455,70 @@ func TestComputeMonthlyReturnsHeatmap(t *testing.T) {
 	// Compounded 2025 YTD: 1.10 * (1 - 60/1100) - 1 = 1.10 * 0.9454545 - 1 = +4.0%
 	assert.InDelta(t, 4.0, rows[1].YTD, 0.02)
 }
+
+func TestComputePerformanceWaterfalls(t *testing.T) {
+	assert.Nil(t, computePerformanceWaterfalls(nil, nil, time.Now()))
+
+	timeline := []Networth{
+		{
+			Date:                time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+			InvestmentAmount:    decimal.NewFromInt(1000),
+			NetInvestmentAmount: decimal.NewFromInt(1000),
+			InvestmentReturn:    decimal.Zero,
+			FXImpact:            decimal.Zero,
+			BalanceAmount:       decimal.NewFromInt(1000),
+		},
+		{
+			Date:                time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC),
+			InvestmentAmount:    decimal.NewFromInt(1000),
+			NetInvestmentAmount: decimal.NewFromInt(1000),
+			InvestmentReturn:    decimal.NewFromInt(200),
+			FXImpact:            decimal.NewFromInt(50),
+			BalanceAmount:       decimal.NewFromInt(1250),
+		},
+		{
+			Date:                time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC),
+			InvestmentAmount:    decimal.NewFromInt(1500),
+			WithdrawalAmount:    decimal.NewFromInt(100),
+			NetInvestmentAmount: decimal.NewFromInt(1400),
+			InvestmentReturn:    decimal.NewFromInt(300),
+			FXImpact:            decimal.NewFromInt(70),
+			BalanceAmount:       decimal.NewFromInt(1770),
+		},
+	}
+
+	income := []waterfallIncomeItem{
+		{Date: time.Date(2025, 6, 15, 0, 0, 0, 0, time.UTC), Amount: decimal.NewFromInt(30)},
+		{Date: time.Date(2026, 1, 20, 0, 0, 0, 0, time.UTC), Amount: decimal.NewFromInt(20)},
+	}
+
+	asOf := time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC)
+	wfs := computePerformanceWaterfalls(timeline, income, asOf)
+	require.NotEmpty(t, wfs)
+
+	byPeriod := make(map[string]PerformanceWaterfallPeriod, len(wfs))
+	for _, w := range wfs {
+		byPeriod[w.Period] = w
+	}
+
+	ytd, ok := byPeriod["YTD"]
+	require.True(t, ok)
+	// Start from 2025-12-31 (1250), net flows = +400 (500 contrib - 100 withdraw), ending = 1770 -> priceGain = 120
+	assert.Equal(t, "1250", ytd.StartingValue.String())
+	assert.Equal(t, "400", ytd.NetFlows.String())
+	assert.Equal(t, "120", ytd.PriceGain.String())
+	assert.Equal(t, "100", ytd.MarketGain.String())
+	assert.Equal(t, "20", ytd.FXGain.String())
+	assert.Equal(t, "20", ytd.Income.String())
+	assert.Equal(t, "140", ytd.TotalReturn.String())
+	assert.Equal(t, "1770", ytd.EndingValue.String())
+
+	all, ok := byPeriod["ALL"]
+	require.True(t, ok)
+	assert.Equal(t, "0", all.StartingValue.String())
+	assert.Equal(t, "1400", all.NetFlows.String())
+	assert.Equal(t, "370", all.PriceGain.String())
+	assert.Equal(t, "50", all.Income.String())
+	assert.Equal(t, "420", all.TotalReturn.String())
+	assert.Equal(t, "1770", all.EndingValue.String())
+}
