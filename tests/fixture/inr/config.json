@@ -556,7 +556,10 @@
                     "com-finbodhi-nps",
                     "com-finbodhi-sif",
                     "com-finbodhi-metal",
-                    "co-alphavantage"
+                    "co-alphavantage",
+                    "local-json",
+                    "json-url",
+                    "html-table"
                   ],
                   "type": "string"
                 },
@@ -569,7 +572,10 @@
                     "com-finbodhi-nps",
                     "com-finbodhi-sif",
                     "com-finbodhi-metal",
-                    "co-alphavantage"
+                    "co-alphavantage",
+                    "local-json",
+                    "json-url",
+                    "html-table"
                   ],
                   "type": "string"
                 }

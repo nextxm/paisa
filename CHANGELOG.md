@@ -4,6 +4,7 @@
 
 - **Generic JSONPath / HTML Table Quote Providers (`json-url`, `html-table`)**:
   - Added [`internal/scraper/generic/provider.go`](internal/scraper/generic/provider.go) and [`internal/scraper/generic/provider_test.go`](internal/scraper/generic/provider_test.go), and registered `json-url` and `html-table` in [`scraper.go`](internal/scraper/scraper.go) so users can configure custom HTTP/HTTPS JSON endpoints (dot/bracket/`[*]` paths) or HTML tables directly in `paisa.yaml` without writing Go code.
+  - Added `local-json`, `json-url`, and `html-table` to `commodities[].price.provider` and `fallback_provider` enums in [`schema.json`](internal/config/schema.json) (and synced `tests/fixture/*/config.json`) so they are selectable in **Settings → Commodities**.
 
 - **"All Securities" Master View + 52W / ATH Drawdown**:
   - Added `GET /api/price/securities` (`GetSecuritiesOverviewHandler` / `computeSecurityOverview` in [`price_securities.go`](internal/server/price_securities.go) and [`server.go`](internal/server/server.go)) returning latest price, 1D change %, 52-week high/low, All-Time High & drawdown %, 30-point sparkline series, held units, and market value per commodity, with unit tests in [`price_securities_test.go`](internal/server/price_securities_test.go).

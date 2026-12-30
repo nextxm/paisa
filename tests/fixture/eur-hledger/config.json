@@ -93,7 +93,7 @@
       "D:\\Git\\paisa\\paisa\\tests\\fixture\\eur-hledger"
     ]
   },
-  "last_journal_sync": "2026-12-30T17:37:30+05:30",
+  "last_journal_sync": "2026-12-30T18:40:41+05:30",
   "last_price_update": "",
   "now": "2022-02-07T00:00:00Z",
   "schema": {
@@ -552,7 +552,10 @@
                     "com-finbodhi-nps",
                     "com-finbodhi-sif",
                     "com-finbodhi-metal",
-                    "co-alphavantage"
+                    "co-alphavantage",
+                    "local-json",
+                    "json-url",
+                    "html-table"
                   ],
                   "type": "string"
                 },
@@ -565,7 +568,10 @@
                     "com-finbodhi-nps",
                     "com-finbodhi-sif",
                     "com-finbodhi-metal",
-                    "co-alphavantage"
+                    "co-alphavantage",
+                    "local-json",
+                    "json-url",
+                    "html-table"
                   ],
                   "type": "string"
                 }
