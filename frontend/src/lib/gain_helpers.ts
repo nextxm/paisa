@@ -50,6 +50,55 @@ export interface WaterfallBar {
   kind: "total" | "positive" | "negative";
 }
 
+export interface PortfolioPeriodSummary {
+  start_date: string;
+  end_date: string;
+  twr: number;
+  waterfall: PerformanceWaterfallPeriod;
+}
+
+export type ReportingPeriodPreset =
+  | "1M"
+  | "3M"
+  | "6M"
+  | "YTD"
+  | "1Y"
+  | "3Y"
+  | "5Y"
+  | "ALL"
+  | "CUSTOM";
+
+export function computePeriodStartDate(preset: ReportingPeriodPreset, endDateStr: string): string {
+  if (preset === "ALL" || preset === "CUSTOM") return "";
+  const base = endDateStr ? new Date(`${endDateStr}T00:00:00Z`) : new Date();
+  if (Number.isNaN(base.getTime())) return "";
+  const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()));
+  switch (preset) {
+    case "1M":
+      d.setUTCMonth(d.getUTCMonth() - 1);
+      break;
+    case "3M":
+      d.setUTCMonth(d.getUTCMonth() - 3);
+      break;
+    case "6M":
+      d.setUTCMonth(d.getUTCMonth() - 6);
+      break;
+    case "YTD":
+      d.setUTCMonth(0, 1);
+      break;
+    case "1Y":
+      d.setUTCFullYear(d.getUTCFullYear() - 1);
+      break;
+    case "3Y":
+      d.setUTCFullYear(d.getUTCFullYear() - 3);
+      break;
+    case "5Y":
+      d.setUTCFullYear(d.getUTCFullYear() - 5);
+      break;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 export interface PortfolioTrade {
   account: string;
   commodity: string;

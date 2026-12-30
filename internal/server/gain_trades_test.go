@@ -93,4 +93,10 @@ checking_accounts:
 	assert.Equal(t, "5", openTrade.Units.String())
 	assert.Equal(t, "2025-06-01", openTrade.EntryDate)
 	assert.Equal(t, "600", openTrade.CostBasis.String())
+
+	filtered := filterTradesByStartDate(res, time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC))
+	// Closed trades exited on 2026-01-01 (< 2026-01-15) are excluded; open trade remains.
+	assert.Equal(t, 1, filtered.Summary.TotalTrades)
+	assert.Equal(t, 0, filtered.Summary.ClosedTrades)
+	assert.Equal(t, 1, filtered.Summary.OpenTrades)
 }

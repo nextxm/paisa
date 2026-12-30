@@ -522,3 +522,37 @@ func TestComputePerformanceWaterfalls(t *testing.T) {
 	assert.Equal(t, "420", all.TotalReturn.String())
 	assert.Equal(t, "1770", all.EndingValue.String())
 }
+
+func TestComputePeriodSummary(t *testing.T) {
+	timeline := []Networth{
+		{
+			Date:                time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+			InvestmentAmount:    decimal.NewFromInt(1000),
+			NetInvestmentAmount: decimal.NewFromInt(1000),
+			BalanceAmount:       decimal.NewFromInt(1000),
+		},
+		{
+			Date:                time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC),
+			InvestmentAmount:    decimal.NewFromInt(1000),
+			NetInvestmentAmount: decimal.NewFromInt(1000),
+			InvestmentReturn:    decimal.NewFromInt(200),
+			BalanceAmount:       decimal.NewFromInt(1200),
+		},
+		{
+			Date:                time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
+			InvestmentAmount:    decimal.NewFromInt(1000),
+			NetInvestmentAmount: decimal.NewFromInt(1000),
+			InvestmentReturn:    decimal.NewFromInt(320),
+			BalanceAmount:       decimal.NewFromInt(1320),
+		},
+	}
+
+	s := computePeriodSummary(timeline, nil, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
+	require.NotNil(t, s)
+	assert.Equal(t, "2026-01-01", s.StartDate)
+	assert.Equal(t, "2026-02-01", s.EndDate)
+	assert.InDelta(t, 10.0, s.TWR, 0.01)
+	assert.Equal(t, "1200", s.Waterfall.StartingValue.String())
+	assert.Equal(t, "120", s.Waterfall.PriceGain.String())
+	assert.Equal(t, "1320", s.Waterfall.EndingValue.String())
+}

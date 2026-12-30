@@ -279,6 +279,131 @@ func computeMonthlyReturnsHeatmap(timeline []Networth) []MonthlyReturnYear {
 	return out
 }
 
+// PortfolioPeriodSummary holds period-sliced TWR and valuation bridge for a [startDate, endDate] range.
+type PortfolioPeriodSummary struct {
+	StartDate string                     `json:"start_date"`
+	EndDate   string                     `json:"end_date"`
+	TWR       float64                    `json:"twr"`
+	Waterfall PerformanceWaterfallPeriod `json:"waterfall"`
+}
+
+// computePeriodSummary computes a period-sliced waterfall and TWR for [startDate, endDate].
+func computePeriodSummary(
+	timeline []Networth,
+	incomeItems []waterfallIncomeItem,
+	startDate, endDate time.Time,
+) *PortfolioPeriodSummary {
+	if len(timeline) == 0 {
+		return nil
+	}
+	sDate := utils.ToDate(startDate)
+	eDate := utils.ToDate(endDate)
+	if sDate.After(eDate) {
+		return nil
+	}
+
+	endPt := timeline[len(timeline)-1]
+	firstDate := utils.ToDate(timeline[0].Date)
+
+	// Find last point strictly before sDate (or on sDate if that's the anchor)
+	cutoff := sDate.AddDate(0, 0, -1)
+	var startPt *Networth
+	for i := range timeline {
+		d := utils.ToDate(timeline[i].Date)
+		if d.After(cutoff) {
+			break
+		}
+		startPt = &timeline[i]
+	}
+
+	sumIncomeInRange := func(afterDate *time.Time) decimal.Decimal {
+		total := decimal.Zero
+		for _, item := range incomeItems {
+			d := utils.ToDate(item.Date)
+			if d.After(eDate) {
+				continue
+			}
+			if afterDate != nil && !d.After(*afterDate) {
+				continue
+			}
+			total = total.Add(item.Amount)
+		}
+		return total
+	}
+
+	var wf PerformanceWaterfallPeriod
+	if startPt == nil {
+		netFlows := endPt.NetInvestmentAmount
+		priceGain := endPt.BalanceAmount.Sub(netFlows)
+		income := sumIncomeInRange(nil)
+		wf = PerformanceWaterfallPeriod{
+			Period:        "CUSTOM",
+			StartDate:     firstDate.Format("2006-01-02"),
+			EndDate:       eDate.Format("2006-01-02"),
+			StartingValue: decimal.Zero,
+			Contributions: endPt.InvestmentAmount,
+			Withdrawals:   endPt.WithdrawalAmount,
+			NetFlows:      netFlows,
+			MarketGain:    endPt.InvestmentReturn,
+			FXGain:        endPt.FXImpact,
+			PriceGain:     priceGain,
+			Income:        income,
+			TotalReturn:   priceGain.Add(income),
+			EndingValue:   endPt.BalanceAmount,
+		}
+	} else {
+		ptDate := utils.ToDate(startPt.Date)
+		netFlows := endPt.NetInvestmentAmount.Sub(startPt.NetInvestmentAmount)
+		priceGain := endPt.BalanceAmount.Sub(startPt.BalanceAmount).Sub(netFlows)
+		income := sumIncomeInRange(&ptDate)
+		wf = PerformanceWaterfallPeriod{
+			Period:        "CUSTOM",
+			StartDate:     sDate.Format("2006-01-02"),
+			EndDate:       eDate.Format("2006-01-02"),
+			StartingValue: startPt.BalanceAmount,
+			Contributions: endPt.InvestmentAmount.Sub(startPt.InvestmentAmount),
+			Withdrawals:   endPt.WithdrawalAmount.Sub(startPt.WithdrawalAmount),
+			NetFlows:      netFlows,
+			MarketGain:    endPt.InvestmentReturn.Sub(startPt.InvestmentReturn),
+			FXGain:        endPt.FXImpact.Sub(startPt.FXImpact),
+			PriceGain:     priceGain,
+			Income:        income,
+			TotalReturn:   priceGain.Add(income),
+			EndingValue:   endPt.BalanceAmount,
+		}
+	}
+
+	// Compound TWR across days in [sDate, eDate]
+	idx := 1.0
+	for i := 1; i < len(timeline); i++ {
+		prev := timeline[i-1]
+		curr := timeline[i]
+		currDate := utils.ToDate(curr.Date)
+		if currDate.Before(sDate) || currDate.After(eDate) {
+			continue
+		}
+		prevVal := prev.BalanceAmount.InexactFloat64()
+		if prevVal <= 0 {
+			continue
+		}
+		currVal := curr.BalanceAmount.InexactFloat64()
+		netFlow := curr.NetInvestmentAmount.Sub(prev.NetInvestmentAmount).InexactFloat64()
+		subReturn := (currVal - netFlow - prevVal) / prevVal
+		if 1.0+subReturn <= 0 || math.IsNaN(subReturn) || math.IsInf(subReturn, 0) {
+			continue
+		}
+		idx *= 1.0 + subReturn
+	}
+	twrPct := math.Round((idx-1.0)*10000) / 100
+
+	return &PortfolioPeriodSummary{
+		StartDate: wf.StartDate,
+		EndDate:   wf.EndDate,
+		TWR:       twrPct,
+		Waterfall: wf,
+	}
+}
+
 // computeRiskMetrics computes Max Drawdown, Volatility, Sharpe/Sortino ratios, and 1Y/3Y/5Y rolling returns
 // from a daily cashflow-adjusted Networth timeline.
 func computeRiskMetrics(timeline []Networth, riskFreeRatePct float64) *RiskMetrics {

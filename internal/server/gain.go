@@ -74,6 +74,12 @@ func GetGain(db *gorm.DB) gin.H {
 }
 
 func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H {
+	return GetGainForRange(db, asOfDate, nil, benchmarkOpt...)
+}
+
+// GetGainForRange computes portfolio and per-account gains up to asOfDate, optionally
+// including a period-sliced summary starting at startDate.
+func GetGainForRange(db *gorm.DB, asOfDate time.Time, startDate *time.Time, benchmarkOpt ...string) gin.H {
 	benchmark := ""
 	if len(benchmarkOpt) > 0 {
 		benchmark = strings.TrimSpace(benchmarkOpt[0])
@@ -263,6 +269,11 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		}
 		if waterfalls := computePerformanceWaterfalls(portfolioTimeline, waterfallIncome, asOfDate); len(waterfalls) > 0 {
 			res["portfolio_waterfalls"] = waterfalls
+		}
+		if startDate != nil {
+			if pSummary := computePeriodSummary(portfolioTimeline, waterfallIncome, *startDate, asOfDate); pSummary != nil {
+				res["period_summary"] = pSummary
+			}
 		}
 		if benchmark != "" {
 			portfolioXIRR := service.XIRRAsOf(db, includedPostings, asOfDate)

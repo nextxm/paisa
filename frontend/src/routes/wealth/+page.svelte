@@ -38,6 +38,7 @@
   } from "$lib/holding_lots_helpers";
   import {
     buildBenchmarkChartPaths,
+    computePeriodStartDate,
     filterNormalizedGains,
     hasNonZeroAssetBalance,
     normalizeGainRow,
@@ -49,9 +50,11 @@
     type GainSortField,
     type MonthlyReturnYear,
     type PerformanceWaterfallPeriod,
+    type PortfolioPeriodSummary,
     type PortfolioTradesResponse,
     type RawAssetCurrencyValues,
     type RawGainRow,
+    type ReportingPeriodPreset,
     type RiskMetrics
   } from "$lib/gain_helpers";
   import { readTabParam, setTabParam, setViewParam } from "$lib/tab_url";
@@ -306,6 +309,9 @@
   let portfolioMonthlyReturns = $state<MonthlyReturnYear[]>([]);
   let portfolioWaterfalls = $state<PerformanceWaterfallPeriod[]>([]);
   let portfolioTrades = $state<PortfolioTradesResponse | null>(null);
+  let periodSummary = $state<PortfolioPeriodSummary | null>(null);
+  let reportingPeriod = $state<ReportingPeriodPreset>("ALL");
+  let customStartDate = $state("");
   let portfolioConcentrationWarnings = $state<ConcentrationWarning[]>([]);
   let portfolioAssetLocation = $state<AssetLocationSummary[]>([]);
   let holdingBenchChart = $derived(
@@ -469,11 +475,35 @@
     }
   }
 
+  function activeStartDate(asOf = $globalAsOfDate): string {
+    if (reportingPeriod === "ALL") return "";
+    if (reportingPeriod === "CUSTOM") return customStartDate.trim();
+    const refEnd = asOf || new Date().toISOString().slice(0, 10);
+    return computePeriodStartDate(reportingPeriod, refEnd);
+  }
+
   function buildGainUrl(base: string, asOf = $globalAsOfDate, bench = benchmark): string {
-    const withAsOf = appendAsOfParam(base, asOf);
-    if (!bench) return withAsOf;
-    const sep = withAsOf.includes("?") ? "&" : "?";
-    return `${withAsOf}${sep}benchmark=${encodeURIComponent(bench)}`;
+    let url = appendAsOfParam(base, asOf);
+    if (bench) {
+      const sep = url.includes("?") ? "&" : "?";
+      url = `${url}${sep}benchmark=${encodeURIComponent(bench)}`;
+    }
+    const sd = activeStartDate(asOf);
+    if (sd && base === "/api/gain") {
+      const sep = url.includes("?") ? "&" : "?";
+      url = `${url}${sep}start_date=${encodeURIComponent(sd)}`;
+    }
+    return url;
+  }
+
+  function buildTradesUrl(asOf = $globalAsOfDate): string {
+    let url = appendAsOfParam("/api/gain/trades", asOf);
+    const sd = activeStartDate(asOf);
+    if (sd) {
+      const sep = url.includes("?") ? "&" : "?";
+      url = `${url}${sep}start_date=${encodeURIComponent(sd)}`;
+    }
+    return url;
   }
 
   async function loadHoldingDetail(account: string, asOf = $globalAsOfDate, bench = benchmark) {
@@ -484,19 +514,24 @@
   }
 
   async function reloadGainsForBenchmark() {
-    const gainRes = await apiGet<{
-      gain_breakdown?: GainRow[];
-      portfolio_benchmark?: BenchmarkSummary | null;
-      portfolio_risk?: RiskMetrics | null;
-      portfolio_monthly_returns?: MonthlyReturnYear[];
-      portfolio_waterfalls?: PerformanceWaterfallPeriod[];
-    }>(buildGainUrl("/api/gain"), { background: true }).catch(() => ({
-      gain_breakdown: [] as GainRow[],
-      portfolio_benchmark: null,
-      portfolio_risk: null,
-      portfolio_monthly_returns: [] as MonthlyReturnYear[],
-      portfolio_waterfalls: [] as PerformanceWaterfallPeriod[]
-    }));
+    const [gainRes, tradesRes] = await Promise.all([
+      apiGet<{
+        gain_breakdown?: GainRow[];
+        portfolio_benchmark?: BenchmarkSummary | null;
+        portfolio_risk?: RiskMetrics | null;
+        portfolio_monthly_returns?: MonthlyReturnYear[];
+        portfolio_waterfalls?: PerformanceWaterfallPeriod[];
+        period_summary?: PortfolioPeriodSummary | null;
+      }>(buildGainUrl("/api/gain"), { background: true }).catch(() => ({
+        gain_breakdown: [] as GainRow[],
+        portfolio_benchmark: null,
+        portfolio_risk: null,
+        portfolio_monthly_returns: [] as MonthlyReturnYear[],
+        portfolio_waterfalls: [] as PerformanceWaterfallPeriod[],
+        period_summary: null
+      })),
+      apiGet<PortfolioTradesResponse>(buildTradesUrl(), { background: true }).catch(() => null)
+    ]);
     gains = (gainRes.gain_breakdown || []).sort(
       (a, b) =>
         (Number(
@@ -514,6 +549,8 @@
     portfolioRisk = gainRes.portfolio_risk || null;
     portfolioMonthlyReturns = gainRes.portfolio_monthly_returns || [];
     portfolioWaterfalls = gainRes.portfolio_waterfalls || [];
+    periodSummary = gainRes.period_summary || null;
+    portfolioTrades = tradesRes;
     if (selectedHolding) {
       await loadHoldingDetail(selectedHolding);
     }
@@ -591,6 +628,7 @@
           portfolio_risk?: RiskMetrics | null;
           portfolio_monthly_returns?: MonthlyReturnYear[];
           portfolio_waterfalls?: PerformanceWaterfallPeriod[];
+          period_summary?: PortfolioPeriodSummary | null;
         }>(buildGainUrl("/api/gain", asOf, benchmark), {
           background
         }).catch(() => ({
@@ -598,14 +636,15 @@
           portfolio_benchmark: null,
           portfolio_risk: null,
           portfolio_monthly_returns: [] as MonthlyReturnYear[],
-          portfolio_waterfalls: [] as PerformanceWaterfallPeriod[]
+          portfolio_waterfalls: [] as PerformanceWaterfallPeriod[],
+          period_summary: null
         })),
         benchmarkOptions.length === 0
           ? apiGet<{ bases?: string[] }>("/api/price/filters", { background: true }).catch(() => ({
               bases: [] as string[]
             }))
           : Promise.resolve({ bases: benchmarkOptions }),
-        apiGet<PortfolioTradesResponse>(appendAsOfParam("/api/gain/trades", asOf), {
+        apiGet<PortfolioTradesResponse>(buildTradesUrl(asOf), {
           background: true
         }).catch(() => null)
       ]);
@@ -626,6 +665,7 @@
       portfolioRisk = gainRes.portfolio_risk || null;
       portfolioMonthlyReturns = gainRes.portfolio_monthly_returns || [];
       portfolioWaterfalls = gainRes.portfolio_waterfalls || [];
+      periodSummary = gainRes.period_summary || null;
       portfolioTrades = tradesRes;
       if (Array.isArray(filtersRes.bases) && filtersRes.bases.length > 0) {
         benchmarkOptions = filtersRes.bases;
@@ -1298,6 +1338,34 @@
             ? `${normalizedGains.length} holdings`
             : `${filteredGains.length} of ${normalizedGains.length} holdings`}
         </span>
+        <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Reporting period">
+          {#each ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y", "ALL", "CUSTOM"] as preset}
+            <button
+              type="button"
+              onclick={() => {
+                reportingPeriod = preset as ReportingPeriodPreset;
+                if (preset !== "CUSTOM" || customStartDate) {
+                  void reloadGainsForBenchmark();
+                }
+              }}
+              class="px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors {reportingPeriod ===
+              preset
+                ? 'bg-[var(--accent)] text-white'
+                : 'bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'}"
+            >
+              {preset === "CUSTOM" ? "Custom" : preset}
+            </button>
+          {/each}
+          {#if reportingPeriod === "CUSTOM"}
+            <input
+              type="date"
+              bind:value={customStartDate}
+              onchange={() => void reloadGainsForBenchmark()}
+              aria-label="Period start date"
+              class="px-2 py-1 rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px]"
+            />
+          {/if}
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <button
@@ -1405,8 +1473,42 @@
       </div>
     {/if}
 
+    {#if periodSummary}
+      {@const wf = periodSummary.waterfall}
+      {@const pGain = Number(wf.price_gain) || 0}
+      <div
+        class="rounded-xl bg-[var(--surface)] border border-[var(--accent)]/40 px-4 py-2.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs tabular-nums"
+      >
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+          Period ({periodSummary.start_date} → {periodSummary.end_date})
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Period TWR:</span>
+          <strong
+            class="ml-1 {periodSummary.twr >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}"
+          >
+            {periodSummary.twr >= 0 ? "+" : ""}{periodSummary.twr.toFixed(2)}%
+          </strong>
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Net Flows:</span>
+          <strong class="ml-1">{formatMoney(Number(wf.net_flows) || 0)}</strong>
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Price Gain:</span>
+          <strong class="ml-1 {pGain >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}">
+            {pGain >= 0 ? "+" : ""}{formatMoney(pGain)}
+          </strong>
+        </span>
+        <span>
+          <span class="text-[var(--muted)]">Ending Value:</span>
+          <strong class="ml-1">{formatMoney(Number(wf.ending_value) || 0)}</strong>
+        </span>
+      </div>
+    {/if}
+
     <ReturnsHeatmapPanel returns={portfolioMonthlyReturns} />
-    <PerformanceWaterfallPanel waterfalls={portfolioWaterfalls} />
+    <PerformanceWaterfallPanel waterfalls={portfolioWaterfalls} customSummary={periodSummary} />
     <TradesPanel data={portfolioTrades} />
 
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">

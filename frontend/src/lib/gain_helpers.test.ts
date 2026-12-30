@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildBenchmarkChartPaths,
   buildWaterfallBars,
+  computePeriodStartDate,
   filterNormalizedGains,
   filterPortfolioTrades,
   getHeatmapCellStyle,
@@ -341,5 +342,13 @@ describe("gain_helpers", () => {
     expect(filterPortfolioTrades(trades, "open", "").length).toBe(1);
     expect(filterPortfolioTrades(trades, "all", "zerodha").length).toBe(1);
     expect(filterPortfolioTrades(trades, "all", "vti").length).toBe(1);
+  });
+
+  test("computePeriodStartDate resolves preset lookbacks", () => {
+    expect(computePeriodStartDate("ALL", "2026-06-15")).toBe("");
+    expect(computePeriodStartDate("CUSTOM", "2026-06-15")).toBe("");
+    expect(computePeriodStartDate("1M", "2026-06-15")).toBe("2026-05-15");
+    expect(computePeriodStartDate("YTD", "2026-06-15")).toBe("2026-01-01");
+    expect(computePeriodStartDate("1Y", "2026-06-15")).toBe("2025-06-15");
   });
 });

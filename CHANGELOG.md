@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Global `[Start, End]` Reporting Period Selector in Wealth**:
+  - Added optional `start_date` query parameter to `GET /api/gain` (`GetGainForRange` / `computePeriodSummary` in [`gain.go`](internal/server/gain.go), [`gain_analytics.go`](internal/server/gain_analytics.go), and [`routes_wealth.go`](internal/server/routes_wealth.go)) and `GET /api/gain/trades` (`filterTradesByStartDate` in [`gain_trades.go`](internal/server/gain_trades.go)) with unit tests in [`gain_analytics_test.go`](internal/server/gain_analytics_test.go) and [`gain_trades_test.go`](internal/server/gain_trades_test.go).
+  - Added `computePeriodStartDate` and `PortfolioPeriodSummary` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), wired `1M | 3M | 6M | YTD | 1Y | 3Y | 5Y | ALL | Custom` period controls and a Period Summary banner into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte), and synced custom ranges with [`PerformanceWaterfallPanel.svelte`](frontend/src/lib/components/wealth/PerformanceWaterfallPanel.svelte).
+
 - **Round-Trip "Trades" Report (Open & Closed, FIFO)**:
   - Added `GET /api/gain/trades` (`GetPortfolioTradesAsOf` / `computePortfolioTradesFromPostings`) in [`gain_trades.go`](internal/server/gain_trades.go) and [`routes_wealth.go`](internal/server/routes_wealth.go) reusing `matchSellAgainstLots` and split adjustments to pair buys and sells into closed and open trades with holding duration, win rate, realized/unrealized P&L, and return %, tested in [`gain_trades_test.go`](internal/server/gain_trades_test.go).
   - Added `PortfolioTrade`, `PortfolioTradesSummary`, and `filterPortfolioTrades` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), created [`TradesPanel.svelte`](frontend/src/lib/components/wealth/TradesPanel.svelte), and wired it into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).

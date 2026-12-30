@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/ananthakumaran/paisa/internal/server/assets"
 	"github.com/ananthakumaran/paisa/internal/server/liabilities"
@@ -97,9 +99,18 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
+		var startDate *time.Time
+		if rawStart := strings.TrimSpace(c.Query("start_date")); rawStart != "" {
+			parsed, err := time.Parse("2006-01-02", rawStart)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid start_date, expected YYYY-MM-DD"})
+				return
+			}
+			startDate = &parsed
+		}
 		benchmark := c.Query("benchmark")
 		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
-		if c.Query("as_of_date") == "" && benchmark == "" {
+		if c.Query("as_of_date") == "" && benchmark == "" && startDate == nil {
 			if payload, ok := getGainSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
 				telemetry.writeHeaders(c)
@@ -108,7 +119,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			}
 		}
 		c.Header("X-Paisa-Perf-Report-Source", "live")
-		result := GetGainAsOf(requestDB, asOfDate, benchmark)
+		result := GetGainForRange(requestDB, asOfDate, startDate, benchmark)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})
@@ -118,10 +129,19 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		if !ok {
 			return
 		}
+		var startDate *time.Time
+		if rawStart := strings.TrimSpace(c.Query("start_date")); rawStart != "" {
+			parsed, err := time.Parse("2006-01-02", rawStart)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid start_date, expected YYYY-MM-DD"})
+				return
+			}
+			startDate = &parsed
+		}
 		includeClosed := c.Query("include_closed") == "true"
 		requestDB := resolveCollectionDB(c, db)
 		respondJSONWithTelemetry(requestDB, c, func(txDB *gorm.DB) any {
-			return GetPortfolioTradesAsOf(txDB, asOfDate, includeClosed)
+			return GetPortfolioTradesAsOf(txDB, asOfDate, includeClosed, startDate)
 		})
 	})
 

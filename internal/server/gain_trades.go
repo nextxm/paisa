@@ -52,9 +52,28 @@ type PortfolioTradesResponse struct {
 
 // GetPortfolioTradesAsOf pairs buys and sells (FIFO/SpecID) across non-checking investment
 // accounts up to asOfDate into closed and open trades.
-func GetPortfolioTradesAsOf(db *gorm.DB, asOfDate time.Time, includeClosed bool) PortfolioTradesResponse {
+func GetPortfolioTradesAsOf(db *gorm.DB, asOfDate time.Time, includeClosed bool, startDate ...*time.Time) PortfolioTradesResponse {
 	postings := query.Init(db).UntilDate(asOfDate).Like("Assets:%").All()
-	return computePortfolioTradesFromPostings(db, postings, asOfDate, includeClosed)
+	res := computePortfolioTradesFromPostings(db, postings, asOfDate, includeClosed)
+	if len(startDate) > 0 && startDate[0] != nil {
+		return filterTradesByStartDate(res, *startDate[0])
+	}
+	return res
+}
+
+func filterTradesByStartDate(res PortfolioTradesResponse, startDate time.Time) PortfolioTradesResponse {
+	startStr := utils.ToDate(startDate).Format("2006-01-02")
+	filtered := make([]PortfolioTrade, 0, len(res.Trades))
+	for _, tr := range res.Trades {
+		if tr.Status == "closed" && tr.ExitDate < startStr {
+			continue
+		}
+		filtered = append(filtered, tr)
+	}
+	return PortfolioTradesResponse{
+		Summary: summarizePortfolioTrades(filtered),
+		Trades:  filtered,
+	}
 }
 
 func computePortfolioTradesFromPostings(
@@ -234,6 +253,13 @@ func computePortfolioTradesFromPostings(
 		return trades[i].Commodity < trades[j].Commodity
 	})
 
+	return PortfolioTradesResponse{
+		Summary: summarizePortfolioTrades(trades),
+		Trades:  trades,
+	}
+}
+
+func summarizePortfolioTrades(trades []PortfolioTrade) PortfolioTradesSummary {
 	summary := PortfolioTradesSummary{
 		TotalTrades:   len(trades),
 		RealizedPnL:   decimal.Zero,
@@ -261,9 +287,5 @@ func computePortfolioTradesFromPostings(
 	if summary.TotalTrades > 0 {
 		summary.AvgHoldingDays = math.Round((float64(totalDays)/float64(summary.TotalTrades))*10) / 10
 	}
-
-	return PortfolioTradesResponse{
-		Summary: summary,
-		Trades:  trades,
-	}
+	return summary
 }

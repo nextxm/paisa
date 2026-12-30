@@ -1,16 +1,40 @@
 <script lang="ts">
   import { formatMoney } from "$lib/api";
-  import { buildWaterfallBars, type PerformanceWaterfallPeriod } from "$lib/gain_helpers";
+  import {
+    buildWaterfallBars,
+    type PerformanceWaterfallPeriod,
+    type PortfolioPeriodSummary
+  } from "$lib/gain_helpers";
   import { ChevronDown, ChevronRight } from "lucide-svelte";
 
-  let { waterfalls }: { waterfalls: PerformanceWaterfallPeriod[] } = $props();
+  let {
+    waterfalls,
+    customSummary = null
+  }: { waterfalls: PerformanceWaterfallPeriod[]; customSummary?: PortfolioPeriodSummary | null } =
+    $props();
 
   let collapsed = $state(false);
   let selectedPeriod = $state<string>("ALL");
 
+  let allWaterfalls = $derived.by(() => {
+    if (!customSummary) return waterfalls;
+    return [customSummary.waterfall, ...waterfalls];
+  });
+
+  $effect(() => {
+    if (customSummary) {
+      selectedPeriod = customSummary.waterfall.period;
+    } else if (selectedPeriod === "CUSTOM") {
+      selectedPeriod = "ALL";
+    }
+  });
+
   let active = $derived.by(() => {
-    if (waterfalls.length === 0) return null;
-    return waterfalls.find((w) => w.period === selectedPeriod) ?? waterfalls[waterfalls.length - 1];
+    if (allWaterfalls.length === 0) return null;
+    return (
+      allWaterfalls.find((w) => w.period === selectedPeriod) ??
+      allWaterfalls[allWaterfalls.length - 1]
+    );
   });
 
   let bars = $derived(active ? buildWaterfallBars(active) : []);
@@ -68,7 +92,7 @@
       </button>
 
       <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Waterfall period">
-        {#each waterfalls as wf (wf.period)}
+        {#each allWaterfalls as wf (wf.period)}
           <button
             type="button"
             onclick={() => {
