@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Taxonomy Feature (Phase 2 — Evaluation, Unclassified Detection & Rebalance Engine)**:
+  - Added [`taxonomy_eval.go`](internal/service/taxonomy_eval.go) and [`taxonomy_eval_test.go`](internal/service/taxonomy_eval_test.go) to evaluate `paisa.yaml` taxonomies against `Assets:%` postings as of any date (with inactive-account filtering), resolving assignments by specificity (`holding > commodity > longest account prefix`), distributing split weights, flagging over-assigned (`>100%`) and sibling target-sum mismatches, listing *Without Classification* (`<100%`) items, and computing 12-month historical category timelines.
+  - Added `GET /api/taxonomies/:id/evaluate` and `POST /api/taxonomies/:id/rebalance` in [`taxonomy.go`](internal/server/taxonomy.go) and [`routes_wealth.go`](internal/server/routes_wealth.go), reusing `ComputeRebalancePlan` and `EnrichRebalancePlanWithTax` for tax-aware hierarchical rebalancing, with handler tests in [`taxonomy_test.go`](internal/server/taxonomy_test.go).
+
 - **Taxonomy Feature (Phase 1 — Config Schema, Templates & CRUD API)**:
   - Added `TaxonomyConfig`, `TaxonomyCategoryConfig`, and `TaxonomyAssignmentConfig` to [`config.go`](internal/config/config.go) and Draft 2020-12 recursive schema definitions in [`schema.json`](internal/config/schema.json) so hierarchical portfolio taxonomies and split-weight assignments persist directly in `paisa.yaml`.
   - Added `internal/taxonomy` (`taxonomy.go`, `templates.go`, `taxonomy_test.go`) with tree/assignment validation, cycle-safe reparenting, atomic split-weight replacement, built-in templates (`asset_classes`, `regions`, `gics_sectors`, `risk_profile`, `blank`), and `ImportFromAllocationTargets`.

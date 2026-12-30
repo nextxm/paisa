@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/ananthakumaran/paisa/internal/config"
+	"github.com/ananthakumaran/paisa/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func setupTempConfig(t *testing.T) {
@@ -22,11 +24,13 @@ func setupTempConfig(t *testing.T) {
 	require.NoError(t, config.LoadConfig(yamlContent, cfgPath))
 }
 
-func newTaxonomyTestRouter() *gin.Engine {
+func newTaxonomyTestRouter(db *gorm.DB) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.GET("/api/taxonomies", GetTaxonomies())
 	r.GET("/api/taxonomies/templates", GetTaxonomyTemplates())
+	r.GET("/api/taxonomies/:id/evaluate", EvaluateTaxonomyHandler(db))
+	r.POST("/api/taxonomies/:id/rebalance", RebalanceTaxonomyHandler(db))
 	r.POST("/api/taxonomies", CreateTaxonomy())
 	r.PATCH("/api/taxonomies/:id", UpdateTaxonomy())
 	r.DELETE("/api/taxonomies/:id", DeleteTaxonomy())
@@ -39,7 +43,8 @@ func newTaxonomyTestRouter() *gin.Engine {
 
 func TestTaxonomyCRUDHandlers(t *testing.T) {
 	setupTempConfig(t)
-	r := newTaxonomyTestRouter()
+	db := openTestDB(t)
+	r := newTaxonomyTestRouter(db)
 
 	// 1. List templates
 	w := httptest.NewRecorder()
@@ -97,6 +102,32 @@ func TestTaxonomyCRUDHandlers(t *testing.T) {
 	taxonomies := config.GetConfig().Taxonomies
 	require.Len(t, taxonomies, 1)
 	assert.Equal(t, "asset_classes", taxonomies[0].ID)
+
+	// 6b. Evaluate taxonomy
+	w = httptest.NewRecorder()
+	req, _ = http.NewRequest(http.MethodGet, "/api/taxonomies/asset_classes/evaluate?as_of_date=2026-12-30", nil)
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	var evalResp service.TaxonomyEvaluation
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &evalResp))
+	assert.Equal(t, "asset_classes", evalResp.TaxonomyID)
+
+	// 6c. Rebalance taxonomy (cash injection)
+	rebBody, _ := json.Marshal(map[string]any{"cash": 100000, "mode": "cash_injection"})
+	w = httptest.NewRecorder()
+	req, _ = http.NewRequest(http.MethodPost, "/api/taxonomies/asset_classes/rebalance?as_of_date=2026-12-30", bytes.NewReader(rebBody))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	var rebResp RebalancePlan
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &rebResp))
+	assert.Equal(t, "cash_injection", rebResp.Mode)
+
+	// 6d. Evaluate missing taxonomy returns 404
+	w = httptest.NewRecorder()
+	req, _ = http.NewRequest(http.MethodGet, "/api/taxonomies/missing/evaluate", nil)
+	r.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusNotFound, w.Code)
 
 	// 7. Delete category & delete taxonomy
 	w = httptest.NewRecorder()
