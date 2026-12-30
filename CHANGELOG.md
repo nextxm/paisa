@@ -2,6 +2,11 @@
 
 ### Unreleased — Future changes
 
+- **Taxonomy Feature (Phase 1 — Config Schema, Templates & CRUD API)**:
+  - Added `TaxonomyConfig`, `TaxonomyCategoryConfig`, and `TaxonomyAssignmentConfig` to [`config.go`](internal/config/config.go) and Draft 2020-12 recursive schema definitions in [`schema.json`](internal/config/schema.json) so hierarchical portfolio taxonomies and split-weight assignments persist directly in `paisa.yaml`.
+  - Added `internal/taxonomy` (`taxonomy.go`, `templates.go`, `taxonomy_test.go`) with tree/assignment validation, cycle-safe reparenting, atomic split-weight replacement, built-in templates (`asset_classes`, `regions`, `gics_sectors`, `risk_profile`, `blank`), and `ImportFromAllocationTargets`.
+  - Mounted taxonomy CRUD endpoints (`GET/POST/PATCH/DELETE /api/taxonomies`, category CRUD, and `PUT /api/taxonomies/:id/assignments`) in [`taxonomy.go`](internal/server/taxonomy.go) and [`routes_wealth.go`](internal/server/routes_wealth.go) gated by `wealth.taxonomy`, with handler tests in [`taxonomy_test.go`](internal/server/taxonomy_test.go).
+
 - **Fix Mobile Settings Access & PWA Install Prompting**:
   - Updated [`+layout.svelte`](frontend/src/routes/+layout.svelte) so the **Settings** link remains visible in the mobile header even when desktop navigation is set to Left Sidebar (`useLeftSidebar`), and grouped secondary header actions into a mobile overflow menu (`MoreHorizontal`) to prevent header overflow on narrow viewports.
   - Fixed [`server.go`](internal/server/server.go) to serve `/manifest.webmanifest` and `/site.webmanifest` with `Content-Type: application/manifest+json; charset=utf-8` and `/service-worker.js` / `/sw.js` with `Content-Type: application/javascript; charset=utf-8` and `Service-Worker-Allowed: /`; restored PWA meta tags in [`app.html`](frontend/src/app.html); and wired `beforeinstallprompt` / `appinstalled` handling in [`+layout.svelte`](frontend/src/routes/+layout.svelte) with a dismissible **Install Paisa** banner and mobile menu action.

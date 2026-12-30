@@ -232,4 +232,14 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 
 	router.POST("/api/corporate_action/preview", FeatureMiddleware("wealth", "investments"), PreviewCorporateActionHandler(db))
 	writeGroup.POST("/api/corporate_action/apply", FeatureMiddleware("wealth", "investments"), ApplyCorporateActionHandler(db))
+
+	router.GET("/api/taxonomies", FeatureMiddleware("wealth", "taxonomy"), GetTaxonomies())
+	router.GET("/api/taxonomies/templates", FeatureMiddleware("wealth", "taxonomy"), GetTaxonomyTemplates())
+	writeGroup.POST("/api/taxonomies", FeatureMiddleware("wealth", "taxonomy"), CreateTaxonomy())
+	writeGroup.PATCH("/api/taxonomies/:id", FeatureMiddleware("wealth", "taxonomy"), UpdateTaxonomy())
+	writeGroup.DELETE("/api/taxonomies/:id", FeatureMiddleware("wealth", "taxonomy"), DeleteTaxonomy())
+	writeGroup.POST("/api/taxonomies/:id/categories", FeatureMiddleware("wealth", "taxonomy"), AddTaxonomyCategory())
+	writeGroup.PATCH("/api/taxonomies/:id/categories/:catId", FeatureMiddleware("wealth", "taxonomy"), UpdateTaxonomyCategory())
+	writeGroup.DELETE("/api/taxonomies/:id/categories/:catId", FeatureMiddleware("wealth", "taxonomy"), DeleteTaxonomyCategory())
+	writeGroup.PUT("/api/taxonomies/:id/assignments", FeatureMiddleware("wealth", "taxonomy"), SetTaxonomyAssignments())
 }

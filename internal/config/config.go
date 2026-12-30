@@ -195,6 +195,29 @@ type AllocationTarget struct {
 	Commodities []string `json:"commodities,omitempty" yaml:"commodities,omitempty"`
 }
 
+type TaxonomyAssignmentConfig struct {
+	Account   string  `json:"account,omitempty" yaml:"account,omitempty"`
+	Commodity string  `json:"commodity,omitempty" yaml:"commodity,omitempty"`
+	Weight    float64 `json:"weight" yaml:"weight"`
+}
+
+type TaxonomyCategoryConfig struct {
+	ID          string                     `json:"id" yaml:"id"`
+	Name        string                     `json:"name" yaml:"name"`
+	Color       string                     `json:"color,omitempty" yaml:"color,omitempty"`
+	Target      *float64                   `json:"target,omitempty" yaml:"target,omitempty"`
+	Children    []TaxonomyCategoryConfig   `json:"children,omitempty" yaml:"children,omitempty"`
+	Assignments []TaxonomyAssignmentConfig `json:"assignments,omitempty" yaml:"assignments,omitempty"`
+}
+
+type TaxonomyConfig struct {
+	ID          string                   `json:"id" yaml:"id"`
+	Name        string                   `json:"name" yaml:"name"`
+	Description string                   `json:"description,omitempty" yaml:"description,omitempty"`
+	TemplateKey string                   `json:"template_key,omitempty" yaml:"template_key,omitempty"`
+	Categories  []TaxonomyCategoryConfig `json:"categories,omitempty" yaml:"categories,omitempty"`
+}
+
 type CreditCard struct {
 	Account         string `json:"account" yaml:"account"`
 	CreditLimit     int    `json:"credit_limit" yaml:"credit_limit"`
@@ -266,6 +289,8 @@ type Config struct {
 	Tax TaxConfig `json:"tax,omitzero" yaml:"tax,omitempty"`
 
 	AllocationTargets []AllocationTarget `json:"allocation_targets" yaml:"allocation_targets"`
+
+	Taxonomies []TaxonomyConfig `json:"taxonomies,omitempty" yaml:"taxonomies,omitempty"`
 
 	Commodities []Commodity `json:"commodities" yaml:"commodities"`
 
