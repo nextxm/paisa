@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **"All Securities" Master View + 52W / ATH Drawdown**:
+  - Added `GET /api/price/securities` (`GetSecuritiesOverviewHandler` / `computeSecurityOverview` in [`price_securities.go`](internal/server/price_securities.go) and [`server.go`](internal/server/server.go)) returning latest price, 1D change %, 52-week high/low, All-Time High & drawdown %, 30-point sparkline series, held units, and market value per commodity, with unit tests in [`price_securities_test.go`](internal/server/price_securities_test.go).
+  - Added [`AllSecuritiesPanel.svelte`](frontend/src/lib/components/AllSecuritiesPanel.svelte) with inline SVG sparklines, 52W range indicators, ATH drawdown badges, and a *Held only* filter, wired into [`MarketDataWorkspace.svelte`](frontend/src/lib/components/MarketDataWorkspace.svelte).
+
 - **Global `[Start, End]` Reporting Period Selector in Wealth**:
   - Added optional `start_date` query parameter to `GET /api/gain` (`GetGainForRange` / `computePeriodSummary` in [`gain.go`](internal/server/gain.go), [`gain_analytics.go`](internal/server/gain_analytics.go), and [`routes_wealth.go`](internal/server/routes_wealth.go)) and `GET /api/gain/trades` (`filterTradesByStartDate` in [`gain_trades.go`](internal/server/gain_trades.go)) with unit tests in [`gain_analytics_test.go`](internal/server/gain_analytics_test.go) and [`gain_trades_test.go`](internal/server/gain_trades_test.go).
   - Added `computePeriodStartDate` and `PortfolioPeriodSummary` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), wired `1M | 3M | 6M | YTD | 1Y | 3Y | 5Y | ALL | Custom` period controls and a Period Summary banner into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte), and synced custom ranges with [`PerformanceWaterfallPanel.svelte`](frontend/src/lib/components/wealth/PerformanceWaterfallPanel.svelte).

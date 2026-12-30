@@ -527,6 +527,9 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 	router.GET("/api/price/health", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
 		GetPriceHealthHandler(db, c)
 	})
+	router.GET("/api/price/securities", FeatureMiddleware("market_data", "prices"), func(c *gin.Context) {
+		GetSecuritiesOverviewHandler(db, c)
+	})
 	router.GET("/api/fx-rates", FeatureMiddleware("market_data", "fx"), func(c *gin.Context) {
 		GetFXRatesHandler(db, c)
 	})

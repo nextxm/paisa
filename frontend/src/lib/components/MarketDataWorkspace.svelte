@@ -16,6 +16,9 @@
     triggerSync
   } from "$lib/api";
   import { getFirstEnabledTab, isFeatureEnabled } from "$lib/features";
+  import AllSecuritiesPanel, {
+    type SecurityOverviewItem
+  } from "$lib/components/AllSecuritiesPanel.svelte";
 
   type MarketTab = "prices" | "fx";
   type HistoryMode = "latest" | "all";
@@ -114,6 +117,7 @@
   let availableSources = $state<string[]>([]);
   let providers = $state<Array<{ code?: string; label?: string; name?: string }>>([]);
   let priceHealth = $state<PriceSyncHealthResponse | null>(null);
+  let securitiesOverview = $state<SecurityOverviewItem[]>([]);
   let showHealthTable = $state(false);
   let refreshing = $state(false);
   let exportFormat = $state<"ledger" | "hledger" | "beancount">(
@@ -201,20 +205,22 @@
   }
 
   async function loadFiltersAndProviders() {
-    const [filtersRes, provRes, healthRes] = await Promise.all([
+    const [filtersRes, provRes, healthRes, secRes] = await Promise.all([
       apiGet<{ bases?: string[]; quotes?: string[]; sources?: string[] }>(
         "/api/price/filters"
       ).catch(() => ({ bases: [], quotes: [], sources: [] })),
       apiGet<{ providers?: Array<{ code?: string; label?: string; name?: string }> }>(
         "/api/price/providers"
       ).catch(() => ({ providers: [] })),
-      apiGet<PriceSyncHealthResponse>("/api/price/health").catch(() => null)
+      apiGet<PriceSyncHealthResponse>("/api/price/health").catch(() => null),
+      apiGet<SecurityOverviewItem[]>("/api/price/securities").catch(() => [])
     ]);
     availableBases = filtersRes.bases || [];
     availableQuotes = filtersRes.quotes || [];
     availableSources = filtersRes.sources || [];
     providers = provRes.providers || [];
     priceHealth = healthRes;
+    securitiesOverview = secRes || [];
     if (
       healthRes &&
       (healthRes.summary.error > 0 || healthRes.summary.stale > 0 || healthRes.summary.fallback > 0)
@@ -398,6 +404,8 @@
     <LedgerToolsPanels mode="fx" />
   {:else}
     <div class="space-y-4">
+      <AllSecuritiesPanel items={securitiesOverview} searchQuery={search} />
+
       <!-- Filters & Actions -->
       <div
         class="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3.5 flex flex-wrap items-center gap-2 text-xs"
