@@ -3,6 +3,7 @@ import {
   buildBenchmarkChartPaths,
   buildWaterfallBars,
   filterNormalizedGains,
+  filterPortfolioTrades,
   getHeatmapCellStyle,
   hasNonZeroAssetBalance,
   normalizeGainRow,
@@ -301,5 +302,44 @@ describe("gain_helpers", () => {
       ["fx", 1750, 1770, "positive"],
       ["end", 0, 1770, "total"]
     ]);
+  });
+
+  test("filterPortfolioTrades filters by status and search query", () => {
+    const trades = [
+      {
+        account: "Assets:Brokerage:Zerodha",
+        commodity: "NIFTYBEES",
+        status: "closed" as const,
+        entry_date: "2025-01-01",
+        exit_date: "2026-01-01",
+        holding_days: 365,
+        units: 10,
+        entry_price: 100,
+        exit_price: 150,
+        cost_basis: 1000,
+        proceeds: 1500,
+        net_pnl: 500,
+        return_pct: 50
+      },
+      {
+        account: "Assets:US:VTI",
+        commodity: "VTI",
+        status: "open" as const,
+        entry_date: "2025-06-01",
+        holding_days: 200,
+        units: 5,
+        entry_price: 200,
+        exit_price: 220,
+        cost_basis: 1000,
+        proceeds: 1100,
+        net_pnl: 100,
+        return_pct: 10
+      }
+    ];
+    expect(filterPortfolioTrades(trades, "all", "").length).toBe(2);
+    expect(filterPortfolioTrades(trades, "closed", "").length).toBe(1);
+    expect(filterPortfolioTrades(trades, "open", "").length).toBe(1);
+    expect(filterPortfolioTrades(trades, "all", "zerodha").length).toBe(1);
+    expect(filterPortfolioTrades(trades, "all", "vti").length).toBe(1);
   });
 });

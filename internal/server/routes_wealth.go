@@ -113,6 +113,18 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 		c.JSON(200, result)
 	})
 
+	router.GET("/api/gain/trades", FeatureMiddleware("wealth", "investments"), func(c *gin.Context) {
+		asOfDate, ok := parseAsOfDate(c)
+		if !ok {
+			return
+		}
+		includeClosed := c.Query("include_closed") == "true"
+		requestDB := resolveCollectionDB(c, db)
+		respondJSONWithTelemetry(requestDB, c, func(txDB *gorm.DB) any {
+			return GetPortfolioTradesAsOf(txDB, asOfDate, includeClosed)
+		})
+	})
+
 	router.GET("/api/gain/:account", FeatureMiddleware("wealth", "investments"), func(c *gin.Context) {
 		account := c.Param("account")
 		asOfDate, ok := parseAsOfDate(c)

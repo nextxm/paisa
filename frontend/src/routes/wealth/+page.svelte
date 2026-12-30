@@ -24,6 +24,7 @@
   } from "$lib/components/wealth/PortfolioTab.svelte";
   import ReturnsHeatmapPanel from "$lib/components/wealth/ReturnsHeatmapPanel.svelte";
   import PerformanceWaterfallPanel from "$lib/components/wealth/PerformanceWaterfallPanel.svelte";
+  import TradesPanel from "$lib/components/wealth/TradesPanel.svelte";
   import TaxonomyTab from "$lib/components/wealth/taxonomy/TaxonomyTab.svelte";
   import {
     formatRebalanceMode,
@@ -48,6 +49,7 @@
     type GainSortField,
     type MonthlyReturnYear,
     type PerformanceWaterfallPeriod,
+    type PortfolioTradesResponse,
     type RawAssetCurrencyValues,
     type RawGainRow,
     type RiskMetrics
@@ -303,6 +305,7 @@
   let portfolioRisk = $state<RiskMetrics | null>(null);
   let portfolioMonthlyReturns = $state<MonthlyReturnYear[]>([]);
   let portfolioWaterfalls = $state<PerformanceWaterfallPeriod[]>([]);
+  let portfolioTrades = $state<PortfolioTradesResponse | null>(null);
   let portfolioConcentrationWarnings = $state<ConcentrationWarning[]>([]);
   let portfolioAssetLocation = $state<AssetLocationSummary[]>([]);
   let holdingBenchChart = $derived(
@@ -581,7 +584,7 @@
     };
 
     const loadInvestments = async (background = false, asOf = $globalAsOfDate) => {
-      const [gainRes, filtersRes] = await Promise.all([
+      const [gainRes, filtersRes, tradesRes] = await Promise.all([
         apiGet<{
           gain_breakdown?: GainRow[];
           portfolio_benchmark?: BenchmarkSummary | null;
@@ -601,7 +604,10 @@
           ? apiGet<{ bases?: string[] }>("/api/price/filters", { background: true }).catch(() => ({
               bases: [] as string[]
             }))
-          : Promise.resolve({ bases: benchmarkOptions })
+          : Promise.resolve({ bases: benchmarkOptions }),
+        apiGet<PortfolioTradesResponse>(appendAsOfParam("/api/gain/trades", asOf), {
+          background: true
+        }).catch(() => null)
       ]);
       gains = (gainRes.gain_breakdown || []).sort(
         (a, b) =>
@@ -620,6 +626,7 @@
       portfolioRisk = gainRes.portfolio_risk || null;
       portfolioMonthlyReturns = gainRes.portfolio_monthly_returns || [];
       portfolioWaterfalls = gainRes.portfolio_waterfalls || [];
+      portfolioTrades = tradesRes;
       if (Array.isArray(filtersRes.bases) && filtersRes.bases.length > 0) {
         benchmarkOptions = filtersRes.bases;
       }
@@ -1400,6 +1407,7 @@
 
     <ReturnsHeatmapPanel returns={portfolioMonthlyReturns} />
     <PerformanceWaterfallPanel waterfalls={portfolioWaterfalls} />
+    <TradesPanel data={portfolioTrades} />
 
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
       {#if normalizedGains.length === 0}

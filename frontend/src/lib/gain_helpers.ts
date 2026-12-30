@@ -50,6 +50,53 @@ export interface WaterfallBar {
   kind: "total" | "positive" | "negative";
 }
 
+export interface PortfolioTrade {
+  account: string;
+  commodity: string;
+  status: "closed" | "open";
+  entry_date: string;
+  exit_date?: string;
+  holding_days: number;
+  units: number | string;
+  entry_price: number | string;
+  exit_price: number | string;
+  cost_basis: number | string;
+  proceeds: number | string;
+  net_pnl: number | string;
+  return_pct: number;
+  match_method?: string;
+}
+
+export interface PortfolioTradesSummary {
+  total_trades: number;
+  closed_trades: number;
+  open_trades: number;
+  winning_closed: number;
+  win_rate_pct: number;
+  avg_holding_days: number;
+  realized_pnl: number | string;
+  unrealized_pnl: number | string;
+  total_pnl: number | string;
+}
+
+export interface PortfolioTradesResponse {
+  summary: PortfolioTradesSummary;
+  trades: PortfolioTrade[];
+}
+
+export function filterPortfolioTrades(
+  trades: PortfolioTrade[],
+  statusFilter: "all" | "closed" | "open",
+  query: string
+): PortfolioTrade[] {
+  const q = query.trim().toLowerCase();
+  return trades.filter((t) => {
+    if (statusFilter !== "all" && t.status !== statusFilter) return false;
+    if (!q) return true;
+    return t.commodity.toLowerCase().includes(q) || t.account.toLowerCase().includes(q);
+  });
+}
+
 export function buildWaterfallBars(w: PerformanceWaterfallPeriod): WaterfallBar[] {
   const start = Number(w.starting_value) || 0;
   const netFlows = Number(w.net_flows) || 0;

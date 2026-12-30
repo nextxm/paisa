@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Round-Trip "Trades" Report (Open & Closed, FIFO)**:
+  - Added `GET /api/gain/trades` (`GetPortfolioTradesAsOf` / `computePortfolioTradesFromPostings`) in [`gain_trades.go`](internal/server/gain_trades.go) and [`routes_wealth.go`](internal/server/routes_wealth.go) reusing `matchSellAgainstLots` and split adjustments to pair buys and sells into closed and open trades with holding duration, win rate, realized/unrealized P&L, and return %, tested in [`gain_trades_test.go`](internal/server/gain_trades_test.go).
+  - Added `PortfolioTrade`, `PortfolioTradesSummary`, and `filterPortfolioTrades` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), created [`TradesPanel.svelte`](frontend/src/lib/components/wealth/TradesPanel.svelte), and wired it into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).
+
 - **Period Performance Waterfall ("Calculation" Bridge)**:
   - Added `PerformanceWaterfallPeriod` and `computePerformanceWaterfalls` in [`gain_analytics.go`](internal/server/gain_analytics.go) (exposed as `portfolio_waterfalls` in `GetGainAsOf` in [`gain.go`](internal/server/gain.go)) covering `1M`, `3M`, `6M`, `YTD`, `1Y`, `3Y`, `5Y`, and `ALL` with `Starting Value + Net Flows + Price Gain (Market + FX) = Ending Value` plus cash income attribution, tested in [`gain_analytics_test.go`](internal/server/gain_analytics_test.go).
   - Added `PerformanceWaterfallPeriod` and `buildWaterfallBars` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), created [`PerformanceWaterfallPanel.svelte`](frontend/src/lib/components/wealth/PerformanceWaterfallPanel.svelte), and wired it into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).
