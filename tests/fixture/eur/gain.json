@@ -65,5 +65,62 @@
     "volatility_pct": 0.66,
     "sharpe_ratio": -8.72,
     "sortino_ratio": -18.75
-  }
+  },
+  "portfolio_monthly_returns": [
+    {
+      "year": 2022,
+      "months": {
+        "1": 0.2,
+        "2": 0
+      },
+      "ytd": 0.2
+    }
+  ],
+  "portfolio_waterfalls": [
+    {
+      "period": "1M",
+      "start_date": "2022-01-07",
+      "end_date": "2022-02-07",
+      "starting_value": 10005.05,
+      "contributions": 0,
+      "withdrawals": 0,
+      "net_flows": 0,
+      "market_gain": 20,
+      "fx_gain": 0,
+      "price_gain": 20,
+      "income": 0,
+      "total_return": 20,
+      "ending_value": 10025.05
+    },
+    {
+      "period": "YTD",
+      "start_date": "2022-01-05",
+      "end_date": "2022-02-07",
+      "starting_value": 0,
+      "contributions": 10005.05,
+      "withdrawals": 0,
+      "net_flows": 10005.05,
+      "market_gain": 20,
+      "fx_gain": 0,
+      "price_gain": 20,
+      "income": 0,
+      "total_return": 20,
+      "ending_value": 10025.05
+    },
+    {
+      "period": "ALL",
+      "start_date": "2022-01-05",
+      "end_date": "2022-02-07",
+      "starting_value": 0,
+      "contributions": 10005.05,
+      "withdrawals": 0,
+      "net_flows": 10005.05,
+      "market_gain": 20,
+      "fx_gain": 0,
+      "price_gain": 20,
+      "income": 0,
+      "total_return": 20,
+      "ending_value": 10025.05
+    }
+  ]
 }
