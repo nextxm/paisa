@@ -1,21 +1,32 @@
-name: Android CI
+name: Android APK
 
 on:
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Run unit tests before building APK"
+        type: boolean
+        default: true
   push:
-    branches: [main, feature/android]
-    paths:
-      - "android/**"
-      - "api/openapi.yaml"
-      - ".github/workflows/android.yml"
+    branches:
+      - master
+      - feature/android
   pull_request:
     paths:
       - "android/**"
       - "api/openapi.yaml"
       - ".github/workflows/android.yml"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   build-and-test:
+    name: Build Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: android
@@ -35,7 +46,12 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Generate OpenAPI models & run unit tests
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
         run: gradle openApiGenerate testDebugUnitTest
+
+      - name: Generate OpenAPI models
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.run_tests }}
+        run: gradle openApiGenerate
 
       - name: Build Debug APK
         run: gradle assembleDebug
@@ -45,3 +61,5 @@ jobs:
         with:
           name: paisa-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
