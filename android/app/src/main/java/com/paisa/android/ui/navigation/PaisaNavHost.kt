@@ -1,25 +1,42 @@
 package com.paisa.android.ui.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -33,7 +50,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -51,6 +71,11 @@ import com.paisa.android.ui.screens.dashboard.DashboardScreen
 import com.paisa.android.ui.screens.transactions.TransactionsScreen
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 object Routes {
     const val CONNECT = "connect"
@@ -143,11 +168,23 @@ private fun MainShell(
     onToggleBiometric: () -> Unit,
     onOpenWeb: () -> Unit,
     onLogout: () -> Unit,
+    shellViewModel: MainShellViewModel = hiltViewModel(),
 ) {
+    val shellState by shellViewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var selectedAccountFilter by remember { mutableStateOf<String?>(null) }
+    var showSyncMenu by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(shellState.snackbarMessage) {
+        val message = shellState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        shellViewModel.clearSnackbar()
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -160,22 +197,218 @@ private fun MainShell(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onToggleBiometric) {
-                        Icon(
-                            imageVector = Icons.Default.Fingerprint,
-                            contentDescription = if (biometricEnabled) "Fingerprint lock enabled" else "Fingerprint lock disabled",
-                            tint = if (biometricEnabled) {
-                                androidx.compose.material3.MaterialTheme.colorScheme.primary
-                            } else {
-                                androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                    Box {
+                        IconButton(
+                            onClick = {
+                                showSyncMenu = true
+                                shellViewModel.refreshSyncStatus()
                             },
-                        )
+                        ) {
+                            if (shellState.isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                BadgedBox(
+                                    badge = {
+                                        if (shellState.syncStatus.isJournalDirty) {
+                                            Badge()
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Sync,
+                                        contentDescription = "Reload or sync data",
+                                    )
+                                }
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showSyncMenu,
+                            onDismissRequest = { showSyncMenu = false },
+                        ) {
+                            val syncStatus = shellState.syncStatus
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (shellState.isSyncing && !shellState.activeSyncLabel.isNullOrBlank()) {
+                                    Text(
+                                        text = shellState.activeSyncLabel.orEmpty(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else if (syncStatus.isJournalDirty) {
+                                    Text(
+                                        text = "Journal has unsynced changes",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                Text(
+                                    text = "Journal sync: ${formatSyncTimestamp(syncStatus.lastJournalSync)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "Price sync: ${formatSyncTimestamp(syncStatus.lastPriceUpdate)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (syncStatus.isReadonly) {
+                                    Text(
+                                        text = "Read-only server (sync disabled)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider()
+
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Reload Data")
+                                        Text(
+                                            text = "Re-fetch latest data from server",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Refresh, contentDescription = null)
+                                },
+                                enabled = !shellState.isSyncing,
+                                onClick = {
+                                    showSyncMenu = false
+                                    shellViewModel.reloadData()
+                                },
+                            )
+
+                            HorizontalDivider()
+
+                            val canServerSync = !shellState.isSyncing && !syncStatus.isReadonly
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Sync All")
+                                        Text(
+                                            text = "Journal, latest prices & portfolios",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Sync, contentDescription = null)
+                                },
+                                enabled = canServerSync,
+                                onClick = {
+                                    showSyncMenu = false
+                                    shellViewModel.syncAll()
+                                },
+                            )
+
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Sync Journal")
+                                        Text(
+                                            text = "Re-parse ledger files",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Description, contentDescription = null)
+                                },
+                                enabled = canServerSync,
+                                onClick = {
+                                    showSyncMenu = false
+                                    shellViewModel.syncJournal()
+                                },
+                            )
+
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Sync Prices")
+                                        Text(
+                                            text = "Fetch new prices incrementally",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Filled.ShowChart, contentDescription = null)
+                                },
+                                enabled = canServerSync,
+                                onClick = {
+                                    showSyncMenu = false
+                                    shellViewModel.syncPrices(forceHistorical = false)
+                                },
+                            )
+                        }
                     }
-                    IconButton(onClick = onOpenWeb) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open Web UI")
-                    }
-                    IconButton(onClick = onLogout) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Disconnect")
+
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (biometricEnabled) "Fingerprint Lock: On" else "Fingerprint Lock: Off")
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Fingerprint,
+                                        contentDescription = null,
+                                        tint = if (biometricEnabled) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onToggleBiometric()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Open Web UI") },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenWeb()
+                                },
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Disconnect") },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onLogout()
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -218,3 +451,27 @@ private fun MainShell(
         }
     }
 }
+
+internal fun formatSyncTimestamp(raw: String?, now: Instant = Instant.now()): String {
+    if (raw.isNullOrBlank()) return "Never"
+    val parsed = runCatching { OffsetDateTime.parse(raw).toInstant() }
+        .recoverCatching { Instant.parse(raw) }
+        .getOrNull() ?: return raw
+
+    val seconds = Duration.between(parsed, now).seconds
+    if (seconds < 0) {
+        return DateTimeFormatter.ofPattern("MMM d, HH:mm")
+            .withZone(ZoneId.systemDefault())
+            .format(parsed)
+    }
+    return when {
+        seconds < 60 -> "Just now"
+        seconds < 3600 -> "${seconds / 60}m ago"
+        seconds < 86_400 -> "${seconds / 3600}h ago"
+        seconds < 7 * 86_400 -> "${seconds / 86_400}d ago"
+        else -> DateTimeFormatter.ofPattern("MMM d, yyyy")
+            .withZone(ZoneId.systemDefault())
+            .format(parsed)
+    }
+}
+

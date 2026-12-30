@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import com.paisa.android.data.api.AlertItem
 import com.paisa.android.data.api.PostingDto
 import com.paisa.android.domain.CurrencyFormatter
 import com.paisa.android.domain.DashboardBundle
+import com.paisa.android.ui.navigation.formatSyncTimestamp
 import com.paisa.android.ui.theme.PaisaColors
 
 @Composable
@@ -121,12 +123,27 @@ private fun DashboardContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+        if (bundle.isFromCache) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Offline mode — showing cached dashboard",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+        }
         item {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text("Overview", style = MaterialTheme.typography.titleLarge)
                 if (!bundle.lastPriceUpdate.isNullOrBlank()) {
                     Text(
-                        text = "Last price sync: ${bundle.lastPriceUpdate}",
+                        text = "Last price sync: ${formatSyncTimestamp(bundle.lastPriceUpdate)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

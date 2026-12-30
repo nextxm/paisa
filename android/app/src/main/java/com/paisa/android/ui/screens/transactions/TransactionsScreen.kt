@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -149,35 +150,49 @@ fun TransactionsScreen(
                     Button(onClick = viewModel::refresh) { Text("Retry") }
                 }
             }
-            state.transactions.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No transactions found", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
             else -> {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(state.transactions, key = { "${it.id}_${it.date}_${it.payee}" }) { tx ->
-                        TransactionRow(
-                            tx = tx,
-                            currency = state.currencyCode,
-                            locale = state.locale,
-                            onClick = { viewModel.selectTransaction(tx) },
-                        )
-                        HorizontalDivider()
-                    }
-                    if (state.transactions.size < state.totalCount) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (state.isLoadingMore) {
-                                    CircularProgressIndicator()
-                                } else {
-                                    OutlinedButton(onClick = viewModel::loadMore) {
-                                        Text("Load More (${state.transactions.size} / ${state.totalCount})")
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = viewModel::pullToRefresh,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        if (state.transactions.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillParentMaxSize()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("No transactions found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            items(state.transactions, key = { "${it.id}_${it.date}_${it.payee}" }) { tx ->
+                                TransactionRow(
+                                    tx = tx,
+                                    currency = state.currencyCode,
+                                    locale = state.locale,
+                                    onClick = { viewModel.selectTransaction(tx) },
+                                )
+                                HorizontalDivider()
+                            }
+                            if (state.transactions.size < state.totalCount) {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (state.isLoadingMore) {
+                                            CircularProgressIndicator()
+                                        } else {
+                                            OutlinedButton(onClick = viewModel::loadMore) {
+                                                Text("Load More (${state.transactions.size} / ${state.totalCount})")
+                                            }
+                                        }
                                     }
                                 }
                             }

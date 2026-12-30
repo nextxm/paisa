@@ -28,6 +28,8 @@ data class FlatAccountRow(
 
 data class AccountsUiState(
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val isFromCache: Boolean = false,
     val searchQuery: String = "",
     val hideClosed: Boolean = true,
     val hideZeroBalance: Boolean = true,
@@ -53,13 +55,31 @@ class AccountsViewModel @Inject constructor(
     val uiState: StateFlow<AccountsUiState> = _uiState.asStateFlow()
 
     init {
-        refresh()
+        load(isPullToRefresh = false)
+        viewModelScope.launch {
+            repository.refreshEvents.collect {
+                load(isPullToRefresh = false, forceConfigRefresh = false)
+            }
+        }
     }
 
-    fun refresh() {
+    fun refresh() = load(isPullToRefresh = false, forceConfigRefresh = true)
+
+    fun pullToRefresh() = load(isPullToRefresh = true, forceConfigRefresh = true)
+
+    private fun load(
+        isPullToRefresh: Boolean,
+        forceConfigRefresh: Boolean = isPullToRefresh,
+    ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = rawTree.isEmpty(), errorMessage = null) }
-            repository.loadAccounts()
+            _uiState.update {
+                it.copy(
+                    isLoading = !isPullToRefresh && rawTree.isEmpty(),
+                    isRefreshing = isPullToRefresh,
+                    errorMessage = null,
+                )
+            }
+            repository.loadAccounts(forceConfigRefresh = forceConfigRefresh)
                 .onSuccess { bundle ->
                     rawTree = bundle.tree
                     closedAccounts = bundle.closedAccounts
@@ -69,6 +89,8 @@ class AccountsViewModel @Inject constructor(
                     }
                     _uiState.update {
                         it.copy(
+                            isRefreshing = false,
+                            isFromCache = bundle.isFromCache,
                             currencyCode = bundle.currencyCode,
                             locale = bundle.locale,
                         )
@@ -79,6 +101,7 @@ class AccountsViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             errorMessage = err.message ?: "Unable to load accounts",
                         )
                     }

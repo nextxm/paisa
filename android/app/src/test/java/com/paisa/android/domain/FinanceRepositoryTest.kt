@@ -2,12 +2,16 @@ package com.paisa.android.domain
 
 import com.paisa.android.data.api.AuthInterceptor
 import com.paisa.android.data.api.PaisaApi
+import com.paisa.android.data.api.SyncRequest
 import com.paisa.android.data.local.CachedEntryEntity
 import com.paisa.android.data.local.PaisaDao
 import com.paisa.android.data.local.PendingDraftEntity
 import com.paisa.android.data.prefs.SessionStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -54,6 +58,7 @@ private class FakePaisaDao : PaisaDao {
     override suspend fun deleteDraft(id: Long) {}
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FinanceRepositoryTest {
 
     private lateinit var server: MockWebServer
@@ -182,16 +187,101 @@ class FinanceRepositoryTest {
     }
 
     @Test
-    fun `syncPricesAndJournal triggers sync with force_prices and polls job completion`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"job_id":"job-1"}"""))
-        server.enqueue(MockResponse().setBody("""{"id":"job-1","status":"completed"}"""))
+    fun `triggerSync defaults to incremental prices, updates syncStatus, and emits refresh event`() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path) {
+                    "/api/sync" -> MockResponse().setResponseCode(202).setBody("""{"job_id":"job-1"}""")
+                    "/api/jobs/job-1" -> MockResponse().setBody("""{"id":"job-1","status":"completed"}""")
+                    "/api/config" -> MockResponse().setBody(
+                        """{"config":{"default_currency":"USD","locale":"en-US","readonly":false},"accounts":[],"last_journal_sync":"2026-12-29T21:55:00Z","last_price_update":"2026-12-29T21:56:00Z","is_journal_dirty":false}"""
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val receivedRefresh = mutableListOf<Unit>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            repository.refreshEvents.collect { receivedRefresh.add(it) }
+        }
 
         val result = repository.syncPricesAndJournal()
         assertTrue(result.isSuccess)
         val syncReq = server.takeRequest()
+        assertEquals("/api/sync", syncReq.path)
         val body = syncReq.body.readUtf8()
         assertTrue(body.contains("\"prices\":true"))
         assertTrue(body.contains("\"journal\":true"))
-        assertTrue(body.contains("\"force_prices\":true"))
+        assertTrue(body.contains("\"force_prices\":false"))
+        assertTrue(body.contains("\"portfolios\":true"))
+
+        assertEquals("2026-12-29T21:55:00Z", repository.syncStatus.value.lastJournalSync)
+        assertEquals("2026-12-29T21:56:00Z", repository.syncStatus.value.lastPriceUpdate)
+        assertFalse(repository.syncStatus.value.isJournalDirty)
+        assertEquals(1, receivedRefresh.size)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `triggerSync supports journal-only sync and propagates job failure`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(202).setBody("""{"job_id":"job-fail"}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"job-fail","status":"failed","error":"ledger parse error"}"""))
+
+        val result = repository.triggerSync(
+            SyncRequest(
+                journal = true,
+                prices = false,
+                forcePrices = false,
+                portfolios = false,
+            )
+        )
+        assertTrue(result.isFailure)
+        assertEquals("ledger parse error", result.exceptionOrNull()?.message)
+
+        val syncReq = server.takeRequest()
+        val body = syncReq.body.readUtf8()
+        assertTrue(body.contains("\"journal\":true"))
+        assertTrue(body.contains("\"prices\":false"))
+        assertTrue(body.contains("\"force_prices\":false"))
+        assertTrue(body.contains("\"portfolios\":false"))
+    }
+
+    @Test
+    fun `reloadAll refreshes config without calling sync and emits refresh event`() = runTest {
+        val paths = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                paths.add(request.path.orEmpty())
+                return when (request.path) {
+                    "/api/config" -> MockResponse().setBody(
+                        """{"config":{"default_currency":"USD","locale":"en-US","readonly":true},"accounts":[],"last_journal_sync":"2026-12-29T20:00:00Z","is_journal_dirty":true}"""
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val receivedRefresh = mutableListOf<Unit>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            repository.refreshEvents.collect { receivedRefresh.add(it) }
+        }
+
+        val result = repository.reloadAll()
+        assertTrue(result.isSuccess)
+        assertEquals(listOf("/api/config"), paths)
+        assertTrue(repository.syncStatus.value.isJournalDirty)
+        assertTrue(repository.syncStatus.value.isReadonly)
+        assertEquals(1, receivedRefresh.size)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `reloadAll fails when server returns error`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(503))
+
+        val result = repository.reloadAll()
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("503") == true)
     }
 }

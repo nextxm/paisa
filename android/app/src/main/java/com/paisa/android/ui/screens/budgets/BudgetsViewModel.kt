@@ -14,6 +14,7 @@ import javax.inject.Inject
 
 data class BudgetsUiState(
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val bundle: BudgetsBundle? = null,
     val selectedMonth: String? = null,
     val errorMessage: String? = null,
@@ -28,23 +29,42 @@ class BudgetsViewModel @Inject constructor(
     val uiState: StateFlow<BudgetsUiState> = _uiState.asStateFlow()
 
     init {
-        refresh()
+        load(isPullToRefresh = false)
+        viewModelScope.launch {
+            repository.refreshEvents.collect {
+                load(isPullToRefresh = false, forceConfigRefresh = false)
+            }
+        }
     }
 
     fun selectMonth(month: String) {
         _uiState.update { it.copy(selectedMonth = month) }
     }
 
-    fun refresh() {
+    fun refresh() = load(isPullToRefresh = false, forceConfigRefresh = true)
+
+    fun pullToRefresh() = load(isPullToRefresh = true, forceConfigRefresh = true)
+
+    private fun load(
+        isPullToRefresh: Boolean,
+        forceConfigRefresh: Boolean = isPullToRefresh,
+    ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = it.bundle == null, errorMessage = null) }
-            repository.loadBudgets()
+            _uiState.update {
+                it.copy(
+                    isLoading = !isPullToRefresh && it.bundle == null,
+                    isRefreshing = isPullToRefresh,
+                    errorMessage = null,
+                )
+            }
+            repository.loadBudgets(forceConfigRefresh = forceConfigRefresh)
                 .onSuccess { data ->
                     val months = data.budget.budgetsByMonth.keys.sorted()
                     _uiState.update { current ->
                         val chosen = current.selectedMonth?.takeIf { months.contains(it) } ?: months.lastOrNull()
                         current.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             bundle = data,
                             selectedMonth = chosen,
                             errorMessage = null,
@@ -55,6 +75,7 @@ class BudgetsViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             errorMessage = err.message ?: "Unable to load budgets",
                         )
                     }

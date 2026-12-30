@@ -29,6 +29,7 @@ enum class DateRangePreset(val label: String) {
 
 data class TransactionsUiState(
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val searchQuery: String = "",
     val accountFilter: String? = null,
@@ -56,6 +57,11 @@ class TransactionsViewModel @Inject constructor(
 
     init {
         load(reset = true)
+        viewModelScope.launch {
+            repository.refreshEvents.collect {
+                load(reset = true, isPullToRefresh = false, forceConfigRefresh = false)
+            }
+        }
     }
 
     fun setAccountFilter(account: String?) {
@@ -105,7 +111,9 @@ class TransactionsViewModel @Inject constructor(
         }
     }
 
-    fun refresh() = load(reset = true)
+    fun refresh() = load(reset = true, isPullToRefresh = false, forceConfigRefresh = true)
+
+    fun pullToRefresh() = load(reset = true, isPullToRefresh = true, forceConfigRefresh = true)
 
     fun loadMore() {
         val state = _uiState.value
@@ -117,14 +125,19 @@ class TransactionsViewModel @Inject constructor(
         _uiState.update { it.copy(selectedTransaction = tx) }
     }
 
-    private fun load(reset: Boolean) {
+    private fun load(
+        reset: Boolean,
+        isPullToRefresh: Boolean = false,
+        forceConfigRefresh: Boolean = isPullToRefresh,
+    ) {
         val state = _uiState.value
         val offset = if (reset) 0 else state.transactions.size
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoading = reset && it.transactions.isEmpty(),
+                    isLoading = reset && !isPullToRefresh && it.transactions.isEmpty(),
+                    isRefreshing = isPullToRefresh,
                     isLoadingMore = !reset,
                     errorMessage = null,
                 )
@@ -136,11 +149,13 @@ class TransactionsViewModel @Inject constructor(
                 dateTo = state.dateTo,
                 offset = offset,
                 limit = 50,
+                forceConfigRefresh = forceConfigRefresh,
             ).onSuccess { bundle ->
                 _uiState.update { current ->
                     val merged = if (reset) bundle.transactions else current.transactions + bundle.transactions
                     current.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         isLoadingMore = false,
                         transactions = merged,
                         totalCount = bundle.totalCount,
@@ -154,6 +169,7 @@ class TransactionsViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         isLoadingMore = false,
                         errorMessage = err.message ?: "Unable to load transactions",
                     )

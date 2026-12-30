@@ -21,12 +21,15 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -38,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.paisa.android.domain.CurrencyFormatter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsScreen(
     onAccountClick: (String) -> Unit,
@@ -87,6 +91,20 @@ fun AccountsScreen(
             )
         }
 
+        if (state.isFromCache) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Offline mode — showing cached accounts",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+        }
+
         when {
             state.isLoading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -107,60 +125,66 @@ fun AccountsScreen(
                 }
             }
             else -> {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(state.rows, key = { it.node.fullName }) { row ->
-                        val hasChildren = row.node.children.isNotEmpty()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (hasChildren && !isFlatMode) {
-                                        viewModel.toggleExpanded(row.node.fullName)
-                                    } else {
-                                        onAccountClick(row.node.fullName)
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = viewModel::pullToRefresh,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(state.rows, key = { it.node.fullName }) { row ->
+                            val hasChildren = row.node.children.isNotEmpty()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (hasChildren && !isFlatMode) {
+                                            viewModel.toggleExpanded(row.node.fullName)
+                                        } else {
+                                            onAccountClick(row.node.fullName)
+                                        }
                                     }
+                                    .padding(
+                                        start = (16 + row.depth * 16).dp,
+                                        end = 16.dp,
+                                        top = 12.dp,
+                                        bottom = 12.dp,
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (hasChildren && !isFlatMode) {
+                                    Icon(
+                                        imageVector = if (row.isExpanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    )
                                 }
-                                .padding(
-                                    start = (16 + row.depth * 16).dp,
-                                    end = 16.dp,
-                                    top = 12.dp,
-                                    bottom = 12.dp,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (hasChildren && !isFlatMode) {
-                                Icon(
-                                    imageVector = if (row.isExpanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(end = 8.dp),
-                                )
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = if (isFlatMode) row.node.fullName else row.node.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (hasChildren && !isFlatMode) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (row.balance != null) {
+                                    Text(
+                                        text = CurrencyFormatter.format(row.balance, state.currencyCode, state.locale),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (row.isClosed) {
+                                    AssistChip(
+                                        onClick = { onAccountClick(row.node.fullName) },
+                                        label = { Text("Closed") },
+                                        modifier = Modifier.padding(start = 8.dp),
+                                    )
+                                }
                             }
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    text = if (isFlatMode) row.node.fullName else row.node.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (hasChildren && !isFlatMode) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (row.balance != null) {
-                                Text(
-                                    text = CurrencyFormatter.format(row.balance, state.currencyCode, state.locale),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (row.isClosed) {
-                                AssistChip(
-                                    onClick = { onAccountClick(row.node.fullName) },
-                                    label = { Text("Closed") },
-                                    modifier = Modifier.padding(start = 8.dp),
-                                )
-                            }
+                            HorizontalDivider()
                         }
-                        HorizontalDivider()
                     }
                 }
             }

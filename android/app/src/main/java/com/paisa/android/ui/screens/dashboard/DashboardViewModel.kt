@@ -30,15 +30,23 @@ class DashboardViewModel @Inject constructor(
 
     init {
         load(isRefresh = false)
+        viewModelScope.launch {
+            repository.refreshEvents.collect {
+                load(isRefresh = false, forceConfigRefresh = false)
+            }
+        }
     }
 
-    fun refresh() = load(isRefresh = true)
+    fun refresh() = load(isRefresh = true, forceConfigRefresh = true)
 
     fun selectExpenseMonth(month: String) {
         _uiState.update { it.copy(selectedExpenseMonth = month) }
     }
 
-    private fun load(isRefresh: Boolean) {
+    private fun load(
+        isRefresh: Boolean,
+        forceConfigRefresh: Boolean = isRefresh,
+    ) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -47,11 +55,7 @@ class DashboardViewModel @Inject constructor(
                     errorMessage = null,
                 )
             }
-            if (isRefresh) {
-                // Run server price & journal sync on pull-to-refresh before reloading dashboard.
-                repository.syncPricesAndJournal()
-            }
-            repository.loadDashboard(forceConfigRefresh = isRefresh)
+            repository.loadDashboard(forceConfigRefresh = forceConfigRefresh)
                 .onSuccess { bundle ->
                     val months = bundle.dashboard.expenses.keys.sorted()
                     _uiState.update { current ->

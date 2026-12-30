@@ -15,11 +15,24 @@ import com.paisa.android.data.local.PaisaDao
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class SyncStatus(
+    val isJournalDirty: Boolean = false,
+    val isReadonly: Boolean = false,
+    val lastJournalSync: String? = null,
+    val lastPriceUpdate: String? = null,
+)
 
 @Serializable
 data class DashboardBundle(
@@ -66,6 +79,21 @@ class FinanceRepository @Inject constructor(
 ) {
     private var cachedConfig: ConfigResponse? = null
 
+    private val _syncStatus = MutableStateFlow(SyncStatus())
+    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
+    private val _refreshEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val refreshEvents: SharedFlow<Unit> = _refreshEvents.asSharedFlow()
+
+    private fun updateSyncStatus(config: ConfigResponse) {
+        _syncStatus.value = SyncStatus(
+            isJournalDirty = config.isJournalDirty,
+            isReadonly = config.config.readonly,
+            lastJournalSync = config.lastJournalSync,
+            lastPriceUpdate = config.lastPriceUpdate,
+        )
+    }
+
     suspend fun getConfig(forceRefresh: Boolean = false): Result<ConfigResponse> {
         if (!forceRefresh && cachedConfig != null) {
             return Result.success(cachedConfig!!)
@@ -77,39 +105,74 @@ class FinanceRepository @Inject constructor(
             }
             resp.body()!!.also {
                 cachedConfig = it
+                updateSyncStatus(it)
                 saveCache(KEY_CONFIG, it)
             }
         }.recoverCatching { err ->
-            loadCache<ConfigResponse>(KEY_CONFIG)?.also { cachedConfig = it } ?: throw err
+            loadCache<ConfigResponse>(KEY_CONFIG)?.also {
+                cachedConfig = it
+                updateSyncStatus(it)
+            } ?: throw err
         }
     }
 
-    suspend fun syncPricesAndJournal(): Result<Unit> = runCatching {
-        val syncResp = api.triggerSync(
-            SyncRequest(
-                journal = true,
-                prices = true,
-                forcePrices = true,
-                portfolios = true,
-            )
-        )
+    suspend fun triggerSync(
+        request: SyncRequest = SyncRequest(
+            journal = true,
+            prices = true,
+            forcePrices = false,
+            portfolios = true,
+        ),
+    ): Result<Unit> = runCatching {
+        val syncResp = api.triggerSync(request)
         if (!syncResp.isSuccessful || syncResp.body() == null) {
             error("Sync failed (HTTP ${syncResp.code()})")
         }
         val jobId = syncResp.body()!!.jobId
         if (jobId.isNotBlank()) {
-            repeat(160) {
+            var completed = false
+            for (attempt in 0 until 160) {
                 delay(750)
                 val jobResp = api.getJobStatus(jobId)
                 val job = jobResp.body()
                 if (jobResp.isSuccessful && job != null) {
                     when (job.status.lowercase()) {
-                        "completed", "succeeded", "done" -> return@runCatching
-                        "failed" -> error(job.error.ifBlank { "Price sync failed" })
+                        "completed", "succeeded", "done" -> {
+                            completed = true
+                            break
+                        }
+                        "failed" -> error(job.error.ifBlank { "Sync failed" })
                     }
                 }
             }
+            if (!completed) {
+                error("Sync timed out")
+            }
         }
+        getConfig(forceRefresh = true)
+        _refreshEvents.tryEmit(Unit)
+    }
+
+    suspend fun syncPricesAndJournal(forcePrices: Boolean = false): Result<Unit> =
+        triggerSync(
+            SyncRequest(
+                journal = true,
+                prices = true,
+                forcePrices = forcePrices,
+                portfolios = true,
+            )
+        )
+
+    suspend fun reloadAll(): Result<Unit> = runCatching {
+        val resp = api.getConfig()
+        if (!resp.isSuccessful || resp.body() == null) {
+            error("Reload failed (HTTP ${resp.code()})")
+        }
+        val config = resp.body()!!
+        cachedConfig = config
+        updateSyncStatus(config)
+        saveCache(KEY_CONFIG, config)
+        _refreshEvents.tryEmit(Unit)
     }
 
     suspend fun loadDashboard(forceConfigRefresh: Boolean = false): Result<DashboardBundle> = runCatching {
@@ -147,9 +210,9 @@ class FinanceRepository @Inject constructor(
         }
     }
 
-    suspend fun loadAccounts(): Result<AccountsBundle> = runCatching {
+    suspend fun loadAccounts(forceConfigRefresh: Boolean = false): Result<AccountsBundle> = runCatching {
         coroutineScope {
-            val configDeferred = async { getConfig() }
+            val configDeferred = async { getConfig(forceRefresh = forceConfigRefresh) }
             val treeDeferred = async { api.getAccountTree() }
             val closedDeferred = async { api.getClosedAccounts() }
             val assetBalanceDeferred = async { runCatching { api.getAssetsBalance(flat = true) }.getOrNull() }
@@ -201,8 +264,9 @@ class FinanceRepository @Inject constructor(
         dateTo: String? = null,
         offset: Int = 0,
         limit: Int = 50,
+        forceConfigRefresh: Boolean = false,
     ): Result<TransactionsBundle> = runCatching {
-        val config = getConfig().getOrElse { ConfigResponse() }
+        val config = getConfig(forceRefresh = forceConfigRefresh).getOrElse { ConfigResponse() }
         val resp = api.getTransactions(
             query = query?.takeIf { it.isNotBlank() },
             account = account?.takeIf { it.isNotBlank() },
@@ -242,8 +306,8 @@ class FinanceRepository @Inject constructor(
         throw err
     }
 
-    suspend fun loadBudgets(): Result<BudgetsBundle> = runCatching {
-        val config = getConfig().getOrElse { ConfigResponse() }
+    suspend fun loadBudgets(forceConfigRefresh: Boolean = false): Result<BudgetsBundle> = runCatching {
+        val config = getConfig(forceRefresh = forceConfigRefresh).getOrElse { ConfigResponse() }
         val resp = api.getBudget()
         if (!resp.isSuccessful || resp.body() == null) {
             error("Failed to load budgets (HTTP ${resp.code()})")
