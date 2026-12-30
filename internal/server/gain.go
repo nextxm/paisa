@@ -247,6 +247,9 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 		if pRisk := computeRiskMetrics(portfolioTimeline, 6.0); pRisk != nil {
 			res["portfolio_risk"] = pRisk
 		}
+		if monthlyReturns := computeMonthlyReturnsHeatmap(portfolioTimeline); len(monthlyReturns) > 0 {
+			res["portfolio_monthly_returns"] = monthlyReturns
+		}
 		if benchmark != "" {
 			portfolioXIRR := service.XIRRAsOf(db, includedPostings, asOfDate)
 			if pBench := computeBenchmarkPME(db, includedPostings, portfolioXIRR, portfolioTimeline, benchmark, asOfDate, false); pBench != nil {

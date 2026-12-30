@@ -411,3 +411,47 @@ default_currency: INR
 	require.NotEmpty(t, assetCfs)
 	assert.Equal(t, 0.0, assetCfs[len(assetCfs)-1].Amount, "expected 0 terminal SGD cashflow for closed position")
 }
+
+func TestComputeMonthlyReturnsHeatmap(t *testing.T) {
+	assert.Nil(t, computeMonthlyReturnsHeatmap(nil))
+
+	timeline := []Networth{
+		{
+			Date:                time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+			BalanceAmount:       decimal.NewFromInt(1000),
+			NetInvestmentAmount: decimal.NewFromInt(1000),
+		},
+		{
+			// Jan 2025: +10% (1000 -> 1100, 0 flow)
+			Date:                time.Date(2025, 1, 31, 0, 0, 0, 0, time.UTC),
+			BalanceAmount:       decimal.NewFromInt(1100),
+			NetInvestmentAmount: decimal.NewFromInt(1000),
+		},
+		{
+			// Feb 2025: +500 inflow, ending 1540 -> (1540 - 500 - 1100) / 1100 = -60 / 1100 = -5.45%
+			Date:                time.Date(2025, 2, 28, 0, 0, 0, 0, time.UTC),
+			BalanceAmount:       decimal.NewFromInt(1540),
+			NetInvestmentAmount: decimal.NewFromInt(1500),
+		},
+		{
+			// Jan 2026: +5% (1540 -> 1617, 0 flow)
+			Date:                time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC),
+			BalanceAmount:       decimal.NewFromInt(1617),
+			NetInvestmentAmount: decimal.NewFromInt(1500),
+		},
+	}
+
+	rows := computeMonthlyReturnsHeatmap(timeline)
+	require.Len(t, rows, 2)
+
+	// Sorted descending by year: 2026 first, then 2025
+	assert.Equal(t, 2026, rows[0].Year)
+	assert.InDelta(t, 5.0, rows[0].Months[1], 0.01)
+	assert.InDelta(t, 5.0, rows[0].YTD, 0.01)
+
+	assert.Equal(t, 2025, rows[1].Year)
+	assert.InDelta(t, 10.0, rows[1].Months[1], 0.01)
+	assert.InDelta(t, -5.45, rows[1].Months[2], 0.01)
+	// Compounded 2025 YTD: 1.10 * (1 - 60/1100) - 1 = 1.10 * 0.9454545 - 1 = +4.0%
+	assert.InDelta(t, 4.0, rows[1].YTD, 0.02)
+}

@@ -19,6 +19,52 @@ export interface RiskMetrics {
   rolling_5y_pct?: number | string | null;
 }
 
+export interface MonthlyReturnYear {
+  year: number;
+  months: Record<string, number>;
+  ytd: number;
+}
+
+export interface HeatmapCellStyle {
+  bg: string;
+  textClass: string;
+  label: string;
+}
+
+export function getHeatmapCellStyle(
+  pct: number | null | undefined,
+  scaleMax = 10
+): HeatmapCellStyle {
+  if (pct == null || !Number.isFinite(pct)) {
+    return {
+      bg: "transparent",
+      textClass: "text-[var(--muted)]/60",
+      label: "—"
+    };
+  }
+  const intensity = Math.min(1, Math.abs(pct) / scaleMax);
+  const alpha = (0.1 + intensity * 0.35).toFixed(2);
+  if (pct > 0.005) {
+    return {
+      bg: `rgba(16, 185, 129, ${alpha})`,
+      textClass: "text-emerald-700 dark:text-emerald-300 font-medium",
+      label: `+${pct.toFixed(1)}%`
+    };
+  }
+  if (pct < -0.005) {
+    return {
+      bg: `rgba(239, 68, 68, ${alpha})`,
+      textClass: "text-rose-700 dark:text-rose-300 font-medium",
+      label: `${pct.toFixed(1)}%`
+    };
+  }
+  return {
+    bg: "rgba(148, 163, 184, 0.12)",
+    textClass: "text-[var(--muted)]",
+    label: "0.0%"
+  };
+}
+
 export interface BenchmarkPoint {
   date: string;
   portfolio_value: number;

@@ -22,6 +22,7 @@
     type AssetLocationSummary,
     type ConcentrationWarning
   } from "$lib/components/wealth/PortfolioTab.svelte";
+  import ReturnsHeatmapPanel from "$lib/components/wealth/ReturnsHeatmapPanel.svelte";
   import TaxonomyTab from "$lib/components/wealth/taxonomy/TaxonomyTab.svelte";
   import {
     formatRebalanceMode,
@@ -44,6 +45,7 @@
     type BenchmarkSummary,
     type GainCurrencyMode,
     type GainSortField,
+    type MonthlyReturnYear,
     type RawAssetCurrencyValues,
     type RawGainRow,
     type RiskMetrics
@@ -297,6 +299,7 @@
   let benchmarkOptions = $state<string[]>([]);
   let portfolioBenchmark = $state<BenchmarkSummary | null>(null);
   let portfolioRisk = $state<RiskMetrics | null>(null);
+  let portfolioMonthlyReturns = $state<MonthlyReturnYear[]>([]);
   let portfolioConcentrationWarnings = $state<ConcentrationWarning[]>([]);
   let portfolioAssetLocation = $state<AssetLocationSummary[]>([]);
   let holdingBenchChart = $derived(
@@ -479,10 +482,12 @@
       gain_breakdown?: GainRow[];
       portfolio_benchmark?: BenchmarkSummary | null;
       portfolio_risk?: RiskMetrics | null;
+      portfolio_monthly_returns?: MonthlyReturnYear[];
     }>(buildGainUrl("/api/gain"), { background: true }).catch(() => ({
       gain_breakdown: [] as GainRow[],
       portfolio_benchmark: null,
-      portfolio_risk: null
+      portfolio_risk: null,
+      portfolio_monthly_returns: [] as MonthlyReturnYear[]
     }));
     gains = (gainRes.gain_breakdown || []).sort(
       (a, b) =>
@@ -499,6 +504,7 @@
     );
     portfolioBenchmark = gainRes.portfolio_benchmark || null;
     portfolioRisk = gainRes.portfolio_risk || null;
+    portfolioMonthlyReturns = gainRes.portfolio_monthly_returns || [];
     if (selectedHolding) {
       await loadHoldingDetail(selectedHolding);
     }
@@ -574,12 +580,14 @@
           gain_breakdown?: GainRow[];
           portfolio_benchmark?: BenchmarkSummary | null;
           portfolio_risk?: RiskMetrics | null;
+          portfolio_monthly_returns?: MonthlyReturnYear[];
         }>(buildGainUrl("/api/gain", asOf, benchmark), {
           background
         }).catch(() => ({
           gain_breakdown: [] as GainRow[],
           portfolio_benchmark: null,
-          portfolio_risk: null
+          portfolio_risk: null,
+          portfolio_monthly_returns: [] as MonthlyReturnYear[]
         })),
         benchmarkOptions.length === 0
           ? apiGet<{ bases?: string[] }>("/api/price/filters", { background: true }).catch(() => ({
@@ -602,6 +610,7 @@
       );
       portfolioBenchmark = gainRes.portfolio_benchmark || null;
       portfolioRisk = gainRes.portfolio_risk || null;
+      portfolioMonthlyReturns = gainRes.portfolio_monthly_returns || [];
       if (Array.isArray(filtersRes.bases) && filtersRes.bases.length > 0) {
         benchmarkOptions = filtersRes.bases;
       }
@@ -1379,6 +1388,8 @@
         {/if}
       </div>
     {/if}
+
+    <ReturnsHeatmapPanel returns={portfolioMonthlyReturns} />
 
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
       {#if normalizedGains.length === 0}

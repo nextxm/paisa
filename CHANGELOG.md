@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Monthly & Yearly Returns Heatmap (TWR)**:
+  - Added `MonthlyReturnYear` and `computeMonthlyReturnsHeatmap` in [`gain_analytics.go`](internal/server/gain_analytics.go) (exposed as `portfolio_monthly_returns` in `GetGainAsOf` in [`gain.go`](internal/server/gain.go)), aggregating daily cashflow-adjusted TWR sub-returns into a `Year × Month (Jan–Dec) + YTD` matrix with unit tests in [`gain_analytics_test.go`](internal/server/gain_analytics_test.go).
+  - Added `getHeatmapCellStyle` and `MonthlyReturnYear` to [`gain_helpers.ts`](frontend/src/lib/gain_helpers.ts) (tested in [`gain_helpers.test.ts`](frontend/src/lib/gain_helpers.test.ts)), created [`ReturnsHeatmapPanel.svelte`](frontend/src/lib/components/wealth/ReturnsHeatmapPanel.svelte), and wired it into [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).
+
 - **Taxonomy Treemap "Color by Performance" Mode**:
   - Added FIFO cost basis (`CostAmount` / `DirectCostAmount` / `TotalCostAmount`), `GainAmount`, and `ReturnPct` rollup to [`taxonomy_eval.go`](internal/service/taxonomy_eval.go) (with unit tests in [`taxonomy_eval_test.go`](internal/service/taxonomy_eval_test.go)).
   - Added `getPerformanceTileStyle` and performance fields to [`taxonomy_helpers.ts`](frontend/src/lib/taxonomy_helpers.ts) (with unit tests in [`taxonomy_helpers.test.ts`](frontend/src/lib/taxonomy_helpers.test.ts)) and a **Category | Performance** toggle + color legend to the Portfolio Treemap in [`TaxonomyCharts.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyCharts.svelte).

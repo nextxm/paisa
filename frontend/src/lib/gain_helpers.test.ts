@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildBenchmarkChartPaths,
   filterNormalizedGains,
+  getHeatmapCellStyle,
   hasNonZeroAssetBalance,
   normalizeGainRow,
   resolveGainDisplay,
@@ -255,5 +256,24 @@ describe("gain_helpers", () => {
     expect(asset.twr).toBe(20);
     expect(asset.xirr).toBe(19.9);
     expect(asset.secondaryXirr).toBe(27.4);
+  });
+
+  test("getHeatmapCellStyle maps positive, negative, flat, and missing returns", () => {
+    expect(getHeatmapCellStyle(null)).toEqual({
+      bg: "transparent",
+      textClass: "text-[var(--muted)]/60",
+      label: "—"
+    });
+
+    const pos = getHeatmapCellStyle(5, 10);
+    expect(pos.label).toBe("+5.0%");
+    expect(pos.bg).toBe("rgba(16, 185, 129, 0.28)");
+
+    const neg = getHeatmapCellStyle(-10, 10);
+    expect(neg.label).toBe("-10.0%");
+    expect(neg.bg).toBe("rgba(239, 68, 68, 0.45)");
+
+    const flat = getHeatmapCellStyle(0);
+    expect(flat.label).toBe("0.0%");
   });
 });

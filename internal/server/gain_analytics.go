@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -40,6 +41,83 @@ type RiskMetrics struct {
 	Rolling1YPct   *decimal.Decimal `json:"rolling_1y_pct,omitempty"`
 	Rolling3YPct   *decimal.Decimal `json:"rolling_3y_pct,omitempty"`
 	Rolling5YPct   *decimal.Decimal `json:"rolling_5y_pct,omitempty"`
+}
+
+// MonthlyReturnYear holds compounded TWR percentages by calendar month (1..12) and full-year YTD.
+type MonthlyReturnYear struct {
+	Year   int             `json:"year"`
+	Months map[int]float64 `json:"months"`
+	YTD    float64         `json:"ytd"`
+}
+
+// computeMonthlyReturnsHeatmap aggregates daily cashflow-adjusted TWR sub-returns
+// into a Year x Month (1..12) + YTD matrix, sorted descending by year.
+func computeMonthlyReturnsHeatmap(timeline []Networth) []MonthlyReturnYear {
+	if len(timeline) < 2 {
+		return nil
+	}
+
+	type yearBucket struct {
+		monthFactors map[int]float64
+		ytdFactor    float64
+	}
+	byYear := make(map[int]*yearBucket)
+
+	for i := 1; i < len(timeline); i++ {
+		prev := timeline[i-1]
+		curr := timeline[i]
+		prevVal := prev.BalanceAmount.InexactFloat64()
+		if prevVal <= 0 {
+			continue
+		}
+		currVal := curr.BalanceAmount.InexactFloat64()
+		netFlow := curr.NetInvestmentAmount.Sub(prev.NetInvestmentAmount).InexactFloat64()
+		subReturn := (currVal - netFlow - prevVal) / prevVal
+		if 1.0+subReturn <= 0 || math.IsNaN(subReturn) || math.IsInf(subReturn, 0) {
+			continue
+		}
+
+		yr := curr.Date.Year()
+		mo := int(curr.Date.Month())
+		b, ok := byYear[yr]
+		if !ok {
+			b = &yearBucket{
+				monthFactors: make(map[int]float64),
+				ytdFactor:    1.0,
+			}
+			byYear[yr] = b
+		}
+		if _, exists := b.monthFactors[mo]; !exists {
+			b.monthFactors[mo] = 1.0
+		}
+		b.monthFactors[mo] *= 1.0 + subReturn
+		b.ytdFactor *= 1.0 + subReturn
+	}
+
+	if len(byYear) == 0 {
+		return nil
+	}
+
+	years := make([]int, 0, len(byYear))
+	for yr := range byYear {
+		years = append(years, yr)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(years)))
+
+	out := make([]MonthlyReturnYear, 0, len(years))
+	for _, yr := range years {
+		b := byYear[yr]
+		months := make(map[int]float64, len(b.monthFactors))
+		for mo, factor := range b.monthFactors {
+			months[mo] = math.Round((factor-1.0)*10000) / 100
+		}
+		out = append(out, MonthlyReturnYear{
+			Year:   yr,
+			Months: months,
+			YTD:    math.Round((b.ytdFactor-1.0)*10000) / 100,
+		})
+	}
+	return out
 }
 
 // computeRiskMetrics computes Max Drawdown, Volatility, Sharpe/Sortino ratios, and 1Y/3Y/5Y rolling returns
