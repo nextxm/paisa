@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
@@ -145,6 +146,21 @@ type ImportBatchRecord struct {
 	CreatedAt      string `json:"created_at"`
 }
 
+var journalFileMu sync.Mutex
+
+func countRawTransactions(raw string) int {
+	count := 0
+	for _, line := range strings.Split(raw, "\n") {
+		if isTransactionHeaderLine(line) {
+			count++
+		}
+	}
+	if count == 0 && strings.TrimSpace(raw) != "" {
+		return 1
+	}
+	return count
+}
+
 // HandleCommitImport validates and writes the approved staged transactions to the journal file.
 func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -189,6 +205,7 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 
 		mainJournal := config.GetJournalPath()
 
+		journalFileMu.Lock()
 		var byteOffset int64
 		needLeadingNewline := false
 		if info, statErr := os.Stat(targetFile); statErr == nil {
@@ -206,20 +223,23 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 		// Validate candidate content in a temporary file BEFORE writing to targetFile
 		blockingErrors := validateBeforeCommit(targetFile, mainJournal, contentToAppend)
 		if len(blockingErrors) > 0 {
+			journalFileMu.Unlock()
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, blockingErrors[0].Message)
 			return
 		}
 
 		f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
+			journalFileMu.Unlock()
 			log.Warn("Failed to open journal file for append: ", err)
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to open journal file")
 			return
 		}
-		defer f.Close()
 
 		_, err = f.WriteString(contentToAppend)
+		_ = f.Close()
 		invalidateJournalDirtyCache()
+		journalFileMu.Unlock()
 		if err != nil {
 			log.Warn("Failed to write to journal file: ", err)
 			RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to append to journal")
@@ -228,7 +248,7 @@ func HandleCommitImport(db *gorm.DB) gin.HandlerFunc {
 
 		committedCount := len(req.Transactions)
 		if committedCount == 0 && trimmedRaw != "" {
-			committedCount = 1
+			committedCount = countRawTransactions(trimmedRaw)
 		}
 
 		if db != nil {
@@ -375,6 +395,9 @@ func HandleUndoLastImport(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		journalFileMu.Lock()
+		defer journalFileMu.Unlock()
+
 		info, err := os.Stat(record.TargetFile)
 		if err != nil {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "target journal file no longer exists")
@@ -417,12 +440,33 @@ func resolveCommitTargetFile(requested string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("failed to resolve journal directory")
 		}
+		if resolvedDir, symErr := filepath.EvalSymlinks(absJournalDir); symErr == nil {
+			absJournalDir = resolvedDir
+		}
 		absTarget, err := filepath.Abs(target)
 		if err != nil {
 			return "", fmt.Errorf("invalid target file path")
 		}
-		rel, err := filepath.Rel(absJournalDir, absTarget)
-		if err != nil || strings.HasPrefix(rel, "..") {
+		// Resolve symlinks on the target or its deepest existing ancestor so symlinks cannot escape journalDir.
+		evalTarget := absTarget
+		var trailing []string
+		for {
+			if resolved, symErr := filepath.EvalSymlinks(evalTarget); symErr == nil {
+				for i := len(trailing) - 1; i >= 0; i-- {
+					resolved = filepath.Join(resolved, trailing[i])
+				}
+				evalTarget = resolved
+				break
+			}
+			parent := filepath.Dir(evalTarget)
+			if parent == evalTarget {
+				break
+			}
+			trailing = append(trailing, filepath.Base(evalTarget))
+			evalTarget = parent
+		}
+		rel, err := filepath.Rel(absJournalDir, evalTarget)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return "", fmt.Errorf("target_file must stay within the journal directory")
 		}
 		return absTarget, nil
@@ -682,11 +726,14 @@ func writeSingleLedgerEntry(sb *strings.Builder, db *gorm.DB, baseAcc string, tx
 			if matched, _ := matchAccount(db, acc); matched != "" {
 				acc = matched
 			}
-			spAmt := math.Abs(sp.Amount)
-			if isDebit {
-				sb.WriteString(fmt.Sprintf("  %-40s   %.2f %s\n", acc, spAmt, commodity))
+			spAmt := sp.Amount
+			if !isDebit {
+				spAmt = -spAmt
+			}
+			if spAmt < 0 {
+				sb.WriteString(fmt.Sprintf("  %-40s  -%.2f %s\n", acc, math.Abs(spAmt), commodity))
 			} else {
-				sb.WriteString(fmt.Sprintf("  %-40s  -%.2f %s\n", acc, spAmt, commodity))
+				sb.WriteString(fmt.Sprintf("  %-40s   %.2f %s\n", acc, spAmt, commodity))
 			}
 		}
 		if isDebit {
@@ -826,6 +873,9 @@ func HandleApprovePendingImports(_ *gorm.DB) gin.HandlerFunc {
 			}
 			byFile[it.FileName] = append(byFile[it.FileName], it.BeginLine)
 		}
+
+		journalFileMu.Lock()
+		defer journalFileMu.Unlock()
 
 		approvedCount := 0
 		for fileName, lineNums := range byFile {

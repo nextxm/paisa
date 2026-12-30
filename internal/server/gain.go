@@ -467,7 +467,7 @@ func postingValueInCurrency(db *gorm.DB, p posting.Posting, date time.Time, curr
 	if nativePrice, nativeQuote, ok := service.GetNativeUnitPrice(db, p.Commodity, date); ok && nativeQuote == currency && !nativePrice.IsZero() {
 		return p.Quantity.Mul(nativePrice)
 	}
-	return service.GetMarketPrice(db, p, date)
+	return decimal.Zero
 }
 
 func computeAssetCurrencyMetrics(
@@ -548,7 +548,7 @@ func computeAssetCurrencyMetrics(
 					if !price.Value.Equal(decimal.Zero) {
 						balance = balance.Add(rs.balanceUnits.Mul(price.Value).Div(rate))
 					} else {
-						balance = balance.Add(rs.balance.Div(rate))
+						balance = balance.Add(rs.balance)
 					}
 				} else {
 					balance = balance.Add(rs.balance)

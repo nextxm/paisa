@@ -124,6 +124,7 @@ func computePortfolioTradesFromPostings(
 		})
 
 		splitRatios := collectSplitTxRatios(db, sorted)
+		cgByTx := loadCapitalGainsByTx(db, sorted)
 		appliedSplits := make(map[string]bool)
 		var available []posting.Posting
 
@@ -142,8 +143,8 @@ func computePortfolioTradesFromPostings(
 			}
 
 			sellQty := p.Quantity.Neg()
-			sellUnitPrice := p.Price()
-			if sellUnitPrice.IsZero() && !p.Amount.IsZero() && sellQty.GreaterThan(decimal.Zero) {
+			sellUnitPrice := resolveSellUnitPrice(p, cgByTx)
+			if len(cgByTx[p.TransactionID]) == 0 && sellUnitPrice.IsZero() && !p.Amount.IsZero() && sellQty.GreaterThan(decimal.Zero) {
 				sellUnitPrice = p.Amount.Abs().Div(sellQty)
 			}
 

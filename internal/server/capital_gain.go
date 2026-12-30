@@ -220,7 +220,17 @@ func netFYCapitalGainsTax(commodity config.Commodity, pairs []PostingPair) taxat
 		}
 	}
 
-	// India set-off: STCL offsets STCG then LTCG; LTCL offsets LTCG only.
+	// India set-off: STCL/SLAB losses offset each other first, then LTCG; LTCL offsets LTCG only.
+	if netSTCG.IsNegative() && netSlab.GreaterThan(decimal.Zero) {
+		offset := decimal.Min(netSTCG.Neg(), netSlab)
+		netSlab = netSlab.Sub(offset)
+		netSTCG = netSTCG.Add(offset)
+	}
+	if netSlab.IsNegative() && netSTCG.GreaterThan(decimal.Zero) {
+		offset := decimal.Min(netSlab.Neg(), netSTCG)
+		netSTCG = netSTCG.Sub(offset)
+		netSlab = netSlab.Add(offset)
+	}
 	if netSTCG.IsNegative() && netLTCG.GreaterThan(decimal.Zero) {
 		offset := decimal.Min(netSTCG.Neg(), netLTCG)
 		netLTCG = netLTCG.Sub(offset)

@@ -44,12 +44,13 @@ type NetworthProjectionScenario struct {
 }
 
 type NetworthProjectionRequest struct {
-	Years               int
-	ConservativeCAGR    decimal.Decimal
-	ExpectedCAGR        decimal.Decimal
-	OptimisticCAGR      decimal.Decimal
-	MonthlyContribution decimal.Decimal
-	SWR                 decimal.Decimal
+	Years                  int
+	ConservativeCAGR       decimal.Decimal
+	ExpectedCAGR           decimal.Decimal
+	OptimisticCAGR         decimal.Decimal
+	MonthlyContribution    decimal.Decimal
+	HasMonthlyContribution bool
+	SWR                    decimal.Decimal
 }
 
 type historicalProjectionInputs struct {
@@ -111,6 +112,7 @@ func parseNetworthProjectionRequest(c *gin.Context) (NetworthProjectionRequest, 
 	if !parseDecimal("monthly_contribution", decimal.NewFromInt(-1000000000), decimal.NewFromInt(1000000000), &req.MonthlyContribution) {
 		return NetworthProjectionRequest{}, false
 	}
+	req.HasMonthlyContribution = c.Query("monthly_contribution") != ""
 	if !parseDecimal("swr", decimal.NewFromFloat(0.1), decimal.NewFromInt(20), &req.SWR) {
 		return NetworthProjectionRequest{}, false
 	}
@@ -121,7 +123,7 @@ func parseNetworthProjectionRequest(c *gin.Context) (NetworthProjectionRequest, 
 func GetNetworthProjection(db *gorm.DB, req NetworthProjectionRequest) gin.H {
 	inputs := getProjectionBaseInputs(db)
 	monthlyContribution := req.MonthlyContribution
-	if monthlyContribution.IsZero() {
+	if !req.HasMonthlyContribution && monthlyContribution.IsZero() {
 		monthlyContribution = inputs.MonthlyContribution
 	}
 
@@ -141,7 +143,10 @@ func GetNetworthProjection(db *gorm.DB, req NetworthProjectionRequest) gin.H {
 			if fireProgress.GreaterThan(decimal.NewFromInt(100)) {
 				fireProgress = decimal.NewFromInt(100)
 			}
-			if crossedDate, ok := firstCrossingDate(expected, targetCorpus); ok {
+			if inputs.CurrentNetworth.GreaterThanOrEqual(targetCorpus) {
+				zero := decimal.Zero
+				yearsToFIRE = &zero
+			} else if crossedDate, ok := firstCrossingDate(expected, targetCorpus); ok {
 				monthsToFire := monthDiff(now, crossedDate)
 				years := decimal.NewFromInt(int64(monthsToFire)).Div(decimal.NewFromInt(12)).Round(2)
 				yearsToFIRE = &years

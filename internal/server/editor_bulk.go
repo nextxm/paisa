@@ -90,6 +90,13 @@ func BulkReplaceHandler() gin.HandlerFunc {
 		}
 
 		journalPath := config.GetJournalPath()
+		if strings.TrimSpace(journalPath) == "" {
+			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "journal_path is not configured")
+			return
+		}
+		journalFileMu.Lock()
+		defer journalFileMu.Unlock()
+
 		dir := filepath.Dir(journalPath)
 		paths, err := doublestar.FilepathGlob(dir + "/**/*" + filepath.Ext(journalPath))
 		if err != nil {

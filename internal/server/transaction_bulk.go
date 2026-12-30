@@ -85,24 +85,35 @@ func addTagToHeaderLine(line string, tag string) (string, bool) {
 		return line, false
 	}
 	token := "#" + clean
-	for _, field := range strings.Fields(line) {
-		if field == token {
-			return line, false
-		}
-	}
 	dialect := config.GetConfig().LedgerCli
-	if dialect == "beancount" {
-		if idx := findUnquotedCommentIndex(line); idx >= 0 {
+	if idx := findUnquotedCommentIndex(line); idx >= 0 {
+		for _, field := range strings.Fields(line[idx:]) {
+			if field == token {
+				return line, false
+			}
+		}
+		if dialect == "beancount" {
+			// Also check unquoted Beancount tags before comment
+			for _, field := range strings.Fields(line[:idx]) {
+				if field == token {
+					return line, false
+				}
+			}
 			before := strings.TrimRight(line[:idx], " \t")
 			comment := line[idx:]
 			return before + " " + token + "  " + comment, true
 		}
 		return strings.TrimRight(line, " \t") + " " + token, true
 	}
-	// Ledger / hledger: tags belong in a ; comment so the payee is not mutated.
-	if idx := findUnquotedCommentIndex(line); idx >= 0 {
+	if dialect == "beancount" {
+		for _, field := range strings.Fields(line) {
+			if field == token {
+				return line, false
+			}
+		}
 		return strings.TrimRight(line, " \t") + " " + token, true
 	}
+	// Ledger / hledger: tags belong in a ; comment so the payee is not mutated.
 	return strings.TrimRight(line, " \t") + "  ; " + token, true
 }
 
@@ -112,17 +123,27 @@ func removeTagFromLine(line string, tag string) (string, bool) {
 		return line, false
 	}
 	token := "#" + clean
-	re := regexp.MustCompile(`(^|\s)` + regexp.QuoteMeta(token) + `(\s|$)`)
+	re := regexp.MustCompile(`(^|[ \t])` + regexp.QuoteMeta(token) + `([ \t]|$)`)
 	if !re.MatchString(line) {
 		return line, false
 	}
-	updated := re.ReplaceAllStringFunc(line, func(match string) string {
-		if strings.HasPrefix(match, " ") && strings.HasSuffix(match, " ") {
-			return " "
-		}
-		return ""
-	})
+	updated := line
+	for re.MatchString(updated) {
+		updated = re.ReplaceAllStringFunc(updated, func(match string) string {
+			hasPrefixWS := len(match) > 0 && (match[0] == ' ' || match[0] == '\t')
+			hasSuffixWS := len(match) > 0 && (match[len(match)-1] == ' ' || match[len(match)-1] == '\t')
+			if hasPrefixWS && hasSuffixWS {
+				return string(match[0])
+			}
+			return ""
+		})
+	}
 	updated = strings.TrimRight(updated, " \t")
+	if strings.HasSuffix(updated, ";") {
+		if idx := findUnquotedCommentIndex(updated); idx == len(updated)-1 {
+			updated = strings.TrimRight(updated[:idx], " \t")
+		}
+	}
 	return updated, updated != line
 }
 
@@ -248,6 +269,9 @@ func BulkTriageHandler() gin.HandlerFunc {
 			count           int
 		}
 		var staged []stagedFileEdit
+
+		journalFileMu.Lock()
+		defer journalFileMu.Unlock()
 
 		for fileName, items := range byFile {
 			fullPath, err := resolveJournalSubPath(fileName)

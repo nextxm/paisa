@@ -15,7 +15,9 @@ import (
 )
 
 func TestGetTaxLots_UnifiedRealizedUnrealizedAndCountdown(t *testing.T) {
+	loadTestConfig(t, false)
 	db := openTestDB(t)
+	cache.Clear()
 
 	asOf := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
 
@@ -63,6 +65,7 @@ func TestGetTaxLots_UnifiedRealizedUnrealizedAndCountdown(t *testing.T) {
 		Value:          decimal.NewFromInt(700),
 		Date:           asOf,
 	}).Error)
+	cache.Clear()
 
 	resIN := GetTaxLots(db, "IN", "", asOf)
 	assert.Equal(t, JurisdictionIN, resIN.Jurisdiction)

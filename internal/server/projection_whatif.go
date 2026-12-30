@@ -79,5 +79,23 @@ func scenarioOverridesToMap(req SimulateRequest) map[string]decimal.Decimal {
 	if req.SWR != nil {
 		overrides["swr"] = decimal.NewFromFloat(*req.SWR)
 	}
+	if req.AnnualExpenses != nil {
+		overrides["annual_expenses"] = decimal.NewFromFloat(*req.AnnualExpenses)
+	}
+	if req.RealTerms {
+		overrides["real_terms"] = decimal.NewFromInt(1)
+	}
+	if req.WithdrawalTaxDragPct > 0 {
+		overrides["withdrawal_tax_drag_pct"] = decimal.NewFromFloat(req.WithdrawalTaxDragPct)
+	}
+	if req.PostFIREMonthlyIncome > 0 {
+		overrides["post_fire_monthly_income"] = decimal.NewFromFloat(req.PostFIREMonthlyIncome)
+	}
+	if req.GlidePathReturnPct > 0 {
+		overrides["glide_path_return_pct"] = decimal.NewFromFloat(req.GlidePathReturnPct)
+	}
+	if req.GlidePathVolatilityPct > 0 {
+		overrides["glide_path_volatility_pct"] = decimal.NewFromFloat(req.GlidePathVolatilityPct)
+	}
 	return overrides
 }

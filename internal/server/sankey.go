@@ -350,6 +350,21 @@ func GetSankeyHandler(db *gorm.DB, c *gin.Context) {
 	postings, hasUnconvertible := normalizeSankeyCurrency(db, postings, currency)
 
 	nodes, links := computeSankeyGraph(postings)
+
+	// Derive totals from full links before ExpenseOnly filtering so TotalInflow is preserved.
+	totalInflow := decimal.Zero
+	totalOutflow := decimal.Zero
+	for _, l := range links {
+		srcKind := classifySankeyAccount(l.Source)
+		dstKind := classifySankeyAccount(l.Target)
+		if srcKind == SankeyKindIncome {
+			totalInflow = totalInflow.Add(l.Value)
+		}
+		if dstKind == SankeyKindExpense {
+			totalOutflow = totalOutflow.Add(l.Value)
+		}
+	}
+
 	if q.ExpenseOnly {
 		filteredLinks := make([]SankeyLink, 0, len(links))
 		activeNodes := make(map[string]bool)
@@ -368,20 +383,6 @@ func GetSankeyHandler(db *gorm.DB, c *gin.Context) {
 			}
 		}
 		nodes = filteredNodes
-	}
-
-	// Derive totals from links for the meta block.
-	totalInflow := decimal.Zero
-	totalOutflow := decimal.Zero
-	for _, l := range links {
-		srcKind := classifySankeyAccount(l.Source)
-		dstKind := classifySankeyAccount(l.Target)
-		if srcKind == SankeyKindIncome {
-			totalInflow = totalInflow.Add(l.Value)
-		}
-		if dstKind == SankeyKindExpense {
-			totalOutflow = totalOutflow.Add(l.Value)
-		}
 	}
 
 	c.JSON(http.StatusOK, SankeyResponse{

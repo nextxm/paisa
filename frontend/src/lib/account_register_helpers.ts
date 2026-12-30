@@ -107,7 +107,12 @@ export function buildAccountRegister(
     const aCredit = txAccountAmount(a) > 0;
     const bCredit = txAccountAmount(b) > 0;
     if (aCredit !== bCredit) return aCredit ? -1 : 1;
-    return Number(a.id || 0) - Number(b.id || 0);
+    const na = Number(a.id);
+    const nb = Number(b.id);
+    if (Number.isFinite(na) && Number.isFinite(nb)) {
+      return na - nb;
+    }
+    return String(a.id ?? "").localeCompare(String(b.id ?? ""));
   });
 
   let running = 0;
@@ -123,9 +128,11 @@ export function buildAccountRegister(
     let txAmount = 0;
     let status = (tx.status || "").trim();
     for (const p of matching) {
-      txAmount += postingActualAmount(p);
       if (!primaryCommodity && p.commodity) {
         primaryCommodity = p.commodity;
+      }
+      if (!p.commodity || !primaryCommodity || p.commodity === primaryCommodity) {
+        txAmount += postingActualAmount(p);
       }
       if (!status && p.status) {
         status = p.status.trim();

@@ -108,3 +108,73 @@ func TestGetLiquidityForecastAsOf_HorizonClampingAndInactiveExclusion(t *testing
 	clampedHorizon := GetLiquidityForecastAsOf(db, 365, asOf)
 	assert.Equal(t, 180, clampedHorizon.HorizonDays)
 }
+
+func TestGetDebtPayoffAsOf_NonConvergentMinPayment(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+accounts:
+  - name: Liabilities:CreditCard:HighAPR
+    interest_rate: 36.0
+    min_payment: 100
+`), ""))
+	db := openTestDB(t)
+	cache.Clear()
+
+	asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&posting.Posting{
+		ID:            1,
+		TransactionID: "cc-1",
+		Account:       "Liabilities:CreditCard:HighAPR",
+		Commodity:     "INR",
+		Quantity:      decimal.NewFromInt(-100000),
+		Amount:        decimal.NewFromInt(-100000),
+		Date:          asOf,
+	}).Error)
+
+	// Monthly interest is 3000 > min_payment 100, so it cannot converge
+	res := GetDebtPayoffAsOf(db, 0, 12.0, asOf)
+	assert.Equal(t, -1, res.Avalanche.MonthsToPayoff)
+	assert.Equal(t, "", res.Avalanche.PayoffDate)
+}
+
+func TestGetLiquidityForecastAsOf_NoDoubleCountUnpaidCC(t *testing.T) {
+	loadTestConfig(t, false)
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+credit_cards:
+  - account: Liabilities:CreditCard:HDFC
+    credit_limit: 100000
+    statement_end_day: 15
+    due_day: 5
+    network: visa
+    number: "4242"
+    expiration_date: "2029-12-31"
+`), ""))
+	db := openTestDB(t)
+	cache.Clear()
+
+	asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&[]posting.Posting{
+		{ID: 1, TransactionID: "chk", Account: "Assets:Checking:Bank", Commodity: "INR", Quantity: decimal.NewFromInt(50000), Amount: decimal.NewFromInt(50000), Date: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)},
+		// Cycle 2026-05 (statement end May 15, due Jun 5): 10,000
+		{ID: 2, TransactionID: "cc1", Account: "Liabilities:CreditCard:HDFC", Commodity: "INR", Quantity: decimal.NewFromInt(-10000), Amount: decimal.NewFromInt(-10000), Date: time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC)},
+		// Cycle 2026-06 (statement end Jun 15, due Jul 5): +5,000 (cumulative 15,000)
+		{ID: 3, TransactionID: "cc2", Account: "Liabilities:CreditCard:HDFC", Commodity: "INR", Quantity: decimal.NewFromInt(-5000), Amount: decimal.NewFromInt(-5000), Date: time.Date(2026, 5, 25, 0, 0, 0, 0, time.UTC)},
+	}).Error)
+
+	fc := GetLiquidityForecastAsOf(db, 90, asOf)
+	ccOutflow := decimal.Zero
+	for _, ev := range fc.Events {
+		if ev.Source == "credit_card" {
+			ccOutflow = ccOutflow.Add(ev.Amount.Abs())
+		}
+	}
+	assert.True(t, ccOutflow.Equal(decimal.NewFromInt(15000)), "expected incremental CC outflows totaling 15000, got %s", ccOutflow)
+}

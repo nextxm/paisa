@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -271,10 +272,10 @@ func parseTransactionFilters(c *gin.Context) transactionFilters {
 		Tag:       strings.TrimPrefix(strings.TrimSpace(c.Query("tag")), "#"),
 	}
 
-	if v, err := strconv.ParseFloat(c.Query("amount_min"), 64); err == nil {
+	if v, err := strconv.ParseFloat(c.Query("amount_min"), 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
 		filters.AmountMin = lo.ToPtr(v)
 	}
-	if v, err := strconv.ParseFloat(c.Query("amount_max"), 64); err == nil {
+	if v, err := strconv.ParseFloat(c.Query("amount_max"), 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
 		filters.AmountMax = lo.ToPtr(v)
 	}
 	if v, err := time.ParseInLocation("2006-01-02", c.Query("date_from"), config.TimeZone()); err == nil {

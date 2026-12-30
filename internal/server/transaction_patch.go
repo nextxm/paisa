@@ -99,8 +99,13 @@ func normalizeEndLine(lines []string, beginLine, endLine int) int {
 	if config.GetConfig().LedgerCli == "beancount" && endLine > beginLine {
 		if endLine == len(lines)+1 {
 			endLine--
-		} else if endLine <= len(lines) && (strings.TrimSpace(lines[endLine-1]) == "" || isTransactionHeaderLine(lines[endLine-1])) {
-			endLine--
+		} else if endLine <= len(lines) {
+			line := lines[endLine-1]
+			trimmed := strings.TrimSpace(line)
+			isIndented := len(line) > 0 && (line[0] == ' ' || line[0] == '\t')
+			if trimmed == "" || isTransactionHeaderLine(line) || !isIndented {
+				endLine--
+			}
 		}
 	}
 	return clampEndLine(beginLine, endLine, len(lines))
@@ -191,6 +196,9 @@ func PatchTransactionHandler(_ *gorm.DB) gin.HandlerFunc {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, err.Error())
 			return
 		}
+
+		journalFileMu.Lock()
+		defer journalFileMu.Unlock()
 
 		fileStat, err := os.Stat(filePath)
 		if err != nil {

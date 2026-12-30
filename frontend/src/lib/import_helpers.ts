@@ -139,7 +139,7 @@ export function parseCSVText(text: string, delimiter = ","): string[][] {
       } else {
         currentField += ch;
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && currentField === "") {
       inQuotes = true;
     } else if (ch === delim) {
       currentRow.push(currentField);
@@ -354,7 +354,8 @@ export function renderTemplatePreview(
   hb.registerHelper("round", (v: unknown, opts: Handlebars.HelperOptions) => {
     const n = parseNumericAmount(v);
     if (n === null) return "";
-    const p = Math.min(Math.max(Number(opts?.hash?.precision ?? 0), 0), 20);
+    const rawPrecision = Number(opts?.hash?.precision ?? 0);
+    const p = Number.isFinite(rawPrecision) ? Math.min(Math.max(Math.trunc(rawPrecision), 0), 20) : 0;
     return n.toFixed(p);
   });
   hb.registerHelper("and", (...args: unknown[]) => args.slice(0, -1).every(Boolean));
@@ -404,11 +405,19 @@ export function renderTemplatePreview(
     "textRange",
     (fromCol: string, toCol: string, opts: Handlebars.HelperOptions) => {
       const row = (opts.data?.root?.ROW as Record<string, string>) || {};
+      const start = String(fromCol || "").toUpperCase();
+      const end = String(toCol || "").toUpperCase();
+      if (!/^[A-Z]+$/.test(start) || !/^[A-Z]+$/.test(end)) {
+        return "";
+      }
+      if (start.length > end.length || (start.length === end.length && start > end)) {
+        return "";
+      }
       const cells: string[] = [];
-      let current = fromCol;
+      let current = start;
       for (let i = 0; i < 1000; i++) {
         cells.push(row[current] || "");
-        if (current === toCol) break;
+        if (current === end) break;
         current = nextChar(current);
       }
       return cells.join(String(opts?.hash?.separator || " "));
@@ -444,25 +453,39 @@ export function renderTemplatePreview(
     return null;
   });
   hb.registerHelper("findAbove", (col: string, opts: Handlebars.HelperOptions) => {
-    const re = new RegExp(String(opts?.hash?.regexp || ".+"));
+    let re: RegExp;
+    try {
+      re = new RegExp(String(opts?.hash?.regexp || ".+"));
+    } catch {
+      return null;
+    }
     const sheet = (opts.data?.root?.SHEET as Array<Record<string, string>>) || [];
     let i = Number(opts.data?.root?.ROW?.index ?? 0) - 1;
     while (i >= 0) {
       const cell = sheet[i]?.[col] || "";
       const m = cell.match(re);
-      if (m) return opts?.hash?.group ? m[Number(opts.hash.group)] : cell;
+      if (m) {
+        return opts?.hash?.group !== undefined ? (m[Number(opts.hash.group)] ?? "") : cell;
+      }
       i--;
     }
     return null;
   });
   hb.registerHelper("findBelow", (col: string, opts: Handlebars.HelperOptions) => {
-    const re = new RegExp(String(opts?.hash?.regexp || ".+"));
+    let re: RegExp;
+    try {
+      re = new RegExp(String(opts?.hash?.regexp || ".+"));
+    } catch {
+      return null;
+    }
     const sheet = (opts.data?.root?.SHEET as Array<Record<string, string>>) || [];
     let i = Number(opts.data?.root?.ROW?.index ?? 0) + 1;
     while (i < sheet.length) {
       const cell = sheet[i]?.[col] || "";
       const m = cell.match(re);
-      if (m) return opts?.hash?.group ? m[Number(opts.hash.group)] : cell;
+      if (m) {
+        return opts?.hash?.group !== undefined ? (m[Number(opts.hash.group)] ?? "") : cell;
+      }
       i++;
     }
     return null;
@@ -510,14 +533,17 @@ export function generateLedgerText(
     const dateFormatted = tx.date.replaceAll("/", "-");
     const shortNote = extractShortNote(tx.payee, tx.memo) || "Transaction";
     const curr = (tx.currency || defaultCurrency || "INR").trim();
-    const amtStr = `${Number(tx.amount || 0).toFixed(2)} ${curr}`;
+    const rawAmt = Number(tx.amount || 0);
+    const absAmt = Math.abs(rawAmt);
+    const effectiveDebit = rawAmt < 0 ? !tx.is_debit : Boolean(tx.is_debit);
+    const amtStr = `${absAmt.toFixed(2)} ${curr}`;
     const tagStr = tx.tags && tx.tags.length > 0 ? `  ; ${tx.tags.join(" ")}` : "";
     const flag = flagForReview || tx.flag_for_review ? "!" : "*";
 
     lines.push(`${dateFormatted} ${flag} ${JSON.stringify(shortNote)}${tagStr}`);
     if (tx.units && tx.units > 0 && tx.commodity) {
-      const unitPrice = tx.price && tx.price > 0 ? tx.price : Number(tx.amount || 0) / tx.units;
-      const isSell = tx.action === "sell" || !tx.is_debit;
+      const unitPrice = tx.price && tx.price > 0 ? tx.price : absAmt / tx.units;
+      const isSell = tx.action === "sell" || !effectiveDebit;
       const acc = (tx.selected_account || "Assets:Investments").padEnd(40);
       if (isSell) {
         lines.push(
@@ -534,17 +560,21 @@ export function generateLedgerText(
       return;
     }
     if (tx.splits && tx.splits.length > 0) {
-      const sign = tx.is_debit ? "" : "-";
       for (const sp of tx.splits) {
         if (!sp.account?.trim()) continue;
-        const spAmt = `${sign}${Math.abs(Number(sp.amount || 0)).toFixed(2)} ${curr}`;
+        const rawSp = Number(sp.amount || 0);
+        const signedSp = effectiveDebit ? rawSp : -rawSp;
+        const spAmt =
+          signedSp < 0
+            ? `-${Math.abs(signedSp).toFixed(2)} ${curr}`
+            : `${signedSp.toFixed(2)} ${curr}`;
         lines.push(`    ${sp.account.trim().padEnd(40)}  ${spAmt}`);
       }
-      lines.push(`    ${baseAccount.padEnd(40)}  ${tx.is_debit ? "-" : ""}${amtStr}`);
+      lines.push(`    ${baseAccount.padEnd(40)}  ${effectiveDebit ? "-" : ""}${amtStr}`);
       lines.push("");
       return;
     }
-    if (tx.is_debit) {
+    if (effectiveDebit) {
       lines.push(`    ${baseAccount.padEnd(40)}  -${amtStr}`);
       lines.push(`    ${(tx.selected_account || "Expenses:Unknown").padEnd(40)}   ${amtStr}`);
     } else {
@@ -570,8 +600,8 @@ export function generateLedgerText(
         continue;
       }
       const [date, curr] = key.split("__");
-      const allDebits = txs.every((t) => Boolean(t.is_debit));
-      const allCredits = txs.every((t) => !t.is_debit);
+      const allDebits = txs.every((t) => (Number(t.amount || 0) < 0 ? !t.is_debit : Boolean(t.is_debit)));
+      const allCredits = txs.every((t) => (Number(t.amount || 0) < 0 ? Boolean(t.is_debit) : !t.is_debit));
       const anyFlagged = flagForReview || txs.some((t) => Boolean(t.flag_for_review));
       const flag = anyFlagged ? "!" : "*";
       const desc = allDebits
@@ -581,23 +611,25 @@ export function generateLedgerText(
           : `Consolidated Entries (${txs.length} items)`;
 
       lines.push(`${date.replaceAll("/", "-")} ${flag} ${JSON.stringify(desc)}`);
-      let netDebit = 0;
+      let netDebitCents = 0;
       for (const tx of txs) {
-        const amt = Number(tx.amount || 0);
-        const isDebit = Boolean(tx.is_debit);
-        netDebit += isDebit ? amt : -amt;
+        const rawAmt = Number(tx.amount || 0);
+        const absCents = Math.round(Math.abs(rawAmt) * 100);
+        const isDebit = rawAmt < 0 ? !tx.is_debit : Boolean(tx.is_debit);
+        netDebitCents += isDebit ? absCents : -absCents;
         const fallbackAcc = isDebit ? "Expenses:Unknown" : "Income:Unknown";
         const acc = (tx.selected_account || fallbackAcc).padEnd(40);
-        const amtStr = isDebit ? `${amt.toFixed(2)} ${curr}` : `-${amt.toFixed(2)} ${curr}`;
+        const absStr = (absCents / 100).toFixed(2);
+        const amtStr = isDebit ? `${absStr} ${curr}` : `-${absStr} ${curr}`;
         let note = extractShortNote(tx.payee, tx.memo);
         if (tx.tags && tx.tags.length > 0) {
           note = note ? `${note} (${tx.tags.join(" ")})` : tx.tags.join(" ");
         }
         lines.push(`    ${acc}   ${amtStr}${note ? `  ; ${note}` : ""}`);
       }
-      if (Math.abs(netDebit) >= 0.005) {
-        const baseAmt =
-          netDebit > 0 ? `-${netDebit.toFixed(2)} ${curr}` : `${(-netDebit).toFixed(2)} ${curr}`;
+      if (netDebitCents !== 0) {
+        const netAbsStr = (Math.abs(netDebitCents) / 100).toFixed(2);
+        const baseAmt = netDebitCents > 0 ? `-${netAbsStr} ${curr}` : `${netAbsStr} ${curr}`;
         lines.push(`    ${baseAccount.padEnd(40)}  ${baseAmt}`);
       }
       lines.push("");

@@ -1,6 +1,7 @@
 package liabilities
 
 import (
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/accounting"
@@ -39,7 +40,11 @@ func GetInterestAsOf(db *gorm.DB, asOfDate time.Time) gin.H {
 	byAccount := lo.GroupBy(postings, func(p posting.Posting) string { return p.RestName(1) })
 	var interests []Interest
 	for account, ps := range byAccount {
-		es := lo.Filter(expenses, func(e posting.Posting, _ int) bool { return e.RestName(1) == "Interest:"+account })
+		interestAccount := "Interest:" + account
+		es := lo.Filter(expenses, func(e posting.Posting, _ int) bool {
+			r := e.RestName(1)
+			return r == interestAccount || strings.HasPrefix(interestAccount, r+":")
+		})
 		ps = append(ps, es...)
 		interests = append(interests, Interest{Account: "Liabilities:" + account, APR: service.APRAsOf(db, ps, asOfDate), OverviewTimeline: computeOverviewTimelineAsOf(db, ps, asOfDate)})
 	}

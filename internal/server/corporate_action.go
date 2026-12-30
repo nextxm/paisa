@@ -14,6 +14,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
 	"github.com/ananthakumaran/paisa/internal/service"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 	log "github.com/sirupsen/logrus"
@@ -81,7 +82,7 @@ func parseNonNegativeDecimal(raw string) (decimal.Decimal, error) {
 }
 
 func computeOpenPositionAsOf(db *gorm.DB, account, commodity string, asOf time.Time) (decimal.Decimal, decimal.Decimal) {
-	ps := query.Init(db).Account(account).Commodities([]config.Commodity{{Name: commodity}}).UntilDate(asOf).All()
+	ps := query.Init(db).Account(account).Commodities([]config.Commodity{{Name: commodity}}).UntilDate(utils.EndOfDay(asOf)).All()
 	if len(ps) == 0 {
 		return decimal.Zero, decimal.Zero
 	}

@@ -286,4 +286,30 @@ describe("import_helpers", () => {
     expect(res.matchCount).toBe(1);
     expect(res.overlappingRuleNames).toEqual(["Swiggy Dining"]);
   });
+
+  test("parseCSVText handles mid-field quotes and generateLedgerText avoids double negatives", () => {
+    const rows = parseCSVText('12" pizza,100\nCoffee,50');
+    expect(rows).toEqual([
+      ['12" pizza', "100"],
+      ["Coffee", "50"]
+    ]);
+
+    const txt = generateLedgerText(
+      [
+        {
+          date: "2026-04-10",
+          payee: "Refund",
+          amount: -50,
+          is_debit: true,
+          selected_account: "Expenses:Food"
+        }
+      ],
+      "Assets:Bank",
+      "INR",
+      false
+    );
+    expect(txt.includes("--50.00")).toBe(false);
+    expect(txt).toContain("-50.00 INR");
+  });
 });
+

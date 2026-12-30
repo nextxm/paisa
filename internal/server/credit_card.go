@@ -221,6 +221,7 @@ func computeBills(db *gorm.DB, creditCardConfig config.CreditCard, ps []posting.
 
 		transactionIDs := map[string]bool{}
 
+		var lastCreditDate *time.Time
 		for _, p := range grouped[month] {
 			// Use Quantity (original amount) instead of Amount (converted amount)
 			amount := p.Quantity
@@ -233,6 +234,8 @@ func computeBills(db *gorm.DB, creditCardConfig config.CreditCard, ps []posting.
 			if amount.IsPositive() {
 				creditsRunningBalance = creditsRunningBalance.Add(amount)
 				bill.Credits = bill.Credits.Add(amount)
+				d := p.Date
+				lastCreditDate = &d
 				for unpaidBill < len(bills) {
 					// Banks may round bills, leaving a remainder below one currency unit.
 					remaining := bills[unpaidBill].DebitsRunningBalance.Sub(creditsRunningBalance)
@@ -258,12 +261,19 @@ func computeBills(db *gorm.DB, creditCardConfig config.CreditCard, ps []posting.
 
 		bill.DebitsRunningBalance = debitsRunningBalance
 		bill.ClosingBalance = balance
+		if lastCreditDate != nil && debitsRunningBalance.Sub(creditsRunningBalance).LessThan(decimal.NewFromInt(1)) {
+			paidDate := *lastCreditDate
+			bill.PaidDate = &paidDate
+		}
 		bill.Transactions = lo.Map(lo.Keys(transactionIDs), func(id string, _ int) transaction.Transaction {
 			t, _ := transaction.GetById(db, id)
 			return t
 		})
 		accounting.SortTransactionAsc(bill.Transactions)
 		bills = append(bills, bill)
+		if bill.PaidDate != nil && unpaidBill == len(bills)-1 {
+			unpaidBill++
+		}
 	}
 
 	return bills

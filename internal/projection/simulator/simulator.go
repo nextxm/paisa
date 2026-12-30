@@ -279,6 +279,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 					if balance >= inflatedAmount {
 						balance -= inflatedAmount
 					} else {
+						balance = 0
 						goalFailed[g.goalID] = true
 					}
 				}
@@ -339,7 +340,7 @@ func Run(cfg SimulationConfig) SimulationResult {
 				idx = cfg.Iterations - 1
 			}
 			val := monthBalances[idx]
-			if cfg.RealTerms && globalInflationAnnual > 0 {
+			if cfg.RealTerms && globalInflationAnnual != 0 {
 				deflator := math.Pow(1+globalInflationAnnual, float64(m+1)/12.0)
 				if deflator > 0 {
 					val = val / deflator

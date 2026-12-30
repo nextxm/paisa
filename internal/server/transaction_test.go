@@ -476,3 +476,22 @@ func TestGetTransactionsHandler_ActualCurrencyRunningBalance(t *testing.T) {
 	assert.Equal(t, 100.0, resp.RunningBalanceByCommodity["tx1"]["USD"])
 	assert.Equal(t, 85.0, resp.RunningBalanceByCommodity["tx2"]["USD"])
 }
+
+func TestGetTransactionsHandler_IgnoresNaNAndInfAmountFilters(t *testing.T) {
+	db := openTestDB(t)
+	gin.SetMode(gin.TestMode)
+
+	d1 := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
+	seedTransactions(t, db, []posting.Posting{
+		{TransactionID: "tx1", Date: d1, Payee: "Coffee", Account: "expenses:food", Quantity: decimal.NewFromInt(100), Amount: decimal.NewFromInt(100), Commodity: "INR"},
+		{TransactionID: "tx1", Date: d1, Payee: "Coffee", Account: "assets:checking", Quantity: decimal.NewFromInt(-100), Amount: decimal.NewFromInt(-100), Commodity: "INR"},
+	})
+
+	r := buildTransactionRouter(t, db)
+	req := httptest.NewRequest(http.MethodGet, "/api/transaction?amount_min=NaN&amount_max=Inf", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	body := decodeTransactionResponse(t, rec)
+	assert.Len(t, body.Transactions, 1)
+}

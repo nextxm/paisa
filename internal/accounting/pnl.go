@@ -29,7 +29,7 @@ func balancePostings(postings []posting.Posting) []PostingPair {
 		pending = pending[1:]
 		found := false
 		for i, p := range pending {
-			if pair.Posting.Commodity == p.Commodity && pair.Posting.Quantity.Neg().Equal(p.Quantity) {
+			if pair.Posting.Commodity == p.Commodity && pair.Posting.Quantity.Neg().Equal(p.Quantity) && (!p.Quantity.IsZero() || pair.Posting.Amount.Neg().Equal(p.Amount)) {
 				pair.CounterPosting = p
 				pending = slices.Delete(pending, i, i+1)
 				pairs = append(pairs, pair)

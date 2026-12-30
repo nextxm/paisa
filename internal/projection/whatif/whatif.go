@@ -57,6 +57,18 @@ func ApplyOverrides(base simulator.SimulationConfig, overrides map[string]decima
 			cfg.InflationRate = value
 		case "swr":
 			cfg.SWR = value
+		case "annual_expenses":
+			cfg.AnnualExpenses = value
+		case "real_terms":
+			cfg.RealTerms = value.GreaterThan(decimal.Zero)
+		case "withdrawal_tax_drag_pct":
+			cfg.WithdrawalTaxDragPct = value
+		case "post_fire_monthly_income":
+			cfg.PostFIREMonthlyIncome = value
+		case "glide_path_return_pct":
+			cfg.GlidePathReturnPct = value
+		case "glide_path_volatility_pct":
+			cfg.GlidePathVolatilityPct = value
 		}
 	}
 	return cfg

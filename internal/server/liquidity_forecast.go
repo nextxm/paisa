@@ -130,12 +130,17 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 			continue
 		}
 		summary := buildCreditCard(db, ccCfg, ps, false)
+		scheduledBalance := decimal.Zero
 		for _, bill := range summary.Bills {
 			if bill.PaidDate != nil || !bill.ClosingBalance.GreaterThan(decimal.Zero) {
 				continue
 			}
+			incremental := bill.ClosingBalance.Sub(scheduledBalance)
+			if !incremental.GreaterThan(decimal.Zero) {
+				continue
+			}
 			if bill.DueDate.After(asOfDate) && !bill.DueDate.After(projectionEnd) {
-				billAmt := bill.ClosingBalance
+				billAmt := incremental
 				if bill.Currency != "" && bill.Currency != defaultCurrency {
 					rate, ok := service.GetRate(db, bill.Currency, defaultCurrency, asOfDate)
 					if !ok {
@@ -145,6 +150,7 @@ func GetLiquidityForecastAsOf(db *gorm.DB, horizonDays int, asOfDate time.Time) 
 						billAmt = billAmt.Mul(rate)
 					}
 				}
+				scheduledBalance = bill.ClosingBalance
 				rawEvents = append(rawEvents, rawEvent{
 					date:   bill.DueDate,
 					label:  "CC Due: " + ccCfg.Account,

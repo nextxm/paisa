@@ -42,7 +42,7 @@ func parseExplicitLotSpec(sell posting.Posting) explicitLotSpec {
 			}
 		}
 		if rawCost := strings.TrimSpace(sell.Metadata["lot_cost"]); rawCost != "" {
-			if d, err := decimal.NewFromString(rawCost); err == nil && d.GreaterThan(decimal.Zero) {
+			if d, err := decimal.NewFromString(rawCost); err == nil && d.GreaterThanOrEqual(decimal.Zero) {
 				spec.UnitCost = &d
 			}
 		}
@@ -68,7 +68,7 @@ func parseExplicitLotSpec(sell posting.Posting) explicitLotSpec {
 			// Remove date token first so year isn't parsed as cost
 			cleaned := reISODate.ReplaceAllString(inner, "")
 			if nm := reNumberToken.FindStringSubmatch(cleaned); len(nm) == 2 {
-				if d, err := decimal.NewFromString(nm[1]); err == nil && d.GreaterThan(decimal.Zero) {
+				if d, err := decimal.NewFromString(nm[1]); err == nil && d.GreaterThanOrEqual(decimal.Zero) {
 					spec.UnitCost = &d
 				}
 			}

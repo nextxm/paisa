@@ -50,7 +50,7 @@ func buildProjectionSimulationConfig(db *gorm.DB, req SimulateRequest) (dna.Fina
 
 	cfg := simulator.DefaultConfig()
 	cfg.StartDate = utils.ToDate(utils.Now())
-	if req.UseInvestableNetworth && !profile.InvestableNetworth.IsZero() {
+	if req.UseInvestableNetworth {
 		cfg.CurrentNetworth = profile.InvestableNetworth
 	} else {
 		cfg.CurrentNetworth = profile.CurrentNetworth

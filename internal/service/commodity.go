@@ -253,9 +253,21 @@ func lookupDirectRate(base, quote string, date time.Time) (price.Price, bool) {
 	// For exchange rates, we use the end of the day as pivot to handle
 	// fetch race conditions between commodities and FX rates on the same day.
 	pivot := utils.EndOfDay(date)
-	p := utils.BTreeDescendFirstLessOrEqual(pt, price.Price{Date: pivot, QuoteCommodity: quote})
-	if p.Value.IsZero() {
+	seekKey := price.Price{Date: pivot.Add(time.Nanosecond)}
+	var best price.Price
+	pt.DescendLessOrEqual(seekKey, func(item btree.Item) bool {
+		p := item.(price.Price)
+		if p.Date.After(pivot) {
+			return true
+		}
+		if !p.Value.IsZero() {
+			best = p
+			return false
+		}
+		return true
+	})
+	if best.Value.IsZero() {
 		return price.Price{}, false
 	}
-	return p, true
+	return best, true
 }

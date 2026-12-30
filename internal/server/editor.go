@@ -38,8 +38,10 @@ func GetFiles(db *gorm.DB) gin.H {
 	accounts, payees, commodities := collectEditorMetadata(orderedPostings)
 
 	path := config.GetJournalPath()
-
 	files := []*LedgerFile{}
+	if strings.TrimSpace(path) == "" {
+		return gin.H{"files": files, "accounts": accounts, "payees": payees, "commodities": commodities}
+	}
 	dir := filepath.Dir(path)
 	paths, _ := doublestar.FilepathGlob(dir + "/**/*" + filepath.Ext(path))
 
@@ -143,10 +145,13 @@ func SaveFile(db *gorm.DB, file LedgerFile) gin.H {
 	dir := filepath.Dir(path)
 
 	filePath, err := utils.BuildSubPath(dir, file.Name)
-	if err != nil {
+	if err != nil || filePath == filepath.Clean(dir) {
 		log.Warn(err)
 		return gin.H{"errors": errors, "saved": false, "message": "Invalid file name"}
 	}
+
+	journalFileMu.Lock()
+	defer journalFileMu.Unlock()
 
 	err = os.MkdirAll(filepath.Dir(filePath), 0700)
 	if err != nil {

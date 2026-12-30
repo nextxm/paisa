@@ -75,11 +75,13 @@ func computeBreakdown(db *gorm.DB, postings, expenses []posting.Posting) map[str
 		}, decimal.Zero)
 
 		repaid := lo.Reduce(ps, func(agg decimal.Decimal, p posting.Posting, _ int) decimal.Decimal {
-			if p.Amount.LessThan(decimal.Zero) {
-				return agg
-			} else {
+			if utils.IsExpenseInterestAccount(p.Account) {
 				return p.Amount.Add(agg)
 			}
+			if p.Amount.LessThan(decimal.Zero) {
+				return agg
+			}
+			return p.Amount.Add(agg)
 		}, decimal.Zero)
 
 		balance := lo.Reduce(ps, func(agg decimal.Decimal, p posting.Posting, _ int) decimal.Decimal {

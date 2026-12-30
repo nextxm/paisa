@@ -79,13 +79,20 @@ func buildXIRRCashflowsWithValue(
 	return cashflows
 }
 
+func postingTerminalMarketAmount(db *gorm.DB, p posting.Posting, asOfDate time.Time) decimal.Decimal {
+	if !p.MarketAmount.IsZero() {
+		return p.MarketAmount
+	}
+	return GetMarketPrice(db, p, asOfDate)
+}
+
 func buildXIRRCashflowsAt(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) []xirr.Cashflow {
 	return buildXIRRCashflowsWithValue(
 		db,
 		ps,
 		asOfDate,
 		func(p posting.Posting) decimal.Decimal { return GetMarketPrice(db, p, p.Date) },
-		func(p posting.Posting) decimal.Decimal { return p.MarketAmount },
+		func(p posting.Posting) decimal.Decimal { return postingTerminalMarketAmount(db, p, asOfDate) },
 	)
 }
 
@@ -106,7 +113,7 @@ func buildXIRRCashflowsInCurrencyAt(db *gorm.DB, ps []posting.Posting, currency 
 			if nativePrice, nativeQuote, ok := GetNativeUnitPrice(db, p.Commodity, p.Date); ok && nativeQuote == currency && !nativePrice.IsZero() {
 				return p.Quantity.Mul(nativePrice)
 			}
-			return GetMarketPrice(db, p, p.Date)
+			return decimal.Zero
 		},
 		func(p posting.Posting) decimal.Decimal {
 			if p.Commodity == currency {
@@ -116,9 +123,9 @@ func buildXIRRCashflowsInCurrencyAt(db *gorm.DB, ps []posting.Posting, currency 
 				return p.Quantity.Mul(nativePrice)
 			}
 			if hasAsOfRate && asOfRate.GreaterThan(decimal.Zero) {
-				return p.MarketAmount.Div(asOfRate)
+				return postingTerminalMarketAmount(db, p, asOfDate).Div(asOfRate)
 			}
-			return p.MarketAmount
+			return decimal.Zero
 		},
 	)
 }
@@ -199,7 +206,7 @@ func APR(db *gorm.DB, ps []posting.Posting) decimal.Decimal {
 func APRAsOf(db *gorm.DB, ps []posting.Posting, asOfDate time.Time) decimal.Decimal {
 	terminalDate := utils.ToDate(asOfDate)
 	marketAmount := utils.SumBy(ps, func(p posting.Posting) decimal.Decimal {
-		return p.MarketAmount
+		return postingTerminalMarketAmount(db, p, asOfDate)
 	})
 	cashflows := lo.Map(ps, func(p posting.Posting, _ int) xirr.Cashflow {
 		return xirr.Cashflow{Date: p.Date, Amount: GetMarketPrice(db, p, p.Date).Round(4).InexactFloat64()}

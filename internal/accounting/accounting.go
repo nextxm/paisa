@@ -24,19 +24,19 @@ type Balance struct {
 
 func Register(postings []posting.Posting) []Balance {
 	balances := make([]Balance, 0)
-	current := Balance{Quantity: decimal.Zero}
+	runningByCommodity := make(map[string]decimal.Decimal)
+	lastIdxByDayCommodity := make(map[string]int)
 	for _, p := range postings {
-		sameDay := p.Date.Equal(current.Date)
-		qty := p.Quantity
-		if current.Commodity == "" || current.Commodity == p.Commodity {
-			qty = qty.Add(current.Quantity)
+		qty := runningByCommodity[p.Commodity].Add(p.Quantity)
+		runningByCommodity[p.Commodity] = qty
+		b := Balance{Date: p.Date, Quantity: qty, Commodity: p.Commodity}
+		key := p.Date.Format("2006-01-02") + "|" + p.Commodity
+		if idx, exists := lastIdxByDayCommodity[key]; exists {
+			balances[idx] = b
+		} else {
+			lastIdxByDayCommodity[key] = len(balances)
+			balances = append(balances, b)
 		}
-		current = Balance{Date: p.Date, Quantity: qty, Commodity: p.Commodity}
-		if sameDay && len(balances) > 0 {
-			balances = balances[:len(balances)-1]
-		}
-		balances = append(balances, current)
-
 	}
 	return balances
 }
@@ -46,40 +46,36 @@ func FilterByGlob(postings []posting.Posting, accounts []string) []posting.Posti
 	if len(nonEmpty) == 0 {
 		return []posting.Posting{}
 	}
-	negatePresent := lo.SomeBy(nonEmpty, func(accountGlob string) bool {
-		return accountGlob[0] == '!'
-	})
-	var combine func(collection []string, predicate func(item string) bool) bool
-	if negatePresent {
-		combine = lo.EveryBy[string]
-	} else {
-		combine = lo.SomeBy[string]
+	var positiveGlobs, negativeGlobs []string
+	for _, g := range nonEmpty {
+		if g[0] == '!' {
+			negativeGlobs = append(negativeGlobs, g[1:])
+		} else {
+			positiveGlobs = append(positiveGlobs, g)
+		}
+	}
+
+	matchGlob := func(accountGlob string, p posting.Posting) bool {
+		account := p.Account
+		if service.IsCapitalGains(p) {
+			account = service.CapitalGainsSourceAccount(p.Account)
+		}
+		match, err := filepath.Match(accountGlob, account)
+		if err != nil {
+			log.WithError(err).WithField("glob", accountGlob).Warn("Invalid account glob used for filtering")
+			return false
+		}
+		return match
 	}
 
 	return lo.Filter(postings, func(p posting.Posting, _ int) bool {
-		return combine(nonEmpty, func(accountGlob string) bool {
-			negative := false
-
-			if accountGlob[0] == '!' {
-				negative = true
-				accountGlob = accountGlob[1:]
-			}
-
-			account := p.Account
-			if service.IsCapitalGains(p) {
-				account = service.CapitalGainsSourceAccount(p.Account)
-			}
-			match, err := filepath.Match(accountGlob, account)
-			if err != nil {
-				log.WithError(err).WithField("glob", accountGlob).Warn("Invalid account glob used for filtering")
-				match = false
-			}
-
-			if negative {
-				return !match
-			}
-			return match
-		})
+		if len(positiveGlobs) > 0 && !lo.SomeBy(positiveGlobs, func(g string) bool { return matchGlob(g, p) }) {
+			return false
+		}
+		if len(negativeGlobs) > 0 && lo.SomeBy(negativeGlobs, func(g string) bool { return matchGlob(g, p) }) {
+			return false
+		}
+		return true
 	})
 }
 
@@ -210,7 +206,7 @@ func RunningBalance(db *gorm.DB, postings []posting.Posting) []Point {
 		for commodity, cs := range accumulator {
 			if utils.IsCurrency(commodity) {
 				balance = balance.Add(cs.cost)
-			} else {
+			} else if !cs.units.IsZero() {
 				price := service.GetUnitPrice(db, commodity, start)
 				if !price.Value.Equal(decimal.Zero) {
 					balance = balance.Add(cs.units.Mul(price.Value))

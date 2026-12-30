@@ -1381,10 +1381,18 @@
           Corporate Action
         </button>
         {#if portfolioBenchmark}
+          {@const alphaNum = Number.isFinite(Number(portfolioBenchmark.alpha))
+            ? Number(portfolioBenchmark.alpha)
+            : 0}
           <div class="flex flex-wrap items-center gap-4 tabular-nums">
             <span>
               <span class="text-[var(--muted)]">{portfolioBenchmark.benchmark} XIRR:</span>
-              <strong class="ml-1">{Number(portfolioBenchmark.benchmark_xirr).toFixed(2)}%</strong>
+              <strong class="ml-1"
+                >{(Number.isFinite(Number(portfolioBenchmark.benchmark_xirr))
+                  ? Number(portfolioBenchmark.benchmark_xirr)
+                  : 0
+                ).toFixed(2)}%</strong
+              >
             </span>
             <button
               type="button"
@@ -1399,13 +1407,9 @@
             >
               <span class="text-[var(--muted)]">Portfolio Alpha:</span>
               <strong
-                class="ml-0.5 {Number(portfolioBenchmark.alpha) >= 0
-                  ? 'text-[var(--gain)]'
-                  : 'text-[var(--loss)]'}"
+                class="ml-0.5 {alphaNum >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}"
               >
-                {Number(portfolioBenchmark.alpha) >= 0 ? "+" : ""}{Number(
-                  portfolioBenchmark.alpha
-                ).toFixed(2)}%
+                {alphaNum >= 0 ? "+" : ""}{alphaNum.toFixed(2)}%
               </strong>
               <Info class="w-3 h-3 text-[var(--muted)]" />
             </button>
@@ -1429,7 +1433,10 @@
         <span>
           <span class="text-[var(--muted)]">Max DD:</span>
           <strong class="ml-1 text-[var(--loss)]"
-            >{Number(portfolioRisk.max_drawdown_pct).toFixed(2)}%</strong
+            >{(Number.isFinite(Number(portfolioRisk.max_drawdown_pct))
+              ? Number(portfolioRisk.max_drawdown_pct)
+              : 0
+            ).toFixed(2)}%</strong
           >
           {#if portfolioRisk.recovery_days > 0}
             <span class="text-[10px] text-[var(--muted)] ml-1"
@@ -1439,17 +1446,32 @@
         </span>
         <span>
           <span class="text-[var(--muted)]">Volatility:</span>
-          <strong class="ml-1">{Number(portfolioRisk.volatility_pct).toFixed(2)}%</strong>
+          <strong class="ml-1"
+            >{(Number.isFinite(Number(portfolioRisk.volatility_pct))
+              ? Number(portfolioRisk.volatility_pct)
+              : 0
+            ).toFixed(2)}%</strong
+          >
         </span>
         <span>
           <span class="text-[var(--muted)]">Sharpe:</span>
-          <strong class="ml-1">{Number(portfolioRisk.sharpe_ratio).toFixed(2)}</strong>
+          <strong class="ml-1"
+            >{(Number.isFinite(Number(portfolioRisk.sharpe_ratio))
+              ? Number(portfolioRisk.sharpe_ratio)
+              : 0
+            ).toFixed(2)}</strong
+          >
         </span>
         <span>
           <span class="text-[var(--muted)]">Sortino:</span>
-          <strong class="ml-1">{Number(portfolioRisk.sortino_ratio).toFixed(2)}</strong>
+          <strong class="ml-1"
+            >{(Number.isFinite(Number(portfolioRisk.sortino_ratio))
+              ? Number(portfolioRisk.sortino_ratio)
+              : 0
+            ).toFixed(2)}</strong
+          >
         </span>
-        {#if portfolioRisk.rolling_1y_pct != null}
+        {#if portfolioRisk.rolling_1y_pct != null && Number.isFinite(Number(portfolioRisk.rolling_1y_pct))}
           <span>
             <span class="text-[var(--muted)]">1Y:</span>
             <strong
@@ -1459,13 +1481,13 @@
             >
           </span>
         {/if}
-        {#if portfolioRisk.rolling_3y_pct != null}
+        {#if portfolioRisk.rolling_3y_pct != null && Number.isFinite(Number(portfolioRisk.rolling_3y_pct))}
           <span>
             <span class="text-[var(--muted)]">3Y CAGR:</span>
             <strong class="ml-1">{Number(portfolioRisk.rolling_3y_pct).toFixed(1)}%</strong>
           </span>
         {/if}
-        {#if portfolioRisk.rolling_5y_pct != null}
+        {#if portfolioRisk.rolling_5y_pct != null && Number.isFinite(Number(portfolioRisk.rolling_5y_pct))}
           <span>
             <span class="text-[var(--muted)]">5Y CAGR:</span>
             <strong class="ml-1">{Number(portfolioRisk.rolling_5y_pct).toFixed(1)}%</strong>
@@ -1477,6 +1499,7 @@
     {#if periodSummary}
       {@const wf = periodSummary.waterfall}
       {@const pGain = Number(wf.price_gain) || 0}
+      {@const pTwr = Number.isFinite(Number(periodSummary.twr)) ? Number(periodSummary.twr) : 0}
       <div
         class="rounded-xl bg-[var(--surface)] border border-[var(--accent)]/40 px-4 py-2.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs tabular-nums"
       >
@@ -1485,10 +1508,8 @@
         </span>
         <span>
           <span class="text-[var(--muted)]">Period TWR:</span>
-          <strong
-            class="ml-1 {periodSummary.twr >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}"
-          >
-            {periodSummary.twr >= 0 ? "+" : ""}{periodSummary.twr.toFixed(2)}%
+          <strong class="ml-1 {pTwr >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}">
+            {pTwr >= 0 ? "+" : ""}{pTwr.toFixed(2)}%
           </strong>
         </span>
         <span>

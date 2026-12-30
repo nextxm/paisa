@@ -107,14 +107,19 @@ func computeIncomeMetrics(db *gorm.DB, now time.Time) (annualIncome, growthRate 
 	// Most recent complete year's income (negated since Income postings are negative)
 	years := sortedYearKeys(yearlyIncome)
 	latestYear := years[len(years)-1]
+	isPartialCurrentYear := latestYear == now.Year() && !(now.Month() == time.December && now.Day() == 31)
+	if isPartialCurrentYear && len(years) >= 2 {
+		latestYear = years[len(years)-2]
+	}
 	annualIncome = yearlyIncome[latestYear].Neg()
 
 	// Compute CAGR if we have at least 2 years
 	if yearsCovered >= 2 {
 		oldestYear := years[0]
 		oldestIncome := yearlyIncome[oldestYear].Neg()
-		if oldestIncome.GreaterThan(decimal.Zero) {
-			growthRate = computeCAGR(oldestIncome, annualIncome, yearsCovered-1)
+		yearSpan := latestYear - oldestYear
+		if oldestIncome.GreaterThan(decimal.Zero) && yearSpan > 0 {
+			growthRate = computeCAGR(oldestIncome, annualIncome, yearSpan)
 		}
 	}
 
@@ -142,13 +147,18 @@ func computeExpenseMetrics(db *gorm.DB, now time.Time) (annualExpenses, growthRa
 
 	years := sortedYearKeys(yearlyExpenses)
 	latestYear := years[len(years)-1]
+	isPartialCurrentYear := latestYear == now.Year() && !(now.Month() == time.December && now.Day() == 31)
+	if isPartialCurrentYear && len(years) >= 2 {
+		latestYear = years[len(years)-2]
+	}
 	annualExpenses = yearlyExpenses[latestYear]
 
 	if yearsCovered >= 2 {
 		oldestYear := years[0]
 		oldestExpenses := yearlyExpenses[oldestYear]
-		if oldestExpenses.GreaterThan(decimal.Zero) {
-			growthRate = computeCAGR(oldestExpenses, annualExpenses, yearsCovered-1)
+		yearSpan := latestYear - oldestYear
+		if oldestExpenses.GreaterThan(decimal.Zero) && yearSpan > 0 {
+			growthRate = computeCAGR(oldestExpenses, annualExpenses, yearSpan)
 		}
 	}
 

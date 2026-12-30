@@ -87,7 +87,21 @@ func approvePendingLines(items []ApprovePendingItem) (int, error) {
 			if useCRLF {
 				sep = "\r\n"
 			}
-			if err := os.WriteFile(fullPath, []byte(strings.Join(lines, sep)), 0644); err != nil {
+			fileStat, statErr := os.Stat(fullPath)
+			perm := os.FileMode(0644)
+			if statErr == nil {
+				perm = fileStat.Mode().Perm()
+			}
+			newContent := strings.Join(lines, sep)
+			if errs, _, valErr := validateWithTempFile(fullPath, newContent); valErr != nil {
+				return approvedCount, fmt.Errorf("validation failed for %s: %w", fileName, valErr)
+			} else if len(errs) > 0 {
+				return approvedCount, fmt.Errorf("validation failed for %s: %s", fileName, errs[0].Message)
+			}
+			if _, bErr := createBackupSnapshot(fullPath, rawBytes, perm); bErr != nil {
+				return approvedCount, fmt.Errorf("failed to create backup for %s: %w", fileName, bErr)
+			}
+			if err := os.WriteFile(fullPath, []byte(newContent), perm); err != nil {
 				return approvedCount, fmt.Errorf("failed to write %s: %w", fileName, err)
 			}
 		}
@@ -108,6 +122,9 @@ func ReconcileAccountHandler() gin.HandlerFunc {
 			RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, "statement_date must be YYYY-MM-DD")
 			return
 		}
+
+		journalFileMu.Lock()
+		defer journalFileMu.Unlock()
 
 		dirty := false
 		defer func() {
@@ -143,6 +160,11 @@ func ReconcileAccountHandler() gin.HandlerFunc {
 				targetPath = resolved
 			}
 
+			fileStat, statErr := os.Stat(targetPath)
+			perm := os.FileMode(0644)
+			if statErr == nil {
+				perm = fileStat.Mode().Perm()
+			}
 			rawBytes, err := os.ReadFile(targetPath)
 			if err != nil {
 				RespondError(c, http.StatusNotFound, ErrCodeInvalidRequest, "failed to read target journal file")
@@ -162,7 +184,19 @@ func ReconcileAccountHandler() gin.HandlerFunc {
 				req.StatementBalance,
 				req.Currency,
 			)
-			if err := os.WriteFile(targetPath, []byte(content+assertion), 0644); err != nil {
+			updatedContent := content + assertion
+			if errs, _, valErr := validateWithTempFile(targetPath, updatedContent); valErr != nil {
+				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, valErr.Error())
+				return
+			} else if len(errs) > 0 {
+				RespondError(c, http.StatusBadRequest, ErrCodeInvalidRequest, errs[0].Message)
+				return
+			}
+			if _, bErr := createBackupSnapshot(targetPath, rawBytes, perm); bErr != nil {
+				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create backup")
+				return
+			}
+			if err := os.WriteFile(targetPath, []byte(updatedContent), perm); err != nil {
 				RespondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to write balance assertion")
 				return
 			}

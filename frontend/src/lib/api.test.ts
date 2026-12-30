@@ -192,4 +192,11 @@ describe("frontend api helpers", () => {
 
     expect(await triggerSync({ journal: true })).toBe(false);
   });
+
+  test("formatMoney guards Infinity/NaN and formatShortDate preserves ISO calendar date", () => {
+    expect(formatMoney(Infinity, "inr").includes("∞")).toBe(false);
+    expect(formatMoney(NaN, "INR").includes("NaN")).toBe(false);
+    expect(formatShortDate("2026-01-15T00:00:00Z")).toBe("15 Jan 2026");
+  });
 });
+

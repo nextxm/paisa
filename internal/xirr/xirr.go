@@ -65,7 +65,9 @@ func newtonXIRR(transactions []Transaction, initialGuess float64) (float64, bool
 		}
 		epsilon := math.Abs(xNew - x)
 		if epsilon <= EPSILON {
-			return xNew, true
+			if fNew, _, okNew := npv(transactions, xNew); okNew && math.Abs(fNew) <= 1.0e-4 {
+				return xNew, true
+			}
 		}
 		x = xNew
 	}
@@ -124,6 +126,35 @@ func bisectionXIRR(transactions []Transaction) (float64, bool) {
 // the Newton-Raphson iteration converged.  False means the algorithm exhausted
 // all initial guesses without reaching the required epsilon.
 func calculateXIRRWithConvergence(transactions []Transaction, initialGuess float64) (float64, bool) {
+	if len(transactions) < 2 {
+		return 0, false
+	}
+
+	hasPos, hasNeg := false, false
+	allSameDay := true
+	firstYears := transactions[0].Years
+	sum := 0.0
+	for _, tx := range transactions {
+		if tx.Amount > 0 {
+			hasPos = true
+		} else if tx.Amount < 0 {
+			hasNeg = true
+		}
+		if tx.Years != firstYears {
+			allSameDay = false
+		}
+		sum += tx.Amount
+	}
+	if !hasPos || !hasNeg {
+		return 0, false
+	}
+	if allSameDay {
+		if math.Abs(sum) <= 1.0e-9 {
+			return 0, true
+		}
+		return 0, false
+	}
+
 	if x, ok := newtonXIRR(transactions, initialGuess); ok {
 		return x, true
 	}

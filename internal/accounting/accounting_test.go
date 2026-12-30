@@ -145,3 +145,29 @@ func TestBuildBalancedPostings(t *testing.T) {
 	assert.Equal(t, "Expenses:Coffee", pairs[1].To.Account)
 	assert.True(t, decimal.NewFromInt(200).Equal(pairs[1].To.Amount))
 }
+
+func TestRegister_MultiCommoditySameDay(t *testing.T) {
+	d1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	postings := []posting.Posting{
+		{Date: d1, Commodity: "INR", Quantity: decimal.NewFromInt(100)},
+		{Date: d1, Commodity: "USD", Quantity: decimal.NewFromInt(50)},
+		{Date: d1, Commodity: "INR", Quantity: decimal.NewFromInt(25)},
+	}
+	balances := Register(postings)
+	require.Len(t, balances, 2)
+	assert.Equal(t, "INR", balances[0].Commodity)
+	assert.True(t, decimal.NewFromInt(125).Equal(balances[0].Quantity))
+	assert.Equal(t, "USD", balances[1].Commodity)
+	assert.True(t, decimal.NewFromInt(50).Equal(balances[1].Quantity))
+}
+
+func TestFilterByGlob_MultiplePositiveWithNegation(t *testing.T) {
+	ps := []posting.Posting{
+		{Account: "Assets:Checking:SBI"},
+		{Account: "Assets:Checking:HDFC"},
+		{Account: "Assets:Broker:Zerodha"},
+		{Account: "Expenses:Food"},
+	}
+	filtered := FilterByGlob(ps, []string{"Assets:Checking:*", "Assets:Broker:*", "!Assets:Checking:HDFC"})
+	assert.Len(t, filtered, 2)
+}

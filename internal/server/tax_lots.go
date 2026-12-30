@@ -358,20 +358,24 @@ func computeTaxHarvestAnalysis(
 			continue
 		}
 		isLong := lot.Term == "LTCG" || lot.Term == "LONG"
+		taxableGain := lot.Tax.Taxable
+		if lot.Tax.Gain.IsZero() && !lot.Gain.IsZero() {
+			taxableGain = lot.Gain
+		}
 		if isLong {
-			if lot.Gain.GreaterThanOrEqual(decimal.Zero) {
-				out.GrossRealizedLTCG = out.GrossRealizedLTCG.Add(lot.Gain)
+			if taxableGain.GreaterThanOrEqual(decimal.Zero) {
+				out.GrossRealizedLTCG = out.GrossRealizedLTCG.Add(taxableGain)
 				if isLTCGExemptionEligible(jurisdiction, lot.TaxCategory) {
-					exemptibleRealizedLTCG = exemptibleRealizedLTCG.Add(lot.Gain)
+					exemptibleRealizedLTCG = exemptibleRealizedLTCG.Add(taxableGain)
 				}
 			} else {
-				out.GrossRealizedLTCL = out.GrossRealizedLTCL.Add(lot.Gain.Abs())
+				out.GrossRealizedLTCL = out.GrossRealizedLTCL.Add(taxableGain.Abs())
 			}
 		} else {
-			if lot.Gain.GreaterThanOrEqual(decimal.Zero) {
-				out.GrossRealizedSTCG = out.GrossRealizedSTCG.Add(lot.Gain)
+			if taxableGain.GreaterThanOrEqual(decimal.Zero) {
+				out.GrossRealizedSTCG = out.GrossRealizedSTCG.Add(taxableGain)
 			} else {
-				out.GrossRealizedSTCL = out.GrossRealizedSTCL.Add(lot.Gain.Abs())
+				out.GrossRealizedSTCL = out.GrossRealizedSTCL.Add(taxableGain.Abs())
 			}
 		}
 	}
@@ -463,7 +467,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 	posting_tag.EnrichPostings(db, assets)
 	buyDatesByCommodity := make(map[string][]time.Time)
 	for _, p := range assets {
-		if p.Quantity.GreaterThan(decimal.Zero) {
+		if p.Quantity.GreaterThan(decimal.Zero) && !service.IsStockSplit(db, p) {
 			buyDatesByCommodity[p.Commodity] = append(buyDatesByCommodity[p.Commodity], p.Date)
 		}
 	}
@@ -525,7 +529,7 @@ func GetTaxLots(db *gorm.DB, jurisdictionRaw, fyFilter string, asOfDate time.Tim
 			// Realized sell matched via SpecID (if explicit lot hint) or FIFO fallback
 			sellQty := p.Quantity.Neg()
 			sellUnitPrice := resolveSellUnitPrice(p, cgByTx)
-			if sellUnitPrice.IsZero() && !sellQty.IsZero() && !p.Amount.IsZero() {
+			if len(cgByTx[p.TransactionID]) == 0 && sellUnitPrice.IsZero() && !sellQty.IsZero() && !p.Amount.IsZero() {
 				sellUnitPrice = p.Amount.Abs().Div(sellQty)
 			}
 

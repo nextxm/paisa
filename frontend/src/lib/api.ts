@@ -418,21 +418,23 @@ export function formatMoney(amount: number, currency?: string): string {
   if (runtime.obscure) {
     return "••••••";
   }
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
   const curr = currency || runtime.defaultCurrency || "INR";
-  const locale = runtime.locale || (curr === "INR" ? "en-IN" : "en-US");
+  const locale = runtime.locale || (curr.toUpperCase() === "INR" ? "en-IN" : "en-US");
   try {
     return new Intl.NumberFormat(locale, {
       style: "currency",
       currency: curr,
       maximumFractionDigits: 0
-    }).format(amount || 0);
+    }).format(safeAmount);
   } catch {
-    return `${Math.round(amount || 0).toLocaleString()} ${curr}`;
+    return `${Math.round(safeAmount).toLocaleString()} ${curr}`;
   }
 }
 
 export function formatShortDate(iso: string): string {
-  const d = dayjs(iso);
+  const datePart = /^(\d{4}-\d{2}-\d{2})/.exec(iso || "");
+  const d = datePart ? dayjs(datePart[1]) : dayjs(iso);
   return d.isValid() ? d.format("DD MMM YYYY") : iso;
 }
 

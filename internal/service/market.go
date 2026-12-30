@@ -343,14 +343,22 @@ func GetUnitPrice(db *gorm.DB, commodity string, date time.Time) price.Price {
 		return price.Price{}
 	}
 
-	dc := config.DefaultCurrency()
-	// Provider rows can carry an intra-day timestamp for a trading date (for
-	// example, Yahoo daily candles for LSE symbols). Query with end-of-day so a
-	// same-calendar-day price is still found when callers pass a date at midnight.
 	pivot := utils.EndOfDay(date)
-	pc := utils.BTreeDescendFirstLessOrEqual(pt, price.Price{Date: pivot, QuoteCommodity: dc})
-	if !pc.Value.Equal(decimal.Zero) {
-		return pc
+	seekKey := price.Price{Date: pivot.Add(time.Nanosecond)}
+	var best price.Price
+	pt.DescendLessOrEqual(seekKey, func(item btree.Item) bool {
+		p := item.(price.Price)
+		if p.Date.After(pivot) {
+			return true
+		}
+		if !p.Value.Equal(decimal.Zero) {
+			best = p
+			return false
+		}
+		return true
+	})
+	if !best.Value.Equal(decimal.Zero) {
+		return best
 	}
 
 	if !config.IsMissingPriceLoggingDisabled() {

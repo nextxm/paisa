@@ -51,6 +51,10 @@ func decomposeMultiCurrencyGain(
 		sourceCurrency = srcCurrBuy
 	}
 
+	if service.IsForeignCurrency(commodityName) && commodityName != baseCurrency {
+		sourceCurrency = commodityName
+	}
+
 	if sourceCurrency == "" || sourceCurrency == baseCurrency {
 		return FXCostBasisBreakdown{
 			BaseCurrency:          baseCurrency,
@@ -71,7 +75,7 @@ func decomposeMultiCurrencyGain(
 	if !okBuyFX || !okSellFX || buyFX.LessThanOrEqual(decimal.Zero) || sellFX.LessThanOrEqual(decimal.Zero) {
 		return FXCostBasisBreakdown{
 			BaseCurrency:          baseCurrency,
-			SourceCurrency:        sourceCurrency,
+			SourceCurrency:        baseCurrency,
 			IsMultiCurrency:       false,
 			BuyFXRate:             decimal.NewFromInt(1),
 			SellFXRate:            decimal.NewFromInt(1),

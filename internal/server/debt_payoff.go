@@ -125,6 +125,7 @@ func simulateDebtPayoff(debts []DebtAccountInfo, extraMonthly float64, strategy 
 			if items[i].bal <= 0.01 {
 				items[i].bal = 0
 				items[i].paidOff = true
+				freedMin += math.Max(0, items[i].minPay-pay)
 				order = append(order, items[i].account)
 			}
 		}
@@ -175,7 +176,17 @@ func simulateDebtPayoff(debts []DebtAccountInfo, extraMonthly float64, strategy 
 		}
 	}
 
+	remaining := 0.0
+	for _, it := range items {
+		if !it.paidOff {
+			remaining += it.bal
+		}
+	}
 	payoffDate := asOfDate.AddDate(0, months, 0).Format("2006-01-02")
+	if months >= maxMonths && remaining > 0.01 {
+		months = -1
+		payoffDate = ""
+	}
 	return PayoffStrategySummary{
 		Strategy:       strategy,
 		MonthsToPayoff: months,

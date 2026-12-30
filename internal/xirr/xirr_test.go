@@ -184,3 +184,19 @@ func TestXIRR_HighReturnConvergenceAndImmutability(t *testing.T) {
 	assert.Equal(t, date(2025, 1, 1), orig[0].Date)
 	assert.Equal(t, date(2024, 1, 1), orig[1].Date)
 }
+
+func TestXIRRWithConvergence_SameDayAndDegenerate(t *testing.T) {
+	d := date(2025, 1, 1)
+	rate, ok := XIRRWithConvergence([]Cashflow{
+		{Date: d, Amount: -1000},
+		{Date: d, Amount: 1000},
+	})
+	assert.True(t, ok)
+	assert.True(t, rate.Equal(decimal.Zero), "same-day zero-sum must return 0%%, got %s", rate)
+
+	_, okAllPos := XIRRWithConvergence([]Cashflow{
+		{Date: d, Amount: 1000},
+		{Date: date(2026, 1, 1), Amount: 500},
+	})
+	assert.False(t, okAllPos, "all-positive cashflows cannot converge")
+}
