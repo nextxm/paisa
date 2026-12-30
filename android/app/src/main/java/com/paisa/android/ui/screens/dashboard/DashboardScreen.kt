@@ -14,16 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.paisa.android.data.api.AlertItem
 import com.paisa.android.data.api.PostingDto
 import com.paisa.android.domain.CurrencyFormatter
 import com.paisa.android.domain.DashboardBundle
@@ -83,7 +78,6 @@ fun DashboardScreen(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
                 onSelectExpenseMonth = viewModel::selectExpenseMonth,
-                onDismissAlert = viewModel::dismissAlert,
                 modifier = modifier,
             )
         }
@@ -98,7 +92,6 @@ private fun DashboardContent(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onSelectExpenseMonth: (String) -> Unit,
-    onDismissAlert: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currency = bundle.currencyCode
@@ -258,15 +251,6 @@ private fun DashboardContent(
                 }
             }
         }
-
-        if (bundle.alerts.isNotEmpty()) {
-            item {
-                Text("Alerts", style = MaterialTheme.typography.titleMedium)
-            }
-            items(bundle.alerts, key = { it.id }) { alert ->
-                AlertCard(alert = alert, onDismiss = { onDismissAlert(alert.id) })
-            }
-        }
     }
     }
 }
@@ -368,34 +352,5 @@ private fun MetricColumn(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun AlertCard(alert: AlertItem, onDismiss: () -> Unit) {
-    val containerColor = when (alert.severity) {
-        "critical" -> MaterialTheme.colorScheme.errorContainer
-        "warning" -> MaterialTheme.colorScheme.tertiaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(alert.title, style = MaterialTheme.typography.titleSmall)
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(alert.detail, style = MaterialTheme.typography.bodySmall)
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, contentDescription = "Dismiss alert")
-            }
-        }
     }
 }

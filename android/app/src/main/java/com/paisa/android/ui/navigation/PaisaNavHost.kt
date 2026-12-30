@@ -16,8 +16,9 @@ import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Refresh
@@ -51,7 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -118,15 +121,23 @@ fun PaisaNavHost(
     }
 
     if (!isUnlocked) {
-        BiometricLockScreen(onUnlocked = { isUnlocked = true })
+        BiometricLockScreen(
+            onUnlocked = { isUnlocked = true },
+            onChangeServer = {
+                isUnlocked = true
+                navController.navigate(Routes.CONNECT) {
+                    popUpTo(0) { inclusive = true }
+                }
+            },
+        )
         return
     }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Routes.CONNECT) {
             ConnectScreen(
-                onConnected = {
-                    isUnlocked = true
+                onConnected = { requiresBiometric ->
+                    isUnlocked = !requiresBiometric || !biometricEnabled || !canAuthenticateBiometric(context)
                     navController.navigate(Routes.MAIN) {
                         popUpTo(Routes.CONNECT) { inclusive = true }
                     }
@@ -150,9 +161,12 @@ fun PaisaNavHost(
                 onLogout = {
                     scope.launch {
                         authRepository.logout()
-                        isUnlocked = true
-                        navController.navigate(Routes.CONNECT) {
-                            popUpTo(Routes.MAIN) { inclusive = true }
+                        if (biometricEnabled && canAuthenticateBiometric(context)) {
+                            isUnlocked = false
+                        } else {
+                            navController.navigate(Routes.CONNECT) {
+                                popUpTo(Routes.MAIN) { inclusive = true }
+                            }
                         }
                     }
                 }
@@ -369,11 +383,11 @@ private fun MainShell(
                         ) {
                             DropdownMenuItem(
                                 text = {
-                                    Text(if (biometricEnabled) "Fingerprint Lock: On" else "Fingerprint Lock: Off")
+                                    Text(if (biometricEnabled) "Secure Login: On" else "Secure Login: Off")
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Default.Fingerprint,
+                                        imageVector = if (biometricEnabled) Icons.Default.Lock else Icons.Default.LockOpen,
                                         contentDescription = null,
                                         tint = if (biometricEnabled) {
                                             MaterialTheme.colorScheme.primary
@@ -425,7 +439,15 @@ private fun MainShell(
                             selectedTab = tab
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 10.sp,
+                            )
+                        },
                     )
                 }
             }

@@ -50,6 +50,7 @@ var steps = []step{
 	{Version: 23, Apply: v23AddPostingAttributes},
 	{Version: 24, Apply: v24AddPostingNumericColumns},
 	{Version: 25, Apply: v25AddPriceLatestIndex},
+	{Version: 26, Apply: v26AddApiTokens},
 }
 
 func execStatements(db *gorm.DB, stmts ...string) error {
@@ -619,6 +620,19 @@ func v25AddPriceLatestIndex(db *gorm.DB) error {
 	return execStatements(db,
 		`CREATE INDEX IF NOT EXISTS idx_prices_commodity_latest ON prices(commodity_name, date DESC, quote_commodity ASC, source ASC, id DESC)`,
 	)
+}
+
+func v26AddApiTokens(db *gorm.DB) error {
+	return execStatements(db, `
+		CREATE TABLE IF NOT EXISTS api_tokens (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			token_hash TEXT NOT NULL UNIQUE,
+			prefix TEXT NOT NULL,
+			created_at DATETIME NOT NULL,
+			last_used_at DATETIME
+		)
+	`)
 }
 
 // RunMigrations initializes the schema_versions table, applies any unapplied

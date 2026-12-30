@@ -41,6 +41,12 @@ data class LoginResponse(
 )
 
 @Serializable
+data class VerifyTokenResponse(
+    val valid: Boolean = false,
+    val name: String = "",
+)
+
+@Serializable
 data class RuntimeConfigPayload(
     @SerialName("default_currency") val defaultCurrency: String = "USD",
     val locale: String = "en-US",

@@ -27,14 +27,14 @@ import com.paisa.android.ui.components.PaisaLogo
 
 @Composable
 fun ConnectScreen(
-    onConnected: () -> Unit,
+    onConnected: (requiresBiometric: Boolean) -> Unit,
     viewModel: ConnectViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.isConnected) {
         if (state.isConnected) {
-            onConnected()
+            onConnected(state.requiresBiometric)
         }
     }
 
@@ -54,7 +54,7 @@ fun ConnectScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Enter the URL of your self-hosted paisa serve instance.",
+                text = "Enter your Paisa server URL and an API token generated in Web Settings → API Tokens.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -70,26 +70,17 @@ fun ConnectScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (state.requiresAuth) {
-                Spacer(modifier = Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = state.username,
-                    onValueChange = viewModel::onUsernameChange,
-                    label = { Text("Username") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = state.password,
-                    onValueChange = viewModel::onPasswordChange,
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = state.authToken,
+                onValueChange = viewModel::onAuthTokenChange,
+                label = { Text("Auth Token") },
+                placeholder = { Text("paisa_...") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             if (state.errorMessage != null) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -102,9 +93,7 @@ fun ConnectScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
             Button(
-                onClick = {
-                    if (state.requiresAuth) viewModel.login() else viewModel.testAndConnect()
-                },
+                onClick = viewModel::connect,
                 enabled = !state.isLoading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -114,7 +103,7 @@ fun ConnectScreen(
                         modifier = Modifier.height(20.dp),
                     )
                 } else {
-                    Text(if (state.requiresAuth) "Sign In" else "Connect")
+                    Text("Connect")
                 }
             }
         }

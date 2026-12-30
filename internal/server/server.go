@@ -21,6 +21,7 @@ import (
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/generator"
 	"github.com/ananthakumaran/paisa/internal/model"
+	"github.com/ananthakumaran/paisa/internal/model/apitoken"
 	"github.com/ananthakumaran/paisa/internal/model/metadata"
 	"github.com/ananthakumaran/paisa/internal/service/worker"
 	"github.com/ananthakumaran/paisa/internal/utils"
@@ -132,6 +133,10 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 
 	router.POST("/api/auth/login", Login(db))
 	router.POST("/api/auth/logout", Logout(db))
+	router.GET("/api/auth/verify-token", VerifyApiTokenHandler(db))
+	router.GET("/api/auth/tokens", ListApiTokensHandler(db))
+	writeGroup.POST("/api/auth/tokens", CreateApiTokenHandler(db))
+	writeGroup.DELETE("/api/auth/tokens/:id", DeleteApiTokenHandler(db))
 
 	router.GET("/api/config", func(c *gin.Context) {
 		requestDB, telemetry := beginRequestTelemetry(db)
@@ -731,18 +736,26 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 		userAccounts := config.GetConfig().UserAccounts
 		path := c.Request.URL.Path
 		isProtected := strings.HasPrefix(path, "/api/")
-		if len(userAccounts) == 0 || !isProtected {
+		if !isProtected {
 			c.Next()
 			return
 		}
 
-		// Login and logout endpoints are always accessible so callers can obtain or clear a session.
-		if c.Request.URL.Path == "/api/auth/login" || c.Request.URL.Path == "/api/auth/logout" {
+		// Public / self-validating auth endpoints.
+		if path == "/api/auth/login" || path == "/api/auth/logout" || path == "/api/auth/verify-token" {
 			c.Next()
 			return
 		}
 
-		authHeader := c.Request.Header.Get("X-Auth")
+		authHeader := extractApiToken(c)
+		if len(userAccounts) == 0 {
+			if authHeader != "" {
+				_, _ = apitoken.Verify(db, authHeader)
+			}
+			c.Next()
+			return
+		}
+
 		if authHeader == "" {
 			if cookieToken, err := c.Cookie(sessionCookieName); err == nil {
 				authHeader = cookieToken
@@ -754,6 +767,10 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 		if authHeader != "" {
 			if !strings.Contains(authHeader, ":") {
 				if isValidSessionToken(db, authHeader) {
+					c.Next()
+					return
+				}
+				if _, ok := apitoken.Verify(db, authHeader); ok {
 					c.Next()
 					return
 				}

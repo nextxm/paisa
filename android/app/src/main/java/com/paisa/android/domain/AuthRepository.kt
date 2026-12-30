@@ -1,19 +1,12 @@
 package com.paisa.android.domain
 
-import com.paisa.android.data.api.LoginRequest
 import com.paisa.android.data.api.PaisaApi
 import com.paisa.android.data.prefs.SessionStore
 import javax.inject.Inject
 import javax.inject.Singleton
 
-sealed interface ServerProbeResult {
-    data object ReadyNoAuth : ServerProbeResult
-    data object AuthRequired : ServerProbeResult
-    data class Error(val message: String) : ServerProbeResult
-}
-
 sealed interface LoginResult {
-    data object Success : LoginResult
+    data class Success(val usedStoredToken: Boolean = false) : LoginResult
     data class Error(val message: String) : LoginResult
 }
 
@@ -24,61 +17,47 @@ class AuthRepository @Inject constructor(
 ) {
     fun savedServerUrl(): String = sessionStore.getServerUrl()
 
-    fun hasActiveSession(): Boolean =
-        sessionStore.getServerUrl().isNotBlank() && sessionStore.isConnected()
+    fun savedAuthToken(): String = sessionStore.getAuthToken().orEmpty()
 
-    suspend fun probeServer(rawUrl: String): ServerProbeResult {
+    fun hasActiveSession(): Boolean =
+        sessionStore.getServerUrl().isNotBlank() &&
+            !sessionStore.getAuthToken().isNullOrBlank() &&
+            sessionStore.isConnected()
+
+    suspend fun connectWithToken(rawUrl: String, rawToken: String): LoginResult {
         val normalized = normalizeUrl(rawUrl)
-            ?: return ServerProbeResult.Error("Enter a valid http:// or https:// server URL")
+            ?: return LoginResult.Error("Enter a valid http:// or https:// server URL")
+        val trimmedToken = rawToken.trim()
+        if (trimmedToken.isBlank()) {
+            return LoginResult.Error("API token is required. Generate one in Paisa Settings → API Tokens.")
+        }
 
         val previousUrl = sessionStore.getServerUrl()
+        val previousToken = sessionStore.getAuthToken()
         sessionStore.setServerUrl(normalized)
+        sessionStore.setAuthToken(trimmedToken)
 
         return try {
-            val pingResp = api.ping()
-            if (!pingResp.isSuccessful) {
-                sessionStore.setServerUrl(previousUrl)
-                return ServerProbeResult.Error("Server returned HTTP ${pingResp.code()}")
-            }
-
-            // Probe /api/config to see if TokenAuthMiddleware requires authentication.
-            val cfgResp = api.getConfig()
-            when {
-                cfgResp.isSuccessful -> {
-                    sessionStore.setConnected(true)
-                    ServerProbeResult.ReadyNoAuth
-                }
-                cfgResp.code() == 401 -> ServerProbeResult.AuthRequired
-                else -> ServerProbeResult.Error("Config check failed (HTTP ${cfgResp.code()})")
+            val verifyResp = api.verifyToken()
+            val body = verifyResp.body()
+            if (verifyResp.isSuccessful && body?.valid == true) {
+                val usedStoredToken = !previousToken.isNullOrBlank() && trimmedToken == previousToken
+                sessionStore.setUsername(body.name)
+                sessionStore.setConnected(true)
+                LoginResult.Success(usedStoredToken = usedStoredToken)
+            } else if (verifyResp.code() == 401) {
+                sessionStore.setAuthToken(null)
+                sessionStore.setConnected(false)
+                LoginResult.Error("Invalid or revoked API token. Generate one in Paisa Settings → API Tokens.")
+            } else {
+                sessionStore.setAuthToken(null)
+                sessionStore.setConnected(false)
+                LoginResult.Error("Token verification failed (HTTP ${verifyResp.code()})")
             }
         } catch (e: Exception) {
             sessionStore.setServerUrl(previousUrl)
-            ServerProbeResult.Error(e.message ?: "Unable to reach server")
-        }
-    }
-
-    suspend fun login(rawUrl: String, username: String, password: String): LoginResult {
-        val normalized = normalizeUrl(rawUrl)
-            ?: return LoginResult.Error("Enter a valid http:// or https:// server URL")
-
-        sessionStore.setServerUrl(normalized)
-        return try {
-            val response = api.login(LoginRequest(username.trim(), password))
-            val body = response.body()
-            if (response.isSuccessful && body != null) {
-                sessionStore.setAuthToken(body.token)
-                sessionStore.setUsername(body.username)
-                sessionStore.setConnected(true)
-                LoginResult.Success
-            } else if (response.code() == 401) {
-                LoginResult.Error("Invalid username or password")
-            } else if (response.code() == 429) {
-                LoginResult.Error("Too many login attempts. Please wait a minute.")
-            } else {
-                LoginResult.Error("Login failed (HTTP ${response.code()})")
-            }
-        } catch (e: Exception) {
-            LoginResult.Error(e.message ?: "Network error during login")
+            sessionStore.setAuthToken(previousToken)
+            LoginResult.Error(e.message ?: "Unable to reach server")
         }
     }
 
@@ -86,10 +65,13 @@ class AuthRepository @Inject constructor(
         try {
             api.logout()
         } catch (_: Exception) {
-            // Best-effort server revocation
-        } finally {
-            sessionStore.clearSession()
+            // Best-effort server call
         }
+        // Keep saved serverUrl and authToken so next launch unlocks via fingerprint and reconnects.
+    }
+
+    fun forgetSession() {
+        sessionStore.clearSession()
     }
 
     private fun normalizeUrl(rawUrl: String): String? {

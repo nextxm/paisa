@@ -11,6 +11,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -67,40 +69,43 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `probeServer detects auth required when config returns 401`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true}"""))
+    fun `connectWithToken requires non-blank token`() = runTest {
+        val result = repo.connectWithToken(server.url("/").toString(), "")
+        assertTrue(result is LoginResult.Error)
+        assertFalse(repo.hasActiveSession())
+    }
+
+    @Test
+    fun `connectWithToken rejects invalid token on 401`() = runTest {
         server.enqueue(MockResponse().setResponseCode(401))
 
-        val result = repo.probeServer(server.url("/").toString())
-        assertTrue(result is ServerProbeResult.AuthRequired)
+        val result = repo.connectWithToken(server.url("/").toString(), "paisa_bad")
+        assertTrue(result is LoginResult.Error)
+        assertNull(store.getAuthToken())
+        assertFalse(repo.hasActiveSession())
     }
 
     @Test
-    fun `login stores token and username on success`() = runTest {
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody("""{"token":"abc123","expires_at":"2027-01-01T00:00:00Z","username":"alice"}""")
-        )
+    fun `connectWithToken stores token and logout preserves it for fingerprint unlock`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"valid":true,"name":"Pixel 8"}"""))
 
-        val result = repo.login(server.url("/").toString(), "alice", "secret")
+        val result = repo.connectWithToken(server.url("/").toString(), "paisa_valid123")
         assertTrue(result is LoginResult.Success)
-        assertEquals("abc123", store.getAuthToken())
-        assertEquals("alice", store.getUsername())
+        assertFalse((result as LoginResult.Success).usedStoredToken)
+        assertEquals("paisa_valid123", store.getAuthToken())
+        assertEquals("Pixel 8", store.getUsername())
         assertTrue(repo.hasActiveSession())
-    }
 
-    @Test
-    fun `probeServer ReadyNoAuth remembers session until explicit logout`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true}"""))
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"config":{"default_currency":"USD"},"accounts":[]}"""))
-
-        val result = repo.probeServer(server.url("/").toString())
-        assertTrue(result is ServerProbeResult.ReadyNoAuth)
-        assertTrue(repo.hasActiveSession())
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"valid":true,"name":"Pixel 8"}"""))
+        val reused = repo.connectWithToken(server.url("/").toString(), "paisa_valid123")
+        assertTrue(reused is LoginResult.Success && reused.usedStoredToken)
 
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true}"""))
         repo.logout()
-        assertEquals(false, repo.hasActiveSession())
+        assertEquals("paisa_valid123", store.getAuthToken())
+        assertTrue(repo.hasActiveSession())
+
+        repo.forgetSession()
+        assertFalse(repo.hasActiveSession())
     }
 }

@@ -1,9 +1,11 @@
 package com.paisa.android.ui.auth
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,14 +36,21 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.paisa.android.ui.components.PaisaLogo
 
+private const val ALLOWED_AUTHENTICATORS = BIOMETRIC_STRONG or BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+
 fun canAuthenticateBiometric(context: Context): Boolean {
     val manager = BiometricManager.from(context)
-    return manager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+    if (manager.canAuthenticate(ALLOWED_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS) {
+        return true
+    }
+    val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+    return keyguard?.isDeviceSecure == true
 }
 
 @Composable
 fun BiometricLockScreen(
     onUnlocked: () -> Unit,
+    onChangeServer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -74,8 +84,8 @@ fun BiometricLockScreen(
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock Paisa")
-            .setSubtitle("Verify your fingerprint or device credential")
-            .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+            .setSubtitle("Use your fingerprint, face, PIN, pattern, or password")
+            .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
             .build()
 
         prompt.authenticate(promptInfo)
@@ -116,6 +126,10 @@ fun BiometricLockScreen(
                 Icon(Icons.Default.Fingerprint, contentDescription = null)
                 Spacer(modifier = Modifier.padding(horizontal = 4.dp))
                 Text("Unlock")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            TextButton(onClick = onChangeServer) {
+                Text("Change Server / Token")
             }
         }
     }

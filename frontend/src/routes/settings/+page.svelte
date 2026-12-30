@@ -6,12 +6,13 @@
   import { apiGet, featuresStore, runtime } from "$lib/api";
   import { isFeatureEnabled } from "$lib/features";
   import Logo from "$lib/components/Logo.svelte";
+  import ApiTokensPanel from "$lib/components/ApiTokensPanel.svelte";
   import ConfigPanel from "$lib/components/ConfigPanel.svelte";
   import TabLoading from "$lib/components/TabLoading.svelte";
   import { readTabParam, setTabParam } from "$lib/tab_url";
   import type { JsonSchemaNode } from "$lib/components/ConfigSchemaField.svelte";
 
-  type SettingsTab = "config" | "logs" | "about";
+  type SettingsTab = "config" | "tokens" | "logs" | "about";
 
   interface LogEntry {
     time?: string;
@@ -21,7 +22,7 @@
     [key: string]: unknown;
   }
 
-  const settingsTabs: readonly SettingsTab[] = ["config", "logs", "about"];
+  const settingsTabs: readonly SettingsTab[] = ["config", "tokens", "logs", "about"];
 
   let activeTab = $state<SettingsTab>(readTabParam($page.url, settingsTabs, "config"));
   $effect(() => {
@@ -85,7 +86,7 @@
   </div>
 
   <div class="border-b border-[var(--border)] flex items-center gap-6 text-sm overflow-x-auto">
-    {#each [{ id: "config", label: "Configuration" }, ...(isFeatureEnabled($featuresStore, "global_ui", "logs") ? [{ id: "logs", label: `System Logs (${logs.length})` }] : []), { id: "about", label: "About" }] as tab}
+    {#each [{ id: "config", label: "Configuration" }, { id: "tokens", label: "API Tokens" }, ...(isFeatureEnabled($featuresStore, "global_ui", "logs") ? [{ id: "logs", label: `System Logs (${logs.length})` }] : []), { id: "about", label: "About" }] as tab}
       <button
         type="button"
         class="pb-2.5 border-b-2 whitespace-nowrap cursor-pointer {activeTab === tab.id
@@ -116,6 +117,8 @@
         </p>
       </div>
     {/if}
+  {:else if activeTab === "tokens"}
+    <ApiTokensPanel />
   {:else if activeTab === "logs"}
     <div class="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
       {#if logs.length === 0}

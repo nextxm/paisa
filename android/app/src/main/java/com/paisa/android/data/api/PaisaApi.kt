@@ -17,6 +17,9 @@ interface PaisaApi {
     @POST("api/auth/logout")
     suspend fun logout(): Response<SuccessResponse>
 
+    @GET("api/auth/verify-token")
+    suspend fun verifyToken(): Response<VerifyTokenResponse>
+
     @GET("api/config")
     suspend fun getConfig(): Response<ConfigResponse>
 

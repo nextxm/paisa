@@ -38,7 +38,7 @@ func TestRunMigrations_FreshInstall(t *testing.T) {
 	require.NoError(t, err)
 
 	version := migration.CurrentVersion(db)
-	assert.Equal(t, 25, version)
+	assert.Equal(t, 26, version)
 }
 
 func TestRunMigrations_Idempotent(t *testing.T) {
@@ -48,7 +48,7 @@ func TestRunMigrations_Idempotent(t *testing.T) {
 	require.NoError(t, migration.RunMigrations(db))
 
 	version := migration.CurrentVersion(db)
-	assert.Equal(t, 25, version)
+	assert.Equal(t, 26, version)
 }
 
 func TestCurrentVersion_NoMigrations(t *testing.T) {
@@ -70,7 +70,7 @@ func TestRunMigrations_ExistingInstall(t *testing.T) {
 	err := migration.RunMigrations(db)
 	require.NoError(t, err)
 
-	assert.Equal(t, 25, migration.CurrentVersion(db))
+	assert.Equal(t, 26, migration.CurrentVersion(db))
 }
 
 // TestV2Migration_BackfillsQuoteCommodity verifies that the v2 migration
@@ -108,7 +108,7 @@ func TestV2Migration_BackfillsQuoteCommodity(t *testing.T) {
 
 	// Run migrations – v2 through v22 should execute.
 	require.NoError(t, migration.RunMigrations(db))
-	assert.Equal(t, 25, migration.CurrentVersion(db))
+	assert.Equal(t, 26, migration.CurrentVersion(db))
 
 	// All existing rows must have been backfilled with the default currency.
 	dc := config.DefaultCurrency()
@@ -388,7 +388,7 @@ func TestV12Migration_ExplainUsesPostingReadIndexes(t *testing.T) {
 		 SELECT * FROM postings
 		 WHERE forecast = 0 AND date < ?
 		 ORDER BY date ASC, amount DESC, account ASC`,
-		"2025-01-01 00:00:00",
+		"2026-01-01 00:00:00",
 	).Scan(&planRows).Error)
 	require.NotEmpty(t, planRows)
 
@@ -409,7 +409,7 @@ func TestV8Migration_ParserTrainingLogTableExists(t *testing.T) {
 			input_text, predicted_amount, predicted_currency, predicted_from_account,
 			predicted_to_account, predicted_direction, confidence_overall, suggestion_used
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		"paid $25 for groceries", decimal.NewFromInt(25).String(), "USD", "Assets:Checking",
+		"paid $26 for groceries", decimal.NewFromInt(26).String(), "USD", "Assets:Checking",
 		"Expenses:Groceries", "expense", 0.76, -1,
 	).Error)
 
@@ -547,14 +547,14 @@ func TestV24Migration_BackfillsPostingNumericColumns(t *testing.T) {
 		transaction_note TEXT,
 		transaction_hash TEXT
 	)`).Error)
-	require.NoError(t, db.Exec(`INSERT INTO postings (transaction_id, account, commodity, quantity, amount, original_amount, forecast) VALUES ('tx1', 'Expenses:Food', 'INR', '2.5', '125.75', '125.75', 0)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO postings (transaction_id, account, commodity, quantity, amount, original_amount, forecast) VALUES ('tx1', 'Expenses:Food', 'INR', '2.5', '126.75', '126.75', 0)`).Error)
 	require.NoError(t, db.AutoMigrate(&migration.SchemaVersion{}))
 	for v := 1; v <= 23; v++ {
 		require.NoError(t, db.Create(&migration.SchemaVersion{Version: v, AppliedAt: time.Now()}).Error)
 	}
 
 	require.NoError(t, migration.RunMigrations(db))
-	assert.Equal(t, 25, migration.CurrentVersion(db))
+	assert.Equal(t, 26, migration.CurrentVersion(db))
 
 	var row struct {
 		QuantityNum       float64
@@ -563,6 +563,6 @@ func TestV24Migration_BackfillsPostingNumericColumns(t *testing.T) {
 	}
 	require.NoError(t, db.Raw(`SELECT quantity_num, amount_num, original_amount_num FROM postings WHERE transaction_id = 'tx1'`).Scan(&row).Error)
 	assert.InDelta(t, 2.5, row.QuantityNum, 1e-9)
-	assert.InDelta(t, 125.75, row.AmountNum, 1e-9)
-	assert.InDelta(t, 125.75, row.OriginalAmountNum, 1e-9)
+	assert.InDelta(t, 126.75, row.AmountNum, 1e-9)
+	assert.InDelta(t, 126.75, row.OriginalAmountNum, 1e-9)
 }
