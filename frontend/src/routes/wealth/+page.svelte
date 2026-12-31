@@ -494,6 +494,10 @@
       const sep = url.includes("?") ? "&" : "?";
       url = `${url}${sep}start_date=${encodeURIComponent(sd)}`;
     }
+    if (reportCurrency) {
+      const sep = url.includes("?") ? "&" : "?";
+      url = `${url}${sep}report_currency=${encodeURIComponent(reportCurrency)}`;
+    }
     return url;
   }
 
@@ -503,6 +507,10 @@
     if (sd) {
       const sep = url.includes("?") ? "&" : "?";
       url = `${url}${sep}start_date=${encodeURIComponent(sd)}`;
+    }
+    if (reportCurrency) {
+      const sep = url.includes("?") ? "&" : "?";
+      url = `${url}${sep}report_currency=${encodeURIComponent(reportCurrency)}`;
     }
     return url;
   }
@@ -2752,7 +2760,11 @@
       palette={invPalette}
     />
   {:else if activeTab === "taxonomy"}
-    <TaxonomyTab asOfDate={$globalAsOfDate} includeClosed={$includeClosedAccounts} />
+    <TaxonomyTab
+      asOfDate={$globalAsOfDate}
+      includeClosed={$includeClosedAccounts}
+      {reportCurrency}
+    />
   {:else if activeTab === "income"}
     <IncomeTab
       {investmentIncomeTotal}

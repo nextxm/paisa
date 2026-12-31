@@ -18,10 +18,12 @@
 
   let {
     asOfDate,
-    includeClosed
+    includeClosed,
+    reportCurrency = ""
   }: {
     asOfDate: string;
     includeClosed: boolean;
+    reportCurrency?: string;
   } = $props();
 
   let taxonomies = $state<TaxonomyConfig[]>([]);
@@ -92,6 +94,7 @@
       const params = new URLSearchParams();
       if (asOfDate) params.set("as_of_date", asOfDate);
       if (includeClosed) params.set("include_closed", "true");
+      if (reportCurrency) params.set("report_currency", reportCurrency);
       evaluation = await apiGet<TaxonomyEvaluation>(
         `/api/taxonomies/${encodeURIComponent(activeTaxonomyId)}/evaluate?${params.toString()}`,
         { background }
@@ -103,7 +106,7 @@
 
   let loadedKey = "";
   $effect(() => {
-    const key = `${asOfDate}|${includeClosed}`;
+    const key = `${asOfDate}|${includeClosed}|${reportCurrency}`;
     if (key === loadedKey) return;
     loadedKey = key;
     void loadTaxonomies();

@@ -605,3 +605,75 @@ func computeTaxonomyTimeline(
 
 	return timeline
 }
+
+// ConvertTaxonomyEvaluationCurrency converts all monetary amounts in eval into reportCurrency
+// when reportCurrency differs from the configured default currency.
+func ConvertTaxonomyEvaluationCurrency(db *gorm.DB, eval TaxonomyEvaluation, reportCurrency string, asOfDate time.Time) TaxonomyEvaluation {
+	target := strings.TrimSpace(reportCurrency)
+	dc := config.DefaultCurrency()
+	if target == "" || target == dc || db == nil {
+		return eval
+	}
+	rate, ok := GetRate(db, target, dc, utils.EndOfDay(asOfDate))
+	if !ok || !rate.GreaterThan(decimal.Zero) {
+		return eval
+	}
+
+	eval.TotalPortfolio = eval.TotalPortfolio.Div(rate).Round(2)
+	eval.ClassifiedAmount = eval.ClassifiedAmount.Div(rate).Round(2)
+	eval.UnclassifiedAmount = eval.UnclassifiedAmount.Div(rate).Round(2)
+
+	var convertCats func([]EvaluatedCategory) []EvaluatedCategory
+	convertCats = func(cats []EvaluatedCategory) []EvaluatedCategory {
+		out := make([]EvaluatedCategory, len(cats))
+		for i, c := range cats {
+			c.DirectAmount = c.DirectAmount.Div(rate).Round(2)
+			c.TotalAmount = c.TotalAmount.Div(rate).Round(2)
+			c.DirectCostAmount = c.DirectCostAmount.Div(rate).Round(2)
+			c.TotalCostAmount = c.TotalCostAmount.Div(rate).Round(2)
+			c.GainAmount = c.GainAmount.Div(rate).Round(2)
+			if len(c.AssignedHoldings) > 0 {
+				hs := make([]TaxonomyAssignedHolding, len(c.AssignedHoldings))
+				for j, h := range c.AssignedHoldings {
+					h.CostAmount = h.CostAmount.Div(rate).Round(2)
+					h.MarketAmount = h.MarketAmount.Div(rate).Round(2)
+					h.AllocatedCostAmount = h.AllocatedCostAmount.Div(rate).Round(2)
+					h.AllocatedAmount = h.AllocatedAmount.Div(rate).Round(2)
+					hs[j] = h
+				}
+				c.AssignedHoldings = hs
+			}
+			if len(c.Children) > 0 {
+				c.Children = convertCats(c.Children)
+			}
+			out[i] = c
+		}
+		return out
+	}
+	eval.Categories = convertCats(eval.Categories)
+
+	if len(eval.Unclassified) > 0 {
+		uOut := make([]TaxonomyUnclassifiedItem, len(eval.Unclassified))
+		for i, u := range eval.Unclassified {
+			u.MarketAmount = u.MarketAmount.Div(rate).Round(2)
+			u.UnassignedAmount = u.UnassignedAmount.Div(rate).Round(2)
+			uOut[i] = u
+		}
+		eval.Unclassified = uOut
+	}
+
+	if len(eval.Timeline) > 0 {
+		tOut := make([]TaxonomyTimelinePoint, len(eval.Timeline))
+		for i, pt := range eval.Timeline {
+			pt.Unclassified = pt.Unclassified.Div(rate).Round(2)
+			cats := make(map[string]decimal.Decimal, len(pt.Categories))
+			for k, v := range pt.Categories {
+				cats[k] = v.Div(rate).Round(2)
+			}
+			pt.Categories = cats
+			tOut[i] = pt
+		}
+		eval.Timeline = tOut
+	}
+	return eval
+}

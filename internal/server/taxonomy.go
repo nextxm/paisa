@@ -390,8 +390,10 @@ func EvaluateTaxonomyHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		includeClosed := c.Query("include_closed") == "true"
+		reportCurr := c.Query("report_currency")
 		requestDB := resolveCollectionDB(c, db)
 		eval := service.EvaluateTaxonomy(requestDB, taxonomies[idx], asOfDate, includeClosed)
+		eval = service.ConvertTaxonomyEvaluationCurrency(requestDB, eval, reportCurr, asOfDate)
 		c.JSON(http.StatusOK, eval)
 	}
 }

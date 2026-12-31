@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Statement of Assets (Phase 3 — `report_currency` Parity Across Wealth)**:
+  - Added optional `report_currency` conversion to `GET /api/gain` (`GetGainWithCurrency` in [`gain.go`](internal/server/gain.go)), `GET /api/gain/trades` (`ConvertTradesToCurrency` in [`gain_trades.go`](internal/server/gain_trades.go)), and `GET /api/taxonomies/:id/evaluate` (`ConvertTaxonomyEvaluationCurrency` in [`taxonomy_eval.go`](internal/service/taxonomy_eval.go) and [`taxonomy.go`](internal/server/taxonomy.go)).
+  - Wired `reportCurrency` into `buildGainUrl`, `buildTradesUrl`, and [`TaxonomyTab.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyTab.svelte) from [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).
+
 - **Statement of Assets (Phase 2 — Group by Taxonomy & Saved Views)**:
   - Added `group_by=taxonomy:<id>` rollup in [`statement.go`](internal/server/assets/statement.go) (tested in [`statement_test.go`](internal/server/assets/statement_test.go)) resolving split-weight assignments, category subtotals, *Without Classification*, and value-weighted category XIRR.
   - Added `flattenStatementRows` and `SavedStatementView` in [`assets_statement_helpers.ts`](frontend/src/lib/assets_statement_helpers.ts) (tested in [`assets_statement_helpers.test.ts`](frontend/src/lib/assets_statement_helpers.test.ts)), and wired Taxonomy grouping + Saved Views into [`AssetsTab.svelte`](frontend/src/lib/components/wealth/AssetsTab.svelte).

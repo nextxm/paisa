@@ -124,8 +124,9 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			startDate = &parsed
 		}
 		benchmark := c.Query("benchmark")
+		reportCurr := c.Query("report_currency")
 		requestDB, telemetry := beginRequestTelemetry(resolveCollectionDB(c, db))
-		if c.Query("as_of_date") == "" && benchmark == "" && startDate == nil {
+		if c.Query("as_of_date") == "" && benchmark == "" && startDate == nil && reportCurr == "" {
 			if payload, ok := getGainSnapshotPayload(requestDB); ok {
 				c.Header("X-Paisa-Perf-Report-Source", "snapshot")
 				telemetry.writeHeaders(c)
@@ -134,7 +135,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			}
 		}
 		c.Header("X-Paisa-Perf-Report-Source", "live")
-		result := GetGainForRange(requestDB, asOfDate, startDate, benchmark)
+		result := GetGainWithCurrency(requestDB, asOfDate, startDate, reportCurr, benchmark)
 		telemetry.writeHeaders(c)
 		c.JSON(200, result)
 	})
@@ -154,9 +155,11 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 			startDate = &parsed
 		}
 		includeClosed := c.Query("include_closed") == "true"
+		reportCurr := c.Query("report_currency")
 		requestDB := resolveCollectionDB(c, db)
 		respondJSONWithTelemetry(requestDB, c, func(txDB *gorm.DB) any {
-			return GetPortfolioTradesAsOf(txDB, asOfDate, includeClosed, startDate)
+			trades := GetPortfolioTradesAsOf(txDB, asOfDate, includeClosed, startDate)
+			return ConvertTradesToCurrency(txDB, trades, reportCurr, asOfDate)
 		})
 	})
 

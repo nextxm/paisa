@@ -3,7 +3,10 @@ package server
 import (
 	"math"
 	"sort"
+	"strings"
 	"time"
+
+	"github.com/ananthakumaran/paisa/internal/config"
 
 	"github.com/ananthakumaran/paisa/internal/model/posting"
 	"github.com/ananthakumaran/paisa/internal/query"
@@ -73,6 +76,33 @@ func filterTradesByStartDate(res PortfolioTradesResponse, startDate time.Time) P
 	return PortfolioTradesResponse{
 		Summary: summarizePortfolioTrades(filtered),
 		Trades:  filtered,
+	}
+}
+
+// ConvertTradesToCurrency converts trade monetary amounts into reportCurrency using the
+// asOfDate exchange rate when reportCurrency differs from the configured default currency.
+func ConvertTradesToCurrency(db *gorm.DB, res PortfolioTradesResponse, reportCurrency string, asOfDate time.Time) PortfolioTradesResponse {
+	target := strings.TrimSpace(reportCurrency)
+	dc := config.DefaultCurrency()
+	if target == "" || target == dc || db == nil {
+		return res
+	}
+	rate, ok := service.GetRate(db, target, dc, utils.EndOfDay(asOfDate))
+	if !ok || !rate.GreaterThan(decimal.Zero) {
+		return res
+	}
+	converted := make([]PortfolioTrade, len(res.Trades))
+	for i, tr := range res.Trades {
+		tr.EntryPrice = tr.EntryPrice.Div(rate).Round(4)
+		tr.ExitPrice = tr.ExitPrice.Div(rate).Round(4)
+		tr.CostBasis = tr.CostBasis.Div(rate).Round(2)
+		tr.Proceeds = tr.Proceeds.Div(rate).Round(2)
+		tr.NetPnL = tr.NetPnL.Div(rate).Round(2)
+		converted[i] = tr
+	}
+	return PortfolioTradesResponse{
+		Summary: summarizePortfolioTrades(converted),
+		Trades:  converted,
 	}
 }
 

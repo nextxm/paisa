@@ -80,6 +80,12 @@ func GetGainAsOf(db *gorm.DB, asOfDate time.Time, benchmarkOpt ...string) gin.H 
 // GetGainForRange computes portfolio and per-account gains up to asOfDate, optionally
 // including a period-sliced summary starting at startDate.
 func GetGainForRange(db *gorm.DB, asOfDate time.Time, startDate *time.Time, benchmarkOpt ...string) gin.H {
+	return GetGainWithCurrency(db, asOfDate, startDate, "", benchmarkOpt...)
+}
+
+// GetGainWithCurrency computes portfolio and per-account gains up to asOfDate, optionally
+// re-denominated into reportCurrency and including a period-sliced summary starting at startDate.
+func GetGainWithCurrency(db *gorm.DB, asOfDate time.Time, startDate *time.Time, reportCurrency string, benchmarkOpt ...string) gin.H {
 	benchmark := ""
 	if len(benchmarkOpt) > 0 {
 		benchmark = strings.TrimSpace(benchmarkOpt[0])
@@ -282,7 +288,50 @@ func GetGainForRange(db *gorm.DB, asOfDate time.Time, startDate *time.Time, benc
 			}
 		}
 	}
+	if targetCurr := strings.TrimSpace(reportCurrency); targetCurr != "" && targetCurr != config.DefaultCurrency() {
+		if rate, ok := service.GetRate(db, targetCurr, config.DefaultCurrency(), utils.EndOfDay(asOfDate)); ok && rate.GreaterThan(decimal.Zero) {
+			res["report_currency"] = targetCurr
+			for i := range gains {
+				gains[i].Networth.InvestmentAmount = gains[i].Networth.InvestmentAmount.Div(rate).Round(2)
+				gains[i].Networth.WithdrawalAmount = gains[i].Networth.WithdrawalAmount.Div(rate).Round(2)
+				gains[i].Networth.NetInvestmentAmount = gains[i].Networth.NetInvestmentAmount.Div(rate).Round(2)
+				gains[i].Networth.BalanceAmount = gains[i].Networth.BalanceAmount.Div(rate).Round(2)
+				gains[i].Networth.GainAmount = gains[i].Networth.GainAmount.Div(rate).Round(2)
+				gains[i].Networth.InvestmentReturn = gains[i].Networth.InvestmentReturn.Div(rate).Round(2)
+				gains[i].Networth.FXImpact = gains[i].Networth.FXImpact.Div(rate).Round(2)
+				gains[i].IncomeReceived = gains[i].IncomeReceived.Div(rate).Round(2)
+				gains[i].PriceAppreciation = gains[i].PriceAppreciation.Div(rate).Round(2)
+				gains[i].AssetReturn = gains[i].AssetReturn.Div(rate).Round(2)
+				gains[i].FXReturn = gains[i].FXReturn.Div(rate).Round(2)
+				gains[i].TotalReturn = gains[i].TotalReturn.Div(rate).Round(2)
+			}
+			res["gain_breakdown"] = gains
+			if wfs, ok := res["portfolio_waterfalls"].([]PerformanceWaterfallPeriod); ok {
+				for i := range wfs {
+					wfs[i] = scaleWaterfallByRate(wfs[i], rate)
+				}
+				res["portfolio_waterfalls"] = wfs
+			}
+			if ps, ok := res["period_summary"].(*PortfolioPeriodSummary); ok && ps != nil {
+				ps.Waterfall = scaleWaterfallByRate(ps.Waterfall, rate)
+			}
+		}
+	}
 	return res
+}
+
+func scaleWaterfallByRate(wf PerformanceWaterfallPeriod, rate decimal.Decimal) PerformanceWaterfallPeriod {
+	wf.StartingValue = wf.StartingValue.Div(rate).Round(2)
+	wf.Contributions = wf.Contributions.Div(rate).Round(2)
+	wf.Withdrawals = wf.Withdrawals.Div(rate).Round(2)
+	wf.NetFlows = wf.NetFlows.Div(rate).Round(2)
+	wf.MarketGain = wf.MarketGain.Div(rate).Round(2)
+	wf.FXGain = wf.FXGain.Div(rate).Round(2)
+	wf.PriceGain = wf.PriceGain.Div(rate).Round(2)
+	wf.Income = wf.Income.Div(rate).Round(2)
+	wf.TotalReturn = wf.TotalReturn.Div(rate).Round(2)
+	wf.EndingValue = wf.EndingValue.Div(rate).Round(2)
+	return wf
 }
 
 func GetAccountGain(db *gorm.DB, account string, asOfDate time.Time, benchmarkOpt ...string) gin.H {
