@@ -1272,6 +1272,8 @@
       {filteredAssets}
       {flatAssets}
       {reportCurrency}
+      asOfDate={$globalAsOfDate}
+      includeClosed={!filterInactive}
       {assetSortField}
       {assetSortAsc}
       {toggleAssetSort}

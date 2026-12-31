@@ -301,3 +301,132 @@ func WarmXIRRCache(db *gorm.DB) []string {
 
 	return warnings
 }
+
+// MarketValueInCurrencyAt computes the total market value of postings as of asOfDate
+// in targetCurrency (or default currency when targetCurrency is empty/default).
+func MarketValueInCurrencyAt(db *gorm.DB, ps []posting.Posting, targetCurrency string, asOfDate time.Time) decimal.Decimal {
+	dc := config.DefaultCurrency()
+	endOfDay := utils.EndOfDay(asOfDate)
+	netUnits := make(map[string]decimal.Decimal)
+	byCommodity := make(map[string]decimal.Decimal)
+
+	var asOfRate decimal.Decimal
+	var hasAsOfRate bool
+	if targetCurrency != "" && targetCurrency != dc {
+		asOfRate, hasAsOfRate = GetRate(db, targetCurrency, dc, endOfDay)
+	}
+
+	for _, p := range ps {
+		if utils.ToDate(p.Date).After(utils.ToDate(asOfDate)) {
+			continue
+		}
+		if IsCapitalGains(p) || IsInvestmentIncome(p) {
+			continue
+		}
+		netUnits[p.Commodity] = netUnits[p.Commodity].Add(p.Quantity)
+		var val decimal.Decimal
+		if targetCurrency == "" || targetCurrency == dc {
+			val = GetMarketPrice(db, p, endOfDay)
+		} else if p.Commodity == targetCurrency {
+			val = p.Quantity
+		} else if nativePrice, nativeQuote, ok := GetNativeUnitPrice(db, p.Commodity, endOfDay); ok && nativeQuote == targetCurrency && !nativePrice.IsZero() {
+			val = p.Quantity.Mul(nativePrice)
+		} else if hasAsOfRate && asOfRate.GreaterThan(decimal.Zero) {
+			val = GetMarketPrice(db, p, endOfDay).Div(asOfRate)
+		}
+		byCommodity[p.Commodity] = byCommodity[p.Commodity].Add(val)
+	}
+
+	total := decimal.Zero
+	for commodity, val := range byCommodity {
+		if commodity != dc && netUnits[commodity].Abs().LessThanOrEqual(decimal.NewFromFloat(0.0001)) {
+			continue
+		}
+		total = total.Add(val)
+	}
+	return total
+}
+
+// XIRRForRangeAt computes annualized XIRR over [startDate, asOfDate] in targetCurrency,
+// treating the portfolio/holding market value on startDate as the opening investment.
+func XIRRForRangeAt(db *gorm.DB, ps []posting.Posting, startDate, asOfDate time.Time, targetCurrency string) decimal.Decimal {
+	sDate := utils.ToDate(startDate)
+	eDate := utils.ToDate(asOfDate)
+	if !sDate.Before(eDate) || len(ps) == 0 {
+		return decimal.Zero
+	}
+
+	dc := config.DefaultCurrency()
+	useDefault := targetCurrency == "" || targetCurrency == dc
+
+	var beforeOrOnStart []posting.Posting
+	var inRange []posting.Posting
+	for _, p := range ps {
+		d := utils.ToDate(p.Date)
+		if d.After(eDate) {
+			continue
+		}
+		if !d.After(sDate) {
+			beforeOrOnStart = append(beforeOrOnStart, p)
+		} else {
+			inRange = append(inRange, p)
+		}
+	}
+
+	if len(beforeOrOnStart) == 0 {
+		if len(inRange) == 0 {
+			return decimal.Zero
+		}
+		return XIRRInCurrencyAsOf(db, inRange, targetCurrency, asOfDate)
+	}
+
+	openingVal := MarketValueInCurrencyAt(db, beforeOrOnStart, targetCurrency, sDate)
+	endVal := MarketValueInCurrencyAt(db, ps, targetCurrency, eDate)
+
+	cashflows := make([]xirr.Cashflow, 0, len(inRange)+2)
+	if openingVal.GreaterThan(decimal.Zero) {
+		cashflows = append(cashflows, xirr.Cashflow{
+			Date:   sDate,
+			Amount: openingVal.Neg().Round(4).InexactFloat64(),
+		})
+	}
+
+	for _, p := range inRange {
+		if IsCapitalGains(p) || IsInvestmentIncome(p) {
+			continue
+		}
+		if IsInterest(db, p) || IsInterestRepayment(db, p) {
+			continue
+		}
+		var flow decimal.Decimal
+		if useDefault {
+			flow = GetMarketPrice(db, p, p.Date)
+		} else if p.Commodity == targetCurrency {
+			flow = p.Quantity
+		} else if rate, ok := GetRate(db, targetCurrency, dc, p.Date); ok && rate.GreaterThan(decimal.Zero) {
+			flow = GetMarketPrice(db, p, p.Date).Div(rate)
+		} else if nativePrice, nativeQuote, ok := GetNativeUnitPrice(db, p.Commodity, p.Date); ok && nativeQuote == targetCurrency && !nativePrice.IsZero() {
+			flow = p.Quantity.Mul(nativePrice)
+		}
+		if !flow.IsZero() {
+			cashflows = append(cashflows, xirr.Cashflow{
+				Date:   utils.ToDate(p.Date),
+				Amount: flow.Neg().Round(4).InexactFloat64(),
+			})
+		}
+	}
+
+	cashflows = append(cashflows, xirr.Cashflow{
+		Date:   eDate,
+		Amount: endVal.Round(4).InexactFloat64(),
+	})
+
+	if len(cashflows) < 2 {
+		return decimal.Zero
+	}
+	res, ok := xirr.XIRRWithConvergence(cashflows)
+	if !ok {
+		return decimal.Zero
+	}
+	return res.Round(2)
+}
