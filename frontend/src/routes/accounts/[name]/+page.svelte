@@ -34,6 +34,7 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
   let transactions = $state<Transaction[]>([]);
+  let visibleLimit = $state(100);
   let selectedTransaction = $state<Transaction | null>(null);
   let noteText = $state("");
   let noteSaving = $state(false);
@@ -108,6 +109,7 @@
 
   $effect(() => {
     const _acc = accountName;
+    visibleLimit = 100;
     if (_acc) void loadAccountData();
   });
 
@@ -544,7 +546,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)] tabular-nums">
-              {#each registerSummary.rows.slice(0, 100) as row}
+              {#each registerSummary.rows.slice(0, visibleLimit) as row}
                 {@const tx = row.tx}
                 {@const amt = row.amount}
                 <tr
@@ -609,6 +611,34 @@
             </tbody>
           </table>
         </div>
+        {#if registerSummary.rows.length > 0}
+          <div
+            class="px-4 py-3 border-t border-[var(--border)] bg-[var(--surface-elevated)]/40 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"
+          >
+            <span class="tabular-nums">
+              Showing {Math.min(visibleLimit, registerSummary.rows.length)} of
+              {registerSummary.rows.length} transactions
+            </span>
+            {#if visibleLimit < registerSummary.rows.length}
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick={() => (visibleLimit += 100)}
+                  class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--surface)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  Show 100 more
+                </button>
+                <button
+                  type="button"
+                  onclick={() => (visibleLimit = registerSummary.rows.length)}
+                  class="px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
+                >
+                  Show all
+                </button>
+              </div>
+            {/if}
+          </div>
+        {/if}
       {/if}
     </div>
   </div>
