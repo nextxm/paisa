@@ -286,6 +286,7 @@
       date: c.date,
       income: c.income || 0,
       expenses: c.expenses || 0,
+      tax: Number((c as { tax?: number }).tax) || 0,
       investment: c.investment || 0,
       balance: c.balance || 0
     }))
@@ -652,7 +653,8 @@
             </div>
             {#if homeCashFlows.length > 0}
               {@const latestCf = homeCashFlows[homeCashFlows.length - 1]}
-              {@const latestNet = latestCf.income - latestCf.expenses}
+              {@const latestOut = latestCf.expenses + latestCf.tax}
+              {@const latestNet = latestCf.income - latestOut}
               {@const latestLabel = dayjs(latestCf.date).isValid()
                 ? dayjs(latestCf.date).format("MMM YYYY")
                 : "This Month"}
@@ -670,7 +672,7 @@
                 >
                   <div class="text-[var(--muted)]">{latestLabel} Out</div>
                   <div class="text-sm font-semibold text-[var(--loss)] mt-1">
-                    {formatMoney(latestCf.expenses)}
+                    {formatMoney(latestOut)}
                   </div>
                 </div>
                 <div
