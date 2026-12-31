@@ -212,3 +212,81 @@ export function flattenStatementRows(
   }
   return out;
 }
+
+export function getStatementSortValue(row: StatementRow, sortKey: string): string | number | null {
+  const h = row.horizons ?? {};
+  switch (sortKey) {
+    case "name":
+      return row.name.toLowerCase();
+    case "symbol":
+      return (row.commodity || "").toLowerCase();
+    case "shares":
+      return Number(row.shares) || 0;
+    case "native_quote":
+      return Number(row.native_quote) || 0;
+    case "quote":
+      return Number(row.quote) || 0;
+    case "purchase_price":
+      return Number(row.purchase_price) || 0;
+    case "purchase_value":
+      return Number(row.purchase_value) || 0;
+    case "market_value":
+      return Number(row.market_value) || 0;
+    case "share_pct":
+      return row.share_pct ?? 0;
+    case "val_1m":
+      return h["1m"] ? Number(h["1m"].past_value) || 0 : null;
+    case "val_2m":
+      return h["2m"] ? Number(h["2m"].past_value) || 0 : null;
+    case "val_1y":
+      return h["1y"] ? Number(h["1y"].past_value) || 0 : null;
+    case "val_3y":
+      return h["3y"] ? Number(h["3y"].past_value) || 0 : null;
+    case "chg_1d_abs":
+      return h["1d"] ? Number(h["1d"].abs_perf) || 0 : null;
+    case "chg_1d_pct":
+      return h["1d"]?.perf_pct ?? null;
+    case "irr_ytd":
+      return h["ytd"]?.xirr ?? null;
+    case "abs_ytd":
+      return h["ytd"] ? Number(h["ytd"].abs_perf) || 0 : null;
+    case "irr_3y":
+      return h["3y"]?.xirr ?? null;
+    case "irr_5y":
+      return h["5y"]?.xirr ?? null;
+    case "irr_10y":
+      return h["10y"]?.xirr ?? null;
+    default: {
+      const hm = h[sortKey];
+      if (!hm) return null;
+      if (sortKey.startsWith("val:")) return Number(hm.past_value) || 0;
+      if (sortKey.startsWith("irr:")) return hm.xirr ?? null;
+      return Number(hm.abs_perf) || 0;
+    }
+  }
+}
+
+export function sortStatementRows(
+  rows: StatementRow[],
+  sortKey: string,
+  asc: boolean
+): StatementRow[] {
+  const dir = asc ? 1 : -1;
+  const sorted = rows.map((r) =>
+    r.children && r.children.length > 0
+      ? { ...r, children: sortStatementRows(r.children, sortKey, asc) }
+      : r
+  );
+  sorted.sort((a, b) => {
+    const va = getStatementSortValue(a, sortKey);
+    const vb = getStatementSortValue(b, sortKey);
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    if (typeof va === "string" && typeof vb === "string") {
+      return va.localeCompare(vb) * dir;
+    }
+    return ((va as number) - (vb as number)) * dir;
+  });
+  return sorted;
+}

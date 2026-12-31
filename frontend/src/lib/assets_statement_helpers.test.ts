@@ -3,6 +3,7 @@ import {
   buildCustomColumnSpec,
   buildStatementHorizonsParam,
   flattenStatementRows,
+  sortStatementRows,
   STATEMENT_PRESETS,
   type StatementRow
 } from "./assets_statement_helpers";
@@ -76,5 +77,73 @@ describe("assets_statement_helpers", () => {
     const expanded = flattenStatementRows(rows, new Set(["tax:eq"]));
     expect(expanded.length).toBe(2);
     expect(expanded[1].depth).toBe(1);
+  });
+
+  test("sortStatementRows sorts recursively and places missing values last", () => {
+    const rows: StatementRow[] = [
+      {
+        id: "g1",
+        name: "Alpha",
+        kind: "group",
+        shares: 0,
+        native_quote: 0,
+        quote: 0,
+        purchase_price: 0,
+        purchase_value: 100,
+        market_value: 100,
+        share_pct: 50,
+        horizons: {
+          "3y": { start_date: "", end_date: "", past_value: 50, abs_perf: 50, xirr: null }
+        },
+        children: [
+          {
+            id: "c1",
+            name: "Low",
+            kind: "holding",
+            shares: 1,
+            native_quote: 10,
+            quote: 10,
+            purchase_price: 10,
+            purchase_value: 10,
+            market_value: 20,
+            share_pct: 10
+          },
+          {
+            id: "c2",
+            name: "High",
+            kind: "holding",
+            shares: 1,
+            native_quote: 80,
+            quote: 80,
+            purchase_price: 80,
+            purchase_value: 80,
+            market_value: 80,
+            share_pct: 40
+          }
+        ]
+      },
+      {
+        id: "g2",
+        name: "Beta",
+        kind: "group",
+        shares: 0,
+        native_quote: 0,
+        quote: 0,
+        purchase_price: 0,
+        purchase_value: 100,
+        market_value: 200,
+        share_pct: 50,
+        horizons: {
+          "3y": { start_date: "", end_date: "", past_value: 100, abs_perf: 100, xirr: 15.2 }
+        }
+      }
+    ];
+
+    const byMktDesc = sortStatementRows(rows, "market_value", false);
+    expect(byMktDesc.map((r) => r.id)).toEqual(["g2", "g1"]);
+    expect(byMktDesc[1].children?.map((c) => c.id)).toEqual(["c2", "c1"]);
+
+    const byIrrAsc = sortStatementRows(rows, "irr_3y", true);
+    expect(byIrrAsc.map((r) => r.id)).toEqual(["g2", "g1"]); // null xirr stays last
   });
 });

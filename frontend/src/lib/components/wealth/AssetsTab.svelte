@@ -3,6 +3,7 @@
   import {
     buildStatementHorizonsParam,
     flattenStatementRows,
+    sortStatementRows,
     STATEMENT_COLUMNS,
     STATEMENT_PRESETS,
     type CustomStatementColumn,
@@ -59,9 +60,25 @@
   let statementData = $state<StatementResponse | null>(null);
   let statementLoading = $state(false);
   let expandedRows = $state<Set<string>>(new Set());
+  let stmtSortKey = $state<string>("market_value");
+  let stmtSortAsc = $state<boolean>(false);
+
+  function toggleStatementSort(key: string) {
+    if (stmtSortKey === key) {
+      stmtSortAsc = !stmtSortAsc;
+    } else {
+      stmtSortKey = key;
+      stmtSortAsc = key === "name" || key === "symbol";
+    }
+  }
 
   let flattenedRows = $derived(
-    statementData ? flattenStatementRows(statementData.rows, expandedRows) : []
+    statementData
+      ? flattenStatementRows(
+          sortStatementRows(statementData.rows, stmtSortKey, stmtSortAsc),
+          expandedRows
+        )
+      : []
   );
 
   let totalStatementRow = $derived<StatementRow | null>(
@@ -600,16 +617,36 @@
                 <th
                   class="py-2.5 px-3 text-left font-medium sticky left-0 bg-[var(--surface)] whitespace-nowrap"
                 >
-                  Account / Holding
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:text-[var(--text)]"
+                    onclick={() => toggleStatementSort("name")}
+                  >
+                    Account / Holding {stmtSortKey === "name" ? (stmtSortAsc ? "▲" : "▼") : ""}
+                  </button>
                 </th>
                 {#each activeCols as col (col.id)}
                   <th class="py-2.5 px-2.5 text-{col.align} font-medium whitespace-nowrap">
-                    {col.label}
+                    <button
+                      type="button"
+                      class="cursor-pointer hover:text-[var(--text)]"
+                      onclick={() => toggleStatementSort(col.id)}
+                    >
+                      {col.label}
+                      {stmtSortKey === col.id ? (stmtSortAsc ? "▲" : "▼") : ""}
+                    </button>
                   </th>
                 {/each}
                 {#each customCols as cc (cc.id)}
                   <th class="py-2.5 px-2.5 text-right font-medium whitespace-nowrap">
-                    {cc.label}
+                    <button
+                      type="button"
+                      class="cursor-pointer hover:text-[var(--text)]"
+                      onclick={() => toggleStatementSort(cc.id)}
+                    >
+                      {cc.label}
+                      {stmtSortKey === cc.id ? (stmtSortAsc ? "▲" : "▼") : ""}
+                    </button>
                   </th>
                 {/each}
               </tr>
