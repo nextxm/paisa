@@ -31,7 +31,7 @@ func newTaxonomyTestRouter(db *gorm.DB) *gin.Engine {
 	r.GET("/api/taxonomies/templates", GetTaxonomyTemplates())
 	r.GET("/api/taxonomies/:id/evaluate", EvaluateTaxonomyHandler(db))
 	r.POST("/api/taxonomies/:id/rebalance", RebalanceTaxonomyHandler(db))
-	r.POST("/api/taxonomies", CreateTaxonomy())
+	r.POST("/api/taxonomies", CreateTaxonomy(db))
 	r.PATCH("/api/taxonomies/:id", UpdateTaxonomy())
 	r.DELETE("/api/taxonomies/:id", DeleteTaxonomy())
 	r.POST("/api/taxonomies/:id/categories", AddTaxonomyCategory())

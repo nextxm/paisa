@@ -50,13 +50,17 @@
       .sort((a, b) => toNum(b.total_amount) - toNum(a.total_amount));
   });
 
+  let hasTimelineUnclassified = $derived(
+    (evaluation.timeline ?? []).some((pt) => toNum(pt.unclassified) > 0)
+  );
+
   // Stacked area geometry for historical timeline (percentage share 0..100%)
   let stackedSeries = $derived.by(() => {
     const pts = evaluation.timeline ?? [];
     if (pts.length < 2) return [];
     const w = 720;
     const h = 175;
-    const padL = 36;
+    const padL = 44;
     const padR = 12;
     const padT = 10;
     const plotW = w - padL - padR;
@@ -323,6 +327,12 @@
             {c.name}
           </span>
         {/each}
+        {#if hasTimelineUnclassified}
+          <span class="inline-flex items-center gap-1.5 text-[var(--text)]">
+            <span class="w-2.5 h-2.5 rounded-full" style="background-color: #94a3b8"></span>
+            Without Classification
+          </span>
+        {/if}
       </div>
     </div>
     {#if stackedSeries.length === 0}
@@ -332,13 +342,37 @@
     {:else}
       <div class="w-full overflow-x-auto">
         <svg viewBox="0 0 720 205" class="w-full min-w-[480px] h-52">
+          {#each [0, 25, 50, 75, 100] as tick (tick)}
+            {@const y = 10 + ((100 - tick) / 100) * 175}
+            <line
+              x1="44"
+              y1={y}
+              x2="708"
+              y2={y}
+              stroke="var(--border)"
+              stroke-width="1"
+              stroke-dasharray={tick === 0 ? undefined : "3 3"}
+              opacity={tick === 0 ? "0.9" : "0.5"}
+            />
+            <text
+              x="38"
+              {y}
+              text-anchor="end"
+              dominant-baseline="middle"
+              fill="var(--muted)"
+              font-size="11"
+            >
+              {tick}%
+            </text>
+          {/each}
+          <line x1="44" y1="10" x2="44" y2="185" stroke="var(--border)" stroke-width="1" />
           {#each stackedSeries as layer (layer.id)}
             <path d={layer.d} fill={layer.color} fill-opacity="0.75" />
           {/each}
           {#each evaluation.timeline as pt, i (pt.date)}
             {#if i === 0 || i === evaluation.timeline.length - 1 || i % 2 === 0}
               <text
-                x={36 + (i / (evaluation.timeline.length - 1)) * (720 - 36 - 12)}
+                x={44 + (i / (evaluation.timeline.length - 1)) * (720 - 44 - 12)}
                 y="200"
                 text-anchor="middle"
                 fill="var(--muted)"

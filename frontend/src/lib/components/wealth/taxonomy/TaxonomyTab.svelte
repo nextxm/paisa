@@ -61,7 +61,9 @@
     try {
       const [taxRes, tplRes] = await Promise.all([
         apiGet<{ taxonomies: TaxonomyConfig[] }>("/api/taxonomies"),
-        apiGet<{ templates: TaxonomyTemplateMeta[] }>("/api/taxonomies/templates")
+        apiGet<{ templates: TaxonomyTemplateMeta[] }>("/api/taxonomies/templates", {
+          background: true
+        })
       ]);
       taxonomies = taxRes.taxonomies ?? [];
       templates = tplRes.templates ?? [];
@@ -72,7 +74,7 @@
         evaluation = null;
       }
       if (activeTaxonomyId) {
-        await evaluateActive();
+        await evaluateActive(true);
       }
     } catch (err: any) {
       errorMsg = err?.message || "Failed to load taxonomies";
@@ -81,7 +83,7 @@
     }
   }
 
-  async function evaluateActive() {
+  async function evaluateActive(background = false) {
     if (!activeTaxonomyId) {
       evaluation = null;
       return;
@@ -91,16 +93,19 @@
       if (asOfDate) params.set("as_of_date", asOfDate);
       if (includeClosed) params.set("include_closed", "true");
       evaluation = await apiGet<TaxonomyEvaluation>(
-        `/api/taxonomies/${encodeURIComponent(activeTaxonomyId)}/evaluate?${params.toString()}`
+        `/api/taxonomies/${encodeURIComponent(activeTaxonomyId)}/evaluate?${params.toString()}`,
+        { background }
       );
     } catch (err: any) {
       errorMsg = err?.message || "Failed to evaluate taxonomy";
     }
   }
 
+  let loadedKey = "";
   $effect(() => {
-    void asOfDate;
-    void includeClosed;
+    const key = `${asOfDate}|${includeClosed}`;
+    if (key === loadedKey) return;
+    loadedKey = key;
     void loadTaxonomies();
   });
 

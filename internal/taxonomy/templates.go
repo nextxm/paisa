@@ -36,6 +36,11 @@ var builtinTemplates = []TemplateMeta{
 		Description: "Risk-Free (Cash & Sovereign Debt) vs. Risk-Based (Equities & Alternatives).",
 	},
 	{
+		Key:         "currency",
+		Name:        "Currency Exposure",
+		Description: "Dynamic categories and auto-assignments for each currency detected in your portfolio.",
+	},
+	{
 		Key:         "blank",
 		Name:        "Blank Custom Taxonomy",
 		Description: "Start with an empty category tree.",
@@ -117,6 +122,8 @@ func NewFromTemplate(templateKey, id, name string) (config.TaxonomyConfig, error
 			{ID: "risk_free", Name: "Risk-Free (Cash & Sovereign Debt)", Color: "#10b981", Target: floatPtr(30)},
 			{ID: "risk_based", Name: "Risk-Based (Equities & Alternatives)", Color: "#3b82f6", Target: floatPtr(70)},
 		}
+	case "currency":
+		return NewCurrencyTemplate(id, name, nil), nil
 	case "blank":
 		defaultName = "Custom Taxonomy"
 		desc = ""
@@ -209,6 +216,69 @@ func ImportFromAllocationTargets(id, name string, targets []config.AllocationTar
 		Name:        strings.TrimSpace(name),
 		Description: "Imported from allocation_targets",
 		TemplateKey: "import_allocation_targets",
+		Categories:  cats,
+	}
+}
+
+// NewCurrencyTemplate builds a dynamic Currency Exposure taxonomy from detected currencies
+// and their denominated commodities.
+func NewCurrencyTemplate(id, name string, currencyCommodities map[string][]string) config.TaxonomyConfig {
+	if strings.TrimSpace(id) == "" {
+		id = "currency"
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "Currency Exposure"
+	}
+
+	seen := make(map[string]bool)
+	var currencies []string
+	addCurr := func(c string) {
+		c = strings.ToUpper(strings.TrimSpace(c))
+		if c == "" || seen[c] {
+			return
+		}
+		seen[c] = true
+		currencies = append(currencies, c)
+	}
+
+	defCurr := config.DefaultCurrency()
+	if defCurr != "" {
+		addCurr(defCurr)
+	}
+	for _, c := range config.GetConfig().Currencies {
+		addCurr(c)
+	}
+	for c := range currencyCommodities {
+		addCurr(c)
+	}
+	if len(currencies) == 0 {
+		addCurr("USD")
+		addCurr("EUR")
+	}
+
+	cats := make([]config.TaxonomyCategoryConfig, 0, len(currencies))
+	for i, curr := range currencies {
+		comms := currencyCommodities[curr]
+		assignments := make([]config.TaxonomyAssignmentConfig, 0, len(comms))
+		for _, comm := range comms {
+			assignments = append(assignments, config.TaxonomyAssignmentConfig{
+				Commodity: comm,
+				Weight:    100,
+			})
+		}
+		cats = append(cats, config.TaxonomyCategoryConfig{
+			ID:          "curr_" + slugify(curr),
+			Name:        curr,
+			Color:       importPalette[i%len(importPalette)],
+			Assignments: assignments,
+		})
+	}
+
+	return config.TaxonomyConfig{
+		ID:          strings.TrimSpace(id),
+		Name:        strings.TrimSpace(name),
+		Description: "Portfolio breakdown by currency exposure",
+		TemplateKey: "currency",
 		Categories:  cats,
 	}
 }

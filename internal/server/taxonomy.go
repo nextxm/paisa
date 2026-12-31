@@ -79,7 +79,7 @@ func GetTaxonomyTemplates() gin.HandlerFunc {
 }
 
 // CreateTaxonomy creates a new taxonomy from a template, allocation_targets, or custom categories.
-func CreateTaxonomy() gin.HandlerFunc {
+func CreateTaxonomy(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body createTaxonomyRequest
 		if !BindJSONOrError(c, &body) {
@@ -104,6 +104,12 @@ func CreateTaxonomy() gin.HandlerFunc {
 					Description: strings.TrimSpace(body.Description),
 					TemplateKey: strings.TrimSpace(body.TemplateKey),
 					Categories:  body.Categories,
+				}
+			case strings.TrimSpace(body.TemplateKey) == "currency":
+				currMap := collectCurrencyCommodities(db)
+				t = taxonomy.NewCurrencyTemplate(body.ID, body.Name, currMap)
+				if strings.TrimSpace(body.Description) != "" {
+					t.Description = strings.TrimSpace(body.Description)
 				}
 			default:
 				t, err = taxonomy.NewFromTemplate(body.TemplateKey, body.ID, body.Name)
@@ -459,4 +465,29 @@ func flattenTaxonomyTargets(cats []service.EvaluatedCategory) []AllocationTarget
 		})
 	}
 	return out
+}
+
+func collectCurrencyCommodities(db *gorm.DB) map[string][]string {
+	result := make(map[string][]string)
+	if db == nil {
+		return result
+	}
+	asOf := utils.EndOfDay(utils.Now())
+	postings := query.Init(db).Like("Assets:%").UntilDate(asOf).All()
+	seenComm := make(map[string]bool)
+	for _, p := range postings {
+		if p.Commodity == "" || seenComm[p.Commodity] {
+			continue
+		}
+		seenComm[p.Commodity] = true
+		curr := commodityDenominationCurrency(db, p.Commodity, asOf)
+		if curr == "" {
+			curr = config.DefaultCurrency()
+		}
+		curr = strings.ToUpper(strings.TrimSpace(curr))
+		if curr != "" {
+			result[curr] = append(result[curr], p.Commodity)
+		}
+	}
+	return result
 }

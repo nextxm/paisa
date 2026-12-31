@@ -135,3 +135,18 @@ func TestImportFromAllocationTargets(t *testing.T) {
 	assert.Equal(t, "NIFTYBEES", tax.Categories[0].Assignments[0].Commodity)
 	assert.Equal(t, 100.0, tax.Categories[0].Assignments[0].Weight)
 }
+
+func TestNewCurrencyTemplate(t *testing.T) {
+	tax := NewCurrencyTemplate("currency", "Currency Exposure", map[string][]string{
+		"USD": {"VTI", "AAPL"},
+		"EUR": {"EUR"},
+	})
+	require.NoError(t, ValidateTaxonomy(tax))
+	assert.Equal(t, "currency", tax.TemplateKey)
+	assert.GreaterOrEqual(t, len(tax.Categories), 2)
+
+	usdCat, ok := FindCategory(&tax, "curr_usd")
+	require.True(t, ok)
+	assert.Equal(t, "USD", usdCat.Name)
+	require.Len(t, usdCat.Assignments, 2)
+}

@@ -269,7 +269,7 @@ func registerWealthRoutes(router *gin.Engine, writeGroup *gin.RouterGroup, db *g
 	router.GET("/api/taxonomies/templates", FeatureMiddleware("wealth", "taxonomy"), GetTaxonomyTemplates())
 	router.GET("/api/taxonomies/:id/evaluate", FeatureMiddleware("wealth", "taxonomy"), EvaluateTaxonomyHandler(db))
 	router.POST("/api/taxonomies/:id/rebalance", FeatureMiddleware("wealth", "taxonomy"), RebalanceTaxonomyHandler(db))
-	writeGroup.POST("/api/taxonomies", FeatureMiddleware("wealth", "taxonomy"), CreateTaxonomy())
+	writeGroup.POST("/api/taxonomies", FeatureMiddleware("wealth", "taxonomy"), CreateTaxonomy(db))
 	writeGroup.PATCH("/api/taxonomies/:id", FeatureMiddleware("wealth", "taxonomy"), UpdateTaxonomy())
 	writeGroup.DELETE("/api/taxonomies/:id", FeatureMiddleware("wealth", "taxonomy"), DeleteTaxonomy())
 	writeGroup.POST("/api/taxonomies/:id/categories", FeatureMiddleware("wealth", "taxonomy"), AddTaxonomyCategory())
