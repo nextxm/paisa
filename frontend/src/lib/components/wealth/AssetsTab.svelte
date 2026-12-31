@@ -2,10 +2,12 @@
   import { apiGet, appPath, formatMoney, type AssetBreakdown } from "$lib/api";
   import {
     buildStatementHorizonsParam,
+    flattenStatementRows,
     STATEMENT_COLUMNS,
     STATEMENT_PRESETS,
     type CustomStatementColumn,
     type HorizonMetric,
+    type SavedStatementView,
     type StatementBuiltinColId,
     type StatementResponse,
     type StatementRow
@@ -44,14 +46,23 @@
   } = $props();
 
   const STORAGE_KEY = "paisa_assets_statement_prefs_v1";
+  const VIEWS_STORAGE_KEY = "paisa_assets_saved_views_v1";
   let viewMode = $state<"simple" | "statement">("simple");
-  let groupBy = $state<"flat" | "tree">("flat");
+  let groupBy = $state<string>("flat");
+  let taxonomies = $state<Array<{ id: string; name: string }>>([]);
+  let savedViews = $state<SavedStatementView[]>([]);
+  let activeViewId = $state<string>("");
+  let newViewName = $state("");
   let visibleCols = $state<StatementBuiltinColId[]>([...STATEMENT_PRESETS.standard]);
   let customCols = $state<CustomStatementColumn[]>([]);
   let showColPicker = $state(false);
   let statementData = $state<StatementResponse | null>(null);
   let statementLoading = $state(false);
   let expandedRows = $state<Set<string>>(new Set());
+
+  let flattenedRows = $derived(
+    statementData ? flattenStatementRows(statementData.rows, expandedRows) : []
+  );
 
   let totalStatementRow = $derived<StatementRow | null>(
     statementData
@@ -80,7 +91,7 @@
       if (parsed.viewMode === "simple" || parsed.viewMode === "statement") {
         viewMode = parsed.viewMode;
       }
-      if (parsed.groupBy === "flat" || parsed.groupBy === "tree") {
+      if (typeof parsed.groupBy === "string" && parsed.groupBy) {
         groupBy = parsed.groupBy;
       }
       if (Array.isArray(parsed.visibleCols) && parsed.visibleCols.length > 0) {
@@ -88,6 +99,11 @@
       }
       if (Array.isArray(parsed.customCols)) {
         customCols = parsed.customCols;
+      }
+      const rawViews = localStorage.getItem(VIEWS_STORAGE_KEY);
+      if (rawViews) {
+        const parsedViews = JSON.parse(rawViews);
+        if (Array.isArray(parsedViews)) savedViews = parsedViews;
       }
     } catch {
       // ignore malformed localStorage
@@ -106,7 +122,57 @@
     }
   }
 
+  function saveSavedViews() {
+    if (typeof localStorage === "undefined") return;
+    try {
+      localStorage.setItem(VIEWS_STORAGE_KEY, JSON.stringify(savedViews));
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveCurrentAsView() {
+    const name = newViewName.trim();
+    if (!name) return;
+    const id = `view_${Date.now()}`;
+    const view: SavedStatementView = {
+      id,
+      name,
+      groupBy,
+      visibleCols: [...visibleCols],
+      customCols: [...customCols]
+    };
+    savedViews = [...savedViews, view];
+    activeViewId = id;
+    newViewName = "";
+    saveSavedViews();
+  }
+
+  function applySavedView(id: string) {
+    activeViewId = id;
+    const v = savedViews.find((sv) => sv.id === id);
+    if (!v) return;
+    groupBy = v.groupBy;
+    visibleCols = [...v.visibleCols];
+    customCols = [...v.customCols];
+    savePrefs();
+    void fetchStatement();
+  }
+
   loadPrefs();
+
+  async function loadTaxonomiesList() {
+    if (taxonomies.length > 0) return;
+    try {
+      const res = await apiGet<{ taxonomies: Array<{ id: string; name: string }> }>(
+        "/api/taxonomies",
+        { background: true }
+      );
+      taxonomies = res.taxonomies ?? [];
+    } catch {
+      // taxonomy feature may be disabled
+    }
+  }
 
   async function fetchStatement() {
     if (viewMode !== "statement") return;
@@ -133,6 +199,9 @@
     void asOfDate;
     void reportCurrency;
     void includeClosed;
+    if (viewMode === "statement") {
+      void loadTaxonomiesList();
+    }
     void fetchStatement();
   });
 
@@ -284,6 +353,18 @@
 
     {#if viewMode === "statement"}
       <div class="flex flex-wrap items-center gap-2">
+        {#if savedViews.length > 0}
+          <select
+            value={activeViewId}
+            onchange={(e) => applySavedView((e.currentTarget as HTMLSelectElement).value)}
+            class="px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)]"
+          >
+            <option value="">Saved Views…</option>
+            {#each savedViews as sv (sv.id)}
+              <option value={sv.id}>{sv.name}</option>
+            {/each}
+          </select>
+        {/if}
         <select
           bind:value={groupBy}
           onchange={savePrefs}
@@ -291,6 +372,9 @@
         >
           <option value="flat">Group: Flat Holdings</option>
           <option value="tree">Group: Account Tree</option>
+          {#each taxonomies as t (t.id)}
+            <option value="taxonomy:{t.id}">Group: {t.name}</option>
+          {/each}
         </select>
         <button
           type="button"
@@ -313,6 +397,21 @@
         void fetchStatement();
       }}
     />
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <input
+        type="text"
+        bind:value={newViewName}
+        placeholder="Save current layout as view…"
+        class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs w-52"
+      />
+      <button
+        type="button"
+        onclick={saveCurrentAsView}
+        class="px-2.5 py-1 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--accent)] cursor-pointer font-medium"
+      >
+        Save View
+      </button>
+    </div>
   {/if}
 
   {#if viewMode === "simple"}
@@ -516,23 +615,34 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border)]/60">
-              {#each statementData.rows as row (row.id)}
-                {@const hasChildren = (row.children?.length ?? 0) > 0}
+              {#each flattenedRows as item (item.row.id)}
+                {@const row = item.row}
                 {@const isExpanded = expandedRows.has(row.id)}
                 <tr
-                  class="hover:bg-[var(--surface-elevated)]/40 {hasChildren ? 'font-medium' : ''}"
+                  class="hover:bg-[var(--surface-elevated)]/40 {item.hasChildren
+                    ? 'font-medium bg-[var(--surface-elevated)]/25'
+                    : ''}"
                 >
-                  <td class="py-2 px-3 sticky left-0 bg-[var(--surface)] whitespace-nowrap">
-                    {#if hasChildren}
+                  <td
+                    class="py-2 pr-3 sticky left-0 bg-[var(--surface)] whitespace-nowrap"
+                    style="padding-left: {12 + item.depth * 18}px"
+                  >
+                    {#if item.hasChildren}
                       <button
                         type="button"
                         onclick={() => toggleExpand(row.id)}
-                        class="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--accent)]"
+                        class="inline-flex items-center gap-1.5 cursor-pointer hover:text-[var(--accent)]"
                       >
                         {#if isExpanded}
                           <ChevronDown class="w-3.5 h-3.5" />
                         {:else}
                           <ChevronRight class="w-3.5 h-3.5" />
+                        {/if}
+                        {#if row.color}
+                          <span
+                            class="w-2 h-2 rounded-full shrink-0"
+                            style="background-color: {row.color}"
+                          ></span>
                         {/if}
                         <span>{row.name}</span>
                       </button>
@@ -558,36 +668,6 @@
                     </td>
                   {/each}
                 </tr>
-                {#if hasChildren && isExpanded}
-                  {#each row.children ?? [] as ch (ch.id)}
-                    <tr class="hover:bg-[var(--surface-elevated)]/30">
-                      <td
-                        class="py-1.5 pl-8 pr-3 sticky left-0 bg-[var(--surface)] whitespace-nowrap"
-                      >
-                        <a
-                          href={appPath(`/accounts/${encodeURIComponent(ch.account || ch.name)}`)}
-                          class="hover:text-[var(--accent)] hover:underline"
-                        >
-                          {ch.commodity || ch.name}
-                        </a>
-                      </td>
-                      {#each activeCols as col (col.id)}
-                        {@const cell = renderBuiltinCell(ch, col.id, stmtCurr || "")}
-                        <td
-                          class="py-1.5 px-2.5 text-{col.align} whitespace-nowrap {cell.cls || ''}"
-                        >
-                          {cell.text}
-                        </td>
-                      {/each}
-                      {#each customCols as cc (cc.id)}
-                        {@const cell = renderCustomCell(ch.horizons, cc, stmtCurr || "")}
-                        <td class="py-1.5 px-2.5 text-right whitespace-nowrap {cell.cls || ''}">
-                          {cell.text}
-                        </td>
-                      {/each}
-                    </tr>
-                  {/each}
-                {/if}
               {/each}
             </tbody>
             <tfoot

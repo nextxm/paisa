@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   buildCustomColumnSpec,
   buildStatementHorizonsParam,
-  STATEMENT_PRESETS
+  flattenStatementRows,
+  STATEMENT_PRESETS,
+  type StatementRow
 } from "./assets_statement_helpers";
 
 describe("assets_statement_helpers", () => {
@@ -38,5 +40,41 @@ describe("assets_statement_helpers", () => {
     expect(STATEMENT_PRESETS.standard).toContain("market_value");
     expect(STATEMENT_PRESETS.performance).toContain("irr_3y");
     expect(STATEMENT_PRESETS.historical).toContain("val_3y");
+  });
+
+  test("flattenStatementRows respects expandedIds and depth", () => {
+    const rows: StatementRow[] = [
+      {
+        id: "tax:eq",
+        name: "Equities",
+        kind: "group",
+        shares: 0,
+        native_quote: 0,
+        quote: 0,
+        purchase_price: 0,
+        purchase_value: 100,
+        market_value: 150,
+        share_pct: 100,
+        children: [
+          {
+            id: "a|NIFTY",
+            name: "a",
+            kind: "holding",
+            commodity: "NIFTY",
+            shares: 10,
+            native_quote: 15,
+            quote: 15,
+            purchase_price: 10,
+            purchase_value: 100,
+            market_value: 150,
+            share_pct: 100
+          }
+        ]
+      }
+    ];
+    expect(flattenStatementRows(rows, new Set()).length).toBe(1);
+    const expanded = flattenStatementRows(rows, new Set(["tax:eq"]));
+    expect(expanded.length).toBe(2);
+    expect(expanded[1].depth).toBe(1);
   });
 });

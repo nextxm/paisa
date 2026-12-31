@@ -38,6 +38,7 @@ export interface StatementRow {
   id: string;
   name: string;
   kind: "group" | "account" | "holding";
+  color?: string;
   account?: string;
   commodity?: string;
   shares: number | string;
@@ -180,4 +181,34 @@ export function buildCustomColumnSpec(
     return { id: `irr:${s}..${e}`, label: `IRR ${s}..${e}`, kind };
   }
   return { id: `abs:${s}..${e}`, label: `Abs ${s}..${e}`, kind };
+}
+
+export interface SavedStatementView {
+  id: string;
+  name: string;
+  groupBy: string;
+  visibleCols: StatementBuiltinColId[];
+  customCols: CustomStatementColumn[];
+}
+
+export interface FlattenedStatementRow {
+  row: StatementRow;
+  depth: number;
+  hasChildren: boolean;
+}
+
+export function flattenStatementRows(
+  rows: StatementRow[],
+  expandedIds: Set<string>,
+  depth = 0
+): FlattenedStatementRow[] {
+  const out: FlattenedStatementRow[] = [];
+  for (const r of rows) {
+    const hasChildren = (r.children?.length ?? 0) > 0;
+    out.push({ row: r, depth, hasChildren });
+    if (hasChildren && expandedIds.has(r.id)) {
+      out.push(...flattenStatementRows(r.children ?? [], expandedIds, depth + 1));
+    }
+  }
+  return out;
 }

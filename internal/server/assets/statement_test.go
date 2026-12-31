@@ -87,3 +87,59 @@ default_currency: INR
 	assert.Equal(t, "2000", tree.Rows[0].MarketValue.String())
 	require.Len(t, tree.Rows[0].Children, 2)
 }
+
+func TestBuildStatementFromPostings_TaxonomyGrouping(t *testing.T) {
+	require.NoError(t, config.LoadConfig([]byte(`
+journal_path: main.ledger
+db_path: paisa.db
+time_zone: UTC
+default_currency: INR
+taxonomies:
+  - id: asset_classes
+    name: Asset Classes
+    categories:
+      - id: eq
+        name: Equities
+        color: "#3b82f6"
+        assignments:
+          - commodity: NIFTY
+            weight: 60
+      - id: debt
+        name: Debt
+        color: "#10b981"
+        assignments:
+          - commodity: NIFTY
+            weight: 40
+`), ""))
+
+	asOf := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	postings := []posting.Posting{
+		{
+			ID:           1,
+			Date:         time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+			Account:      "Assets:Brokerage",
+			Commodity:    "NIFTY",
+			Quantity:     decimal.NewFromInt(10),
+			Amount:       decimal.NewFromInt(1000),
+			MarketAmount: decimal.NewFromInt(1500),
+		},
+		{
+			ID:           2,
+			Date:         time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+			Account:      "Assets:Bank",
+			Commodity:    "INR",
+			Quantity:     decimal.NewFromInt(500),
+			Amount:       decimal.NewFromInt(500),
+			MarketAmount: decimal.NewFromInt(500),
+		},
+	}
+
+	taxStmt := buildStatementFromPostings(nil, postings, "INR", "taxonomy:asset_classes", nil, false, asOf)
+	require.Len(t, taxStmt.Rows, 3) // Equities (900), Debt (600), Without Classification (500)
+	assert.Equal(t, "Equities", taxStmt.Rows[0].Name)
+	assert.Equal(t, "900", taxStmt.Rows[0].MarketValue.String())
+	assert.Equal(t, "Debt", taxStmt.Rows[1].Name)
+	assert.Equal(t, "600", taxStmt.Rows[1].MarketValue.String())
+	assert.Equal(t, "Without Classification", taxStmt.Rows[2].Name)
+	assert.Equal(t, "500", taxStmt.Rows[2].MarketValue.String())
+}

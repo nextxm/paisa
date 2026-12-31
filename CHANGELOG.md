@@ -2,6 +2,10 @@
 
 ### Unreleased — Future changes
 
+- **Statement of Assets (Phase 2 — Group by Taxonomy & Saved Views)**:
+  - Added `group_by=taxonomy:<id>` rollup in [`statement.go`](internal/server/assets/statement.go) (tested in [`statement_test.go`](internal/server/assets/statement_test.go)) resolving split-weight assignments, category subtotals, *Without Classification*, and value-weighted category XIRR.
+  - Added `flattenStatementRows` and `SavedStatementView` in [`assets_statement_helpers.ts`](frontend/src/lib/assets_statement_helpers.ts) (tested in [`assets_statement_helpers.test.ts`](frontend/src/lib/assets_statement_helpers.test.ts)), and wired Taxonomy grouping + Saved Views into [`AssetsTab.svelte`](frontend/src/lib/components/wealth/AssetsTab.svelte).
+
 - **Statement of Assets (Phase 1 — Multi-Horizon Columns & Custom Column Picker)**:
   - Added `MarketValueInCurrencyAt` and `XIRRForRangeAt` in [`xirr.go`](internal/service/xirr.go) and `GET /api/assets/statement` (`GetStatementAsOf` in [`statement.go`](internal/server/assets/statement.go) and [`routes_wealth.go`](internal/server/routes_wealth.go)) supporting holding-level and account-tree rows, `report_currency` conversion, preset horizons (`1d`, `1m`, `2m`, `6m`, `ytd`, `1y`, `3y`, `5y`, `10y`), and arbitrary custom date/period specs (`val:YYYY-MM-DD`, `since:YYYY-MM-DD`, `irr:start..end`, `abs:start..end`), with unit tests in [`statement_test.go`](internal/server/assets/statement_test.go).
   - Added [`assets_statement_helpers.ts`](frontend/src/lib/assets_statement_helpers.ts) (tested in [`assets_statement_helpers.test.ts`](frontend/src/lib/assets_statement_helpers.test.ts)), [`AssetsColumnPicker.svelte`](frontend/src/lib/components/wealth/AssetsColumnPicker.svelte), and a **Simple | Statement of Assets** toggle in [`AssetsTab.svelte`](frontend/src/lib/components/wealth/AssetsTab.svelte) wired to [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).
