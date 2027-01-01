@@ -101,1604 +101,166 @@
   "last_price_update": "",
   "now": "2022-02-07T00:00:00Z",
   "schema": {
-    "$defs": {
-      "taxonomyAssignment": {
-        "additionalProperties": false,
-        "properties": {
-          "account": {
-            "type": "string"
-          },
-          "commodity": {
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100,
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "weight"
-        ],
-        "type": "object"
-      },
-      "taxonomyCategory": {
-        "additionalProperties": false,
-        "properties": {
-          "assignments": {
-            "default": [],
-            "items": {
-              "$ref": "#/$defs/taxonomyAssignment"
-            },
-            "type": "array"
-          },
-          "children": {
-            "default": [],
-            "items": {
-              "$ref": "#/$defs/taxonomyCategory"
-            },
-            "type": "array"
-          },
-          "color": {
-            "pattern": "^#[0-9a-fA-F]{6}$",
-            "type": "string"
-          },
-          "id": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "name": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "target": {
-            "maximum": 100,
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "type": "object"
-      }
-    },
-    "$id": "https://nextxm.github.io/paisa/schema.json",
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "additionalProperties": false,
+    "$id": "https://nextxm.github.io/paisa/schema.json",
+    "title": "Paisa",
     "description": "Paisa configuration",
+    "type": "object",
     "properties": {
-      "accounts": {
-        "default": [],
-        "description": "Customize the display of your accounts, such as assigning unique icons to specific account names.",
-        "items": {
-          "additionalProperties": false,
-          "default": {
-            "icon": "",
-            "name": ""
-          },
-          "properties": {
-            "expense_class": {
-              "description": "Expense classification for 50/30/20 Needs/Wants & Emergency Runway",
-              "enum": [
-                "",
-                "essential",
-                "discretionary"
-              ],
-              "type": "string"
-            },
-            "icon": {
-              "description": "Account icon name",
-              "type": "string",
-              "ui:widget": "icon"
-            },
-            "inactive": {
-              "description": "Flag the account as inactive",
-              "type": "boolean"
-            },
-            "interest_rate": {
-              "description": "Optional annual interest or coupon rate percentage",
-              "minimum": 0,
-              "type": "number"
-            },
-            "liquidity": {
-              "description": "Asset liquidity classification for Investable Net Worth & Emergency Fund Runway",
-              "enum": [
-                "",
-                "liquid",
-                "investable",
-                "illiquid",
-                "primary_residence"
-              ],
-              "type": "string"
-            },
-            "lock_in_until": {
-              "description": "Optional lock-in expiry date in YYYY-MM-DD format",
-              "type": "string"
-            },
-            "maturity_date": {
-              "description": "Optional fixed-income maturity date in YYYY-MM-DD format",
-              "type": "string"
-            },
-            "min_payment": {
-              "description": "Optional monthly EMI or minimum debt payment for Debt Payoff Planner",
-              "minimum": 0,
-              "type": "number"
-            },
-            "name": {
-              "description": "Name of the account",
-              "minLength": 1,
-              "type": "string"
-            },
-            "tax_wrapper": {
-              "description": "Tax wrapper classification for Asset Location reporting",
-              "enum": [
-                "",
-                "taxable",
-                "tax_deferred",
-                "tax_exempt"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "name"
-          ],
-          "type": "object",
-          "ui:header": "name"
-        },
-        "itemsUniqueProperties": [
-          "name"
-        ],
-        "type": "array",
-        "ui:widget": "table"
+      "journal_path": {
+        "type": "string",
+        "description": "Path to your journal file. It can be absolute or relative to the configuration file. The main journal file can refer other files using <code>include</code> as long as all the files are in the same or sub directory"
       },
       "add_journal_path": {
-        "description": "Path to the journal file where quick-add transactions will be appended. It can be absolute or relative to the configuration file.",
-        "type": "string"
-      },
-      "allocation_targets": {
-        "default": [],
-        "description": "Define your desired asset allocation (e.g., 60% Equity, 40% Debt) to track deviations in your portfolio.",
-        "items": {
-          "additionalProperties": false,
-          "default": {
-            "accounts": [],
-            "name": "",
-            "target": 0
-          },
-          "properties": {
-            "accounts": {
-              "default": [
-                "Assets:Debt:*"
-              ],
-              "description": "List of accounts to consider for this target",
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "ui:widget": "accounts"
-            },
-            "commodities": {
-              "default": [],
-              "description": "Optional list of commodities to consider for this target",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "drift": {
-              "description": "Allowed drift tolerance percentage",
-              "maximum": 50,
-              "minimum": 0,
-              "type": "number"
-            },
-            "name": {
-              "type": "string"
-            },
-            "target": {
-              "description": "Target percentage",
-              "maximum": 100,
-              "minimum": 0,
-              "type": "number"
-            }
-          },
-          "required": [
-            "name",
-            "target",
-            "accounts"
-          ],
-          "type": "object",
-          "ui:header": "name"
-        },
-        "itemsUniqueProperties": [
-          "name"
-        ],
-        "type": "array",
-        "ui:widget": "table"
-      },
-      "allow_legacy_auth": {
-        "description": "Allow legacy username:password authentication via the X-Auth header. Enable during migration from direct credential auth to session tokens; disable once all clients use session tokens.",
-        "type": "boolean",
-        "ui:widget": "hidden"
-      },
-      "amount_alignment_column": {
-        "description": "The column to align the amount in the editor.",
-        "maximum": 100,
-        "minimum": 40,
-        "type": "integer"
-      },
-      "auto_sync_on_change": {
-        "default": true,
-        "description": "Automatically sync journal when journal files or included files change on disk.",
-        "type": "boolean"
-      },
-      "bucket_strategy": {
-        "additionalProperties": false,
-        "description": "3-Bucket retirement strategy targets, refill rules, and holding overrides.",
-        "properties": {
-          "annual_expenses": {
-            "minimum": 0,
-            "type": "number"
-          },
-          "b1_target_years": {
-            "minimum": 0.5,
-            "type": "number"
-          },
-          "b2_target_years": {
-            "minimum": 0.5,
-            "type": "number"
-          },
-          "inflation_rate": {
-            "maximum": 30,
-            "minimum": 0,
-            "type": "number"
-          },
-          "overrides": {
-            "additionalProperties": {
-              "enum": [
-                "b1",
-                "b2",
-                "b3",
-                "exclude"
-              ],
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "refill_rule": {
-            "enum": [
-              "opportunistic",
-              "annual",
-              "threshold"
-            ],
-            "type": "string"
-          },
-          "scenario": {
-            "enum": [
-              "normal",
-              "crash",
-              "inflation"
-            ],
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "budget": {
-        "additionalProperties": false,
-        "description": "Configure how your monthly budgets behave, such as whether to roll over unspent funds.",
-        "properties": {
-          "rollover": {
-            "description": "Rollover unspent money to next month",
-            "enum": [
-              "",
-              "yes",
-              "no"
-            ],
-            "type": "string",
-            "ui:widget": "boolean"
-          },
-          "targets": {
-            "description": "Configured category budget targets",
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "account": {
-                  "type": "string"
-                },
-                "amount": {
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "cadence": {
-                  "enum": [
-                    "",
-                    "monthly",
-                    "quarterly",
-                    "annual"
-                  ],
-                  "type": "string"
-                },
-                "sinking_fund": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "account",
-                "amount"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
-      "checking_accounts": {
-        "default": [
-          "Assets:Checking"
-        ],
-        "description": "List of accounts that should be treated as checking accounts for the dashboard widget. Supports wildcards (e.g. <code>Assets:Checking:*</code>).",
-        "items": {
-          "type": "string"
-        },
-        "type": "array",
-        "ui:widget": "accounts"
-      },
-      "collections": {
-        "default": [],
-        "description": "Named account subsets (Collections) used to scope dashboards, cash flow, wealth, and transactions from the header.",
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "accounts": {
-              "description": "Account patterns to include (supports wildcards like Assets:Checking:*)",
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "ui:widget": "accounts"
-            },
-            "exclude_accounts": {
-              "description": "Optional account patterns to exclude",
-              "items": {
-                "type": "string"
-              },
-              "type": "array",
-              "ui:widget": "accounts"
-            },
-            "id": {
-              "description": "Unique identifier (e.g. daily, retirement, business)",
-              "minLength": 1,
-              "type": "string"
-            },
-            "name": {
-              "description": "Display name shown in the Viewing selector",
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "name",
-            "accounts"
-          ],
-          "type": "object"
-        },
-        "type": "array"
-      },
-      "commodities": {
-        "default": [],
-        "description": "Configure how external price data is fetched for your stocks, mutual funds, and other commodities.",
-        "items": {
-          "additionalProperties": false,
-          "default": {
-            "name": "",
-            "price": {
-              "code": "",
-              "provider": "com-yahoo"
-            },
-            "tax_category": "equity",
-            "type": "stock"
-          },
-          "properties": {
-            "expense_ratio": {
-              "description": "Annual fund expense ratio / TER percentage (e.g. 0.55)",
-              "maximum": 10,
-              "minimum": 0,
-              "type": "number"
-            },
-            "harvest": {
-              "type": "integer"
-            },
-            "interest_rate": {
-              "description": "Optional annual coupon or interest rate percentage",
-              "minimum": 0,
-              "type": "number"
-            },
-            "lock_in_until": {
-              "description": "Optional lock-in expiry date in YYYY-MM-DD format",
-              "type": "string"
-            },
-            "maturity_date": {
-              "description": "Optional maturity date in YYYY-MM-DD format",
-              "type": "string"
-            },
-            "name": {
-              "description": "Name of the commodity",
-              "type": "string"
-            },
-            "price": {
-              "properties": {
-                "code": {
-                  "type": [
-                    "string",
-                    "integer"
-                  ]
-                },
-                "fallback_code": {
-                  "description": "Optional commodity code for the fallback provider (defaults to primary code)",
-                  "type": [
-                    "string",
-                    "integer"
-                  ]
-                },
-                "fallback_provider": {
-                  "description": "Optional fallback price provider if the primary provider fails",
-                  "enum": [
-                    "",
-                    "in-mfapi",
-                    "com-finbodhi-mutualfund",
-                    "com-yahoo",
-                    "com-finbodhi-stock",
-                    "com-finbodhi-nps",
-                    "com-finbodhi-sif",
-                    "com-finbodhi-metal",
-                    "co-alphavantage",
-                    "local-json",
-                    "json-url",
-                    "html-table"
-                  ],
-                  "type": "string"
-                },
-                "provider": {
-                  "enum": [
-                    "in-mfapi",
-                    "com-finbodhi-mutualfund",
-                    "com-yahoo",
-                    "com-finbodhi-stock",
-                    "com-finbodhi-nps",
-                    "com-finbodhi-sif",
-                    "com-finbodhi-metal",
-                    "co-alphavantage",
-                    "local-json",
-                    "json-url",
-                    "html-table"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "provider",
-                "code"
-              ],
-              "type": "object",
-              "ui:widget": "price"
-            },
-            "tax_category": {
-              "enum": [
-                "",
-                "debt",
-                "listed_debt",
-                "equity",
-                "equity65",
-                "equity35",
-                "unlisted_equity"
-              ],
-              "type": "string"
-            },
-            "type": {
-              "enum": [
-                "mutualfund",
-                "sif",
-                "stock",
-                "nps",
-                "metal",
-                "unknown"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "name",
-            "type",
-            "price"
-          ],
-          "type": "object",
-          "ui:header": "name"
-        },
-        "itemsUniqueProperties": [
-          "name"
-        ],
-        "type": "array",
-        "ui:widget": "table"
-      },
-      "credit_cards": {
-        "default": [
-          {
-            "account": "Liabilities:CreditCard:Chase",
-            "credit_limit": 100000,
-            "due_day": 15,
-            "statement_end_day": 28
-          }
-        ],
-        "description": "Configure your credit card details to track limits, statement cycles, and due dates.",
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "account": {
-              "description": "Name of the credit card account",
-              "type": "string"
-            },
-            "credit_limit": {
-              "description": "Credit limit of the card",
-              "minimum": 1,
-              "type": "number"
-            },
-            "due_day": {
-              "description": "Due day of the card",
-              "maximum": 31,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "expiration_date": {
-              "description": "Expiration date of the card",
-              "format": "date",
-              "type": "string"
-            },
-            "network": {
-              "description": "Network of the card",
-              "enum": [
-                "visa",
-                "mastercard",
-                "dinersclub",
-                "amex",
-                "rupay",
-                "jcb",
-                "discover"
-              ],
-              "type": "string"
-            },
-            "number": {
-              "description": "Last 4 digits of the card number",
-              "maxLength": 4,
-              "minLength": 4,
-              "pattern": "^[0-9]{4}$",
-              "type": "string"
-            },
-            "statement_end_day": {
-              "description": "Statement end day of the card",
-              "maximum": 31,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "account",
-            "credit_limit",
-            "statement_end_day",
-            "due_day",
-            "network",
-            "number",
-            "expiration_date"
-          ],
-          "type": "object",
-          "ui:header": "account"
-        },
-        "itemsUniqueProperties": [
-          "account"
-        ],
-        "type": "array"
-      },
-      "currencies": {
-        "description": "List of additional commodity names that should be treated as currencies (e.g. USD, EUR, GBP). The default currency is always included. Used to distinguish currency holdings from securities when computing original balances.",
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
+        "type": "string",
+        "description": "Path to the journal file where quick-add transactions will be appended. It can be absolute or relative to the configuration file."
       },
       "db_path": {
-        "description": "Path to your database file. It can be absolute or relative to the configuration file. The database file will be created if it does not exist.",
-        "type": "string"
+        "type": "string",
+        "description": "Path to your database file. It can be absolute or relative to the configuration file. The database file will be created if it does not exist."
       },
-      "default_currency": {
-        "description": "The default currency to use. NOTE: Paisa tries to convert other currencies to default currency, so make sure it's possible to convert to default currency by specifying the exchange rate.",
-        "type": "string"
+      "sheets_directory": {
+        "type": "string",
+        "description": "Path to your sheets directory. It can be absolute or relative to the configuration file. The sheets directory will be created if it does not exist. By default it will be created in the same directory as the journal file."
       },
-      "disable_missing_price_logging": {
-        "default": false,
-        "description": "Set to true to disable warning logs for missing commodity prices and dates.",
-        "type": "boolean"
+      "readonly": {
+        "type": "boolean",
+        "description": "Run in readonly mode.",
+        "ui:widget": "hidden"
       },
-      "disable_multi_currency_prices": {
-        "default": false,
-        "description": "Set to true to disable pair-aware cross-rate resolution and report_currency conversion. Use this as a rollback if you observe issues with multi-currency pricing.",
-        "type": "boolean"
-      },
-      "display_precision": {
-        "description": "The precision to show in UI. NOTE: This applies only to the UI, not to the entries in journal.",
-        "maximum": 4,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "doctor": {
-        "additionalProperties": false,
-        "description": "Configure automated health checks for your journal, such as checking for negative balances or missing prices.",
-        "properties": {
-          "asset_allocation_missing": {
-            "additionalProperties": false,
-            "description": "Asset Allocation Missing rule: checks that all asset accounts are included in an allocation target.",
-            "properties": {
-              "enabled": {
-                "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
-                "type": "string",
-                "ui:widget": "boolean"
-              },
-              "pattern": {
-                "description": "Account patterns to check for missing allocation targets",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "ui:widget": "accounts"
-              }
-            },
-            "type": "object"
-          },
-          "exchange_price_missing": {
-            "additionalProperties": false,
-            "description": "Exchange Price Missing rule: checks that non-currency commodities have an exchange price.",
-            "properties": {
-              "enabled": {
-                "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
-                "type": "string",
-                "ui:widget": "boolean"
-              },
-              "pattern": {
-                "description": "Optional account patterns; kept for backward compatibility with generic doctor-rule payloads",
-                "items": {
-                  "type": "string"
-                },
-                "type": [
-                  "array",
-                  "null"
-                ],
-                "ui:widget": "hidden"
-              }
-            },
-            "type": "object"
-          },
-          "negative_balance": {
-            "additionalProperties": false,
-            "description": "Negative Balance rule: checks that asset account balances never go negative.",
-            "properties": {
-              "enabled": {
-                "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
-                "type": "string",
-                "ui:widget": "boolean"
-              },
-              "pattern": {
-                "description": "Account patterns to check for negative balance",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "ui:widget": "accounts"
-              }
-            },
-            "type": "object"
-          },
-          "non_credit_account": {
-            "additionalProperties": false,
-            "description": "Non-Credit Account rule: checks that income accounts never have a debit (positive) entry. Income accounts normally carry negative amounts in ledger notation.",
-            "properties": {
-              "enabled": {
-                "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
-                "type": "string",
-                "ui:widget": "boolean"
-              },
-              "pattern": {
-                "description": "Account patterns to check for unexpected credit entries",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "ui:widget": "accounts"
-              }
-            },
-            "type": "object"
-          },
-          "non_debit_account": {
-            "additionalProperties": false,
-            "description": "Non-Debit Account rule: checks that expense accounts never have a credit (negative) entry. Expense accounts normally carry positive amounts in ledger notation.",
-            "properties": {
-              "enabled": {
-                "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
-                "type": "string",
-                "ui:widget": "boolean"
-              },
-              "pattern": {
-                "description": "Account patterns to check for unexpected debit entries",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "ui:widget": "accounts"
-              }
-            },
-            "type": "object"
-          },
-          "unit_price_mismatch": {
-            "additionalProperties": false,
-            "description": "Unit Price Mismatch rule: checks that journal prices match prices fetched from external sources.",
-            "properties": {
-              "enabled": {
-                "description": "Enable or disable this rule",
-                "enum": [
-                  "",
-                  "yes",
-                  "no"
-                ],
-                "type": "string",
-                "ui:widget": "boolean"
-              },
-              "pattern": {
-                "description": "Optional account patterns; kept for backward compatibility with generic doctor-rule payloads",
-                "items": {
-                  "type": "string"
-                },
-                "type": [
-                  "array",
-                  "null"
-                ],
-                "ui:widget": "hidden"
-              }
-            },
-            "type": "object"
-          }
-        },
-        "type": "object"
-      },
-      "features": {
-        "additionalProperties": false,
-        "description": "Two-level feature toggles (module and individual tabs/sub-features). Omitted items default to enabled.",
-        "properties": {
-          "cash_flow": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          },
-          "global_ui": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          },
-          "ledger": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          },
-          "market_data": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          },
-          "planning": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          },
-          "tax": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          },
-          "transactions_tools": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          },
-          "wealth": {
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "tabs": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          }
-        },
-        "type": "object"
-      },
-      "financial_year_starting_month": {
-        "description": "First month of the financial year. This can be set to 1 to follow January to December.",
-        "maximum": 12,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "goals": {
-        "description": "Track your progress towards financial milestones like retirement or specific savings targets.",
-        "properties": {
-          "life": {
-            "default": [],
-            "items": {
-              "additionalProperties": false,
-              "allOf": [
-                {
-                  "if": {
-                    "properties": {
-                      "type": {
-                        "const": "milestone"
-                      }
-                    }
-                  },
-                  "then": {
-                    "required": [
-                      "target_amount",
-                      "target_date"
-                    ]
-                  }
-                },
-                {
-                  "if": {
-                    "properties": {
-                      "type": {
-                        "const": "recurring"
-                      }
-                    }
-                  },
-                  "then": {
-                    "required": [
-                      "start_date",
-                      "end_date",
-                      "frequency",
-                      "monthly_allocation"
-                    ]
-                  }
-                }
-              ],
-              "description": "Life goal configuration",
-              "properties": {
-                "end_date": {
-                  "description": "End month for recurring goals in YYYY-MM format",
-                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
-                  "type": "string"
-                },
-                "frequency": {
-                  "description": "Recurring goal cadence",
-                  "enum": [
-                    "monthly",
-                    "quarterly",
-                    "yearly",
-                    ""
-                  ],
-                  "type": "string"
-                },
-                "funded_by": {
-                  "default": [],
-                  "description": "Accounts intended to fund this goal",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array",
-                  "ui:widget": "accounts",
-                  "uniqueItems": true
-                },
-                "icon": {
-                  "description": "Goal icon name",
-                  "type": "string",
-                  "ui:widget": "icon"
-                },
-                "inflation_rate": {
-                  "description": "Optional per-goal inflation override",
-                  "minimum": 0,
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "monthly_allocation": {
-                  "description": "Recurring outflow amount for each goal occurrence",
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "name": {
-                  "description": "Goal name",
-                  "type": "string"
-                },
-                "priority": {
-                  "description": "Priority of the goal. Higher priority goals are funded first",
-                  "type": "integer"
-                },
-                "start_date": {
-                  "description": "Start month for recurring goals in YYYY-MM format",
-                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
-                  "type": "string"
-                },
-                "target_amount": {
-                  "description": "One-time target amount for milestone goals",
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "target_date": {
-                  "description": "Target month for milestone goals in YYYY-MM format",
-                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
-                  "type": "string"
-                },
-                "type": {
-                  "description": "Life goal type",
-                  "enum": [
-                    "milestone",
-                    "recurring"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name",
-                "icon",
-                "type"
-              ],
-              "type": "object",
-              "ui:header": "name"
-            },
-            "itemsUniqueProperties": [
-              "name"
-            ],
-            "type": "array"
-          },
-          "retirement": {
-            "default": [
-              {
-                "expenses": [
-                  "Expenses:*"
-                ],
-                "name": "Retirement",
-                "savings": [
-                  "Assets:*"
-                ],
-                "swr": 4,
-                "yearly_expenses": 0
-              }
-            ],
-            "items": {
-              "additionalProperties": false,
-              "description": "Retirement Goal configuration",
-              "properties": {
-                "expenses": {
-                  "default": [
-                    "Expenses:Utilities"
-                  ],
-                  "description": "List of expense accounts",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array",
-                  "ui:widget": "accounts",
-                  "uniqueItems": true
-                },
-                "icon": {
-                  "description": "Goal icon name",
-                  "type": "string",
-                  "ui:widget": "icon"
-                },
-                "name": {
-                  "description": "Goal name",
-                  "type": "string"
-                },
-                "priority": {
-                  "description": "Priority of the goal. Goals with higher priority will be shown first",
-                  "type": "integer"
-                },
-                "savings": {
-                  "default": [
-                    "Assets:Equity"
-                  ],
-                  "description": "List of accounts where you keep retirement savings",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array",
-                  "ui:widget": "accounts",
-                  "uniqueItems": true
-                },
-                "swr": {
-                  "description": "Safe Withdrawal Rate",
-                  "maximum": 10,
-                  "minimum": 1,
-                  "type": "number"
-                },
-                "yearly_expenses": {
-                  "description": "By default, average of last 3 year expenses will be used to calculate your yearly expenses. This can be overriden by setting this configuration to positive value",
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "name",
-                "icon",
-                "swr",
-                "savings"
-              ],
-              "type": "object",
-              "ui:header": "name"
-            },
-            "itemsUniqueProperties": [
-              "name"
-            ],
-            "type": "array"
-          },
-          "savings": {
-            "default": [
-              {
-                "accounts": [
-                  "Assets:*"
-                ],
-                "name": "Emergency Fund",
-                "target": 1000000
-              }
-            ],
-            "items": {
-              "additionalProperties": false,
-              "dependentRequired": {
-                "target_date": [
-                  "rate"
-                ]
-              },
-              "description": "Savings Goal configuration",
-              "properties": {
-                "accounts": {
-                  "default": [
-                    "Assets:Equity"
-                  ],
-                  "description": "List of savings accounts",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array",
-                  "ui:widget": "accounts",
-                  "uniqueItems": true
-                },
-                "icon": {
-                  "description": "Goal icon name",
-                  "type": "string",
-                  "ui:widget": "icon"
-                },
-                "name": {
-                  "description": "Goal name",
-                  "type": "string"
-                },
-                "payment_per_period": {
-                  "description": "Expected monthly investment amount",
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "priority": {
-                  "description": "Priority of the goal. Goals with higher priority will be shown first",
-                  "type": "integer"
-                },
-                "rate": {
-                  "description": "The expected rate of return per year",
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "target": {
-                  "description": "Savings Target",
-                  "type": "number"
-                },
-                "target_date": {
-                  "description": "Savings Target date",
-                  "oneOf": [
-                    {
-                      "format": "date"
-                    },
-                    {
-                      "enum": [
-                        ""
-                      ],
-                      "type": "string"
-                    }
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name",
-                "icon",
-                "target",
-                "accounts"
-              ],
-              "type": "object",
-              "ui:header": "name"
-            },
-            "itemsUniqueProperties": [
-              "name"
-            ],
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
-      "import_templates": {
-        "default": [],
-        "description": "Define templates to help Paisa parse and import transactions from external sources like CSV or bank statements.",
-        "items": {
-          "additionalProperties": false,
-          "default": {
-            "content": "",
-            "name": ""
-          },
-          "properties": {
-            "content": {
-              "type": "string",
-              "ui:widget": "textarea"
-            },
-            "name": {
-              "description": "Name of the template",
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "name"
-          ],
-          "type": "object",
-          "ui:header": "name"
-        },
-        "itemsUniqueProperties": [
-          "name"
+      "sync_interval": {
+        "type": "string",
+        "enum": [
+          "",
+          "1h",
+          "2h",
+          "4h",
+          "6h",
+          "12h",
+          "24h"
         ],
-        "type": "array",
-        "ui:widget": "table"
+        "description": "Automatic background journal sync interval (\"\" = manual/disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h)."
       },
-      "inactive_accounts": {
-        "default": [],
-        "description": "List of accounts that should be treated as inactive. Supports wildcards (e.g. <code>Assets:OldBank:*</code>).",
-        "items": {
-          "type": "string"
-        },
-        "type": "array",
-        "ui:widget": "accounts"
+      "auto_sync_on_change": {
+        "type": "boolean",
+        "default": true,
+        "description": "Automatically sync journal when journal files or included files change on disk."
       },
-      "journal_path": {
-        "description": "Path to your journal file. It can be absolute or relative to the configuration file. The main journal file can refer other files using <code>include</code> as long as all the files are in the same or sub directory",
-        "type": "string"
-      },
-      "labs": {
-        "additionalProperties": false,
-        "description": "Experimental features (Labs)",
-        "properties": {},
-        "type": "object"
+      "price_sync_interval": {
+        "type": "string",
+        "enum": [
+          "",
+          "1h",
+          "2h",
+          "4h",
+          "6h",
+          "12h",
+          "24h"
+        ],
+        "description": "Automatic background price refresh interval (\"\" = disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h)."
       },
       "ledger_cli": {
+        "type": "string",
         "description": "The ledger client to use",
         "enum": [
           "",
           "ledger",
           "hledger",
           "beancount"
-        ],
-        "type": "string"
+        ]
       },
-      "locale": {
-        "description": "The locale used to format numbers. The list of locales supported depends on your browser. It's known to work well with en-US and en-IN.",
-        "pattern": "^[a-z]{2}-[A-Z]{2}$",
-        "type": "string"
+      "default_currency": {
+        "type": "string",
+        "description": "The default currency to use. NOTE: Paisa tries to convert other currencies to default currency, so make sure it's possible to convert to default currency by specifying the exchange rate."
       },
-      "notifications": {
-        "additionalProperties": false,
-        "description": "Control which notification sources appear in the global Notification Center and Dashboard alerts (all enabled by default).",
-        "properties": {
-          "budget": {
-            "default": true,
-            "description": "Alert on monthly budget overruns (>=100%) or high pacing (>=85%)",
-            "type": "boolean"
-          },
-          "credit": {
-            "default": true,
-            "description": "Alert on upcoming credit card due dates or >30% utilization",
-            "type": "boolean"
-          },
-          "health": {
-            "default": true,
-            "description": "Alert on Ledger Doctor fix and review findings",
-            "type": "boolean"
-          },
-          "liquidity": {
-            "default": true,
-            "description": "Alert on projected 90-day liquid account overdraft risk",
-            "type": "boolean"
-          },
-          "maturity": {
-            "default": true,
-            "description": "Alert on matured or maturing (within 60 days) fixed-income instruments",
-            "type": "boolean"
-          },
-          "pending": {
-            "default": true,
-            "description": "Alert on pending (!) or uncategorized postings",
-            "type": "boolean"
-          },
-          "prices": {
-            "default": true,
-            "description": "Alert on market price sync errors or stale prices (>2 days)",
-            "type": "boolean"
-          },
-          "recurring": {
-            "default": true,
-            "description": "Alert on recurring bills and income expected within 7 days",
-            "type": "boolean"
-          },
-          "setup": {
-            "default": true,
-            "description": "Alert on setup or configuration diagnostics issues",
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "price_sync_interval": {
-        "description": "Automatic background price refresh interval (\"\" = disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h).",
-        "enum": [
-          "",
-          "1h",
-          "2h",
-          "4h",
-          "6h",
-          "12h",
-          "24h"
-        ],
-        "type": "string"
-      },
-      "provider_debug_http": {
-        "default": false,
-        "description": "Set to true to log outbound provider HTTP requests and responses, including payload bodies, for subsequent syncs and data fetches.",
-        "type": "boolean"
-      },
-      "readonly": {
-        "description": "Run in readonly mode.",
-        "type": "boolean",
-        "ui:widget": "hidden"
-      },
-      "retirement": {
-        "type": "object",
-        "ui:widget": "hidden"
-      },
-      "schedule_al": {
-        "default": [],
-        "description": "Map your accounts to the Indian Income Tax 'Schedule AL' categories for easier tax reporting of assets and liabilities.",
+      "currencies": {
+        "type": "array",
         "items": {
-          "additionalProperties": false,
-          "default": {
-            "accounts": [],
-            "code": "bank"
-          },
+          "type": "string"
+        },
+        "description": "List of additional commodity names that should be treated as currencies (e.g. USD, EUR, GBP). The default currency is always included. Used to distinguish currency holdings from securities when computing original balances."
+      },
+      "checking_accounts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [
+          "Assets:Checking"
+        ],
+        "ui:widget": "accounts",
+        "description": "List of accounts that should be treated as checking accounts for the dashboard widget. Supports wildcards (e.g. <code>Assets:Checking:*</code>)."
+      },
+      "inactive_accounts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "ui:widget": "accounts",
+        "description": "List of accounts that should be treated as inactive. Supports wildcards (e.g. <code>Assets:OldBank:*</code>)."
+      },
+      "collections": {
+        "type": "array",
+        "description": "Named account subsets (Collections) used to scope dashboards, cash flow, wealth, and transactions from the header.",
+        "default": [],
+        "items": {
+          "type": "object",
           "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Unique identifier (e.g. daily, retirement, business)"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Display name shown in the Viewing selector"
+            },
             "accounts": {
-              "default": [
-                "Assets:Checking"
-              ],
+              "type": "array",
               "items": {
                 "type": "string"
               },
-              "type": "array",
               "ui:widget": "accounts",
-              "uniqueItems": true
+              "description": "Account patterns to include (supports wildcards like Assets:Checking:*)"
             },
-            "code": {
-              "enum": [
-                "immovable",
-                "metal",
-                "art",
-                "vehicle",
-                "bank",
-                "share",
-                "insurance",
-                "loan",
-                "cash",
-                "liability"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "code",
-            "accounts"
-          ],
-          "type": "object",
-          "ui:header": "code"
-        },
-        "itemsUniqueProperties": [
-          "code"
-        ],
-        "type": "array",
-        "ui:widget": "table"
-      },
-      "sheets_directory": {
-        "description": "Path to your sheets directory. It can be absolute or relative to the configuration file. The sheets directory will be created if it does not exist. By default it will be created in the same directory as the journal file.",
-        "type": "string"
-      },
-      "strict": {
-        "description": "When strict mode is enabled, all the accounts and commodities should be defined before use.",
-        "enum": [
-          "",
-          "yes",
-          "no"
-        ],
-        "type": "string",
-        "ui:widget": "boolean"
-      },
-      "sync_interval": {
-        "description": "Automatic background journal sync interval (\"\" = manual/disabled, 1h = hourly, 2h = every 2 hours, 4h = every 4 hours, 6h = every 6 hours, 12h, 24h).",
-        "enum": [
-          "",
-          "1h",
-          "2h",
-          "4h",
-          "6h",
-          "12h",
-          "24h"
-        ],
-        "type": "string"
-      },
-      "tax": {
-        "additionalProperties": false,
-        "description": "Tax harvesting, exemption, and loss carry-forward configuration (India-first defaults with overrides for other jurisdictions).",
-        "properties": {
-          "annual_ltcg_exemption": {
-            "description": "Annual tax-free LTCG exemption limit (defaults to 125000 for India Sec 112A, 3000 for UK).",
-            "minimum": 0,
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "buckets": {
-            "default": [],
-            "description": "Deduction and tax-advantaged contribution cap trackers (e.g. India 80C/80CCD(1B)/80D, US 401k/IRA/HSA).",
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "accounts": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "annual_limit": {
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "code": {
-                  "type": "string"
-                },
-                "name": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "tags": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "name",
-                "annual_limit"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "carry_forward_losses": {
-            "default": [],
-            "description": "Carried-forward capital losses from prior financial years.",
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "fy": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "ltcl": {
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "stcl": {
-                  "minimum": 0,
-                  "type": "number"
-                }
-              },
-              "required": [
-                "fy"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "jurisdiction": {
-            "default": "IN",
-            "description": "Default tax jurisdiction (IN, US, UK, AU) for Tax Center defaults, FY boundaries, and statutory schedules.",
-            "enum": [
-              "IN",
-              "US",
-              "UK",
-              "AU"
-            ],
-            "type": "string"
-          },
-          "tax_paid_accounts": {
-            "description": "Account patterns representing TDS and Advance Tax payments (defaults to Expenses:Tax:*).",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "wash_sale_window_days": {
-            "description": "Wash-sale / bed-and-breakfast window in days (defaults to 30 for US/UK, 0 for IN/AU).",
-            "maximum": 365,
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "taxonomies": {
-        "default": [],
-        "description": "Hierarchical portfolio classification lenses (e.g., Asset Classes, Regions, GICS Sectors) with split-weight assignments.",
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "categories": {
-              "default": [],
+            "exclude_accounts": {
+              "type": "array",
               "items": {
-                "$ref": "#/$defs/taxonomyCategory"
+                "type": "string"
               },
-              "type": "array"
-            },
-            "description": {
-              "type": "string"
-            },
-            "id": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "name": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "template_key": {
-              "type": "string"
+              "ui:widget": "accounts",
+              "description": "Optional account patterns to exclude"
             }
           },
           "required": [
             "id",
-            "name"
+            "name",
+            "accounts"
           ],
-          "type": "object"
-        },
-        "itemsUniqueProperties": [
-          "id"
-        ],
-        "type": "array"
+          "additionalProperties": false
+        }
+      },
+      "display_precision": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4,
+        "description": "The precision to show in UI. NOTE: This applies only to the UI, not to the entries in journal."
+      },
+      "amount_alignment_column": {
+        "type": "integer",
+        "minimum": 40,
+        "maximum": 100,
+        "description": "The column to align the amount in the editor."
+      },
+      "locale": {
+        "type": "string",
+        "pattern": "^[a-z]{2}-[A-Z]{2}$",
+        "description": "The locale used to format numbers. The list of locales supported depends on your browser. It's known to work well with en-US and en-IN."
       },
       "time_zone": {
+        "type": "string",
         "description": "The time zone used to parse and format dates. If not set, system time zone will be used.",
         "enum": [
           "",
@@ -2310,60 +872,1543 @@
           "W-SU",
           "WET",
           "Zulu"
-        ],
-        "type": "string"
+        ]
+      },
+      "financial_year_starting_month": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 12,
+        "description": "First month of the financial year. This can be set to 1 to follow January to December."
+      },
+      "week_starting_day": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 6,
+        "description": "First day of the week. 0 represents Sunday, 1 represents Monday and so on."
+      },
+      "strict": {
+        "ui:widget": "boolean",
+        "type": "string",
+        "description": "When strict mode is enabled, all the accounts and commodities should be defined before use.",
+        "enum": [
+          "",
+          "yes",
+          "no"
+        ]
+      },
+      "retirement": {
+        "type": "object",
+        "ui:widget": "hidden"
       },
       "user_accounts": {
-        "default": [],
         "description": "List of user accounts",
+        "type": "array",
+        "ui:widget": "table",
+        "default": [],
+        "itemsUniqueProperties": [
+          "username"
+        ],
         "items": {
-          "additionalProperties": false,
-          "default": {
-            "password": "",
-            "username": ""
-          },
+          "type": "object",
           "description": "User account configuration",
+          "default": {
+            "username": "",
+            "password": ""
+          },
           "properties": {
-            "password": {
-              "description": "Password for the account",
-              "pattern": "^sha256:[A-Fa-f0-9]{64}$",
-              "type": "string",
-              "ui:order": 2,
-              "ui:widget": "password"
-            },
             "username": {
+              "type": "string",
               "description": "Username for the account",
               "minLength": 1,
-              "pattern": "^[A-Za-z0-9.-_]+$",
+              "ui:order": 1,
+              "pattern": "^[A-Za-z0-9.-_]+$"
+            },
+            "password": {
               "type": "string",
-              "ui:order": 1
+              "ui:widget": "password",
+              "ui:order": 2,
+              "description": "Password for the account",
+              "pattern": "^(sha256:[A-Fa-f0-9]{64}|\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53}|\\[REDACTED\\])$"
             }
           },
+          "ui:header": "username",
           "required": [
             "username",
             "password"
           ],
-          "type": "object",
-          "ui:header": "username"
-        },
-        "itemsUniqueProperties": [
-          "username"
-        ],
-        "type": "array",
-        "ui:widget": "table"
+          "additionalProperties": false
+        }
       },
-      "week_starting_day": {
-        "description": "First day of the week. 0 represents Sunday, 1 represents Monday and so on.",
-        "maximum": 6,
-        "minimum": 0,
-        "type": "integer"
+      "allow_legacy_auth": {
+        "type": "boolean",
+        "description": "Allow legacy username:password authentication via the X-Auth header. Enable during migration from direct credential auth to session tokens; disable once all clients use session tokens.",
+        "ui:widget": "hidden"
+      },
+      "oidc": {
+        "type": "object",
+        "description": "OpenID Connect (OIDC) authentication configuration",
+        "ui:widget": "hidden",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "issuer_url": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_secret": {
+            "type": "string"
+          },
+          "redirect_url": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowed_users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowed_emails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "disable_multi_currency_prices": {
+        "type": "boolean",
+        "default": false,
+        "description": "Set to true to disable pair-aware cross-rate resolution and report_currency conversion. Use this as a rollback if you observe issues with multi-currency pricing."
+      },
+      "provider_debug_http": {
+        "type": "boolean",
+        "default": false,
+        "description": "Set to true to log outbound provider HTTP requests and responses, including payload bodies, for subsequent syncs and data fetches."
+      },
+      "disable_missing_price_logging": {
+        "type": "boolean",
+        "default": false,
+        "description": "Set to true to disable warning logs for missing commodity prices and dates."
+      },
+      "bucket_strategy": {
+        "description": "3-Bucket retirement strategy targets, refill rules, and holding overrides.",
+        "type": "object",
+        "properties": {
+          "annual_expenses": {
+            "type": "number",
+            "minimum": 0
+          },
+          "inflation_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "b1_target_years": {
+            "type": "number",
+            "minimum": 0.5
+          },
+          "b2_target_years": {
+            "type": "number",
+            "minimum": 0.5
+          },
+          "refill_rule": {
+            "type": "string",
+            "enum": [
+              "opportunistic",
+              "annual",
+              "threshold"
+            ]
+          },
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "crash",
+              "inflation"
+            ]
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "b1",
+                "b2",
+                "b3",
+                "exclude"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "goals": {
+        "description": "Track your progress towards financial milestones like retirement or specific savings targets.",
+        "type": "object",
+        "properties": {
+          "retirement": {
+            "type": "array",
+            "default": [
+              {
+                "name": "Retirement",
+                "swr": 4,
+                "expenses": [
+                  "Expenses:*"
+                ],
+                "savings": [
+                  "Assets:*"
+                ],
+                "yearly_expenses": 0
+              }
+            ],
+            "itemsUniqueProperties": [
+              "name"
+            ],
+            "items": {
+              "description": "Retirement Goal configuration",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Goal name"
+                },
+                "icon": {
+                  "type": "string",
+                  "description": "Goal icon name",
+                  "ui:widget": "icon"
+                },
+                "swr": {
+                  "type": "number",
+                  "description": "Safe Withdrawal Rate",
+                  "minimum": 1,
+                  "maximum": 10
+                },
+                "yearly_expenses": {
+                  "type": "integer",
+                  "description": "By default, average of last 3 year expenses will be used to calculate your yearly expenses. This can be overriden by setting this configuration to positive value"
+                },
+                "expenses": {
+                  "type": "array",
+                  "description": "List of expense accounts",
+                  "default": [
+                    "Expenses:Utilities"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "ui:widget": "accounts",
+                  "uniqueItems": true
+                },
+                "savings": {
+                  "type": "array",
+                  "description": "List of accounts where you keep retirement savings",
+                  "default": [
+                    "Assets:Equity"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "ui:widget": "accounts",
+                  "uniqueItems": true
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "Priority of the goal. Goals with higher priority will be shown first"
+                }
+              },
+              "ui:header": "name",
+              "required": [
+                "name",
+                "icon",
+                "swr",
+                "savings"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "savings": {
+            "type": "array",
+            "default": [
+              {
+                "name": "Emergency Fund",
+                "accounts": [
+                  "Assets:*"
+                ],
+                "target": 1000000
+              }
+            ],
+            "itemsUniqueProperties": [
+              "name"
+            ],
+            "items": {
+              "description": "Savings Goal configuration",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Goal name"
+                },
+                "icon": {
+                  "type": "string",
+                  "description": "Goal icon name",
+                  "ui:widget": "icon"
+                },
+                "target": {
+                  "type": "number",
+                  "description": "Savings Target"
+                },
+                "target_date": {
+                  "type": "string",
+                  "oneOf": [
+                    {
+                      "format": "date"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "description": "Savings Target date"
+                },
+                "rate": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The expected rate of return per year"
+                },
+                "payment_per_period": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Expected monthly investment amount"
+                },
+                "accounts": {
+                  "type": "array",
+                  "description": "List of savings accounts",
+                  "default": [
+                    "Assets:Equity"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "ui:widget": "accounts",
+                  "uniqueItems": true
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "Priority of the goal. Goals with higher priority will be shown first"
+                }
+              },
+              "ui:header": "name",
+              "required": [
+                "name",
+                "icon",
+                "target",
+                "accounts"
+              ],
+              "dependentRequired": {
+                "target_date": [
+                  "rate"
+                ]
+              },
+              "additionalProperties": false
+            }
+          },
+          "life": {
+            "type": "array",
+            "default": [],
+            "itemsUniqueProperties": [
+              "name"
+            ],
+            "items": {
+              "description": "Life goal configuration",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Goal name"
+                },
+                "icon": {
+                  "type": "string",
+                  "description": "Goal icon name",
+                  "ui:widget": "icon"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "milestone",
+                    "recurring"
+                  ],
+                  "description": "Life goal type"
+                },
+                "target_amount": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "One-time target amount for milestone goals"
+                },
+                "target_date": {
+                  "type": "string",
+                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
+                  "description": "Target month for milestone goals in YYYY-MM format"
+                },
+                "start_date": {
+                  "type": "string",
+                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
+                  "description": "Start month for recurring goals in YYYY-MM format"
+                },
+                "end_date": {
+                  "type": "string",
+                  "pattern": "^(|[0-9]{4}-(0[1-9]|1[0-2]))$",
+                  "description": "End month for recurring goals in YYYY-MM format"
+                },
+                "frequency": {
+                  "type": "string",
+                  "enum": [
+                    "monthly",
+                    "quarterly",
+                    "yearly",
+                    ""
+                  ],
+                  "description": "Recurring goal cadence"
+                },
+                "inflation_rate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Optional per-goal inflation override"
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "Priority of the goal. Higher priority goals are funded first"
+                },
+                "funded_by": {
+                  "type": "array",
+                  "description": "Accounts intended to fund this goal",
+                  "items": {
+                    "type": "string"
+                  },
+                  "ui:widget": "accounts",
+                  "uniqueItems": true,
+                  "default": []
+                },
+                "monthly_allocation": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Recurring outflow amount for each goal occurrence"
+                }
+              },
+              "ui:header": "name",
+              "required": [
+                "name",
+                "icon",
+                "type"
+              ],
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "const": "milestone"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "target_amount",
+                      "target_date"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "const": "recurring"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "start_date",
+                      "end_date",
+                      "frequency",
+                      "monthly_allocation"
+                    ]
+                  }
+                }
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "budget": {
+        "description": "Configure how your monthly budgets behave, such as whether to roll over unspent funds.",
+        "type": "object",
+        "properties": {
+          "rollover": {
+            "ui:widget": "boolean",
+            "type": "string",
+            "description": "Rollover unspent money to next month",
+            "enum": [
+              "",
+              "yes",
+              "no"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "description": "Configured category budget targets",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cadence": {
+                  "type": "string",
+                  "enum": [
+                    "",
+                    "monthly",
+                    "quarterly",
+                    "annual"
+                  ]
+                },
+                "sinking_fund": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "account",
+                "amount"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "schedule_al": {
+        "description": "Map your accounts to the Indian Income Tax 'Schedule AL' categories for easier tax reporting of assets and liabilities.",
+        "type": "array",
+        "ui:widget": "table",
+        "default": [],
+        "itemsUniqueProperties": [
+          "code"
+        ],
+        "items": {
+          "type": "object",
+          "ui:header": "code",
+          "default": {
+            "code": "bank",
+            "accounts": []
+          },
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "immovable",
+                "metal",
+                "art",
+                "vehicle",
+                "bank",
+                "share",
+                "insurance",
+                "loan",
+                "cash",
+                "liability"
+              ]
+            },
+            "accounts": {
+              "type": "array",
+              "default": [
+                "Assets:Checking"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "ui:widget": "accounts",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "code",
+            "accounts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "allocation_targets": {
+        "description": "Define your desired asset allocation (e.g., 60% Equity, 40% Debt) to track deviations in your portfolio.",
+        "type": "array",
+        "ui:widget": "table",
+        "default": [],
+        "itemsUniqueProperties": [
+          "name"
+        ],
+        "items": {
+          "type": "object",
+          "ui:header": "name",
+          "default": {
+            "name": "",
+            "target": 0,
+            "accounts": []
+          },
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "target": {
+              "type": "number",
+              "description": "Target percentage",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "drift": {
+              "type": "number",
+              "description": "Allowed drift tolerance percentage",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "accounts": {
+              "type": "array",
+              "description": "List of accounts to consider for this target",
+              "default": [
+                "Assets:Debt:*"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "ui:widget": "accounts"
+            },
+            "commodities": {
+              "type": "array",
+              "description": "Optional list of commodities to consider for this target",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "target",
+            "accounts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "commodities": {
+        "description": "Configure how external price data is fetched for your stocks, mutual funds, and other commodities.",
+        "type": "array",
+        "ui:widget": "table",
+        "default": [],
+        "itemsUniqueProperties": [
+          "name"
+        ],
+        "items": {
+          "type": "object",
+          "default": {
+            "name": "",
+            "type": "stock",
+            "price": {
+              "provider": "com-yahoo",
+              "code": ""
+            },
+            "tax_category": "equity"
+          },
+          "ui:header": "name",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Name of the commodity"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "mutualfund",
+                "sif",
+                "stock",
+                "nps",
+                "metal",
+                "unknown"
+              ]
+            },
+            "price": {
+              "type": "object",
+              "ui:widget": "price",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "in-mfapi",
+                    "com-finbodhi-mutualfund",
+                    "com-yahoo",
+                    "com-finbodhi-stock",
+                    "com-finbodhi-nps",
+                    "com-finbodhi-sif",
+                    "com-finbodhi-metal",
+                    "co-alphavantage",
+                    "local-json",
+                    "json-url",
+                    "html-table"
+                  ]
+                },
+                "code": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "fallback_provider": {
+                  "type": "string",
+                  "description": "Optional fallback price provider if the primary provider fails",
+                  "enum": [
+                    "",
+                    "in-mfapi",
+                    "com-finbodhi-mutualfund",
+                    "com-yahoo",
+                    "com-finbodhi-stock",
+                    "com-finbodhi-nps",
+                    "com-finbodhi-sif",
+                    "com-finbodhi-metal",
+                    "co-alphavantage",
+                    "local-json",
+                    "json-url",
+                    "html-table"
+                  ]
+                },
+                "fallback_code": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "description": "Optional commodity code for the fallback provider (defaults to primary code)"
+                }
+              },
+              "required": [
+                "provider",
+                "code"
+              ]
+            },
+            "harvest": {
+              "type": "integer"
+            },
+            "tax_category": {
+              "type": "string",
+              "enum": [
+                "",
+                "debt",
+                "listed_debt",
+                "equity",
+                "equity65",
+                "equity35",
+                "unlisted_equity"
+              ]
+            },
+            "expense_ratio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Annual fund expense ratio / TER percentage (e.g. 0.55)"
+            },
+            "maturity_date": {
+              "type": "string",
+              "description": "Optional maturity date in YYYY-MM-DD format"
+            },
+            "lock_in_until": {
+              "type": "string",
+              "description": "Optional lock-in expiry date in YYYY-MM-DD format"
+            },
+            "interest_rate": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Optional annual coupon or interest rate percentage"
+            }
+          },
+          "required": [
+            "name",
+            "type",
+            "price"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "import_templates": {
+        "description": "Define templates to help Paisa parse and import transactions from external sources like CSV or bank statements.",
+        "type": "array",
+        "ui:widget": "table",
+        "default": [],
+        "itemsUniqueProperties": [
+          "name"
+        ],
+        "items": {
+          "type": "object",
+          "ui:header": "name",
+          "default": {
+            "name": "",
+            "content": ""
+          },
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Name of the template",
+              "minLength": 1
+            },
+            "content": {
+              "type": "string",
+              "ui:widget": "textarea"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "accounts": {
+        "description": "Customize the display of your accounts, such as assigning unique icons to specific account names.",
+        "type": "array",
+        "ui:widget": "table",
+        "default": [],
+        "itemsUniqueProperties": [
+          "name"
+        ],
+        "items": {
+          "type": "object",
+          "ui:header": "name",
+          "default": {
+            "name": "",
+            "icon": ""
+          },
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Name of the account",
+              "minLength": 1
+            },
+            "icon": {
+              "type": "string",
+              "description": "Account icon name",
+              "ui:widget": "icon"
+            },
+            "inactive": {
+              "type": "boolean",
+              "description": "Flag the account as inactive"
+            },
+            "tax_wrapper": {
+              "type": "string",
+              "enum": [
+                "",
+                "taxable",
+                "tax_deferred",
+                "tax_exempt"
+              ],
+              "description": "Tax wrapper classification for Asset Location reporting"
+            },
+            "liquidity": {
+              "type": "string",
+              "enum": [
+                "",
+                "liquid",
+                "investable",
+                "illiquid",
+                "primary_residence"
+              ],
+              "description": "Asset liquidity classification for Investable Net Worth & Emergency Fund Runway"
+            },
+            "expense_class": {
+              "type": "string",
+              "enum": [
+                "",
+                "essential",
+                "discretionary"
+              ],
+              "description": "Expense classification for 50/30/20 Needs/Wants & Emergency Runway"
+            },
+            "maturity_date": {
+              "type": "string",
+              "description": "Optional fixed-income maturity date in YYYY-MM-DD format"
+            },
+            "lock_in_until": {
+              "type": "string",
+              "description": "Optional lock-in expiry date in YYYY-MM-DD format"
+            },
+            "interest_rate": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Optional annual interest or coupon rate percentage"
+            },
+            "min_payment": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Optional monthly EMI or minimum debt payment for Debt Payoff Planner"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "credit_cards": {
+        "description": "Configure your credit card details to track limits, statement cycles, and due dates.",
+        "type": "array",
+        "itemsUniqueProperties": [
+          "account"
+        ],
+        "default": [
+          {
+            "account": "Liabilities:CreditCard:Chase",
+            "credit_limit": 100000,
+            "statement_end_day": 28,
+            "due_day": 15
+          }
+        ],
+        "items": {
+          "type": "object",
+          "ui:header": "account",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "Name of the credit card account"
+            },
+            "credit_limit": {
+              "type": "number",
+              "description": "Credit limit of the card",
+              "minimum": 1
+            },
+            "statement_end_day": {
+              "type": "integer",
+              "description": "Statement end day of the card",
+              "minimum": 1,
+              "maximum": 31
+            },
+            "due_day": {
+              "type": "integer",
+              "description": "Due day of the card",
+              "minimum": 1,
+              "maximum": 31
+            },
+            "network": {
+              "type": "string",
+              "description": "Network of the card",
+              "enum": [
+                "visa",
+                "mastercard",
+                "dinersclub",
+                "amex",
+                "rupay",
+                "jcb",
+                "discover"
+              ]
+            },
+            "number": {
+              "type": "string",
+              "description": "Last 4 digits of the card number",
+              "maxLength": 4,
+              "minLength": 4,
+              "pattern": "^[0-9]{4}$"
+            },
+            "expiration_date": {
+              "type": "string",
+              "description": "Expiration date of the card",
+              "format": "date"
+            }
+          },
+          "required": [
+            "account",
+            "credit_limit",
+            "statement_end_day",
+            "due_day",
+            "network",
+            "number",
+            "expiration_date"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "doctor": {
+        "type": "object",
+        "description": "Configure automated health checks for your journal, such as checking for negative balances or missing prices.",
+        "properties": {
+          "negative_balance": {
+            "type": "object",
+            "description": "Negative Balance rule: checks that asset account balances never go negative.",
+            "properties": {
+              "enabled": {
+                "ui:widget": "boolean",
+                "type": "string",
+                "description": "Enable or disable this rule",
+                "enum": [
+                  "",
+                  "yes",
+                  "no"
+                ]
+              },
+              "pattern": {
+                "type": "array",
+                "description": "Account patterns to check for negative balance",
+                "items": {
+                  "type": "string"
+                },
+                "ui:widget": "accounts"
+              }
+            },
+            "additionalProperties": false
+          },
+          "non_credit_account": {
+            "type": "object",
+            "description": "Non-Credit Account rule: checks that income accounts never have a debit (positive) entry. Income accounts normally carry negative amounts in ledger notation.",
+            "properties": {
+              "enabled": {
+                "ui:widget": "boolean",
+                "type": "string",
+                "description": "Enable or disable this rule",
+                "enum": [
+                  "",
+                  "yes",
+                  "no"
+                ]
+              },
+              "pattern": {
+                "type": "array",
+                "description": "Account patterns to check for unexpected credit entries",
+                "items": {
+                  "type": "string"
+                },
+                "ui:widget": "accounts"
+              }
+            },
+            "additionalProperties": false
+          },
+          "non_debit_account": {
+            "type": "object",
+            "description": "Non-Debit Account rule: checks that expense accounts never have a credit (negative) entry. Expense accounts normally carry positive amounts in ledger notation.",
+            "properties": {
+              "enabled": {
+                "ui:widget": "boolean",
+                "type": "string",
+                "description": "Enable or disable this rule",
+                "enum": [
+                  "",
+                  "yes",
+                  "no"
+                ]
+              },
+              "pattern": {
+                "type": "array",
+                "description": "Account patterns to check for unexpected debit entries",
+                "items": {
+                  "type": "string"
+                },
+                "ui:widget": "accounts"
+              }
+            },
+            "additionalProperties": false
+          },
+          "exchange_price_missing": {
+            "type": "object",
+            "description": "Exchange Price Missing rule: checks that non-currency commodities have an exchange price.",
+            "properties": {
+              "enabled": {
+                "ui:widget": "boolean",
+                "type": "string",
+                "description": "Enable or disable this rule",
+                "enum": [
+                  "",
+                  "yes",
+                  "no"
+                ]
+              },
+              "pattern": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "ui:widget": "hidden",
+                "description": "Optional account patterns; kept for backward compatibility with generic doctor-rule payloads",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "unit_price_mismatch": {
+            "type": "object",
+            "description": "Unit Price Mismatch rule: checks that journal prices match prices fetched from external sources.",
+            "properties": {
+              "enabled": {
+                "ui:widget": "boolean",
+                "type": "string",
+                "description": "Enable or disable this rule",
+                "enum": [
+                  "",
+                  "yes",
+                  "no"
+                ]
+              },
+              "pattern": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "ui:widget": "hidden",
+                "description": "Optional account patterns; kept for backward compatibility with generic doctor-rule payloads",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "asset_allocation_missing": {
+            "type": "object",
+            "description": "Asset Allocation Missing rule: checks that all asset accounts are included in an allocation target.",
+            "properties": {
+              "enabled": {
+                "ui:widget": "boolean",
+                "type": "string",
+                "description": "Enable or disable this rule",
+                "enum": [
+                  "",
+                  "yes",
+                  "no"
+                ]
+              },
+              "pattern": {
+                "type": "array",
+                "description": "Account patterns to check for missing allocation targets",
+                "items": {
+                  "type": "string"
+                },
+                "ui:widget": "accounts"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "features": {
+        "type": "object",
+        "description": "Two-level feature toggles (module and individual tabs/sub-features). Omitted items default to enabled.",
+        "properties": {
+          "cash_flow": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "wealth": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "planning": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "tax": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "ledger": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "market_data": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "transactions_tools": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "global_ui": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "tabs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "tax": {
+        "type": "object",
+        "description": "Tax harvesting, exemption, and loss carry-forward configuration (India-first defaults with overrides for other jurisdictions).",
+        "properties": {
+          "jurisdiction": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "US",
+              "UK",
+              "AU"
+            ],
+            "default": "IN",
+            "description": "Default tax jurisdiction (IN, US, UK, AU) for Tax Center defaults, FY boundaries, and statutory schedules."
+          },
+          "annual_ltcg_exemption": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Annual tax-free LTCG exemption limit (defaults to 125000 for India Sec 112A, 3000 for UK)."
+          },
+          "wash_sale_window_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 365,
+            "description": "Wash-sale / bed-and-breakfast window in days (defaults to 30 for US/UK, 0 for IN/AU)."
+          },
+          "carry_forward_losses": {
+            "type": "array",
+            "description": "Carried-forward capital losses from prior financial years.",
+            "default": [],
+            "items": {
+              "type": "object",
+              "properties": {
+                "fy": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "stcl": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "ltcl": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "fy"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "buckets": {
+            "type": "array",
+            "description": "Deduction and tax-advantaged contribution cap trackers (e.g. India 80C/80CCD(1B)/80D, US 401k/IRA/HSA).",
+            "default": [],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "code": {
+                  "type": "string"
+                },
+                "annual_limit": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "accounts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "annual_limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "tax_paid_accounts": {
+            "type": "array",
+            "description": "Account patterns representing TDS and Advance Tax payments (defaults to Expenses:Tax:*).",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "notifications": {
+        "type": "object",
+        "description": "Control which notification sources appear in the global Notification Center and Dashboard alerts (all enabled by default).",
+        "properties": {
+          "maturity": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on matured or maturing (within 60 days) fixed-income instruments"
+          },
+          "prices": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on market price sync errors or stale prices (>2 days)"
+          },
+          "health": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on Ledger Doctor fix and review findings"
+          },
+          "setup": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on setup or configuration diagnostics issues"
+          },
+          "budget": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on monthly budget overruns (>=100%) or high pacing (>=85%)"
+          },
+          "recurring": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on recurring bills and income expected within 7 days"
+          },
+          "credit": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on upcoming credit card due dates or >30% utilization"
+          },
+          "pending": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on pending (!) or uncategorized postings"
+          },
+          "liquidity": {
+            "type": "boolean",
+            "default": true,
+            "description": "Alert on projected 90-day liquid account overdraft risk"
+          }
+        },
+        "additionalProperties": false
+      },
+      "labs": {
+        "type": "object",
+        "description": "Experimental features (Labs)",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "taxonomies": {
+        "type": "array",
+        "description": "Hierarchical portfolio classification lenses (e.g., Asset Classes, Regions, GICS Sectors) with split-weight assignments.",
+        "default": [],
+        "itemsUniqueProperties": [
+          "id"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "type": "string"
+            },
+            "template_key": {
+              "type": "string"
+            },
+            "categories": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/taxonomyCategory"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "$defs": {
+      "taxonomyAssignment": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "commodity": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "weight"
+        ],
+        "additionalProperties": false
+      },
+      "taxonomyCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "target": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "children": {
+            "type": "array",
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/taxonomyCategory"
+            }
+          },
+          "assignments": {
+            "type": "array",
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/taxonomyAssignment"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
       }
     },
     "required": [
       "journal_path",
       "db_path"
     ],
-    "title": "Paisa",
-    "type": "object"
+    "additionalProperties": false
   }
 }

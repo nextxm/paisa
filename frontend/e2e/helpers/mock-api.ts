@@ -68,6 +68,17 @@ export async function mockPaisaApi(
       });
     }
 
+    if (path === "/api/auth/providers") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          password: true,
+          oidc: { enabled: false, name: "OIDC" }
+        })
+      });
+    }
+
     if (path === "/api/config") {
       return route.fulfill({
         status: 200,

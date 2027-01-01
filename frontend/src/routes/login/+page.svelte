@@ -34,9 +34,13 @@
         background: true,
         skipAuthRedirect: true
       });
-      passwordEnabled = providers.password;
-      oidcEnabled = Boolean(providers.oidc?.enabled);
-      if (providers.oidc?.name) {
+      if (typeof providers?.password === "boolean") {
+        passwordEnabled = providers.password;
+      }
+      if (typeof providers?.oidc?.enabled === "boolean") {
+        oidcEnabled = providers.oidc.enabled;
+      }
+      if (providers?.oidc?.name) {
         oidcName = providers.oidc.name;
       }
       if (oidcEnabled) {
