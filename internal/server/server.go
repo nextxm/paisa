@@ -34,14 +34,14 @@ import (
 )
 
 func Build(db *gorm.DB, enableCompression bool) *gin.Engine {
-	router, _ := buildWithRegistry(db, enableCompression)
+	router, _ := buildWithRegistry(db, enableCompression, false)
 	return router
 }
 
 // BuildDesktop builds the HTTP router for Wails desktop mode and starts
 // scheduled sync and background snapshot warm-up.
 func BuildDesktop(ctx context.Context, db *gorm.DB) *gin.Engine {
-	router, registry := buildWithRegistry(db, false)
+	router, registry := buildWithRegistry(db, false, true)
 	StartScheduledSync(ctx, registry)
 	StartJournalWatcher(ctx, registry)
 	if !config.GetConfig().Readonly {
@@ -50,7 +50,7 @@ func BuildDesktop(ctx context.Context, db *gorm.DB) *gin.Engine {
 	return router
 }
 
-func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worker.Registry) {
+func buildWithRegistry(db *gorm.DB, enableCompression bool, isDesktop bool) (*gin.Engine, *worker.Registry) {
 	gin.SetMode(gin.ReleaseMode)
 
 	registry := worker.NewRegistry(db)
@@ -79,9 +79,11 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		router.Use(gzip.Gzip(gzip.DefaultCompression))
 	}
 
-	router.Use(Logger(log.StandardLogger()), gin.Recovery(), perfMetricsMiddleware())
+	router.Use(Logger(log.StandardLogger()), gin.Recovery(), securityHeadersMiddleware(), perfMetricsMiddleware())
 
-	router.Use(TokenAuthMiddleware(db))
+	if !isDesktop {
+		router.Use(TokenAuthMiddleware(db))
+	}
 
 	// writeGroup applies ReadonlyMiddleware to all mutating endpoints.
 	writeGroup := router.Group("", ReadonlyMiddleware())
@@ -137,12 +139,15 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.JSON(200, gin.H{"success": true})
 	})
 
+	router.GET("/api/auth/providers", AuthProvidersHandler())
+	router.GET("/api/auth/oidc/login", OIDCLoginHandler())
+	router.GET("/api/auth/oidc/callback", OIDCCallbackHandler(db))
 	router.POST("/api/auth/login", Login(db))
 	router.POST("/api/auth/logout", Logout(db))
 	router.GET("/api/auth/verify-token", VerifyApiTokenHandler(db))
 	router.GET("/api/auth/tokens", ListApiTokensHandler(db))
-	writeGroup.POST("/api/auth/tokens", CreateApiTokenHandler(db))
-	writeGroup.DELETE("/api/auth/tokens/:id", DeleteApiTokenHandler(db))
+	writeGroup.POST("/api/auth/tokens", RequireInteractiveSessionMiddleware(), CreateApiTokenHandler(db))
+	writeGroup.DELETE("/api/auth/tokens/:id", RequireInteractiveSessionMiddleware(), DeleteApiTokenHandler(db))
 
 	router.GET("/api/config", func(c *gin.Context) {
 		requestDB, telemetry := beginRequestTelemetry(db)
@@ -160,7 +165,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		accounts := accounting.AllAccounts(requestDB)
 		telemetry.writeHeaders(c)
 		resp := gin.H{
-			"config":            config.GetConfig(),
+			"config":            config.GetSanitizedConfig(),
 			"accounts":          accounts,
 			"commodities":       accounting.AllCommodities(requestDB),
 			"now":               now,
@@ -182,7 +187,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 		c.JSON(200, resp)
 	})
 
-	writeGroup.POST("/api/config", func(c *gin.Context) {
+	writeGroup.POST("/api/config", RequireInteractiveSessionMiddleware(), func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
 		body, err := io.ReadAll(c.Request.Body)
 		if err != nil {
@@ -698,7 +703,7 @@ func buildWithRegistry(db *gorm.DB, enableCompression bool) (*gin.Engine, *worke
 }
 
 func Listen(db *gorm.DB, host string, port int) {
-	router, registry := buildWithRegistry(db, true)
+	router, registry := buildWithRegistry(db, true, false)
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 
 	switch host {
@@ -738,11 +743,45 @@ func Listen(db *gorm.DB, host string, port int) {
 	}
 }
 
+func securityHeadersMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
+		c.Next()
+	}
+}
+
+const (
+	ctxAuthMethodKey   = "paisa_auth_method"
+	authMethodSession  = "session"
+	authMethodApiToken = "api_token"
+	authMethodLegacy   = "legacy"
+)
+
+// RequireInteractiveSessionMiddleware blocks bearer API tokens from accessing
+// sensitive administrative routes (config mutation, API token management) when
+// authentication is enabled.
+func RequireInteractiveSessionMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !config.IsAuthEnabled() {
+			c.Next()
+			return
+		}
+		if c.GetString(ctxAuthMethodKey) == authMethodApiToken {
+			AbortWithError(c, http.StatusForbidden, ErrCodeForbidden, "API tokens cannot perform this action; use an interactive session")
+			return
+		}
+		c.Next()
+	}
+}
+
 func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 	rateLimiter := newAuthRateLimiter()
 
 	return func(c *gin.Context) {
 		userAccounts := config.GetConfig().UserAccounts
+		authEnabled := config.IsAuthEnabled()
 		path := c.Request.URL.Path
 		isProtected := strings.HasPrefix(path, "/api/")
 		if !isProtected {
@@ -751,13 +790,18 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 		}
 
 		// Public / self-validating auth endpoints.
-		if path == "/api/auth/login" || path == "/api/auth/logout" || path == "/api/auth/verify-token" {
+		if path == "/api/auth/login" ||
+			path == "/api/auth/logout" ||
+			path == "/api/auth/verify-token" ||
+			path == "/api/auth/providers" ||
+			path == "/api/auth/oidc/login" ||
+			path == "/api/auth/oidc/callback" {
 			c.Next()
 			return
 		}
 
 		authHeader := extractApiToken(c)
-		if len(userAccounts) == 0 {
+		if !authEnabled {
 			if authHeader != "" {
 				_, _ = apitoken.Verify(db, authHeader)
 			}
@@ -776,19 +820,21 @@ func TokenAuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 		if authHeader != "" {
 			if !strings.Contains(authHeader, ":") {
 				if isValidSessionToken(db, authHeader) {
+					c.Set(ctxAuthMethodKey, authMethodSession)
 					c.Next()
 					return
 				}
 				if _, ok := apitoken.Verify(db, authHeader); ok {
+					c.Set(ctxAuthMethodKey, authMethodApiToken)
 					c.Next()
 					return
 				}
 			} else if config.GetConfig().AllowLegacyAuth {
 				tokens := strings.SplitN(authHeader, ":", 2)
-				hashed := utils.Sha256(tokens[1])
 				for _, userAccount := range userAccounts {
 					if subtle.ConstantTimeCompare([]byte(userAccount.Username), []byte(tokens[0])) == 1 &&
-						subtle.ConstantTimeCompare([]byte(strings.ToLower(userAccount.Password)), []byte("sha256:"+hashed)) == 1 {
+						verifyPassword(userAccount.Password, tokens[1]) {
+						c.Set(ctxAuthMethodKey, authMethodLegacy)
 						c.Next()
 						return
 					}

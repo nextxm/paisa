@@ -91,6 +91,21 @@ func TestParseLocalPrices_InvalidJSON(t *testing.T) {
 	assert.Contains(t, err.Error(), "local-json")
 }
 
+func TestResolveFilePath_BlocksTraversal(t *testing.T) {
+	tmpDir := t.TempDir()
+	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\n"), tmpDir+"/paisa.yaml"))
+
+	_, err := resolveFilePath("../secret.json")
+	require.Error(t, err)
+
+	_, err = resolveFilePath("/etc/passwd")
+	require.Error(t, err)
+
+	valid, err := resolveFilePath("prices/fund.json")
+	require.NoError(t, err)
+	assert.Contains(t, valid, "fund.json")
+}
+
 // TestParseLocalPrices_InvalidDate verifies that a bad date value returns an error.
 func TestParseLocalPrices_InvalidDate(t *testing.T) {
 	data := []byte(`{

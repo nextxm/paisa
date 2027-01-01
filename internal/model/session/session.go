@@ -8,6 +8,7 @@ import (
 
 	dbutil "github.com/ananthakumaran/paisa/internal/db"
 	sqlcdb "github.com/ananthakumaran/paisa/internal/db/sqlc"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/gofrs/uuid"
 	"gorm.io/gorm"
 )
@@ -24,16 +25,19 @@ type Session struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Create inserts a new session for username and returns the persisted record.
+// Create inserts a new session for username and returns the persisted record
+// with the raw (unhashed) token populated once for setting the client cookie.
 func Create(db *gorm.DB, username string) (*Session, error) {
 	id, err := uuid.NewV4()
 	if err != nil {
 		return nil, err
 	}
 
+	rawToken := id.String()
+	tokenHash := utils.Sha256(rawToken)
 	now := time.Now()
 	row, err := dbutil.Queries(db).InsertSession(context.Background(), sqlcdb.InsertSessionParams{
-		Token:     id.String(),
+		Token:     tokenHash,
 		Username:  username,
 		ExpiresAt: dbutil.NullTime(now.Add(sessionDuration)),
 		CreatedAt: dbutil.NullTime(now),
@@ -43,7 +47,7 @@ func Create(db *gorm.DB, username string) (*Session, error) {
 	}
 	return &Session{
 		ID:        uint(row.ID),
-		Token:     row.Token,
+		Token:     rawToken,
 		Username:  row.Username,
 		ExpiresAt: row.ExpiresAt.Time,
 		CreatedAt: row.CreatedAt.Time,
@@ -53,8 +57,9 @@ func Create(db *gorm.DB, username string) (*Session, error) {
 // FindByToken returns the unexpired session matching token, or an error
 // (including gorm.ErrRecordNotFound) if it does not exist or has expired.
 func FindByToken(db *gorm.DB, token string) (*Session, error) {
+	tokenHash := utils.Sha256(token)
 	row, err := dbutil.Queries(db).GetValidSessionByToken(context.Background(), sqlcdb.GetValidSessionByTokenParams{
-		Token:     token,
+		Token:     tokenHash,
 		ExpiresAt: dbutil.NullTime(time.Now()),
 	})
 	if err != nil {
@@ -65,7 +70,7 @@ func FindByToken(db *gorm.DB, token string) (*Session, error) {
 	}
 	return &Session{
 		ID:        uint(row.ID),
-		Token:     row.Token,
+		Token:     token,
 		Username:  row.Username,
 		ExpiresAt: row.ExpiresAt.Time,
 		CreatedAt: row.CreatedAt.Time,
@@ -74,7 +79,7 @@ func FindByToken(db *gorm.DB, token string) (*Session, error) {
 
 // DeleteByToken removes the session that matches the given token.
 func DeleteByToken(db *gorm.DB, token string) error {
-	return dbutil.Queries(db).DeleteSessionByToken(context.Background(), token)
+	return dbutil.Queries(db).DeleteSessionByToken(context.Background(), utils.Sha256(token))
 }
 
 // DeleteExpired removes all sessions whose expiry time is in the past.

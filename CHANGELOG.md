@@ -2,6 +2,11 @@
 
 ### Unreleased — Future changes
 
+- **Native OIDC Authentication & Server-Side Security Hardening**:
+  - Added native OpenID Connect (Authorization Code + PKCE) support (`internal/server/oidc.go`, `OIDCConfig` in [`config.go`](internal/config/config.go) and [`schema.json`](internal/config/schema.json)) with `GET /api/auth/providers`, `GET /api/auth/oidc/login`, `GET /api/auth/oidc/callback`, `allowed_users`/`allowed_emails` allowlisting, `PAISA_OIDC_ENABLED`/`PAISA_OIDC_CLIENT_SECRET` env overrides, and Wails desktop auth bypass (`BuildDesktop` in [`server.go`](internal/server/server.go)).
+  - Updated [`login/+page.svelte`](frontend/src/routes/login/+page.svelte) to support OIDC login alongside break-glass local accounts, and removed the legacy `localStorage` token fallback from `authHeaders()` in [`api.ts`](frontend/src/lib/api.ts).
+  - Added secret redaction for `GET /api/config` and [`backup.go`](internal/server/backup.go) (preserving `[REDACTED]` on save), hashed session tokens in [`session.go`](internal/model/session/session.go), `bcrypt` password verification in [`auth.go`](internal/server/auth.go), API token restrictions on admin/backup-secret endpoints, non-loopback startup guard (`--insecure-no-auth` / `PAISA_INSECURE_NO_AUTH`) in [`serve.go`](cmd/serve.go), HTTP security headers, `local-json` path containment ([`local/provider.go`](internal/scraper/local/provider.go)), SSRF IP/host checks ([`generic/provider.go`](internal/scraper/generic/provider.go)), and query-parameter/header redaction in [`httpclient/client.go`](internal/scraper/httpclient/client.go).
+
 - **Statement of Assets (Phase 3 — `report_currency` Parity Across Wealth)**:
   - Added optional `report_currency` conversion to `GET /api/gain` (`GetGainWithCurrency` in [`gain.go`](internal/server/gain.go)), `GET /api/gain/trades` (`ConvertTradesToCurrency` in [`gain_trades.go`](internal/server/gain_trades.go)), and `GET /api/taxonomies/:id/evaluate` (`ConvertTaxonomyEvaluationCurrency` in [`taxonomy_eval.go`](internal/service/taxonomy_eval.go) and [`taxonomy.go`](internal/server/taxonomy.go)).
   - Wired `reportCurrency` into `buildGainUrl`, `buildTradesUrl`, and [`TaxonomyTab.svelte`](frontend/src/lib/components/wealth/taxonomy/TaxonomyTab.svelte) from [`wealth/+page.svelte`](frontend/src/routes/wealth/+page.svelte).

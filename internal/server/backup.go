@@ -147,7 +147,10 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 					return nil, "", fmt.Errorf("failed to sanitize config for backup: %w", err)
 				}
 				for i := range cfg.UserAccounts {
-					cfg.UserAccounts[i].Password = "[REDACTED]"
+					cfg.UserAccounts[i].Password = config.RedactedSecret
+				}
+				if cfg.OIDC.ClientSecret != "" {
+					cfg.OIDC.ClientSecret = config.RedactedSecret
 				}
 				sanitizedYAML, err := yaml.Marshal(cfg)
 				if err != nil {
@@ -202,6 +205,10 @@ func GenerateBackupZip(includeSecrets bool) ([]byte, string, error) {
 // HandleExportBackup handles the GET /api/backup/export endpoint.
 func HandleExportBackup(c *gin.Context) {
 	includeSecrets := c.Query("include_secrets") == "true"
+	if includeSecrets && config.IsAuthEnabled() && c.GetString(ctxAuthMethodKey) == authMethodApiToken {
+		AbortWithError(c, 403, ErrCodeForbidden, "API tokens cannot export backups with secrets; use an interactive session")
+		return
+	}
 
 	log.WithFields(log.Fields{
 		"event":           "backup_export",

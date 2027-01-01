@@ -57,3 +57,13 @@ func TestParseHTMLTablePrices_AndValidation(t *testing.T) {
 	_, err = parseJSONSpec(`file:///etc/passwd|price`)
 	assert.Error(t, err)
 }
+
+func TestValidateHTTPURL_BlocksSSRFTargets(t *testing.T) {
+	assert.Error(t, validateHTTPURL("http://127.0.0.1:8080/secret"))
+	assert.Error(t, validateHTTPURL("http://[::1]/secret"))
+	assert.Error(t, validateHTTPURL("http://localhost:7500/api/config"))
+	assert.Error(t, validateHTTPURL("http://169.254.169.254/latest/meta-data/"))
+	assert.Error(t, validateHTTPURL("http://10.0.0.5/internal"))
+	assert.Error(t, validateHTTPURL("http://192.168.1.1/admin"))
+	assert.NoError(t, validateHTTPURL("https://example.com/prices.json"))
+}

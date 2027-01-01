@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/model/migration"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,6 +28,12 @@ func TestSessionLifecycle(t *testing.T) {
 	assert.NotEmpty(t, sess.Token)
 	assert.Equal(t, "alice", sess.Username)
 	assert.True(t, sess.ExpiresAt.After(time.Now()))
+
+	// Database must store only the SHA-256 hash, never the raw token.
+	var stored Session
+	require.NoError(t, db.First(&stored, sess.ID).Error)
+	assert.NotEqual(t, sess.Token, stored.Token)
+	assert.Equal(t, utils.Sha256(sess.Token), stored.Token)
 
 	found, err := FindByToken(db, sess.Token)
 	require.NoError(t, err)

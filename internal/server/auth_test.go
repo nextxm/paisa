@@ -443,3 +443,119 @@ func TestCookieAuth_LoginSetsHttpOnlyCookie_MiddlewareAccepts_LogoutClears(t *te
 	router.ServeHTTP(pingAfterLogout, pingReq)
 	assert.Equal(t, http.StatusUnauthorized, pingAfterLogout.Code)
 }
+
+func TestLogin_BcryptPassword_Accepted(t *testing.T) {
+	db := openTestDB(t)
+	orig := config.GetConfig()
+	t.Cleanup(func() {
+		_ = config.LoadConfig(
+			fmt.Appendf(nil, "journal_path: %s\ndb_path: %s", orig.JournalPath, orig.DBPath),
+			"",
+		)
+	})
+
+	bcryptHash, err := HashPassword("my-strong-pass")
+	require.NoError(t, err)
+	yaml := fmt.Sprintf(
+		"journal_path: main.ledger\ndb_path: paisa.db\nuser_accounts:\n  - username: alice\n    password: %s\n",
+		bcryptHash,
+	)
+	require.NoError(t, config.LoadConfig([]byte(yaml), ""))
+
+	router := gin.New()
+	router.POST("/api/auth/login", Login(db))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"alice","password":"my-strong-pass"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusOK, rec.Code)
+
+	badReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"alice","password":"wrong"}`))
+	badReq.Header.Set("Content-Type", "application/json")
+	badRec := httptest.NewRecorder()
+	router.ServeHTTP(badRec, badReq)
+	assert.Equal(t, http.StatusUnauthorized, badRec.Code)
+}
+
+func TestApiToken_RestrictedFromAdminEndpoints_AndConfigRedacted(t *testing.T) {
+	db := openTestDB(t)
+	configWithSingleAccount(t, "alice", "secret")
+
+	router := Build(db, false)
+
+	// Log in via session cookie
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"alice","password":"secret"}`))
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	router.ServeHTTP(loginRec, loginReq)
+	require.Equal(t, http.StatusOK, loginRec.Code)
+
+	var sessionCookie *http.Cookie
+	for _, ck := range loginRec.Result().Cookies() {
+		if ck.Name == sessionCookieName {
+			sessionCookie = ck
+			break
+		}
+	}
+	require.NotNil(t, sessionCookie)
+
+	// 1. GET /api/config must redact user_accounts password
+	cfgReq := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+	cfgReq.AddCookie(sessionCookie)
+	cfgRec := httptest.NewRecorder()
+	router.ServeHTTP(cfgRec, cfgReq)
+	require.Equal(t, http.StatusOK, cfgRec.Code)
+	assert.Contains(t, cfgRec.Body.String(), config.RedactedSecret)
+	assert.NotContains(t, cfgRec.Body.String(), utils.Sha256("secret"))
+
+	// 2. Create an API token using the interactive session
+	tokReq := httptest.NewRequest(http.MethodPost, "/api/auth/tokens", strings.NewReader(`{"name":"mobile"}`))
+	tokReq.Header.Set("Content-Type", "application/json")
+	tokReq.AddCookie(sessionCookie)
+	tokRec := httptest.NewRecorder()
+	router.ServeHTTP(tokRec, tokReq)
+	require.Equal(t, http.StatusCreated, tokRec.Code)
+
+	var tokResp struct {
+		ID    uint   `json:"id"`
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.NewDecoder(tokRec.Body).Decode(&tokResp))
+	require.NotEmpty(t, tokResp.Token)
+
+	// 3. API token can access normal endpoints (/api/ping) and security headers are set
+	pingReq := httptest.NewRequest(http.MethodGet, "/api/ping", nil)
+	pingReq.Header.Set("Authorization", "Bearer "+tokResp.Token)
+	pingRec := httptest.NewRecorder()
+	router.ServeHTTP(pingRec, pingReq)
+	assert.Equal(t, http.StatusOK, pingRec.Code)
+	assert.Equal(t, "nosniff", pingRec.Header().Get("X-Content-Type-Options"))
+	assert.Equal(t, "DENY", pingRec.Header().Get("X-Frame-Options"))
+	assert.Equal(t, "strict-origin-when-cross-origin", pingRec.Header().Get("Referrer-Policy"))
+
+	// 4. API token is forbidden from POST /api/config, POST/DELETE /api/auth/tokens, and backup?include_secrets=true
+	postCfgReq := httptest.NewRequest(http.MethodPost, "/api/config", strings.NewReader(`{}`))
+	postCfgReq.Header.Set("Authorization", "Bearer "+tokResp.Token)
+	postCfgRec := httptest.NewRecorder()
+	router.ServeHTTP(postCfgRec, postCfgReq)
+	assert.Equal(t, http.StatusForbidden, postCfgRec.Code)
+
+	createTokReq := httptest.NewRequest(http.MethodPost, "/api/auth/tokens", strings.NewReader(`{"name":"escalated"}`))
+	createTokReq.Header.Set("Authorization", "Bearer "+tokResp.Token)
+	createTokRec := httptest.NewRecorder()
+	router.ServeHTTP(createTokRec, createTokReq)
+	assert.Equal(t, http.StatusForbidden, createTokRec.Code)
+
+	delTokReq := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/auth/tokens/%d", tokResp.ID), nil)
+	delTokReq.Header.Set("Authorization", "Bearer "+tokResp.Token)
+	delTokRec := httptest.NewRecorder()
+	router.ServeHTTP(delTokRec, delTokReq)
+	assert.Equal(t, http.StatusForbidden, delTokRec.Code)
+
+	backupReq := httptest.NewRequest(http.MethodGet, "/api/backup/export?include_secrets=true", nil)
+	backupReq.Header.Set("Authorization", "Bearer "+tokResp.Token)
+	backupRec := httptest.NewRecorder()
+	router.ServeHTTP(backupRec, backupReq)
+	assert.Equal(t, http.StatusForbidden, backupRec.Code)
+}

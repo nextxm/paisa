@@ -61,10 +61,10 @@ describe("frontend api helpers", () => {
     expect(formatShortDate("not-a-date")).toBe("not-a-date");
   });
 
-  test("authHeaders reads token from localStorage", () => {
+  test("authHeaders returns empty object when using cookie-based auth", () => {
     expect(authHeaders()).toEqual({});
     localStorage.setItem("token", "abc-123");
-    expect(authHeaders()).toEqual({ "X-Auth": "abc-123" });
+    expect(authHeaders()).toEqual({});
   });
 
   test("initObscureFromStorage and toggleObscure persist state", () => {
@@ -86,12 +86,11 @@ describe("frontend api helpers", () => {
   });
 
   test("loadRuntimeConfig loads config, accounts, and closed_accounts from /api/config", async () => {
-    localStorage.setItem("token", "tok-1");
     const calls: string[] = [];
     globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push(url);
-      expect((init?.headers as Record<string, string>)["X-Auth"]).toBe("tok-1");
+      expect(init?.credentials).toBe("same-origin");
       return new Response(
         JSON.stringify({
           config: { default_currency: "EUR", locale: "de-DE", readonly: true },
@@ -117,10 +116,9 @@ describe("frontend api helpers", () => {
     expect(state.loaded).toBe(true);
   });
 
-  test("apiGet sends X-Auth header and parses JSON, or throws on error", async () => {
-    localStorage.setItem("token", "my-token");
+  test("apiGet uses same-origin credentials and parses JSON, or throws on error", async () => {
     globalThis.fetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      expect((init?.headers as Record<string, string>)["X-Auth"]).toBe("my-token");
+      expect(init?.credentials).toBe("same-origin");
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }) as unknown as typeof fetch;
 
@@ -141,15 +139,17 @@ describe("frontend api helpers", () => {
     await expect(apiPost("/api/config", { a: 1 })).rejects.toThrow("readonly mode");
   });
 
-  test("apiPost, apiPut, apiPatch, and apiDelete send JSON bodies and X-Auth", async () => {
-    localStorage.setItem("token", "mut-tok");
-    const calls: Array<{ method: string; body: string | undefined; auth: string | undefined }> = [];
+  test("apiPost, apiPut, apiPatch, and apiDelete send JSON bodies and same-origin credentials", async () => {
+    const calls: Array<{
+      method: string;
+      body: string | undefined;
+      credentials: RequestCredentials | undefined;
+    }> = [];
     globalThis.fetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const headers = init?.headers as Record<string, string>;
       calls.push({
         method: init?.method || "GET",
         body: init?.body as string | undefined,
-        auth: headers["X-Auth"]
+        credentials: init?.credentials
       });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }) as unknown as typeof fetch;
@@ -160,10 +160,10 @@ describe("frontend api helpers", () => {
     await apiDelete("/api/d");
 
     expect(calls).toEqual([
-      { method: "POST", body: '{"x":1}', auth: "mut-tok" },
-      { method: "PUT", body: '{"y":2}', auth: "mut-tok" },
-      { method: "PATCH", body: '{"z":3}', auth: "mut-tok" },
-      { method: "DELETE", body: undefined, auth: "mut-tok" }
+      { method: "POST", body: '{"x":1}', credentials: "same-origin" },
+      { method: "PUT", body: '{"y":2}', credentials: "same-origin" },
+      { method: "PATCH", body: '{"z":3}', credentials: "same-origin" },
+      { method: "DELETE", body: undefined, credentials: "same-origin" }
     ]);
   });
 

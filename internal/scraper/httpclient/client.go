@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
@@ -36,7 +38,7 @@ func Do(req *http.Request) (*http.Response, error) {
 		log.WithFields(log.Fields{
 			"component":   "provider_http",
 			"method":      req.Method,
-			"url":         req.URL.String(),
+			"url":         sanitizeURL(req.URL),
 			"duration_ms": duration.Milliseconds(),
 			"error":       err.Error(),
 		}).Info("Provider HTTP error")
@@ -49,7 +51,7 @@ func Do(req *http.Request) (*http.Response, error) {
 		log.WithFields(log.Fields{
 			"component":   "provider_http",
 			"method":      req.Method,
-			"url":         req.URL.String(),
+			"url":         sanitizeURL(req.URL),
 			"duration_ms": duration.Milliseconds(),
 			"status_code": resp.StatusCode,
 			"error":       readErr.Error(),
@@ -85,7 +87,7 @@ func logRequest(req *http.Request, requestBody []byte) {
 		"component":      "provider_http",
 		"direction":      "request",
 		"method":         req.Method,
-		"url":            req.URL.String(),
+		"url":            sanitizeURL(req.URL),
 		"headers":        sanitizeHeaders(req.Header),
 		"request_body":   truncateBody(requestBody),
 		"request_bytes":  len(requestBody),
@@ -103,7 +105,7 @@ func logResponse(req *http.Request, resp *http.Response, duration time.Duration,
 		"component":       "provider_http",
 		"direction":       "response",
 		"method":          req.Method,
-		"url":             req.URL.String(),
+		"url":             sanitizeURL(req.URL),
 		"status":          resp.Status,
 		"status_code":     resp.StatusCode,
 		"duration_ms":     duration.Milliseconds(),
@@ -118,6 +120,26 @@ func shouldLogProviderHTTP() bool {
 	return config.IsProviderHTTPDebugEnabled() || log.StandardLogger().IsLevelEnabled(log.DebugLevel)
 }
 
+func sanitizeURL(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	clone := *u
+	q := clone.Query()
+	changed := false
+	for k := range q {
+		lower := strings.ToLower(k)
+		if lower == "apikey" || lower == "api_key" || lower == "token" || lower == "key" || lower == "secret" || lower == "access_token" || lower == "password" {
+			q.Set(k, "[REDACTED]")
+			changed = true
+		}
+	}
+	if changed {
+		clone.RawQuery = q.Encode()
+	}
+	return clone.String()
+}
+
 func sanitizeHeaders(headers http.Header) map[string][]string {
 	if headers == nil {
 		return map[string][]string{}
@@ -125,7 +147,11 @@ func sanitizeHeaders(headers http.Header) map[string][]string {
 
 	clone := make(map[string][]string, len(headers))
 	for key, values := range headers {
-		if key == "Authorization" || key == "Cookie" || key == "Set-Cookie" {
+		if strings.EqualFold(key, "Authorization") ||
+			strings.EqualFold(key, "Cookie") ||
+			strings.EqualFold(key, "Set-Cookie") ||
+			strings.EqualFold(key, "X-API-Key") ||
+			strings.EqualFold(key, "X-Auth") {
 			clone[key] = []string{"[REDACTED]"}
 			continue
 		}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -215,15 +216,57 @@ func parseHTMLSpec(raw string) (htmlSpec, error) {
 	return spec, nil
 }
 
+func isDisallowedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	return ip.IsLoopback() ||
+		ip.IsPrivate() ||
+		ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() ||
+		ip.IsMulticast() ||
+		ip.IsUnspecified()
+}
+
 func validateHTTPURL(rawURL string) error {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("invalid quote URL %q: must be http or https", rawURL)
 	}
+	hostname := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if hostname == "" ||
+		hostname == "localhost" ||
+		strings.HasSuffix(hostname, ".localhost") ||
+		strings.HasSuffix(hostname, ".local") ||
+		strings.HasSuffix(hostname, ".internal") {
+		return fmt.Errorf("disallowed quote URL host %q", u.Hostname())
+	}
+	if ip := net.ParseIP(hostname); ip != nil && isDisallowedIP(ip) {
+		return fmt.Errorf("disallowed private or loopback IP %q", hostname)
+	}
 	return nil
 }
 
 func fetchURL(rawURL string) ([]byte, error) {
+	if err := validateHTTPURL(rawURL); err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	if net.ParseIP(u.Hostname()) == nil {
+		ips, err := net.LookupIP(u.Hostname())
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve host %q: %w", u.Hostname(), err)
+		}
+		for _, ip := range ips {
+			if isDisallowedIP(ip) {
+				return nil, fmt.Errorf("disallowed private or loopback IP resolved for %q", u.Hostname())
+			}
+		}
+	}
+
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err

@@ -34,7 +34,7 @@ func TestDo_LogsProviderHTTPWhenEnabled(t *testing.T) {
 	require.NoError(t, config.LoadConfig([]byte("journal_path: main.ledger\ndb_path: paisa.db\nprovider_debug_http: true\n"), ""))
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "hello=world", r.URL.RawQuery)
+		assert.Equal(t, "hello=world&apikey=secret123", r.URL.RawQuery)
 		body, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
 		assert.Equal(t, "ping", string(body))
@@ -56,12 +56,13 @@ func TestDo_LogsProviderHTTPWhenEnabled(t *testing.T) {
 		}
 	}()
 
-	req, err := http.NewRequest(http.MethodPost, server.URL+"?hello=world", io.NopCloser(bytes.NewReader([]byte("ping"))))
+	req, err := http.NewRequest(http.MethodPost, server.URL+"?hello=world&apikey=secret123", io.NopCloser(bytes.NewReader([]byte("ping"))))
 	require.NoError(t, err)
 	req.GetBody = func() (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader([]byte("ping"))), nil
 	}
 	req.Header.Set("Authorization", "secret")
+	req.Header.Set("X-API-Key", "key-secret")
 
 	resp, err := Do(req)
 	require.NoError(t, err)
@@ -70,7 +71,10 @@ func TestDo_LogsProviderHTTPWhenEnabled(t *testing.T) {
 	require.Len(t, hook.entries, 2)
 	assert.Equal(t, "Provider HTTP request", hook.entries[0].Message)
 	assert.Equal(t, "ping", hook.entries[0].Data["request_body"])
+	assert.NotContains(t, hook.entries[0].Data["url"], "secret123")
+	assert.Contains(t, hook.entries[0].Data["url"], "apikey=%5BREDACTED%5D")
 	assert.Equal(t, []string{"[REDACTED]"}, hook.entries[0].Data["headers"].(map[string][]string)["Authorization"])
+	assert.Equal(t, []string{"[REDACTED]"}, hook.entries[0].Data["headers"].(map[string][]string)["X-Api-Key"])
 	assert.Equal(t, "Provider HTTP response", hook.entries[1].Message)
 	assert.Equal(t, "{\"ok\":true}", hook.entries[1].Data["response_body"])
 	assert.Equal(t, 200, hook.entries[1].Data["status_code"])

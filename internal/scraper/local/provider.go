@@ -28,10 +28,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ananthakumaran/paisa/internal/config"
 	"github.com/ananthakumaran/paisa/internal/model/price"
+	"github.com/ananthakumaran/paisa/internal/utils"
 	"github.com/shopspring/decimal"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -80,7 +82,10 @@ func (p *PriceProvider) ClearCache(_ *gorm.DB) {}
 // UTC).  When since is zero all entries are returned.  commodityName is used
 // as a fallback when the file itself does not specify a commodity name.
 func (p *PriceProvider) GetPrices(code string, commodityName string, since time.Time) ([]*price.Price, error) {
-	path := resolveFilePath(code)
+	path, err := resolveFilePath(code)
+	if err != nil {
+		return nil, fmt.Errorf("local-json: %w", err)
+	}
 	log.Infof("Loading local JSON prices from %s", path)
 
 	data, err := os.ReadFile(path)
@@ -95,17 +100,21 @@ func (p *PriceProvider) GetPrices(code string, commodityName string, since time.
 	return price.FilterSince(prices, since), nil
 }
 
-// resolveFilePath makes path absolute relative to the config directory when it
-// is not already absolute.
-func resolveFilePath(path string) string {
-	if filepath.IsAbs(path) {
-		return path
+// resolveFilePath resolves path relative to the config directory and rejects
+// absolute paths or paths that escape it.
+func resolveFilePath(path string) (string, error) {
+	trimmed := strings.TrimSpace(path)
+	if trimmed == "" {
+		return "", fmt.Errorf("empty file path")
+	}
+	if filepath.IsAbs(trimmed) || strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "\\") {
+		return "", fmt.Errorf("absolute paths are not allowed: %q", path)
 	}
 	configDir := config.GetConfigDir()
 	if configDir == "" {
-		return path
+		configDir = "."
 	}
-	return filepath.Join(configDir, path)
+	return utils.BuildSubPath(configDir, trimmed)
 }
 
 // localPriceFile is the top-level structure of the JSON file.

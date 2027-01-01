@@ -179,12 +179,8 @@ export async function loadRuntimeConfig(): Promise<RuntimeState> {
 }
 
 export function authHeaders(): Record<string, string> {
-  try {
-    const token = localStorage.getItem("token");
-    return token ? { "X-Auth": token } : {};
-  } catch {
-    return {};
-  }
+  // Web sessions use HttpOnly cookies (credentials: "same-origin").
+  return {};
 }
 
 export async function logout(): Promise<void> {

@@ -91,6 +91,18 @@ type UserAccount struct {
 	Password string `json:"password" yaml:"password"`
 }
 
+type OIDCConfig struct {
+	Enabled       bool     `json:"enabled" yaml:"enabled"`
+	ProviderName  string   `json:"provider_name,omitempty" yaml:"provider_name,omitempty"`
+	IssuerURL     string   `json:"issuer_url,omitempty" yaml:"issuer_url,omitempty"`
+	ClientID      string   `json:"client_id,omitempty" yaml:"client_id,omitempty"`
+	ClientSecret  string   `json:"client_secret,omitempty" yaml:"client_secret,omitempty"`
+	RedirectURL   string   `json:"redirect_url,omitempty" yaml:"redirect_url,omitempty"`
+	Scopes        []string `json:"scopes,omitempty" yaml:"scopes,omitempty"`
+	AllowedUsers  []string `json:"allowed_users,omitempty" yaml:"allowed_users,omitempty"`
+	AllowedEmails []string `json:"allowed_emails,omitempty" yaml:"allowed_emails,omitempty"`
+}
+
 type Goals struct {
 	Retirement []RetirementGoal `json:"retirement" yaml:"retirement"`
 	Savings    []SavingsGoal    `json:"savings" yaml:"savings"`
@@ -303,6 +315,8 @@ type Config struct {
 	BucketStrategy BucketStrategyConfig `json:"bucket_strategy,omitzero" yaml:"bucket_strategy,omitempty"`
 
 	UserAccounts []UserAccount `json:"user_accounts" yaml:"user_accounts"`
+
+	OIDC OIDCConfig `json:"oidc,omitzero" yaml:"oidc,omitempty"`
 
 	// AllowLegacyAuth enables the legacy username:password authentication path
 	// in the X-Auth header (format "username:password").  Disable this once all
@@ -615,19 +629,86 @@ func parseAndValidateConfig(content []byte) (Config, *time.Location, []string, e
 	return newCfg, loc, foundDeprecated, nil
 }
 
+const RedactedSecret = "[REDACTED]"
+
+// SanitizeForAPI returns a shallow copy of cfg with sensitive credentials
+// (user account passwords and OIDC client secret) redacted for API responses.
+func SanitizeForAPI(cfg Config) Config {
+	if len(cfg.UserAccounts) > 0 {
+		accounts := make([]UserAccount, len(cfg.UserAccounts))
+		copy(accounts, cfg.UserAccounts)
+		for i := range accounts {
+			if accounts[i].Password != "" {
+				accounts[i].Password = RedactedSecret
+			}
+		}
+		cfg.UserAccounts = accounts
+	}
+	if cfg.OIDC.ClientSecret != "" {
+		cfg.OIDC.ClientSecret = RedactedSecret
+	}
+	return cfg
+}
+
+// GetEffectiveOIDC returns the active OIDC configuration with environment
+// overrides (PAISA_OIDC_ENABLED, PAISA_OIDC_CLIENT_SECRET) applied.
+func GetEffectiveOIDC() OIDCConfig {
+	cfg := GetConfig().OIDC
+	if v := strings.TrimSpace(os.Getenv("PAISA_OIDC_ENABLED")); v != "" {
+		if strings.EqualFold(v, "true") || v == "1" {
+			cfg.Enabled = true
+		} else if strings.EqualFold(v, "false") || v == "0" {
+			cfg.Enabled = false
+		}
+	}
+	if secret := os.Getenv("PAISA_OIDC_CLIENT_SECRET"); secret != "" {
+		cfg.ClientSecret = secret
+	}
+	return cfg
+}
+
+// IsAuthEnabled reports whether web authentication (local user_accounts or OIDC)
+// is currently enabled.
+func IsAuthEnabled() bool {
+	return len(GetConfig().UserAccounts) > 0 || GetEffectiveOIDC().Enabled
+}
+
+// GetSanitizedConfig returns the current configuration with sensitive secrets redacted.
+func GetSanitizedConfig() Config {
+	return SanitizeForAPI(GetConfig())
+}
+
 func SaveConfig(content []byte) error {
 	newCfg, loc, _, err := parseAndValidateConfig(content)
 	if err != nil {
 		return err
 	}
 
+	configMu.Lock()
+	defer configMu.Unlock()
+
+	// Preserve existing secrets when callers echo back redacted placeholders.
+	if len(newCfg.UserAccounts) > 0 && len(config.UserAccounts) > 0 {
+		existingByUser := make(map[string]string, len(config.UserAccounts))
+		for _, ua := range config.UserAccounts {
+			existingByUser[ua.Username] = ua.Password
+		}
+		for i := range newCfg.UserAccounts {
+			if newCfg.UserAccounts[i].Password == RedactedSecret {
+				if prev, ok := existingByUser[newCfg.UserAccounts[i].Username]; ok {
+					newCfg.UserAccounts[i].Password = prev
+				}
+			}
+		}
+	}
+	if newCfg.OIDC.ClientSecret == RedactedSecret && config.OIDC.ClientSecret != "" {
+		newCfg.OIDC.ClientSecret = config.OIDC.ClientSecret
+	}
+
 	yamlContent, err := yaml.Marshal(newCfg)
 	if err != nil {
 		return err
 	}
-
-	configMu.Lock()
-	defer configMu.Unlock()
 
 	if err := os.WriteFile(configPath, yamlContent, 0600); err != nil {
 		return err

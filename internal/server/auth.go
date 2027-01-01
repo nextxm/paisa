@@ -14,6 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/throttled/throttled/v2"
 	"github.com/throttled/throttled/v2/store/memstore"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -184,6 +185,24 @@ func Logout(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// HashPassword hashes a plaintext password with bcrypt.
+func HashPassword(plain string) (string, error) {
+	b, err := bcrypt.GenerateFromPassword([]byte(plain), bcrypt.DefaultCost)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// verifyPassword checks a plaintext password against a stored bcrypt or legacy sha256 hash.
+func verifyPassword(storedHash, plainPassword string) bool {
+	if strings.HasPrefix(storedHash, "$2a$") || strings.HasPrefix(storedHash, "$2b$") || strings.HasPrefix(storedHash, "$2y$") {
+		return bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(plainPassword)) == nil
+	}
+	hashed := utils.Sha256(plainPassword)
+	return subtle.ConstantTimeCompare([]byte(strings.ToLower(storedHash)), []byte("sha256:"+hashed)) == 1
+}
+
 // Login returns a handler for POST /api/auth/login.
 // It validates the supplied credentials against the configured user accounts
 // and, on success, creates a session in the database and returns the session
@@ -203,11 +222,10 @@ func Login(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		hashed := utils.Sha256(req.Password)
 		authenticated := false
 		for _, ua := range config.GetConfig().UserAccounts {
 			if subtle.ConstantTimeCompare([]byte(ua.Username), []byte(req.Username)) == 1 &&
-				subtle.ConstantTimeCompare([]byte(strings.ToLower(ua.Password)), []byte("sha256:"+hashed)) == 1 {
+				verifyPassword(ua.Password, req.Password) {
 				authenticated = true
 				break
 			}
