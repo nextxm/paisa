@@ -289,22 +289,25 @@ export async function mockPaisaApi(
     }
 
     if (path === "/api/budget") {
+      const currentMonth = new Date().toISOString().slice(0, 7);
+      const monthBudget = {
+        accounts: [
+          {
+            account: "Expenses:Food",
+            forecast: 10000,
+            actual: 4500,
+            rollover: 0,
+            available: 5500
+          }
+        ]
+      };
       return route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
           budgetsByMonth: {
-            "2026-12": {
-              accounts: [
-                {
-                  account: "Expenses:Food",
-                  forecast: 10000,
-                  actual: 4500,
-                  rollover: 0,
-                  available: 5500
-                }
-              ]
-            }
+            "2026-12": monthBudget,
+            [currentMonth]: monthBudget
           },
           availableForBudgeting: 25000,
           targets: [{ account: "Expenses:Food", amount: 10000, cadence: "monthly" }]
